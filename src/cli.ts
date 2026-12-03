@@ -120,8 +120,9 @@ try {
     // Se actualiza la instalación de Necodemicon (la carpeta del repositorio de donde sale este comando), no el proyecto actual.
     const home = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
     const win = process.platform === 'win32'
-    const sh = (c: string, a: string[], quiet = false) =>
-      spawnSync(c, a, { cwd: home, encoding: 'utf8', shell: win, stdio: quiet ? 'pipe' : 'inherit', env: { ...process.env, NECO_SKIP_INSTALL: '1', GIT_TERMINAL_PROMPT: '0' } })
+    // `net`: comandos que hablan con el remoto; usan tu terminal para que SSH pueda pedir la contraseña de la clave.
+    const sh = (c: string, a: string[], quiet = false, net = false) =>
+      spawnSync(c, a, { cwd: home, encoding: 'utf8', shell: win, stdio: quiet ? 'pipe' : 'inherit', env: { ...process.env, NECO_SKIP_INSTALL: '1', ...(net ? {} : { GIT_TERMINAL_PROMPT: '0' }) } })
     const gitOut = (...a: string[]) => {
       const r = sh('git', a, true)
       return r.status === 0 ? String(r.stdout).trim() : undefined
@@ -137,9 +138,9 @@ try {
     }
     console.log(`Necodemicon ${VERSION} · ${home} · rama ${branch}`)
     process.stdout.write('Buscando novedades… ')
-    const f = sh('git', ['fetch', '--quiet'], true)
+    const f = sh('git', ['fetch', '--quiet'], false, true)
     if (f.status !== 0) {
-      console.error('\nNo se pudo consultar el remoto: ' + String(f.stderr || f.error?.message).trim())
+      console.error('\nNo se pudo consultar el remoto. Prueba «git -C "' + home + '" fetch» para ver el motivo (clave SSH sin cargar en el agente, sin red…).')
       process.exit(1)
     }
     const [ahead, behind] = (gitOut('rev-list', '--left-right', '--count', 'HEAD...@{u}') ?? '0\t0').split(/\s+/).map(Number)
@@ -152,7 +153,7 @@ try {
     if (flags.check) process.exit(0)
     const before = gitOut('rev-parse', '--short', 'HEAD')
     console.log('\n» Descargando')
-    if (sh('git', ['pull', '--ff-only']).status !== 0) {
+    if (sh('git', ['pull', '--ff-only'], false, true).status !== 0) {
       console.error('\nNo se pudo actualizar sin conflictos. Revisa los cambios locales de ' + home + ' (git status).')
       process.exit(1)
     }
