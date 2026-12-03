@@ -8,13 +8,18 @@
     "necodemicon": "dist/cli.js",
     "neco": "dist/cli.js"
   },
-  "files": ["dist"],
-  "engines": { "node": ">=20" },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "build": "tsc -p . && vite build",
     "dev": "vite",
     "start": "node dist/cli.js open",
-    "test": "node --test"
+    "test": "node --test",
+    "install": "node scripts/install.mjs"
   },
   "dependencies": {
     "yaml": "^2.8.1"

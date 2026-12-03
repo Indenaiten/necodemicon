@@ -8,7 +8,7 @@ function git(cwd: string, args: string[], timeout = 60_000) {
     execFile(
       'git',
       args,
-      { cwd, timeout, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' }, windowsHide: true },
+      { cwd, timeout, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C', GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? 'ssh -o BatchMode=yes -o ConnectTimeout=10' }, windowsHide: true },
       (err, stdout, stderr) =>
         err ? reject(Object.assign(new Error((stderr || err.message).trim()), { code: (err as { code?: unknown }).code })) : resolve(stdout),
     ),
@@ -42,6 +42,22 @@ export async function gitStatus(root: string): Promise<GitStatus> {
   }
 }
 
+const lastFetch = new Map<string, { at: number; run?: Promise<void> }>()
+/** Trae las novedades del remoto sin tocar el árbol de trabajo. Como mucho una vez cada 30 s por carpeta. */
+async function fetchRemote(root: string) {
+  const f = lastFetch.get(root) ?? { at: 0 }
+  lastFetch.set(root, f)
+  if (f.run) return f.run
+  if (Date.now() - f.at < 30_000) return
+  f.run = git(root, ['fetch', '--quiet', '--prune'], 30_000)
+    .then(() => void 0)
+    .finally(() => {
+      f.at = Date.now()
+      f.run = undefined
+    })
+  return f.run
+}
+
 export async function gitAction(root: string, action: string, o: { message?: string; remote?: string } = {}) {
   const s = await gitStatus(root)
   switch (action) {
@@ -65,6 +81,11 @@ export async function gitAction(root: string, action: string, o: { message?: str
         throw e
       }
     }
+    case 'fetch': {
+      if (!s.repo || !s.remote) return { ok: true, output: '' }
+      await fetchRemote(root)
+      return { ok: true, output: '' }
+    }
     case 'pull': {
       if (!s.repo) fail(409, 'La carpeta no está en un repositorio Git.')
       if (!s.upstream) fail(409, 'La rama no tiene remoto configurado.')
@@ -80,6 +101,7 @@ export async function gitAction(root: string, action: string, o: { message?: str
     case 'sync': {
       const steps: string[] = []
       if (s.changes.length) steps.push((await gitAction(root, 'commit', o)).output)
+      if (s.remote) await fetchRemote(root).catch(() => {})
       if (s.upstream) steps.push((await gitAction(root, 'pull')).output)
       if (s.remote) steps.push((await gitAction(root, 'push')).output)
       return { ok: true, output: steps.filter(Boolean).join('\n') || 'Todo al día.' }

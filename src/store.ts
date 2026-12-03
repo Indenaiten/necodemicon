@@ -174,6 +174,8 @@ export class Project {
     this.root = path.resolve(root)
     if (!isProject(this.root)) fail(404, 'La carpeta no es un proyecto de Necodemicon: ' + this.root)
     this.user = user ?? whoami(this.root)
+    // Git no guarda carpetas vacías: en un clon recién hecho pueden faltar.
+    for (const d of ['issues', 'sprints', 'templates']) fs.mkdirSync(path.join(this.root, d), { recursive: true })
   }
 
   private p(...parts: string[]) {

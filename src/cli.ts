@@ -1,5 +1,8 @@
 #!/usr/bin/env node
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { createDemo } from './demo.js'
 import { createServer } from './server.js'
@@ -11,6 +14,9 @@ const help = `Necodemicon ${VERSION} · gestor de proyectos estilo Jira sobre Ma
 Uso:
   neco [carpeta]                     Abre el proyecto en el navegador (o el selector)
   neco open [carpeta] [--port 4646] [--no-open]
+  neco update [--check]              Actualiza Necodemicon (git pull + dependencias + compilar)
+  neco install                       Instala el comando «neco» en este equipo (PATH)
+  neco summon NOMBRE|. [--key CLAVE] Crea el proyecto en NOMBRE (o en la carpeta actual con «.»), con package.json (pnpm start) y git
   neco init [carpeta] [--name "Nombre"] [--key CLAVE]
   neco demo [carpeta]                Crea un proyecto de ejemplo y lo abre
   neco new "Título" [--type bug] [--priority high] [--assignee ana] [--sprint S-2]
@@ -35,7 +41,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (a === '-v') flags.version = true
   else args.push(a)
 }
-const commands = ['open', 'init', 'demo', 'new', 'list', 'show', 'move', 'comment', 'help', 'version']
+const commands = ['open', 'init', 'summon', 'install', 'update', 'demo', 'new', 'list', 'show', 'move', 'comment', 'help', 'version']
 const cmd = commands.includes(args[0]) ? args.shift()! : 'open'
 const flag = (k: string) => (typeof flags[k] === 'string' ? (flags[k] as string) : undefined)
 
@@ -110,6 +116,102 @@ try {
       process.exit(1)
     }
     serve(dir)
+  } else if (cmd === 'update') {
+    // Se actualiza la instalación de Necodemicon (la carpeta del repositorio de donde sale este comando), no el proyecto actual.
+    const home = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+    const win = process.platform === 'win32'
+    const sh = (c: string, a: string[], quiet = false) =>
+      spawnSync(c, a, { cwd: home, encoding: 'utf8', shell: win, stdio: quiet ? 'pipe' : 'inherit', env: { ...process.env, NECO_SKIP_INSTALL: '1', GIT_TERMINAL_PROMPT: '0' } })
+    const gitOut = (...a: string[]) => {
+      const r = sh('git', a, true)
+      return r.status === 0 ? String(r.stdout).trim() : undefined
+    }
+    if (!fs.existsSync(path.join(home, '.git')) || gitOut('--version') === undefined) {
+      console.error(`Necodemicon no está instalado desde un repositorio Git (${home}); no se puede actualizar solo.\nDescarga la versión nueva o clona el repositorio y ejecuta «pnpm run install».`)
+      process.exit(1)
+    }
+    const branch = gitOut('rev-parse', '--abbrev-ref', 'HEAD')
+    if (!gitOut('rev-parse', '--abbrev-ref', '@{u}')) {
+      console.error(`La rama «${branch}» de ${home} no tiene remoto configurado.`)
+      process.exit(1)
+    }
+    console.log(`Necodemicon ${VERSION} · ${home} · rama ${branch}`)
+    process.stdout.write('Buscando novedades… ')
+    const f = sh('git', ['fetch', '--quiet'], true)
+    if (f.status !== 0) {
+      console.error('\nNo se pudo consultar el remoto: ' + String(f.stderr || f.error?.message).trim())
+      process.exit(1)
+    }
+    const [ahead, behind] = (gitOut('rev-list', '--left-right', '--count', 'HEAD...@{u}') ?? '0\t0').split(/\s+/).map(Number)
+    if (!behind) {
+      console.log('ya tienes la última versión.' + (ahead ? ` (${ahead} commit(s) locales sin enviar)` : ''))
+      process.exit(0)
+    }
+    console.log(`hay ${behind} cambio(s):`)
+    console.log(gitOut('log', '--oneline', '-n', '10', 'HEAD..@{u}') ?? '')
+    if (flags.check) process.exit(0)
+    const before = gitOut('rev-parse', '--short', 'HEAD')
+    console.log('\n» Descargando')
+    if (sh('git', ['pull', '--ff-only']).status !== 0) {
+      console.error('\nNo se pudo actualizar sin conflictos. Revisa los cambios locales de ' + home + ' (git status).')
+      process.exit(1)
+    }
+    const pm = fs.existsSync(path.join(home, 'pnpm-lock.yaml')) && sh('pnpm', ['--version'], true).status === 0 ? 'pnpm' : 'npm'
+    console.log(`\n» Instalando dependencias (${pm})`)
+    if (sh(pm, ['install']).status !== 0) process.exit(1)
+    console.log('\n» Compilando')
+    if (sh(pm, ['run', 'build']).status !== 0) process.exit(1)
+    console.log(`\nActualizado ${before} → ${gitOut('rev-parse', '--short', 'HEAD')}. Si tienes el dashboard abierto, ciérralo y vuelve a lanzar «neco open» (o «pnpm start»).`)
+  } else if (cmd === 'install') {
+    const cli = fileURLToPath(import.meta.url)
+    if (process.platform === 'win32') {
+      const bin = path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), 'AppData', 'Local'), 'Necodemicon', 'bin')
+      fs.mkdirSync(bin, { recursive: true })
+      for (const n of ['neco', 'necodemicon']) fs.writeFileSync(path.join(bin, n + '.cmd'), `@echo off\r\n"${process.execPath}" "${cli}" %*\r\n`)
+      const q = bin.replace(/'/g, "''")
+      const ps = `$b='${q}';$p=[Environment]::GetEnvironmentVariable('Path','User');if(-not(($p -split ';') -contains $b)){[Environment]::SetEnvironmentVariable('Path',(($p+'').TrimEnd(';')+';'+$b),'User');'nuevo'}`
+      const r = spawnSync('powershell', ['-NoProfile', '-Command', ps], { encoding: 'utf8' })
+      if (r.error || r.status !== 0) console.error('No se pudo modificar el PATH: ' + (r.stderr || r.error?.message))
+      console.log(`Comando «neco» instalado en ${bin}`)
+      console.log(r.stdout.includes('nuevo') ? 'Añadido al PATH. Abre una terminal NUEVA para usarlo.' : 'Ya estaba en el PATH.')
+    } else {
+      const bin = path.join(os.homedir(), '.local', 'bin')
+      fs.mkdirSync(bin, { recursive: true })
+      for (const n of ['neco', 'necodemicon']) {
+        const f = path.join(bin, n)
+        fs.writeFileSync(f, `#!/bin/sh\nexec "${process.execPath}" "${cli}" "$@"\n`, { mode: 0o755 })
+      }
+      console.log(`Comando «neco» instalado en ${bin}`)
+      if (!(process.env.PATH ?? '').split(path.delimiter).includes(bin)) console.log(`Añade ${bin} a tu PATH (por ejemplo en ~/.bashrc: export PATH="$HOME/.local/bin:$PATH").`)
+    }
+    console.log('Prueba: neco summon mi-proyecto-wiki')
+  } else if (cmd === 'summon') {
+    const name = args[0]
+    if (!name) {
+      console.error('Falta el nombre. Uso: neco summon mi-proyecto-wiki')
+      process.exit(1)
+    }
+    const dir = path.resolve(name)
+    const root = initProject(dir, { name: flag('name') ?? path.basename(dir), key: flag('key')?.toUpperCase() })
+    const pkg = path.join(root, 'package.json')
+    if (!fs.existsSync(pkg))
+      fs.writeFileSync(
+        pkg,
+        JSON.stringify({ name: path.basename(root).toLowerCase().replace(/[^a-z0-9-_.]+/g, '-'), private: true, scripts: { start: 'neco open' } }, null, 2) + '\n',
+      )
+    else {
+      const j = JSON.parse(fs.readFileSync(pkg, 'utf8'))
+      j.scripts = j.scripts ?? {}
+      if (!j.scripts.start) {
+        j.scripts.start = 'neco open'
+        fs.writeFileSync(pkg, JSON.stringify(j, null, 2) + '\n')
+      } else if (j.scripts.start !== 'neco open') console.log('Aviso: package.json ya tiene un script «start»; no se ha tocado. Usa «neco open» para abrir el dashboard.')
+    }
+    const ign = path.join(root, '.gitignore')
+    if (!fs.existsSync(ign)) fs.writeFileSync(ign, 'node_modules/\n.DS_Store\n')
+    if (!fs.existsSync(path.join(root, '.git')) && spawnSync('git', ['init', '-q'], { cwd: root }).status === 0) console.log('Repositorio git iniciado.')
+    const p = new Project(root)
+    console.log(`Proyecto «${p.config().name}» (${p.config().key}) creado en ${root}\n\n  cd ${path.basename(root)}\n  pnpm start     # abre el dashboard`)
   } else if (cmd === 'init') {
     const root = initProject(args[0] ?? '.', { name: flag('name'), key: flag('key')?.toUpperCase() })
     const p = new Project(root)

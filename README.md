@@ -129,3 +129,20 @@ npm test            # pruebas del núcleo, del servidor y de extremo a extremo (
 El núcleo (`src/`) no tiene más dependencias que `yaml`; la interfaz (`web/`) usa React y se compila con Vite.
 
 Inspirado en Jira, Linear y [Backlog.md](https://github.com/MrLesk/Backlog.md). Licencia MIT.
+
+
+## Empezar un proyecto nuevo
+
+```
+neco summon mi-proyecto-wiki
+cd mi-proyecto-wiki
+pnpm start
+```
+
+`neco install` (una vez) instala el comando `neco` en el PATH. Desde una copia nueva del repositorio: `pnpm install && pnpm run install`.
+
+`summon` crea la carpeta (o usa la actual con `neco summon .`, sin tocar lo que ya haya) con el proyecto, un `package.json` con el script `start` (`neco open`), `.gitignore` y un repositorio git. Necesita el comando `neco` global (`install.ps1`).
+
+## Actualizar Necodemicon
+
+Desde cualquier carpeta: `neco update` (descarga los cambios del repositorio de Necodemicon, instala dependencias y recompila). `neco update --check` solo avisa de si hay novedades.

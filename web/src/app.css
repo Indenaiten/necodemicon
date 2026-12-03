@@ -765,8 +765,47 @@ button.status-pill:hover {
 .search-trigger:hover {
   border-color: var(--border-strong);
 }
-.topbar .btn-primary {
+.topbar-right {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sync {
+  display: inline-flex;
+  position: relative;
+}
+.sync .btn {
+  height: 34px;
+}
+.sync-main {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  gap: 7px;
+}
+.sync-more {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left: 0;
+  padding: 0 6px;
+}
+.sync.has-updates .sync-main {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.sync .git-behind {
+  background: var(--accent);
+  color: #fff;
+  border-radius: 8px;
+  padding: 0 5px;
+}
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
 }
 .content {
   flex: 1;

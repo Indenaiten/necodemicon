@@ -158,7 +158,6 @@ function Shell() {
           </button>
         )}
         <div className="sidebar-foot">
-          <GitButton collapsed={collapsed} />
           <a
             href="/settings"
             aria-current={path.startsWith('/settings') ? 'page' : undefined}
@@ -207,9 +206,12 @@ function Shell() {
             <span>Buscar issues, vistas y acciones…</span>
             <Kbd>Ctrl K</Kbd>
           </button>
-          <button type="button" className="btn btn-primary" onClick={() => setCreate({})}>
-            <I.plus size={16} /> Crear
-          </button>
+          <div className="topbar-right">
+            <SyncButton />
+            <button type="button" className="btn btn-primary" onClick={() => setCreate({})}>
+              <I.plus size={16} /> Crear
+            </button>
+          </div>
         </header>
         <div className="content">
           {view}
@@ -228,7 +230,7 @@ function Shell() {
   )
 }
 
-function GitButton({ collapsed }: { collapsed: boolean }) {
+function SyncButton() {
   const P = useProject()
   const { toast } = useToast()
   const { go } = useRouter()
@@ -236,35 +238,75 @@ function GitButton({ collapsed }: { collapsed: boolean }) {
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState('')
   const g = P.git
+  const hasRemote = !!g?.remote
+  // Novedades del remoto: un `git fetch` ligero (solo con la pestaña visible, al volver a ella y cada 5 min).
+  const last = useRef(0)
+  const { reloadGit } = P
+  useEffect(() => {
+    if (!hasRemote) return
+    const tick = (min = 0) => {
+      if (document.visibilityState !== 'visible' || Date.now() - last.current < min) return
+      last.current = Date.now()
+      api('git', 'POST', { action: 'fetch' })
+        .then(() => reloadGit())
+        .catch(() => {})
+    }
+    tick()
+    const t = setInterval(() => tick(240_000), 300_000)
+    const v = () => tick(120_000)
+    document.addEventListener('visibilitychange', v)
+    return () => (clearInterval(t), document.removeEventListener('visibilitychange', v))
+  }, [hasRemote, reloadGit])
   if (!g) return null
-  const act = async (action: string) => {
+  const act = async (action: string, close = false) => {
     setBusy(action)
     try {
       const r = await api<{ output: string }>('git', 'POST', { action, message: msg })
       toast(r.output || 'Hecho.')
       setMsg('')
+      if (close) setEl(null)
     } catch (e) {
       toast((e as Error).message, 'error')
     } finally {
       setBusy('')
+      last.current = Date.now()
       void P.reloadGit()
       void P.reload()
     }
   }
   const n = g.changes.length
+  const pending = g.repo && (n > 0 || g.ahead > 0 || g.behind > 0)
+  const tip = !g.repo
+    ? 'La carpeta no está en un repositorio Git'
+    : [
+        n > 0 && n + (n === 1 ? ' cambio local' : ' cambios locales'),
+        g.ahead > 0 && g.ahead + ' por enviar',
+        g.behind > 0 && g.behind + ' por recibir',
+      ]
+        .filter(Boolean)
+        .join(' · ') || 'Todo sincronizado'
+  const click = (e: React.MouseEvent<HTMLElement>) => {
+    if (!g.repo || !g.remote) return setEl(e.currentTarget)
+    void act('sync')
+  }
   return (
     <>
-      <button type="button" className="foot-link git-link" onClick={(e) => setEl(e.currentTarget)} title="Git">
-        <I.git size={18} />
-        {!collapsed && <span className="grow ellipsis">{g.repo ? g.branch : 'Sin Git'}</span>}
-        {g.repo && (n > 0 || g.ahead > 0 || g.behind > 0) && (
-          <span className="git-badge">
-            {n > 0 && <span title={n + ' cambios sin guardar'}>●{n}</span>}
-            {g.ahead > 0 && <span title={g.ahead + ' por enviar'}>↑{g.ahead}</span>}
-            {g.behind > 0 && <span title={g.behind + ' por recibir'}>↓{g.behind}</span>}
-          </span>
-        )}
-      </button>
+      <div className={'sync' + (g.behind > 0 ? ' has-updates' : '')}>
+        <button type="button" className="btn sync-main" onClick={click} disabled={busy === 'sync'} title={`Sincronizar (commit + pull + push)\n${tip}`}>
+          <I.sync size={16} className={busy === 'sync' ? 'spin' : ''} />
+          <span>{busy === 'sync' ? 'Sincronizando…' : 'Sync'}</span>
+          {pending && (
+            <span className="git-badge">
+              {n > 0 && <span>●{n}</span>}
+              {g.ahead > 0 && <span>↑{g.ahead}</span>}
+              {g.behind > 0 && <span className="git-behind">↓{g.behind}</span>}
+            </span>
+          )}
+        </button>
+        <button type="button" className="btn sync-more" onClick={(e) => setEl(e.currentTarget.parentElement)} aria-label="Detalles de Git" title="Detalles de Git">
+          <I.chevronDown size={16} />
+        </button>
+      </div>
       {el && (
         <Popover anchor={el} onClose={() => setEl(null)} width={340}>
           <div className="git-pop">
