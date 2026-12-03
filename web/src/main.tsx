@@ -6,7 +6,7 @@ import { CreateIssue } from './create'
 import { I } from './icons'
 import { IssueView } from './issue'
 import { ProjectProvider, Router, Toasts, useLocalStorage, useLookups, useParam, useProject, useRouter, useToast } from './state'
-import { Avatar, Kbd, Modal, Popover, Progress, ToastRegion, TypeIcon } from './ui'
+import { Avatar, Kbd, Modal, Progress, ToastRegion, TypeIcon } from './ui'
 import { Activity } from './views/Activity'
 import { Backlog } from './views/Backlog'
 import { Board } from './views/Board'
@@ -233,10 +233,7 @@ function Shell() {
 function SyncButton() {
   const P = useProject()
   const { toast } = useToast()
-  const { go } = useRouter()
-  const [el, setEl] = useState<HTMLElement | null>(null)
-  const [msg, setMsg] = useState('')
-  const [busy, setBusy] = useState('')
+  const [busy, setBusy] = useState(false)
   const g = P.git
   const hasRemote = !!g?.remote
   // Novedades del remoto: un `git fetch` ligero (solo con la pestaña visible, al volver a ella y cada 5 min).
@@ -258,123 +255,46 @@ function SyncButton() {
     return () => (clearInterval(t), document.removeEventListener('visibilitychange', v))
   }, [hasRemote, reloadGit])
   if (!g) return null
-  const act = async (action: string, close = false) => {
-    setBusy(action)
+  const n = g.changes.length
+  const pending = g.repo && (n > 0 || g.ahead > 0 || g.behind > 0)
+  const detail = [
+    n > 0 && n + (n === 1 ? ' cambio local' : ' cambios locales'),
+    g.ahead > 0 && g.ahead + ' por enviar',
+    g.behind > 0 && g.behind + ' por recibir',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const tip = !g.repo
+    ? 'Esta carpeta no es un repositorio Git: pulsa para crearlo'
+    : `Sincronizar la rama «${g.branch}» (commit + pull + push)\n${detail || 'Todo sincronizado'}${g.remote ? '' : '\nSin remoto «origin»: solo se guardará en local'}`
+  const click = async () => {
+    setBusy(true)
     try {
-      const r = await api<{ output: string }>('git', 'POST', { action, message: msg })
+      const r = await api<{ output: string }>('git', 'POST', { action: g.repo ? 'sync' : 'init' })
       toast(r.output || 'Hecho.')
-      setMsg('')
-      if (close) setEl(null)
     } catch (e) {
       toast((e as Error).message, 'error')
     } finally {
-      setBusy('')
+      setBusy(false)
       last.current = Date.now()
       void P.reloadGit()
       void P.reload()
     }
   }
-  const n = g.changes.length
-  const pending = g.repo && (n > 0 || g.ahead > 0 || g.behind > 0)
-  const tip = !g.repo
-    ? 'La carpeta no está en un repositorio Git'
-    : [
-        n > 0 && n + (n === 1 ? ' cambio local' : ' cambios locales'),
-        g.ahead > 0 && g.ahead + ' por enviar',
-        g.behind > 0 && g.behind + ' por recibir',
-      ]
-        .filter(Boolean)
-        .join(' · ') || 'Todo sincronizado'
-  const click = (e: React.MouseEvent<HTMLElement>) => {
-    if (!g.repo || !g.remote) return setEl(e.currentTarget)
-    void act('sync')
-  }
   return (
-    <>
-      <div className={'sync' + (g.behind > 0 ? ' has-updates' : '')}>
-        <button type="button" className="btn sync-main" onClick={click} disabled={busy === 'sync'} title={`Sincronizar (commit + pull + push)\n${tip}`}>
-          <I.sync size={16} className={busy === 'sync' ? 'spin' : ''} />
-          <span>{busy === 'sync' ? 'Sincronizando…' : 'Sync'}</span>
-          {pending && (
-            <span className="git-badge">
-              {n > 0 && <span>●{n}</span>}
-              {g.ahead > 0 && <span>↑{g.ahead}</span>}
-              {g.behind > 0 && <span className="git-behind">↓{g.behind}</span>}
-            </span>
-          )}
-        </button>
-        <button type="button" className="btn sync-more" onClick={(e) => setEl(e.currentTarget.parentElement)} aria-label="Detalles de Git" title="Detalles de Git">
-          <I.chevronDown size={16} />
-        </button>
-      </div>
-      {el && (
-        <Popover anchor={el} onClose={() => setEl(null)} width={340}>
-          <div className="git-pop">
-            {!g.repo ? (
-              <>
-                <p>La carpeta no está en un repositorio Git.</p>
-                <button type="button" className="btn btn-primary" onClick={() => void act('init')}>
-                  Inicializar Git
-                </button>
-              </>
-            ) : (
-              <>
-                <div className="git-head">
-                  <I.git size={16} /> <strong className="mono">{g.branch}</strong>
-                  <span className="muted small">{g.upstream ? `↑${g.ahead} ↓${g.behind}` : g.remote ? 'sin rama remota' : 'sin remoto'}</span>
-                </div>
-                {n > 0 ? (
-                  <>
-                    <ul className="git-changes">
-                      {g.changes.slice(0, 8).map((c) => (
-                        <li key={c.path}>
-                          <span className={'git-state s-' + c.state.replace('?', 'u')}>{c.state}</span> <span className="mono ellipsis">{c.path}</span>
-                        </li>
-                      ))}
-                      {n > 8 && <li className="muted small">y {n - 8} más…</li>}
-                    </ul>
-                    <textarea
-                      rows={2}
-                      value={msg}
-                      onChange={(e) => setMsg(e.target.value)}
-                      placeholder="Mensaje del commit (opcional)"
-                      aria-label="Mensaje del commit"
-                    />
-                  </>
-                ) : (
-                  <p className="muted small">Sin cambios locales.</p>
-                )}
-                <div className="git-actions">
-                  <button type="button" className="btn btn-sm" disabled={!n || !!busy} onClick={() => void act('commit')}>
-                    {busy === 'commit' ? '…' : 'Commit'}
-                  </button>
-                  <button type="button" className="btn btn-sm" disabled={!g.upstream || !!busy} onClick={() => void act('pull')}>
-                    {busy === 'pull' ? '…' : 'Pull'}
-                  </button>
-                  <button type="button" className="btn btn-sm" disabled={!g.remote || !!busy} onClick={() => void act('push')}>
-                    {busy === 'push' ? '…' : 'Push'}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-primary"
-                    disabled={!!busy || (!n && !g.remote)}
-                    onClick={() => void act('sync')}
-                    title="Commit + pull + push"
-                  >
-                    <I.sync size={14} /> {busy === 'sync' ? 'Sincronizando…' : 'Sincronizar'}
-                  </button>
-                </div>
-                {!g.remote && (
-                  <button type="button" className="link small" onClick={() => (setEl(null), go('/settings/git'))}>
-                    Conectar con GitHub…
-                  </button>
-                )}
-              </>
-            )}
-          </div>
-        </Popover>
-      )}
-    </>
+    <div className={'sync' + (g.behind > 0 ? ' has-updates' : '')}>
+      <button type="button" className="btn sync-main" onClick={() => void click()} disabled={busy} title={tip}>
+        <I.sync size={16} className={busy ? 'spin' : ''} />
+        <span>{busy ? 'Sincronizando…' : 'Sync'}</span>
+        {pending && (
+          <span className="git-badge">
+            {n > 0 && <span>●{n}</span>}
+            {g.ahead > 0 && <span>↑{g.ahead}</span>}
+            {g.behind > 0 && <span className="git-behind">↓{g.behind}</span>}
+          </span>
+        )}
+      </button>
+    </div>
   )
 }
 

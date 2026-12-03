@@ -779,15 +779,7 @@ button.status-pill:hover {
   height: 34px;
 }
 .sync-main {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
   gap: 7px;
-}
-.sync-more {
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
-  border-left: 0;
-  padding: 0 6px;
 }
 .sync.has-updates .sync-main {
   border-color: var(--accent);
@@ -1259,16 +1251,15 @@ button.status-pill:hover {
   gap: 8px;
   padding: 9px 12px;
   border-radius: var(--radius) var(--radius) 0 0;
-  background: var(--surface-2);
+  background: var(--c);
   font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--text-2);
-  border-top: 3px solid var(--c);
+  color: var(--fg, #fff);
 }
 .col-head.over {
-  background: var(--danger-soft);
+  box-shadow: inset 0 0 0 2px var(--danger);
 }
 .col-dot {
   display: none;
@@ -1276,7 +1267,8 @@ button.status-pill:hover {
 .col-count {
   margin-left: auto;
   font-weight: 650;
-  color: var(--text-3);
+  color: inherit;
+  opacity: 0.85;
 }
 .lane + .lane {
   margin-top: 8px;
