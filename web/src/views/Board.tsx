@@ -1,0 +1,351 @@
+import { useMemo, useRef, useState } from 'react'
+import { api } from '../api'
+import { Card, rankBetween, useBlocked } from '../card'
+import { FilterBar, useFilter } from '../filters'
+import { I } from '../icons'
+import { fmtDate, today, useLocalStorage, useLookups, useParam, useProject, useRouter } from '../state'
+import { Avatar, Empty, MemberName, Modal, PriorityIcon, TypeIcon } from '../ui'
+import type { Issue, Sprint } from '../../../src/types'
+
+type Lane = { key: string; title: React.ReactNode; field?: 'assignee' | 'parent' | 'priority'; value?: string; issues: Issue[] }
+
+export function Board({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
+  const P = useProject()
+  const { config, issues, sprints, patch, byId } = P
+  const L = useLookups()
+  const { q, setQ, test } = useFilter()
+  const [selected, setSelected] = useParam('selected')
+  const active = sprints.find((s) => s.state === 'active')
+  const [mode, setMode] = useLocalStorage<'sprint' | 'kanban'>('neco-board-mode', 'sprint')
+  const [lanesBy, setLanesBy] = useLocalStorage<'none' | 'epic' | 'assignee' | 'priority'>('neco-board-lanes', 'none')
+  const [collapsed, setCollapsed] = useLocalStorage<string[]>('neco-board-collapsed', [])
+  const [completing, setCompleting] = useState<Sprint | null>(null)
+  const blocked = useBlocked()
+  const useSprint = mode === 'sprint' && !!active
+  const visible = useMemo(() => {
+    const since = new Date(Date.now() - 14 * 86400e3).toISOString()
+    return issues.filter(
+      (i) => !L.isEpic(i) && (useSprint ? i.sprint === active!.id : L.category(i.status) !== 'done' || (i.resolved ?? i.updated) > since) && test(i),
+    )
+  }, [issues, useSprint, active, test, L])
+
+  const lanes: Lane[] = useMemo(() => {
+    if (lanesBy === 'none') return [{ key: 'all', title: null, issues: visible }]
+    const groups = new Map<string, Issue[]>()
+    const keyOf = (i: Issue) =>
+      lanesBy === 'epic' ? (i.parent && L.isEpic(byId.get(i.parent)!) ? i.parent : '') : lanesBy === 'assignee' ? (i.assignee ?? '') : i.priority
+    for (const i of visible) groups.set(keyOf(i), [...(groups.get(keyOf(i)) ?? []), i])
+    const order =
+      lanesBy === 'priority'
+        ? config.priorities.map((p) => p.id)
+        : lanesBy === 'assignee'
+          ? [...config.members.map((m) => m.id), ...[...groups.keys()].filter((k) => k && !config.members.some((m) => m.id === k)), '']
+          : [...[...groups.keys()].filter(Boolean).sort((a, b) => (byId.get(a)?.rank ?? 0) - (byId.get(b)?.rank ?? 0)), '']
+    return order
+      .filter((k) => groups.has(k))
+      .map((k) => ({
+        key: k || 'none',
+        field: lanesBy === 'epic' ? 'parent' : lanesBy,
+        value: k,
+        issues: groups.get(k)!,
+        title:
+          lanesBy === 'epic' ? (
+            k ? (
+              <>
+                <TypeIcon id={byId.get(k)!.type} size={14} /> <span className="issue-key">{k}</span> {byId.get(k)!.title}
+              </>
+            ) : (
+              'Sin épica'
+            )
+          ) : lanesBy === 'assignee' ? (
+            <>
+              <Avatar id={k || undefined} size={20} /> <MemberName id={k || undefined} />
+            </>
+          ) : (
+            <>
+              <PriorityIcon id={k} /> {L.priority.get(k)?.name ?? k}
+            </>
+          ),
+      }))
+  }, [lanesBy, visible, config, byId, L])
+
+  // Arrastrar y soltar
+  const [drag, setDrag] = useState<string | null>(null)
+  const [over, setOver] = useState<{ lane: string; status: string; index: number } | null>(null)
+  const colRefs = useRef(new Map<string, HTMLDivElement>())
+  const onDragOver = (e: React.DragEvent, lane: string, status: string) => {
+    if (!drag) return
+    e.preventDefault()
+    const el = colRefs.current.get(lane + '|' + status)
+    const cards = [...(el?.querySelectorAll<HTMLElement>('.card:not(.dragging)') ?? [])]
+    let index = cards.length
+    for (let k = 0; k < cards.length; k++) {
+      const r = cards[k].getBoundingClientRect()
+      if (e.clientY < r.top + r.height / 2) {
+        index = k
+        break
+      }
+    }
+    if (!over || over.lane !== lane || over.status !== status || over.index !== index) setOver({ lane, status, index })
+  }
+  const onDrop = (lane: Lane, status: string) => {
+    if (!drag || !over) return
+    const list = lane.issues.filter((i) => i.status === status && i.id !== drag)
+    const rank = rankBetween(list[over.index - 1]?.rank, list[over.index]?.rank)
+    const p: Partial<Issue> = { status, rank }
+    if (lane.field && lane.field !== undefined) {
+      const cur = byId.get(drag)!
+      const v = lane.value || undefined
+      if (lane.field === 'priority' && v && cur.priority !== v) p.priority = v
+      if (lane.field === 'assignee' && cur.assignee !== v) p.assignee = v
+      if (lane.field === 'parent' && cur.parent !== v && !L.isSubtask(cur)) p.parent = v
+    }
+    const cur = byId.get(drag)!
+    if (cur.status === status) delete p.status
+    void patch(drag, p)
+    setDrag(null)
+    setOver(null)
+  }
+
+  const days = active?.end ? Math.ceil((Date.parse(active.end) - Date.parse(today())) / 86400e3) : null
+  const header = (
+    <div className="view-head">
+      <div>
+        <h1>{useSprint ? active!.name : 'Tablero Kanban'}</h1>
+        {useSprint && (
+          <p className="view-sub">
+            {active!.goal && (
+              <>
+                <I.target size={14} /> {active!.goal}
+                <span className="sep">·</span>
+              </>
+            )}
+            {fmtDate(active!.start)} – {fmtDate(active!.end)}
+            {days !== null && (
+              <span className={'pill-soft' + (days < 0 ? ' danger' : days <= 2 ? ' warn' : '')}>
+                {days < 0 ? `${-days} días de retraso` : days === 0 ? 'termina hoy' : `quedan ${days} días`}
+              </span>
+            )}
+          </p>
+        )}
+      </div>
+      <div className="view-actions">
+        <div className="seg" role="group" aria-label="Modo del tablero">
+          <button
+            type="button"
+            aria-pressed={mode === 'sprint'}
+            disabled={!active}
+            title={active ? '' : 'No hay sprint activo'}
+            onClick={() => setMode('sprint')}
+          >
+            Sprint activo
+          </button>
+          <button type="button" aria-pressed={mode === 'kanban' || !active} onClick={() => setMode('kanban')}>
+            Kanban
+          </button>
+        </div>
+        <label className="select-inline">
+          <span>Carriles</span>
+          <select value={lanesBy} onChange={(e) => setLanesBy(e.target.value as typeof lanesBy)} aria-label="Agrupar en carriles">
+            <option value="none">Ninguno</option>
+            <option value="epic">Épica</option>
+            <option value="assignee">Persona</option>
+            <option value="priority">Prioridad</option>
+          </select>
+        </label>
+        {useSprint && (
+          <button type="button" className="btn" onClick={() => setCompleting(active!)}>
+            Completar sprint
+          </button>
+        )}
+      </div>
+    </div>
+  )
+  return (
+    <div className="view board-view">
+      {header}
+      <FilterBar q={q} setQ={setQ} count={visible.length} />
+      {!visible.length && !q && useSprint ? (
+        <Empty icon={<I.sprint size={28} />} title="El sprint está vacío">
+          <p>Añade issues desde el backlog arrastrándolas al sprint.</p>
+          <a
+            className="btn"
+            href="/backlog"
+            onClick={(e) => (e.preventDefault(), history.pushState(null, '', '/backlog'), dispatchEvent(new PopStateEvent('popstate')))}
+          >
+            Ir al backlog
+          </a>
+        </Empty>
+      ) : (
+        <div className="board-scroll" onDragEnd={() => (setDrag(null), setOver(null))}>
+          <div className="board" style={{ '--cols': config.statuses.length } as React.CSSProperties}>
+            <div className="board-head">
+              {config.statuses.map((s) => {
+                const n = visible.filter((i) => i.status === s.id).length
+                const over = s.wip && n > s.wip
+                return (
+                  <div key={s.id} className={'col-head' + (over ? ' over' : '')} style={{ '--c': s.color ?? '#8590a2' } as React.CSSProperties}>
+                    <span className="col-dot" />
+                    <span className="col-name">{s.name}</span>
+                    <span className="col-count">
+                      {n}
+                      {s.wip ? ` / ${s.wip}` : ''}
+                    </span>
+                    {over && <span className="badge danger">WIP</span>}
+                  </div>
+                )
+              })}
+            </div>
+            {lanes.map((lane) => {
+              const closed = collapsed.includes(lane.key)
+              return (
+                <section key={lane.key} className="lane">
+                  {lane.title && (
+                    <button
+                      type="button"
+                      className="lane-head"
+                      onClick={() => setCollapsed(closed ? collapsed.filter((k) => k !== lane.key) : [...collapsed, lane.key])}
+                      aria-expanded={!closed}
+                    >
+                      {closed ? <I.chevronRight size={14} /> : <I.chevronDown size={14} />}
+                      {lane.title}
+                      <span className="muted small">{lane.issues.length} issues</span>
+                    </button>
+                  )}
+                  {!closed && (
+                    <div className="lane-cols">
+                      {config.statuses.map((s) => {
+                        const list = lane.issues.filter((i) => i.status === s.id)
+                        const isOver = over?.lane === lane.key && over.status === s.id
+                        return (
+                          <div
+                            key={s.id}
+                            ref={(el) => {
+                              if (el) colRefs.current.set(lane.key + '|' + s.id, el)
+                            }}
+                            className={'col' + (isOver ? ' drop' : '')}
+                            onDragOver={(e) => onDragOver(e, lane.key, s.id)}
+                            onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setOver(null)}
+                            onDrop={(e) => (e.preventDefault(), onDrop(lane, s.id))}
+                            aria-label={s.name}
+                          >
+                            {list.map((i, k) => (
+                              <div key={i.id}>
+                                {isOver && over.index === k && drag !== i.id && <div className="drop-line" />}
+                                <Card
+                                  issue={i}
+                                  selected={selected === i.id}
+                                  blocked={blocked.has(i.id)}
+                                  dragging={drag === i.id}
+                                  onOpen={(id) => setSelected(id, false)}
+                                  onDragStart={(e, id) => {
+                                    e.dataTransfer.effectAllowed = 'move'
+                                    e.dataTransfer.setData('text/plain', id)
+                                    setDrag(id)
+                                  }}
+                                />
+                              </div>
+                            ))}
+                            {isOver && over.index >= list.filter((i) => i.id !== drag).length && <div className="drop-line" />}
+                            {s.category !== 'done' && (
+                              <button
+                                type="button"
+                                className="col-add"
+                                onClick={() =>
+                                  onCreate({
+                                    status: s.id,
+                                    sprint: useSprint ? active!.id : undefined,
+                                    ...(lane.field && lane.value ? { [lane.field]: lane.value } : {}),
+                                  })
+                                }
+                              >
+                                <I.plus size={14} /> Crear
+                              </button>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                </section>
+              )
+            })}
+          </div>
+        </div>
+      )}
+      {completing && <CompleteSprint sprint={completing} onClose={() => setCompleting(null)} />}
+    </div>
+  )
+}
+
+export function CompleteSprint({ sprint, onClose }: { sprint: Sprint; onClose: () => void }) {
+  const P = useProject()
+  const L = useLookups()
+  const { go } = useRouter()
+  const scope = P.issues.filter((i) => i.sprint === sprint.id)
+  const done = scope.filter((i) => L.category(i.status) === 'done')
+  const pending = scope.length - done.length
+  const planned = P.sprints.filter((s) => s.state === 'planned')
+  const [moveTo, setMoveTo] = useState(planned[0]?.id ?? '')
+  const [newSprint, setNewSprint] = useState(!planned.length)
+  return (
+    <Modal
+      title={'Completar ' + sprint.name}
+      width={480}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            Cancelar
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={async () => {
+              let target = newSprint ? undefined : moveTo || undefined
+              if (pending && newSprint) target = (await P.run(() => api<Sprint>('sprints', 'POST', {})))?.id
+              const ok = await P.run(() => api('sprints/' + sprint.id + '/complete', 'POST', { moveTo: target }), sprint.name + ' completado.')
+              if (ok) {
+                onClose()
+                go('/reports')
+              }
+            }}
+          >
+            Completar sprint
+          </button>
+        </>
+      }
+    >
+      <div className="complete-summary">
+        <div className="stat-tile">
+          <span className="stat-n">{done.length}</span>
+          <span>issues hechas</span>
+        </div>
+        <div className="stat-tile">
+          <span className="stat-n">{pending}</span>
+          <span>sin terminar</span>
+        </div>
+        <div className="stat-tile">
+          <span className="stat-n">{done.reduce((n, i) => n + (i.points ?? 0), 0)}</span>
+          <span>puntos completados</span>
+        </div>
+      </div>
+      {pending > 0 && (
+        <fieldset className="radio-list">
+          <legend>¿A dónde van las {pending} issues sin terminar?</legend>
+          {planned.map((s) => (
+            <label key={s.id}>
+              <input type="radio" name="moveTo" checked={!newSprint && moveTo === s.id} onChange={() => (setMoveTo(s.id), setNewSprint(false))} /> {s.name}
+            </label>
+          ))}
+          <label>
+            <input type="radio" name="moveTo" checked={newSprint} onChange={() => setNewSprint(true)} /> Un sprint nuevo
+          </label>
+          <label>
+            <input type="radio" name="moveTo" checked={!newSprint && moveTo === ''} onChange={() => (setMoveTo(''), setNewSprint(false))} /> Backlog
+          </label>
+        </fieldset>
+      )}
+    </Modal>
+  )
+}

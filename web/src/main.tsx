@@ -1,0 +1,477 @@
+import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import './app.css'
+import { api } from './api'
+import { CreateIssue } from './create'
+import { I } from './icons'
+import { IssueView } from './issue'
+import { ProjectProvider, Router, Toasts, useLocalStorage, useLookups, useParam, useProject, useRouter, useToast } from './state'
+import { Avatar, Kbd, Modal, Popover, Progress, ToastRegion, TypeIcon } from './ui'
+import { Activity } from './views/Activity'
+import { Backlog } from './views/Backlog'
+import { Board } from './views/Board'
+import { Issues } from './views/Issues'
+import { Launcher } from './views/Launcher'
+import { Reports } from './views/Reports'
+import { Roadmap } from './views/Roadmap'
+import { Settings } from './views/Settings'
+import type { Issue } from '../../src/types'
+
+// Tema antes del primer render
+try {
+  const t = localStorage.getItem('neco-theme')
+  if (t === 'dark' || (!t && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.theme = 'dark'
+} catch {}
+
+const NAV = [
+  ['/board', 'Tablero', I.board, 'b'],
+  ['/backlog', 'Backlog', I.backlog, 'l'],
+  ['/issues', 'Issues', I.list, 'i'],
+  ['/roadmap', 'Roadmap', I.roadmap, 'r'],
+  ['/reports', 'Informes', I.chart, 'm'],
+  ['/activity', 'Actividad', I.activity, 'a'],
+] as const
+
+function Shell() {
+  const P = useProject()
+  const { route, go } = useRouter()
+  const [selected, setSelected] = useParam('selected')
+  const [create, setCreate] = useState<Partial<Issue> | null>(null)
+  const [palette, setPalette] = useState(false)
+  const [help, setHelp] = useState(false)
+  const [collapsed, setCollapsed] = useLocalStorage('neco-sidebar', false)
+  const [theme, setTheme] = useState(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
+  const toggleTheme = useCallback(() => {
+    const t = theme === 'dark' ? 'light' : 'dark'
+    document.documentElement.dataset.theme = t
+    localStorage.setItem('neco-theme', t)
+    setTheme(t)
+  }, [theme])
+  const path = route.path === '/' ? '/board' : route.path
+  useEffect(() => {
+    if (route.path === '/') go('/board', true)
+  }, [route.path, go])
+  useEffect(() => {
+    document.title = P.config.name + ' · Necodemicon'
+  }, [P.config.name])
+  // Referencias a issues dentro del Markdown
+  useEffect(() => {
+    const on = (e: Event) => setSelected((e as CustomEvent<string>).detail, false)
+    addEventListener('neco:open-issue', on)
+    return () => removeEventListener('neco:open-issue', on)
+  }, [setSelected])
+
+  // Atajos de teclado
+  const pending = useRef('')
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement
+      const typing = t.closest('input, textarea, select, [contenteditable=true]') || document.querySelector('.modal')
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setPalette(true)
+        return
+      }
+      if (typing || e.ctrlKey || e.metaKey || e.altKey) return
+      if (pending.current === 'g') {
+        pending.current = ''
+        const n = NAV.find((x) => x[3] === e.key)
+        if (n) go(n[0])
+        if (e.key === 's') go('/settings')
+        return
+      }
+      if (e.key === 'g') {
+        pending.current = 'g'
+        setTimeout(() => (pending.current = ''), 1200)
+      } else if (e.key === 'c') {
+        e.preventDefault()
+        setCreate({})
+      } else if (e.key === '/') {
+        const input = document.querySelector<HTMLInputElement>('[data-filter-input]')
+        if (input) (e.preventDefault(), input.focus())
+      } else if (e.key === '?') setHelp(true)
+      else if (e.key === 'Escape' && selected) setSelected(null)
+    }
+    addEventListener('keydown', key)
+    return () => removeEventListener('keydown', key)
+  }, [go, selected, setSelected])
+
+  const active = P.sprints.find((s) => s.state === 'active')
+  const L = useLookups()
+  const sprintIssues = active ? P.issues.filter((i) => i.sprint === active.id) : []
+  const view = (() => {
+    if (path.startsWith('/issue/')) return <IssueView id={decodeURIComponent(path.slice(7))} mode="page" />
+    if (path.startsWith('/settings')) return <Settings tab={path.split('/')[2] ?? 'general'} />
+    switch (path) {
+      case '/backlog':
+        return <Backlog onCreate={setCreate} />
+      case '/issues':
+        return <Issues />
+      case '/roadmap':
+        return <Roadmap onCreate={setCreate} />
+      case '/reports':
+        return <Reports />
+      case '/activity':
+        return <Activity />
+      case '/projects':
+        return <Launcher embedded />
+      default:
+        return <Board onCreate={setCreate} />
+    }
+  })()
+  return (
+    <div className={'app' + (collapsed ? ' collapsed' : '') + (selected && !path.startsWith('/issue/') ? ' with-panel' : '')}>
+      <aside className="sidebar">
+        <button type="button" className="project-switch" onClick={() => go('/projects')} title="Cambiar de proyecto">
+          <span className="project-icon">{P.config.key.slice(0, 2)}</span>
+          {!collapsed && (
+            <span className="grow">
+              <strong>{P.config.name}</strong>
+              <small>Proyecto de software</small>
+            </span>
+          )}
+        </button>
+        <nav aria-label="Vistas">
+          {NAV.map(([href, label, Icon, k]) => (
+            <a
+              key={href}
+              href={href}
+              aria-current={path === href ? 'page' : undefined}
+              onClick={(e) => {
+                if (e.ctrlKey || e.metaKey) return
+                e.preventDefault()
+                const q = new URLSearchParams(location.search).get('q')
+                go(href + (q && ['/board', '/backlog', '/issues'].includes(href) ? '?q=' + encodeURIComponent(q) : ''))
+              }}
+              title={collapsed ? label : `${label} (g ${k})`}
+            >
+              <Icon size={18} />
+              {!collapsed && <span>{label}</span>}
+            </a>
+          ))}
+        </nav>
+        {active && !collapsed && (
+          <button type="button" className="sprint-mini" onClick={() => go('/board')}>
+            <span className="muted small">Sprint activo</span>
+            <strong>{active.name}</strong>
+            <Progress done={sprintIssues.filter((i) => L.category(i.status) === 'done').length} total={sprintIssues.length} />
+          </button>
+        )}
+        <div className="sidebar-foot">
+          <GitButton collapsed={collapsed} />
+          <a
+            href="/settings"
+            aria-current={path.startsWith('/settings') ? 'page' : undefined}
+            onClick={(e) => (e.preventDefault(), go('/settings'))}
+            className="foot-link"
+            title="Ajustes (g s)"
+          >
+            <I.settings size={18} />
+            {!collapsed && <span>Ajustes</span>}
+          </a>
+          <div className="foot-row">
+            <button
+              type="button"
+              className="icon-button"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? 'Tema claro' : 'Tema oscuro'}
+              title={theme === 'dark' ? 'Tema claro' : 'Tema oscuro'}
+            >
+              {theme === 'dark' ? <I.sun /> : <I.moon />}
+            </button>
+            <button type="button" className="icon-button" onClick={() => setHelp(true)} aria-label="Atajos de teclado" title="Atajos (?)">
+              <I.keyboard />
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              onClick={() => setCollapsed(!collapsed)}
+              aria-label={collapsed ? 'Expandir menú' : 'Contraer menú'}
+              title={collapsed ? 'Expandir menú' : 'Contraer menú'}
+            >
+              {collapsed ? <I.chevronRight /> : <I.chevronLeft />}
+            </button>
+            {!collapsed && <span className="grow" />}
+            {!collapsed && (
+              <span title={'Tú: ' + P.user}>
+                <Avatar id={P.me} size={26} />
+              </span>
+            )}
+          </div>
+        </div>
+      </aside>
+      <div className="main">
+        <header className="topbar">
+          <button type="button" className="search-trigger" onClick={() => setPalette(true)}>
+            <I.search size={16} />
+            <span>Buscar issues, vistas y acciones…</span>
+            <Kbd>Ctrl K</Kbd>
+          </button>
+          <button type="button" className="btn btn-primary" onClick={() => setCreate({})}>
+            <I.plus size={16} /> Crear
+          </button>
+        </header>
+        <div className="content">
+          {view}
+          {selected && !path.startsWith('/issue/') && (
+            <div className="side-panel" role="complementary" aria-label={'Issue ' + selected}>
+              <IssueView key={selected} id={selected} mode="panel" onClose={() => setSelected(null)} />
+            </div>
+          )}
+        </div>
+      </div>
+      {create && <CreateIssue defaults={create} onClose={() => setCreate(null)} />}
+      {palette && <Palette onClose={() => setPalette(false)} onCreate={() => (setPalette(false), setCreate({}))} toggleTheme={toggleTheme} />}
+      {help && <Shortcuts onClose={() => setHelp(false)} />}
+      <ToastRegion />
+    </div>
+  )
+}
+
+function GitButton({ collapsed }: { collapsed: boolean }) {
+  const P = useProject()
+  const { toast } = useToast()
+  const { go } = useRouter()
+  const [el, setEl] = useState<HTMLElement | null>(null)
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState('')
+  const g = P.git
+  if (!g) return null
+  const act = async (action: string) => {
+    setBusy(action)
+    try {
+      const r = await api<{ output: string }>('git', 'POST', { action, message: msg })
+      toast(r.output || 'Hecho.')
+      setMsg('')
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    } finally {
+      setBusy('')
+      void P.reloadGit()
+      void P.reload()
+    }
+  }
+  const n = g.changes.length
+  return (
+    <>
+      <button type="button" className="foot-link git-link" onClick={(e) => setEl(e.currentTarget)} title="Git">
+        <I.git size={18} />
+        {!collapsed && <span className="grow ellipsis">{g.repo ? g.branch : 'Sin Git'}</span>}
+        {g.repo && (n > 0 || g.ahead > 0 || g.behind > 0) && (
+          <span className="git-badge">
+            {n > 0 && <span title={n + ' cambios sin guardar'}>●{n}</span>}
+            {g.ahead > 0 && <span title={g.ahead + ' por enviar'}>↑{g.ahead}</span>}
+            {g.behind > 0 && <span title={g.behind + ' por recibir'}>↓{g.behind}</span>}
+          </span>
+        )}
+      </button>
+      {el && (
+        <Popover anchor={el} onClose={() => setEl(null)} width={340}>
+          <div className="git-pop">
+            {!g.repo ? (
+              <>
+                <p>La carpeta no está en un repositorio Git.</p>
+                <button type="button" className="btn btn-primary" onClick={() => void act('init')}>
+                  Inicializar Git
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="git-head">
+                  <I.git size={16} /> <strong className="mono">{g.branch}</strong>
+                  <span className="muted small">{g.upstream ? `↑${g.ahead} ↓${g.behind}` : g.remote ? 'sin rama remota' : 'sin remoto'}</span>
+                </div>
+                {n > 0 ? (
+                  <>
+                    <ul className="git-changes">
+                      {g.changes.slice(0, 8).map((c) => (
+                        <li key={c.path}>
+                          <span className={'git-state s-' + c.state.replace('?', 'u')}>{c.state}</span> <span className="mono ellipsis">{c.path}</span>
+                        </li>
+                      ))}
+                      {n > 8 && <li className="muted small">y {n - 8} más…</li>}
+                    </ul>
+                    <textarea
+                      rows={2}
+                      value={msg}
+                      onChange={(e) => setMsg(e.target.value)}
+                      placeholder="Mensaje del commit (opcional)"
+                      aria-label="Mensaje del commit"
+                    />
+                  </>
+                ) : (
+                  <p className="muted small">Sin cambios locales.</p>
+                )}
+                <div className="git-actions">
+                  <button type="button" className="btn btn-sm" disabled={!n || !!busy} onClick={() => void act('commit')}>
+                    {busy === 'commit' ? '…' : 'Commit'}
+                  </button>
+                  <button type="button" className="btn btn-sm" disabled={!g.upstream || !!busy} onClick={() => void act('pull')}>
+                    {busy === 'pull' ? '…' : 'Pull'}
+                  </button>
+                  <button type="button" className="btn btn-sm" disabled={!g.remote || !!busy} onClick={() => void act('push')}>
+                    {busy === 'push' ? '…' : 'Push'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    disabled={!!busy || (!n && !g.remote)}
+                    onClick={() => void act('sync')}
+                    title="Commit + pull + push"
+                  >
+                    <I.sync size={14} /> {busy === 'sync' ? 'Sincronizando…' : 'Sincronizar'}
+                  </button>
+                </div>
+                {!g.remote && (
+                  <button type="button" className="link small" onClick={() => (setEl(null), go('/settings/git'))}>
+                    Conectar con GitHub…
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </Popover>
+      )}
+    </>
+  )
+}
+
+function Palette({ onClose, onCreate, toggleTheme }: { onClose: () => void; onCreate: () => void; toggleTheme: () => void }) {
+  const P = useProject()
+  const { go } = useRouter()
+  const [, setSelected] = useParam('selected')
+  const [q, setQ] = useState('')
+  const [active, setActive] = useState(0)
+  const n = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  const items = useMemo(() => {
+    const cmds = [
+      { label: 'Crear issue', hint: 'C', icon: <I.plus size={16} />, run: onCreate },
+      ...NAV.map(([href, label, Icon, k]) => ({ label: 'Ir a ' + label, hint: 'G ' + k.toUpperCase(), icon: <Icon size={16} />, run: () => go(href) })),
+      { label: 'Ir a Ajustes', hint: 'G S', icon: <I.settings size={16} />, run: () => go('/settings') },
+      { label: 'Cambiar de proyecto', icon: <I.folderOpen size={16} />, run: () => go('/projects') },
+      { label: 'Cambiar tema claro/oscuro', icon: <I.moon size={16} />, run: toggleTheme },
+      ...P.config.views.map((v) => ({
+        label: 'Vista: ' + v.name,
+        hint: v.query,
+        icon: <I.eye size={16} />,
+        run: () => go('/issues?q=' + encodeURIComponent(v.query)),
+      })),
+    ]
+    const issues = P.issues.map((i) => ({ label: i.title, key: i.id, icon: <TypeIcon id={i.type} />, run: () => setSelected(i.id, false), hint: i.id }))
+    if (!q.trim())
+      return [
+        ...cmds.slice(0, 9),
+        ...[...P.issues]
+          .sort((a, b) => b.updated.localeCompare(a.updated))
+          .slice(0, 6)
+          .map((i) => ({ label: i.title, key: i.id, icon: <TypeIcon id={i.type} />, run: () => setSelected(i.id, false), hint: i.id })),
+      ]
+    const t = n(q.trim())
+    const exact = issues.filter((i) => n(i.key) === t)
+    return [
+      ...exact,
+      ...issues.filter((i) => !exact.includes(i) && n(i.key + ' ' + i.label).includes(t)).slice(0, 30),
+      ...cmds.filter((c) => n(c.label).includes(t)),
+    ]
+  }, [q, P, go, onCreate, toggleTheme, setSelected])
+  useEffect(() => setActive(0), [q])
+  return (
+    <Modal title="Buscar" onClose={onClose} width={620} className="palette">
+      <input
+        autoFocus
+        className="palette-input"
+        placeholder="Escribe una clave (LUDO-12), un título o una acción…"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown') (e.preventDefault(), setActive((a) => Math.min(items.length - 1, a + 1)))
+          if (e.key === 'ArrowUp') (e.preventDefault(), setActive((a) => Math.max(0, a - 1)))
+          if (e.key === 'Enter' && items[active]) (e.preventDefault(), onClose(), items[active].run())
+        }}
+        aria-label="Buscar"
+      />
+      <div className="palette-list" role="listbox">
+        {items.map((it, i) => (
+          <button
+            key={i}
+            type="button"
+            role="option"
+            aria-selected={i === active}
+            className={'picker-item' + (i === active ? ' active' : '')}
+            onMouseEnter={() => setActive(i)}
+            onClick={() => (onClose(), it.run())}
+          >
+            {it.icon}
+            <span className="picker-label">{it.label}</span>
+            {it.hint && <span className="picker-hint mono">{it.hint}</span>}
+          </button>
+        ))}
+        {!items.length && <div className="picker-empty">Sin resultados</div>}
+      </div>
+    </Modal>
+  )
+}
+
+function Shortcuts({ onClose }: { onClose: () => void }) {
+  const rows: [string, string][] = [
+    ['Ctrl K', 'Buscar issues y acciones'],
+    ['C', 'Crear issue'],
+    ['/', 'Filtrar la vista actual'],
+    ['G B', 'Ir al tablero'],
+    ['G L', 'Ir al backlog'],
+    ['G I', 'Ir a la lista de issues'],
+    ['G R', 'Ir al roadmap'],
+    ['G M', 'Ir a informes'],
+    ['G A', 'Ir a actividad'],
+    ['G S', 'Ir a ajustes'],
+    ['Esc', 'Cerrar el panel o el diálogo'],
+    ['Ctrl Enter', 'Guardar descripción o comentario'],
+    ['?', 'Mostrar esta ayuda'],
+  ]
+  return (
+    <Modal title="Atajos de teclado" onClose={onClose} width={460}>
+      <table className="shortcuts">
+        <tbody>
+          {rows.map(([k, d]) => (
+            <tr key={k}>
+              <td>
+                {k.split(' ').map((x) => (
+                  <Kbd key={x}>{x}</Kbd>
+                ))}
+              </td>
+              <td>{d}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Modal>
+  )
+}
+
+function App() {
+  const { route } = useRouter()
+  const [missing, setMissing] = useState(false)
+  const onMissing = useCallback(() => setMissing(true), [])
+  if (missing || route.path === '/launcher')
+    return (
+      <>
+        <Launcher />
+        <ToastRegion />
+      </>
+    )
+  return (
+    <ProjectProvider onMissing={onMissing}>
+      <Shell />
+    </ProjectProvider>
+  )
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <Router>
+      <Toasts>
+        <App />
+      </Toasts>
+    </Router>
+  </StrictMode>,
+)

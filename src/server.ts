@@ -1,0 +1,298 @@
+import fs from 'node:fs'
+import http from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { fail, Problem } from './config.js'
+import { createDemo } from './demo.js'
+import { fileLog, gitAction, gitStatus } from './git.js'
+import { stats } from './stats.js'
+import { initProject, isProject, mimeOf, Project, whoami } from './store.js'
+
+const home = () => process.env.NECO_HOME || path.join(os.homedir(), '.necodemicon')
+const recentFile = () => path.join(home(), 'recent.json')
+export function recentProjects(): { path: string; name: string; opened: string }[] {
+  try {
+    const list = JSON.parse(fs.readFileSync(recentFile(), 'utf8'))
+    return Array.isArray(list) ? list.filter((r) => r && typeof r.path === 'string' && isProject(r.path)) : []
+  } catch {
+    return []
+  }
+}
+function remember(p: Project) {
+  const list = recentProjects().filter((r) => path.resolve(r.path) !== p.root)
+  list.unshift({ path: p.root, name: p.config().name, opened: new Date().toISOString() })
+  fs.mkdirSync(home(), { recursive: true })
+  fs.writeFileSync(recentFile(), JSON.stringify(list.slice(0, 15), null, 2))
+}
+
+/** Servidor local: API JSON, eventos de cambios (SSE) y la interfaz web. */
+export function createServer(o: { root?: string; assets?: string } = {}) {
+  let project: Project | undefined = o.root && isProject(o.root) ? new Project(o.root) : undefined
+  if (project) remember(project)
+  const assets = o.assets ?? fileURLToPath(new URL('./web/', import.meta.url))
+  const clients = new Set<http.ServerResponse>()
+  let watcher: fs.FSWatcher | undefined
+  let pending: NodeJS.Timeout | undefined
+  const changed = new Set<string>()
+  const broadcast = (event: string, data: unknown) => {
+    for (const c of clients) c.write('event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n')
+  }
+  const watch = () => {
+    watcher?.close()
+    watcher = undefined
+    if (!project) return
+    try {
+      watcher = fs.watch(project.root, { recursive: true }, (_e, f) => {
+        const name = String(f ?? '')
+          .split(path.sep)
+          .join('/')
+        if (!name || name.startsWith('.git/') || name === '.git' || name.includes('node_modules') || name.endsWith('.tmp')) return
+        changed.add(name)
+        clearTimeout(pending)
+        pending = setTimeout(() => {
+          broadcast('change', [...changed])
+          changed.clear()
+        }, 120)
+      })
+      watcher.on('error', () => {})
+    } catch {
+      // Sin vigilancia recursiva: la interfaz recarga tras cada acción propia.
+    }
+  }
+  watch()
+  const open = (dir: string, create?: { name?: string; key?: string }) => {
+    const root = path.resolve(dir)
+    if (create) initProject(root, create)
+    project = new Project(root)
+    remember(project)
+    watch()
+    broadcast('project', { root })
+    return project
+  }
+  const need = () => project ?? fail(409, 'No hay ningún proyecto abierto.')
+
+  const server = http.createServer(async (req, res) => {
+    const send = (status: number, body: unknown) => {
+      res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
+      res.end(JSON.stringify(body))
+    }
+    try {
+      // Solo se aceptan peticiones locales (evita DNS rebinding y CSRF).
+      const host = (req.headers.host ?? '').replace(/:\d+$/, '')
+      if (!['127.0.0.1', 'localhost', '[::1]'].includes(host)) fail(403, 'Host no permitido.')
+      const origin = req.headers.origin
+      if (req.method !== 'GET' && req.method !== 'HEAD' && origin && !/^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(origin))
+        fail(403, 'Origen no permitido.')
+      const url = new URL(req.url ?? '/', 'http://localhost')
+      const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent)
+      const body = async () => {
+        const chunks: Buffer[] = []
+        let size = 0
+        for await (const c of req) {
+          size += (c as Buffer).length
+          if (size > 4 * 1024 * 1024) fail(413, 'Petición demasiado grande.')
+          chunks.push(c as Buffer)
+        }
+        const text = Buffer.concat(chunks).toString('utf8')
+        if (!text) return {}
+        try {
+          return JSON.parse(text)
+        } catch {
+          return fail(400, 'JSON inválido.')
+        }
+      }
+
+      if (parts[0] === 'api') {
+        const [, a, b, c, d] = parts
+        const m = req.method
+        // Eventos en vivo
+        if (a === 'events') {
+          res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' })
+          res.write('retry: 2000\n\n')
+          clients.add(res)
+          const ping = setInterval(() => res.write(': ping\n\n'), 25_000)
+          req.on('close', () => {
+            clearInterval(ping)
+            clients.delete(res)
+          })
+          return
+        }
+        // Selector de proyectos (estilo «abrir bóveda»)
+        if (a === 'launcher' && m === 'GET') return send(200, { current: project?.root ?? null, recent: recentProjects(), home: os.homedir(), user: whoami() })
+        if (a === 'browse' && m === 'GET') {
+          const dir = path.resolve(url.searchParams.get('path') || os.homedir())
+          let entries: fs.Dirent[] = []
+          try {
+            entries = fs.readdirSync(dir, { withFileTypes: true })
+          } catch {
+            fail(404, 'No se puede leer la carpeta.')
+          }
+          const roots =
+            process.platform === 'win32'
+              ? 'CDEFGHIJKLMNOPQRSTUVWXYZ'
+                  .split('')
+                  .map((l) => l + ':\\')
+                  .filter((r) => fs.existsSync(r))
+              : ['/']
+          return send(200, {
+            path: dir,
+            parent: path.dirname(dir) === dir ? null : path.dirname(dir),
+            isProject: isProject(dir),
+            roots,
+            dirs: entries
+              .filter((e) => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules')
+              .map((e) => ({ name: e.name, project: isProject(path.join(dir, e.name)) }))
+              .sort((x, y) => Number(y.project) - Number(x.project) || x.name.localeCompare(y.name)),
+          })
+        }
+        if (a === 'open' && m === 'POST') {
+          const { path: dir, create, name, key, demo } = await body()
+          if (typeof dir !== 'string' || !dir) fail(400, 'Indica una carpeta.')
+          if (demo) {
+            if (isProject(dir)) fail(409, 'Ya hay un proyecto en esa carpeta.')
+            createDemo(dir)
+          } else if (!create && !isProject(dir)) fail(404, 'Esa carpeta no es un proyecto. Puedes crearlo.')
+          const p = open(dir, create ? { name, key } : undefined)
+          return send(200, { root: p.root })
+        }
+
+        const p = need()
+        if (a === 'project' && m === 'GET') return send(200, { root: p.root, config: p.config(), me: p.me(), user: p.user })
+        if (a === 'config' && m === 'PUT') {
+          const { config, renames } = await body()
+          return send(200, p.saveConfig(config, renames))
+        }
+        if (a === 'issues') {
+          if (!b && m === 'GET') return send(200, p.issues())
+          if (!b && m === 'POST') return send(201, p.create(await body()))
+          if (b && !c && m === 'GET') return send(200, p.detail(b))
+          if (b && !c && m === 'PATCH') return send(200, p.update(b, await body()))
+          if (b && !c && m === 'DELETE') return send(200, p.remove(b))
+          if (b && c === 'comments') {
+            if (!d && m === 'POST') return send(201, p.addComment(b, (await body()).body))
+            if (d && m === 'PATCH') return send(200, p.editComment(b, d, (await body()).body))
+            if (d && m === 'DELETE') return send(200, p.deleteComment(b, d))
+          }
+          if (b && c === 'commits' && m === 'GET') return send(200, await fileLog(p.root, p.issue(b).file))
+          if (b && c === 'attachments' && d) {
+            if (m === 'GET' || m === 'HEAD') {
+              const file = p.attachmentPath(b, d)
+              const size = fs.statSync(file).size
+              const type = mimeOf(file)
+              const headers: Record<string, string | number> = {
+                'Content-Type': type,
+                'Accept-Ranges': 'bytes',
+                'Cache-Control': 'no-cache',
+                'X-Content-Type-Options': 'nosniff',
+                'Content-Security-Policy': "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox",
+                'Content-Disposition':
+                  (type.startsWith('image/svg') || !/^(image|video|audio)\/|^application\/pdf$|^text\/plain/.test(type) || url.searchParams.has('download')
+                    ? 'attachment'
+                    : 'inline') +
+                  "; filename*=UTF-8''" +
+                  encodeURIComponent(path.basename(file)),
+              }
+              const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '')
+              if (range && size) {
+                let start = range[1] ? Number(range[1]) : size - Number(range[2])
+                let end = range[1] && range[2] ? Number(range[2]) : size - 1
+                start = Math.max(0, start)
+                end = Math.min(end, size - 1)
+                if (start > end) {
+                  res.writeHead(416, { 'Content-Range': 'bytes */' + size })
+                  return res.end()
+                }
+                res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 })
+                if (m === 'HEAD') return res.end()
+                return fs.createReadStream(file, { start, end }).pipe(res)
+              }
+              res.writeHead(200, { ...headers, 'Content-Length': size })
+              if (m === 'HEAD') return res.end()
+              return fs.createReadStream(file).pipe(res)
+            }
+            if (m === 'PUT') {
+              const { file, name } = p.attachmentTarget(b, d)
+              const limit = 1024 * 1024 * 1024
+              let size = 0
+              const out = fs.createWriteStream(file, { flags: 'wx' })
+              try {
+                for await (const chunk of req) {
+                  size += (chunk as Buffer).length
+                  if (size > limit) fail(413, 'El archivo supera 1 GB.')
+                  if (!out.write(chunk)) await new Promise<void>((r) => out.once('drain', () => r()))
+                }
+                await new Promise<void>((r, j) => out.end((e?: Error | null) => (e ? j(e) : r())))
+              } catch (e) {
+                out.destroy()
+                fs.rmSync(file, { force: true })
+                throw e
+              }
+              return send(201, p.attached(b, name))
+            }
+            if (m === 'DELETE') return send(200, p.deleteAttachment(b, d))
+          }
+        }
+        if (a === 'sprints') {
+          if (!b && m === 'GET') return send(200, p.sprints())
+          if (!b && m === 'POST') return send(201, p.createSprint(await body()))
+          if (b && !c && m === 'PATCH') return send(200, p.updateSprint(b, await body()))
+          if (b && !c && m === 'DELETE') return send(200, p.deleteSprint(b))
+          if (b && c === 'start' && m === 'POST') return send(200, p.startSprint(b, await body()))
+          if (b && c === 'complete' && m === 'POST') return send(200, p.completeSprint(b, (await body()).moveTo))
+          if (b && c === 'history' && m === 'GET') return send(200, p.sprintLog(b))
+        }
+        if (a === 'templates') {
+          if (!b && m === 'GET') return send(200, p.templates())
+          if (m === 'PUT') return send(200, p.saveTemplate(await body(), b))
+          if (!b && m === 'POST') return send(201, p.saveTemplate(await body()))
+          if (b && m === 'DELETE') return send(200, p.deleteTemplate(b))
+        }
+        if (a === 'activity' && m === 'GET') return send(200, p.activity(Number(url.searchParams.get('limit')) || 200))
+        if (a === 'stats' && m === 'GET') return send(200, stats(p, url.searchParams.get('sprint') ?? undefined))
+        if (a === 'git') {
+          if (m === 'GET') return send(200, await gitStatus(p.root))
+          if (m === 'POST') {
+            const { action, message, remote } = await body()
+            return send(200, await gitAction(p.root, action, { message, remote }))
+          }
+        }
+        return fail(404, 'Ruta desconocida.')
+      }
+
+      // Interfaz web (aplicación de una sola página)
+      if (req.method !== 'GET' && req.method !== 'HEAD') fail(405, 'Método no permitido.')
+      let file = path.resolve(assets, '.' + url.pathname)
+      if (!file.startsWith(path.resolve(assets)) || !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) file = path.join(assets, 'index.html')
+      if (!fs.existsSync(file)) fail(500, 'Falta la interfaz compilada: ejecuta npm run build.')
+      const types: Record<string, string> = {
+        '.html': 'text/html; charset=utf-8',
+        '.js': 'text/javascript; charset=utf-8',
+        '.css': 'text/css; charset=utf-8',
+        '.svg': 'image/svg+xml',
+        '.png': 'image/png',
+        '.ico': 'image/x-icon',
+        '.woff2': 'font/woff2',
+      }
+      res.writeHead(200, {
+        'Content-Type': types[path.extname(file)] ?? 'application/octet-stream',
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': file.includes(path.sep + 'assets' + path.sep) ? 'public, max-age=31536000, immutable' : 'no-cache',
+        'Content-Security-Policy':
+          "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'",
+      })
+      if (req.method === 'HEAD') return res.end()
+      fs.createReadStream(file).pipe(res)
+    } catch (e) {
+      const status = e instanceof Problem ? e.status : 500
+      if (status === 500) console.error(e)
+      if (!res.headersSent) send(status, { error: (e as Error).message })
+      else res.end()
+    }
+  })
+  server.on('close', () => {
+    watcher?.close()
+    for (const c of clients) c.end()
+  })
+  return server
+}

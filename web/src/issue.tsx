@@ -1,0 +1,1090 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { api, attachmentUrl, upload } from './api'
+import { I } from './icons'
+import { fmtDate, fmtDateTime, relTime, today, useLookups, useProject, useRouter, useToast } from './state'
+import {
+  Avatar,
+  Empty,
+  LabelChip,
+  Markdown,
+  MarkdownEditor,
+  Menu,
+  MemberName,
+  Modal,
+  PickerButton,
+  PriorityIcon,
+  Progress,
+  StatusPill,
+  TypeIcon,
+  toggleTask,
+  useConfirm,
+  useOptions,
+  type Option,
+} from './ui'
+import type { Attachment, Comment, HistoryEntry, Issue, IssueDetail } from '../../src/types'
+
+const fieldNames: Record<string, string> = {
+  title: 'el título',
+  type: 'el tipo',
+  status: 'el estado',
+  priority: 'la prioridad',
+  assignee: 'la persona asignada',
+  reporter: 'el informador',
+  labels: 'las etiquetas',
+  sprint: 'el sprint',
+  parent: 'la issue padre',
+  points: 'los puntos',
+  start: 'la fecha de inicio',
+  due: 'la fecha de vencimiento',
+  links: 'los vínculos',
+  body: 'la descripción',
+  fields: 'los campos personalizados',
+}
+const linkNames: Record<string, string> = {
+  blocks: 'bloquea a',
+  'blocked-by': 'bloqueada por',
+  relates: 'relacionada con',
+  duplicates: 'duplica a',
+  'duplicated-by': 'duplicada por',
+}
+const sizeOf = (n: number) =>
+  n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(0) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(1) + ' GB'
+
+export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | 'page'; onClose?: () => void }) {
+  const P = useProject()
+  const { config, patch, run, byId, sprints } = P
+  const { toast } = useToast()
+  const { go } = useRouter()
+  const L = useLookups()
+  const opts = useOptions()
+  const [detail, setDetail] = useState<IssueDetail | null>(null)
+  const [error, setError] = useState('')
+  const [tab, setTab] = useState<'comments' | 'history' | 'all' | 'commits'>('comments')
+  const [confirm, confirmNode] = useConfirm()
+  const [uploads, setUploads] = useState<{ name: string; p: number }[]>([])
+  const [lightbox, setLightbox] = useState<number | null>(null)
+  const [linking, setLinking] = useState(false)
+  const [childTitle, setChildTitle] = useState<string | null>(null)
+  const load = useCallback(async () => {
+    try {
+      setDetail(await api<IssueDetail>('issues/' + encodeURIComponent(id)))
+      setError('')
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }, [id])
+  // Recarga cuando cambian los datos del proyecto (otra pestaña, editor externo, git pull)
+  useEffect(() => {
+    void load()
+  }, [load, P.version])
+
+  const issue = detail?.issue ?? byId.get(id)
+  const set = async (p: Partial<Issue>) => {
+    if (!issue) return
+    setDetail((d) => (d ? { ...d, issue: { ...d.issue, ...p } } : d))
+    await patch(issue.id, p)
+    await load()
+  }
+  const uploadFiles = async (files: File[]) => {
+    if (!issue) return []
+    const names: string[] = []
+    for (const f of files) {
+      const name =
+        f.name && f.name !== 'image.png'
+          ? f.name
+          : 'captura-' + new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19) + '.' + (f.type.split('/')[1] || 'png')
+      setUploads((u) => [...u, { name, p: 0 }])
+      try {
+        const r = await upload(issue.id, f, name, (p) => setUploads((u) => u.map((x) => (x.name === name ? { ...x, p } : x))))
+        names.push(r.name)
+      } catch (e) {
+        toast((e as Error).message, 'error')
+      } finally {
+        setUploads((u) => u.filter((x) => x.name !== name))
+      }
+    }
+    await load()
+    void P.reload()
+    return names
+  }
+  const mdFor = (names: string[]) =>
+    names.map((n) => {
+      const url = issue!.id + '/attachments/' + encodeURIComponent(n).replace(/%2F/g, '/')
+      return /\.(png|jpe?g|gif|webp|avif|svg)$/i.test(n) ? `![${n}](${url})` : `[${n}](${url})`
+    })
+
+  if (error)
+    return (
+      <div className={'issue-view ' + mode}>
+        <Empty icon={<I.search size={28} />} title="No se encuentra la issue">
+          <p>{error}</p>
+          {onClose && (
+            <button type="button" className="btn" onClick={onClose}>
+              Cerrar
+            </button>
+          )}
+        </Empty>
+      </div>
+    )
+  if (!issue)
+    return (
+      <div className={'issue-view ' + mode}>
+        <div className="spinner" />
+      </div>
+    )
+  const parent = issue.parent ? byId.get(issue.parent) : undefined
+  const done = L.category(issue.status) === 'done'
+  const childType = L.isEpic(issue) ? config.types.find((t) => !t.kind || t.kind === 'standard') : config.types.find((t) => t.kind === 'subtask')
+  const images = (detail?.attachments ?? []).filter((a) => a.kind === 'image')
+
+  return (
+    <div className={'issue-view ' + mode}>
+      <header className="iv-head">
+        <nav className="crumbs" aria-label="Ruta">
+          {parent && (
+            <>
+              <button type="button" className="crumb" onClick={() => go('/issue/' + parent.id)}>
+                <TypeIcon id={parent.type} size={14} /> {parent.id}
+              </button>
+              <I.chevronRight size={12} />
+            </>
+          )}
+          <PickerButton label="Cambiar tipo" className="crumb" options={opts.type} value={issue.type} onChange={(v) => set({ type: v })}>
+            <TypeIcon id={issue.type} size={14} />
+          </PickerButton>
+          <button
+            type="button"
+            className="crumb"
+            title="Copiar clave"
+            onClick={() => {
+              void navigator.clipboard?.writeText(issue.id)
+              toast(issue.id + ' copiado.')
+            }}
+          >
+            <span className={done ? 'strike' : ''}>{issue.id}</span>
+          </button>
+        </nav>
+        <div className="iv-actions">
+          <button
+            type="button"
+            className="icon-button"
+            title="Copiar enlace"
+            aria-label="Copiar enlace"
+            onClick={() => {
+              void navigator.clipboard?.writeText(location.origin + '/issue/' + issue.id)
+              toast('Enlace copiado.')
+            }}
+          >
+            <I.link />
+          </button>
+          {mode === 'panel' && (
+            <button
+              type="button"
+              className="icon-button"
+              title="Abrir a pantalla completa"
+              aria-label="Abrir a pantalla completa"
+              onClick={() => go('/issue/' + issue.id)}
+            >
+              <I.external />
+            </button>
+          )}
+          <Menu
+            items={[
+              {
+                label: 'Duplicar',
+                icon: <I.copy size={15} />,
+                run: async () => {
+                  const c = await P.create({ ...issue, title: issue.title + ' (copia)', status: config.statuses[0].id, links: [] })
+                  if (c) go('/issue/' + c.id)
+                },
+              },
+              {
+                label: 'Copiar ruta del archivo',
+                icon: <I.file size={15} />,
+                run: () => {
+                  void navigator.clipboard?.writeText(P.root + '/' + issue.file)
+                  toast('Ruta copiada: ' + issue.file)
+                },
+              },
+              {
+                label: 'Eliminar issue',
+                icon: <I.trash size={15} />,
+                danger: true,
+                run: async () => {
+                  if (!(await confirm(`Se borrará ${issue.id} con sus comentarios y adjuntos. Si usas Git, podrás recuperarla desde el historial.`))) return
+                  await run(() => api('issues/' + issue.id, 'DELETE'), issue.id + ' eliminada.')
+                  onClose ? onClose() : go('/board')
+                },
+              },
+            ]}
+          />
+          {onClose && (
+            <button type="button" className="icon-button" aria-label="Cerrar" title="Cerrar (Esc)" onClick={onClose}>
+              <I.close />
+            </button>
+          )}
+        </div>
+      </header>
+
+      <div className="iv-scroll">
+        <div className="iv-grid">
+          <main className="iv-main">
+            <TitleEditor value={issue.title} done={done} onSave={(title) => set({ title })} />
+            <div className="iv-quick">
+              <label className="btn btn-sm">
+                <I.paperclip size={14} /> Adjuntar
+                <input type="file" multiple hidden onChange={(e) => (void uploadFiles([...(e.target.files ?? [])]), (e.target.value = ''))} />
+              </label>
+              {childType && (
+                <button type="button" className="btn btn-sm" onClick={() => setChildTitle('')}>
+                  <I.layers size={14} /> {L.isEpic(issue) ? 'Añadir issue' : 'Añadir subtarea'}
+                </button>
+              )}
+              <button type="button" className="btn btn-sm" onClick={() => setLinking(true)}>
+                <I.link size={14} /> Vincular
+              </button>
+              <Recorder onDone={(f) => void uploadFiles([f])} />
+            </div>
+
+            <Description issue={issue} onSave={(body) => set({ body })} onUpload={async (f) => mdFor(await uploadFiles(f))} />
+
+            {(detail?.children.length || childTitle !== null) && (
+              <section className="iv-section">
+                <h3>
+                  {L.isEpic(issue) ? 'Issues de la épica' : 'Subtareas'}
+                  {detail && detail.children.length > 0 && (
+                    <Progress done={detail.children.filter((c) => L.category(c.status) === 'done').length} total={detail.children.length} />
+                  )}
+                </h3>
+                <ul className="mini-list">
+                  {detail?.children.map((c) => (
+                    <MiniRow key={c.id} issue={c} />
+                  ))}
+                </ul>
+                {childTitle !== null && (
+                  <form
+                    className="inline-create"
+                    onSubmit={async (e) => {
+                      e.preventDefault()
+                      if (!childTitle.trim()) return
+                      await P.create({ title: childTitle, type: childType!.id, parent: issue.id, sprint: L.isEpic(issue) ? undefined : issue.sprint })
+                      setChildTitle('')
+                      void load()
+                    }}
+                  >
+                    <TypeIcon id={childType!.id} />
+                    <input
+                      autoFocus
+                      value={childTitle}
+                      placeholder="¿Qué hay que hacer?"
+                      onChange={(e) => setChildTitle(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Escape' && setChildTitle(null)}
+                      aria-label="Título de la nueva issue hija"
+                    />
+                    <button className="btn btn-primary btn-sm">Crear</button>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setChildTitle(null)}>
+                      Cancelar
+                    </button>
+                  </form>
+                )}
+              </section>
+            )}
+
+            {(detail?.linked.length || linking) && (
+              <section className="iv-section">
+                <h3>Vínculos</h3>
+                {Object.entries((detail?.linked ?? []).reduce<Record<string, Issue[]>>((g, l) => ((g[l.type] ??= []).push(l.issue), g), {})).map(
+                  ([type, list]) => (
+                    <div key={type} className="link-group">
+                      <div className="muted small">{linkNames[type] ?? type}</div>
+                      <ul className="mini-list">
+                        {list.map((i) => (
+                          <MiniRow
+                            key={type + i.id}
+                            issue={i}
+                            onRemove={
+                              ['blocks', 'relates', 'duplicates'].includes(type) && issue.links.some((l) => l.id === i.id && l.type === type)
+                                ? () => set({ links: issue.links.filter((l) => !(l.id === i.id && l.type === type)) })
+                                : undefined
+                            }
+                          />
+                        ))}
+                      </ul>
+                    </div>
+                  ),
+                )}
+                {linking && <LinkForm issue={issue} onDone={() => setLinking(false)} onAdd={(l) => set({ links: [...issue.links, l] })} />}
+              </section>
+            )}
+
+            <section
+              className="iv-section attachments"
+              onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
+              onDrop={(e) => {
+                if (!e.dataTransfer.files.length) return
+                e.preventDefault()
+                void uploadFiles([...e.dataTransfer.files])
+              }}
+            >
+              <h3>Adjuntos {detail?.attachments.length ? <span className="count">{detail.attachments.length}</span> : null}</h3>
+              {!detail?.attachments.length && !uploads.length && <p className="drop-hint">Arrastra aquí imágenes, vídeos, audios o documentos.</p>}
+              <div className="att-grid">
+                {detail?.attachments.map((a) => (
+                  <AttachmentCard
+                    key={a.name}
+                    issue={issue.id}
+                    a={a}
+                    onOpen={() => setLightbox(images.indexOf(a))}
+                    onInsert={() => set({ body: (issue.body.trimEnd() + '\n\n' + mdFor([a.name])[0]).trim() })}
+                    onDelete={async () => {
+                      if (!(await confirm(`¿Borrar el adjunto «${a.name}»?`))) return
+                      await run(() => api(`issues/${issue.id}/attachments/${encodeURIComponent(a.name)}`, 'DELETE'))
+                      void load()
+                    }}
+                  />
+                ))}
+                {uploads.map((u) => (
+                  <div key={u.name} className="att-card uploading">
+                    <div className="att-thumb">
+                      <div className="spinner small" />
+                    </div>
+                    <div className="att-name">{u.name}</div>
+                    <div className="progress-bar">
+                      <span style={{ width: Math.round(u.p * 100) + '%' }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section className="iv-section activity">
+              <div className="tabs" role="tablist">
+                {(
+                  [
+                    ['comments', 'Comentarios', detail?.comments.length],
+                    ['history', 'Historial', detail?.history.length],
+                    ['all', 'Todo', undefined],
+                    ['commits', 'Commits', undefined],
+                  ] as const
+                ).map(([k, label, n]) => (
+                  <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
+                    {label}
+                    {n ? <span className="count">{n}</span> : null}
+                  </button>
+                ))}
+              </div>
+              {detail && tab !== 'commits' && (
+                <Activity issue={issue} detail={detail} tab={tab} reload={load} onUpload={async (f) => mdFor(await uploadFiles(f))} confirm={confirm} />
+              )}
+              {tab === 'commits' && <Commits id={issue.id} />}
+            </section>
+          </main>
+
+          <aside className="iv-side">
+            <div className="status-row">
+              <PickerButton label="Cambiar estado" className="status-button" options={opts.status} value={issue.status} onChange={(v) => set({ status: v })}>
+                <StatusPill id={issue.status} caret />
+              </PickerButton>
+              {done && issue.resolved && <span className="muted small">Resuelta {relTime(issue.resolved)}</span>}
+            </div>
+            <dl className="props">
+              <dt>Asignada</dt>
+              <dd>
+                <PickerButton
+                  label="Cambiar persona asignada"
+                  options={opts.member}
+                  value={issue.assignee ?? ''}
+                  onChange={(v) => set({ assignee: v || undefined })}
+                >
+                  <Avatar id={issue.assignee} size={22} /> <MemberName id={issue.assignee} />
+                </PickerButton>
+                {issue.assignee !== P.me && (
+                  <button type="button" className="link small" onClick={() => set({ assignee: P.me })}>
+                    Asignarme
+                  </button>
+                )}
+              </dd>
+              <dt>Prioridad</dt>
+              <dd>
+                <PickerButton label="Cambiar prioridad" options={opts.priority} value={issue.priority} onChange={(v) => set({ priority: v })}>
+                  <PriorityIcon id={issue.priority} /> {L.priority.get(issue.priority)?.name ?? issue.priority}
+                </PickerButton>
+              </dd>
+              <dt>Tipo</dt>
+              <dd>
+                <PickerButton label="Cambiar tipo" options={opts.type} value={issue.type} onChange={(v) => set({ type: v })}>
+                  <TypeIcon id={issue.type} /> {L.type.get(issue.type)?.name ?? issue.type}
+                </PickerButton>
+              </dd>
+              {!L.isEpic(issue) && (
+                <>
+                  <dt>Sprint</dt>
+                  <dd>
+                    <PickerButton label="Cambiar sprint" options={opts.sprint} value={issue.sprint ?? ''} onChange={(v) => set({ sprint: v || undefined })}>
+                      {issue.sprint ? (
+                        <>
+                          <I.sprint size={15} /> {sprints.find((s) => s.id === issue.sprint)?.name ?? issue.sprint}
+                        </>
+                      ) : (
+                        <span className="muted">Backlog</span>
+                      )}
+                    </PickerButton>
+                  </dd>
+                  <dt>{L.isSubtask(issue) ? 'Padre' : 'Épica / padre'}</dt>
+                  <dd>
+                    <ParentPicker issue={issue} onChange={(v) => set({ parent: v || undefined })} />
+                  </dd>
+                </>
+              )}
+              <dt>Etiquetas</dt>
+              <dd className="labels-dd">
+                {issue.labels.map((l) => (
+                  <LabelChip key={l} id={l} onRemove={() => set({ labels: issue.labels.filter((x) => x !== l) })} />
+                ))}
+                <PickerButton
+                  label="Añadir etiqueta"
+                  className="icon-button tiny"
+                  multi
+                  options={[...new Set([...config.labels.map((l) => l.id), ...P.issues.flatMap((i) => i.labels)])].map((l) => ({
+                    value: l,
+                    label: l,
+                    icon: <span className="dot" style={{ background: L.label.get(l)?.color ?? '#8590a2' }} />,
+                  }))}
+                  value={issue.labels}
+                  onChange={(v) => set({ labels: issue.labels.includes(v) ? issue.labels.filter((x) => x !== v) : [...issue.labels, v] })}
+                  create={(q) => set({ labels: [...issue.labels, q.toLowerCase().replace(/\s+/g, '-')] })}
+                >
+                  <I.plus size={14} />
+                </PickerButton>
+              </dd>
+              <dt>Puntos</dt>
+              <dd>
+                <PickerButton
+                  label="Cambiar puntos"
+                  options={[{ value: '', label: 'Sin estimar' }, ...opts.points]}
+                  value={issue.points === undefined ? '' : String(issue.points)}
+                  onChange={(v) => set({ points: v === '' ? undefined : Number(v) })}
+                  create={(q) => !isNaN(Number(q)) && set({ points: Number(q) })}
+                >
+                  {issue.points ?? <span className="muted">Sin estimar</span>}
+                </PickerButton>
+              </dd>
+              <dt>Inicio</dt>
+              <dd>
+                <DateField value={issue.start} onChange={(v) => set({ start: v })} label="Fecha de inicio" />
+              </dd>
+              <dt>Vence</dt>
+              <dd>
+                <DateField
+                  value={issue.due}
+                  onChange={(v) => set({ due: v })}
+                  label="Fecha de vencimiento"
+                  overdue={!done && !!issue.due && issue.due < today()}
+                />
+              </dd>
+              {config.fields.map((f) => (
+                <FieldRow
+                  key={f.id}
+                  f={f}
+                  value={issue.fields[f.id]}
+                  onChange={(v) => set({ fields: { ...issue.fields, [f.id]: v === '' ? undefined : v } })}
+                />
+              ))}
+              <dt>Informador</dt>
+              <dd>
+                <PickerButton label="Cambiar informador" options={opts.member.slice(1)} value={issue.reporter ?? ''} onChange={(v) => set({ reporter: v })}>
+                  <Avatar id={issue.reporter} size={22} /> <MemberName id={issue.reporter} />
+                </PickerButton>
+              </dd>
+            </dl>
+            <div className="meta muted small">
+              <div>Creada {fmtDateTime(issue.created)}</div>
+              <div>Actualizada {relTime(issue.updated)}</div>
+              <div className="mono file-path" title={issue.file}>
+                <I.file size={12} /> {issue.file}
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+      {lightbox !== null && lightbox >= 0 && images.length > 0 && (
+        <Lightbox issue={issue.id} images={images} index={lightbox} onClose={() => setLightbox(null)} onIndex={setLightbox} />
+      )}
+      {confirmNode}
+    </div>
+  )
+}
+
+function TitleEditor({ value, done, onSave }: { value: string; done: boolean; onSave: (v: string) => void }) {
+  const [v, setV] = useState(value)
+  const [editing, setEditing] = useState(false)
+  useEffect(() => setV(value), [value])
+  const ref = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    const t = ref.current
+    if (t) ((t.style.height = 'auto'), (t.style.height = t.scrollHeight + 'px'))
+  }, [v, editing])
+  const commit = () => {
+    setEditing(false)
+    if (v.trim() && v.trim() !== value) onSave(v.trim())
+    else setV(value)
+  }
+  return (
+    <textarea
+      ref={ref}
+      className={'iv-title' + (done ? ' done' : '')}
+      value={v}
+      rows={1}
+      aria-label="Título"
+      onFocus={() => setEditing(true)}
+      onChange={(e) => setV(e.target.value.replace(/\n/g, ''))}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') (e.preventDefault(), e.currentTarget.blur())
+        if (e.key === 'Escape') (e.preventDefault(), e.stopPropagation(), setV(value), setTimeout(() => ref.current?.blur()))
+      }}
+    />
+  )
+}
+
+function Description({ issue, onSave, onUpload }: { issue: Issue; onSave: (b: string) => Promise<void>; onUpload: (f: File[]) => Promise<string[]> }) {
+  const [edit, setEdit] = useState<string | null>(null)
+  const save = async () => {
+    if (edit === null) return
+    if (edit !== issue.body) await onSave(edit)
+    setEdit(null)
+  }
+  return (
+    <section className="iv-section">
+      <h3>
+        Descripción
+        {issue.checklist.total > 0 && <Progress {...issue.checklist} />}
+        {edit === null && issue.body.trim() && (
+          <button
+            type="button"
+            className="icon-button tiny push"
+            title="Editar descripción"
+            aria-label="Editar descripción"
+            onClick={() => setEdit(issue.body)}
+          >
+            <I.edit size={14} />
+          </button>
+        )}
+      </h3>
+      {edit !== null ? (
+        <MarkdownEditor
+          value={edit}
+          onChange={setEdit}
+          onSave={save}
+          onCancel={() => setEdit(null)}
+          onUpload={onUpload}
+          autoFocus
+          minRows={8}
+          placeholder="Describe el trabajo. Admite Markdown, listas de tareas - [ ] y archivos."
+        />
+      ) : (
+        <div className="desc-view" onDoubleClick={() => setEdit(issue.body)}>
+          <Markdown
+            text={issue.body}
+            onToggleTask={(i, c) => void onSave(toggleTask(issue.body, i, c))}
+            empty={
+              <button type="button" className="placeholder-button" onClick={() => setEdit('')}>
+                Añade una descripción…
+              </button>
+            }
+          />
+        </div>
+      )}
+    </section>
+  )
+}
+
+function MiniRow({ issue, onRemove }: { issue: Issue; onRemove?: () => void }) {
+  const { go } = useRouter()
+  const L = useLookups()
+  return (
+    <li className="mini-row">
+      <button type="button" className="mini-main" onClick={() => go('/issue/' + issue.id)}>
+        <TypeIcon id={issue.type} size={14} />
+        <span className={'issue-key' + (L.category(issue.status) === 'done' ? ' done' : '')}>{issue.id}</span>
+        <span className="mini-title">{issue.title}</span>
+      </button>
+      <PriorityIcon id={issue.priority} size={14} />
+      <Avatar id={issue.assignee} size={20} title />
+      <StatusPill id={issue.status} />
+      {onRemove && (
+        <button type="button" className="icon-button tiny" aria-label={'Quitar vínculo con ' + issue.id} onClick={onRemove}>
+          <I.close size={12} />
+        </button>
+      )}
+    </li>
+  )
+}
+
+function ParentPicker({ issue, onChange }: { issue: Issue; onChange: (v: string) => void }) {
+  const { issues, byId } = useProject()
+  const L = useLookups()
+  const options: Option[] = [
+    { value: '', label: 'Ninguno' },
+    ...issues
+      .filter((i) => i.id !== issue.id && (L.isSubtask(issue) ? !L.isSubtask(i) : L.isEpic(i) || !L.isSubtask(i)))
+      .sort((a, b) => Number(L.isEpic(b)) - Number(L.isEpic(a)))
+      .map((i) => ({ value: i.id, label: i.id + ' ' + i.title, icon: <TypeIcon id={i.type} size={14} />, group: L.isEpic(i) ? 'Épicas' : 'Issues' })),
+  ]
+  const p = issue.parent ? byId.get(issue.parent) : undefined
+  return (
+    <PickerButton label="Cambiar padre" options={options} value={issue.parent ?? ''} onChange={onChange} width={340}>
+      {p ? (
+        <>
+          <TypeIcon id={p.type} size={14} /> <span className="ellipsis">{p.title}</span>
+        </>
+      ) : (
+        <span className="muted">Ninguno</span>
+      )}
+    </PickerButton>
+  )
+}
+
+function DateField({ value, onChange, label, overdue }: { value?: string; onChange: (v: string | undefined) => void; label: string; overdue?: boolean }) {
+  return (
+    <span className={'date-field' + (overdue ? ' overdue' : '')}>
+      <input type="date" value={value ?? ''} aria-label={label} onChange={(e) => onChange(e.target.value || undefined)} />
+      {value && (
+        <button type="button" className="icon-button tiny" aria-label={'Quitar ' + label.toLowerCase()} onClick={() => onChange(undefined)}>
+          <I.close size={12} />
+        </button>
+      )}
+    </span>
+  )
+}
+
+function FieldRow({
+  f,
+  value,
+  onChange,
+}: {
+  f: { id: string; name: string; type: string; options?: string[] }
+  value: unknown
+  onChange: (v: unknown) => void
+}) {
+  const [v, setV] = useState(String(value ?? ''))
+  useEffect(() => setV(String(value ?? '')), [value])
+  return (
+    <>
+      <dt>{f.name}</dt>
+      <dd>
+        {f.type === 'select' ? (
+          <PickerButton
+            label={'Cambiar ' + f.name}
+            options={[{ value: '', label: '—' }, ...(f.options ?? []).map((o) => ({ value: o, label: o }))]}
+            value={String(value ?? '')}
+            onChange={onChange}
+          >
+            {value ? String(value) : <span className="muted">—</span>}
+          </PickerButton>
+        ) : f.type === 'date' ? (
+          <DateField value={value as string | undefined} label={f.name} onChange={(x) => onChange(x ?? '')} />
+        ) : (
+          <input
+            className="inline-input"
+            type={f.type === 'number' ? 'number' : f.type === 'url' ? 'url' : 'text'}
+            value={v}
+            aria-label={f.name}
+            placeholder="—"
+            onChange={(e) => setV(e.target.value)}
+            onBlur={() => v !== String(value ?? '') && onChange(f.type === 'number' && v !== '' ? Number(v) : v)}
+            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+          />
+        )}
+      </dd>
+    </>
+  )
+}
+
+function LinkForm({
+  issue,
+  onAdd,
+  onDone,
+}: {
+  issue: Issue
+  onAdd: (l: { type: 'blocks' | 'relates' | 'duplicates'; id: string }) => void
+  onDone: () => void
+}) {
+  const { issues } = useProject()
+  const [type, setType] = useState<'blocks' | 'relates' | 'duplicates'>('relates')
+  return (
+    <div className="link-form">
+      <select value={type} onChange={(e) => setType(e.target.value as typeof type)} aria-label="Tipo de vínculo">
+        <option value="relates">relacionada con</option>
+        <option value="blocks">bloquea a</option>
+        <option value="duplicates">duplica a</option>
+      </select>
+      <PickerButton
+        label="Elegir issue a vincular"
+        className="btn btn-sm"
+        width={360}
+        options={issues.filter((i) => i.id !== issue.id).map((i) => ({ value: i.id, label: i.id + ' ' + i.title, icon: <TypeIcon id={i.type} size={14} /> }))}
+        value={undefined}
+        onChange={(v) => (onAdd({ type, id: v }), onDone())}
+      >
+        Elegir issue… <I.chevronDown size={13} />
+      </PickerButton>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={onDone}>
+        Cancelar
+      </button>
+    </div>
+  )
+}
+
+function AttachmentCard({
+  issue,
+  a,
+  onOpen,
+  onDelete,
+  onInsert,
+}: {
+  issue: string
+  a: Attachment
+  onOpen: () => void
+  onDelete: () => void
+  onInsert: () => void
+}) {
+  const url = attachmentUrl(issue, a.name)
+  return (
+    <figure className={'att-card kind-' + a.kind}>
+      <div className="att-thumb">
+        {a.kind === 'image' ? (
+          <button type="button" onClick={onOpen} aria-label={'Ver ' + a.name}>
+            <img src={url} alt={a.name} loading="lazy" />
+          </button>
+        ) : a.kind === 'video' ? (
+          <video src={url} controls preload="metadata" />
+        ) : a.kind === 'audio' ? (
+          <div className="att-audio">
+            <I.mic size={22} />
+            <audio src={url} controls preload="metadata" />
+          </div>
+        ) : (
+          <a href={url} target="_blank" rel="noreferrer" className="att-file">
+            <I.file size={28} />
+            <span>{a.name.split('.').pop()?.toUpperCase()}</span>
+          </a>
+        )}
+      </div>
+      <figcaption>
+        <a href={url} target="_blank" rel="noreferrer" className="att-name" title={a.name}>
+          {a.name}
+        </a>
+        <span className="muted small">
+          {sizeOf(a.size)} · {fmtDate(a.modified)}
+        </span>
+        <span className="att-actions">
+          <button type="button" className="icon-button tiny" title="Insertar en la descripción" aria-label="Insertar en la descripción" onClick={onInsert}>
+            <I.edit size={13} />
+          </button>
+          <a className="icon-button tiny" href={attachmentUrl(issue, a.name, true)} title="Descargar" aria-label={'Descargar ' + a.name}>
+            <I.download size={13} />
+          </a>
+          <button type="button" className="icon-button tiny" title="Borrar" aria-label={'Borrar ' + a.name} onClick={onDelete}>
+            <I.trash size={13} />
+          </button>
+        </span>
+      </figcaption>
+    </figure>
+  )
+}
+
+function Lightbox({
+  issue,
+  images,
+  index,
+  onClose,
+  onIndex,
+}: {
+  issue: string
+  images: Attachment[]
+  index: number
+  onClose: () => void
+  onIndex: (n: number) => void
+}) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight') onIndex((index + 1) % images.length)
+      if (e.key === 'ArrowLeft') onIndex((index - 1 + images.length) % images.length)
+    }
+    addEventListener('keydown', k)
+    return () => removeEventListener('keydown', k)
+  }, [index, images.length, onIndex])
+  const a = images[index]
+  return (
+    <Modal title={a.name} onClose={onClose} width={Math.min(1200, innerWidth - 48)} className="lightbox">
+      <div className="lightbox-body">
+        {images.length > 1 && (
+          <button type="button" className="icon-button nav prev" aria-label="Anterior" onClick={() => onIndex((index - 1 + images.length) % images.length)}>
+            <I.chevronLeft />
+          </button>
+        )}
+        <img src={attachmentUrl(issue, a.name)} alt={a.name} />
+        {images.length > 1 && (
+          <button type="button" className="icon-button nav next" aria-label="Siguiente" onClick={() => onIndex((index + 1) % images.length)}>
+            <I.chevronRight />
+          </button>
+        )}
+      </div>
+    </Modal>
+  )
+}
+
+/** Grabación de notas de voz como adjunto. */
+function Recorder({ onDone }: { onDone: (f: File) => void }) {
+  const [rec, setRec] = useState<MediaRecorder | null>(null)
+  const [secs, setSecs] = useState(0)
+  const { toast } = useToast()
+  useEffect(() => {
+    if (!rec) return
+    const t = setInterval(() => setSecs((s) => s + 1), 1000)
+    return () => clearInterval(t)
+  }, [rec])
+  if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices) return null
+  const start = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const r = new MediaRecorder(stream)
+      const chunks: Blob[] = []
+      r.ondataavailable = (e) => chunks.push(e.data)
+      r.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop())
+        const type = r.mimeType || 'audio/webm'
+        const ext = type.includes('ogg') ? 'ogg' : type.includes('mp4') ? 'm4a' : 'webm'
+        onDone(new File(chunks, `nota-de-voz-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.${ext}`, { type }))
+      }
+      r.start()
+      setSecs(0)
+      setRec(r)
+    } catch {
+      toast('No se pudo acceder al micrófono.', 'error')
+    }
+  }
+  return rec ? (
+    <button type="button" className="btn btn-sm btn-rec" onClick={() => (rec.stop(), setRec(null))}>
+      <I.stop size={14} /> Detener · {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}
+    </button>
+  ) : (
+    <button type="button" className="btn btn-sm" onClick={start}>
+      <I.mic size={14} /> Nota de voz
+    </button>
+  )
+}
+
+function Activity({
+  issue,
+  detail,
+  tab,
+  reload,
+  onUpload,
+  confirm,
+}: {
+  issue: Issue
+  detail: IssueDetail
+  tab: 'comments' | 'history' | 'all'
+  reload: () => Promise<void>
+  onUpload: (f: File[]) => Promise<string[]>
+  confirm: (t: string, ok?: string) => Promise<boolean>
+}) {
+  const P = useProject()
+  const [draft, setDraft] = useState('')
+  const [editing, setEditing] = useState<{ id: string; body: string } | null>(null)
+  const items = useMemo(() => {
+    const c = detail.comments.map((x) => ({ kind: 'comment' as const, at: x.created, c: x }))
+    const h = detail.history.filter((e) => e.field !== 'comment').map((x) => ({ kind: 'history' as const, at: x.at, h: x }))
+    const list = tab === 'comments' ? c : tab === 'history' ? h : [...c, ...h]
+    return list.sort((a, b) => (tab === 'comments' ? a.at.localeCompare(b.at) : b.at.localeCompare(a.at)))
+  }, [detail, tab])
+  const send = async () => {
+    if (!draft.trim()) return
+    const ok = await P.run(() => api(`issues/${issue.id}/comments`, 'POST', { body: draft }))
+    if (ok !== undefined) setDraft('')
+    void reload()
+  }
+  return (
+    <div className="activity-list">
+      {tab !== 'history' && (
+        <div className="comment-new">
+          <Avatar id={P.me} size={30} />
+          <div className="grow">
+            <MarkdownEditor
+              value={draft}
+              onChange={setDraft}
+              onSave={send}
+              onUpload={onUpload}
+              placeholder="Añade un comentario… (menciona otras issues por su clave, p. ej. LUDO-3)"
+              minRows={2}
+              saveLabel="Comentar"
+            />
+          </div>
+        </div>
+      )}
+      {!items.length && <p className="muted">{tab === 'history' ? 'Sin cambios registrados.' : 'Sin comentarios todavía.'}</p>}
+      {items.map((it) =>
+        it.kind === 'comment' ? (
+          <article key={'c' + it.c.id} className="comment">
+            <Avatar id={it.c.author} size={30} />
+            <div className="grow">
+              <header>
+                <strong>
+                  <MemberName id={it.c.author} />
+                </strong>
+                <span className="muted small" title={fmtDateTime(it.c.created)}>
+                  {relTime(it.c.created)}
+                  {it.c.edited && ' · editado'}
+                </span>
+                {it.c.author === P.me && editing?.id !== it.c.id && (
+                  <span className="comment-actions">
+                    <button type="button" className="link small" onClick={() => setEditing({ id: it.c.id, body: it.c.body })}>
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      className="link small"
+                      onClick={async () => {
+                        if (!(await confirm('¿Borrar este comentario?'))) return
+                        await P.run(() => api(`issues/${issue.id}/comments/${it.c.id}`, 'DELETE'))
+                        void reload()
+                      }}
+                    >
+                      Borrar
+                    </button>
+                  </span>
+                )}
+              </header>
+              {editing?.id === it.c.id ? (
+                <MarkdownEditor
+                  value={editing.body}
+                  onChange={(body) => setEditing({ ...editing, body })}
+                  onCancel={() => setEditing(null)}
+                  onUpload={onUpload}
+                  autoFocus
+                  onSave={async () => {
+                    await P.run(() => api(`issues/${issue.id}/comments/${it.c.id}`, 'PATCH', { body: editing.body }))
+                    setEditing(null)
+                    void reload()
+                  }}
+                />
+              ) : (
+                <Markdown text={it.c.body} />
+              )}
+            </div>
+          </article>
+        ) : (
+          <HistoryRow key={'h' + it.h.at + it.h.field + JSON.stringify(it.h.to ?? '')} e={it.h} />
+        ),
+      )}
+    </div>
+  )
+}
+
+export function HistoryValue({ field, v }: { field: string; v: unknown }) {
+  const L = useLookups()
+  const { sprints } = useProject()
+  if (v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)) return <span className="muted">ninguno</span>
+  switch (field) {
+    case 'status':
+      return <StatusPill id={String(v)} />
+    case 'priority':
+      return (
+        <span className="inline">
+          <PriorityIcon id={String(v)} size={14} /> {L.priority.get(String(v))?.name ?? String(v)}
+        </span>
+      )
+    case 'type':
+      return (
+        <span className="inline">
+          <TypeIcon id={String(v)} size={14} /> {L.type.get(String(v))?.name ?? String(v)}
+        </span>
+      )
+    case 'assignee':
+    case 'reporter':
+      return (
+        <span className="inline">
+          <Avatar id={String(v)} size={18} /> <MemberName id={String(v)} />
+        </span>
+      )
+    case 'sprint':
+      return <span>{sprints.find((s) => s.id === v)?.name ?? String(v)}</span>
+    case 'labels':
+      return (
+        <span className="inline">
+          {(v as string[]).map((l) => (
+            <LabelChip key={l} id={l} />
+          ))}
+        </span>
+      )
+    case 'links':
+      return <span>{(v as { type: string; id: string }[]).map((l) => (linkNames[l.type] ?? l.type) + ' ' + l.id).join(', ')}</span>
+    case 'start':
+    case 'due':
+      return <span>{fmtDate(String(v), { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+    default:
+      return <span>{typeof v === 'object' ? JSON.stringify(v) : String(v)}</span>
+  }
+}
+
+function HistoryRow({ e }: { e: HistoryEntry }) {
+  const verb =
+    e.field === 'created'
+      ? 'creó la issue'
+      : e.field === 'attachment'
+        ? e.to
+          ? 'adjuntó'
+          : 'borró el adjunto'
+        : e.field === 'body'
+          ? 'editó la descripción'
+          : 'cambió ' + (fieldNames[e.field] ?? e.field)
+  return (
+    <div className="history-row">
+      <Avatar id={e.by} size={22} />
+      <div className="grow">
+        <span>
+          <strong>
+            <MemberName id={e.by} />
+          </strong>{' '}
+          {verb}
+          {e.field === 'attachment' && <span className="mono"> {String(e.to ?? e.from)}</span>}
+        </span>
+        <span className="muted small" title={fmtDateTime(e.at)}>
+          {' '}
+          · {relTime(e.at)}
+        </span>
+        {!['created', 'body', 'attachment'].includes(e.field) && (
+          <div className="change">
+            <HistoryValue field={e.field} v={e.from} /> <I.chevronRight size={12} /> <HistoryValue field={e.field} v={e.to} />
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function Commits({ id }: { id: string }) {
+  const [list, setList] = useState<{ hash: string; author: string; at: string; subject: string }[] | null>(null)
+  useEffect(() => {
+    void api<typeof list>(`issues/${id}/commits`).then(setList)
+  }, [id])
+  if (!list) return <div className="spinner small" />
+  if (!list.length) return <p className="muted">Ningún commit ha tocado esta issue todavía (o la carpeta no usa Git).</p>
+  return (
+    <ul className="commit-list">
+      {list.map((c) => (
+        <li key={c.hash}>
+          <span className="mono hash">{c.hash}</span> {c.subject}
+          <span className="muted small">
+            {' '}
+            · {c.author} · {relTime(c.at)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export type { Comment }

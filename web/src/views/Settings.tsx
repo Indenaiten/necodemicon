@@ -1,0 +1,617 @@
+import { useEffect, useMemo, useState } from 'react'
+import { api } from '../api'
+import { I, PriorityGlyph, priorityIcons, TypeGlyph, typeIcons } from '../icons'
+import { useProject, useRouter, useToast } from '../state'
+import { Avatar, MarkdownEditor, PickerButton, useConfirm, useOptions } from '../ui'
+import type { Config, GitStatus, Template } from '../../../src/types'
+
+const TABS = [
+  ['general', 'General'],
+  ['workflow', 'Flujo de trabajo'],
+  ['types', 'Tipos de issue'],
+  ['priorities', 'Prioridades'],
+  ['labels', 'Etiquetas'],
+  ['members', 'Personas'],
+  ['fields', 'Campos'],
+  ['templates', 'Plantillas'],
+  ['views', 'Vistas'],
+  ['git', 'Git y GitHub'],
+] as const
+const slugify = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+
+export function Settings({ tab }: { tab: string }) {
+  const P = useProject()
+  const { go } = useRouter()
+  const current = TABS.some(([k]) => k === tab) ? tab : 'general'
+  const [draft, setDraft] = useState<Config>(P.config)
+  const [renames, setRenames] = useState<Record<string, string>>({})
+  const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(P.config), [draft, P.config])
+  useEffect(() => {
+    if (!dirty) setDraft(P.config)
+  }, [P.config]) // eslint-disable-line react-hooks/exhaustive-deps
+  const save = async () => {
+    const r = await P.run(() => api<Config>('config', 'PUT', { config: draft, renames: { statuses: renames } }), 'Ajustes guardados.')
+    if (r) {
+      setDraft(r)
+      setRenames({})
+    }
+  }
+  const usedBy = (field: 'status' | 'type' | 'priority', id: string) => P.issues.filter((i) => i[field] === id).length
+  const listEditor = current !== 'templates' && current !== 'git'
+  return (
+    <div className="view settings-view">
+      <div className="view-head">
+        <div>
+          <h1>Ajustes del proyecto</h1>
+          <p className="view-sub">
+            Se guardan en <code>necodemicon.yaml</code>. También puedes editar ese archivo a mano.
+          </p>
+        </div>
+      </div>
+      <div className="settings">
+        <nav className="settings-nav" aria-label="Secciones de ajustes">
+          {TABS.map(([k, n]) => (
+            <button key={k} type="button" aria-current={current === k ? 'page' : undefined} onClick={() => go('/settings/' + k)}>
+              {n}
+            </button>
+          ))}
+        </nav>
+        <div className="settings-body">
+          {current === 'general' && (
+            <div className="form-grid">
+              <label>
+                Nombre del proyecto
+                <input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+              </label>
+              <label>
+                Clave
+                <input value={draft.key} maxLength={10} onChange={(e) => setDraft({ ...draft, key: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} />
+                <small className="muted">Prefijo de las issues nuevas (p. ej. {draft.key || 'LUDO'}-12). Las existentes conservan su clave.</small>
+              </label>
+              <label className="span2">
+                Descripción
+                <textarea rows={3} value={draft.description ?? ''} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
+              </label>
+              <label className="span2">
+                Puntos de estimación
+                <input
+                  value={draft.points.join(', ')}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      points: e.target.value
+                        .split(/[,\s]+/)
+                        .filter(Boolean)
+                        .map(Number)
+                        .filter((n) => Number.isFinite(n)),
+                    })
+                  }
+                />
+                <small className="muted">Valores que se ofrecen al estimar (Fibonacci por defecto).</small>
+              </label>
+              <div className="span2 muted small">
+                Carpeta: <code>{P.root}</code>
+              </div>
+            </div>
+          )}
+
+          {current === 'workflow' && (
+            <>
+              <p className="muted">Los estados son las columnas del tablero. La categoría decide si una issue cuenta como pendiente, en curso o terminada.</p>
+              <Rows
+                items={draft.statuses}
+                onChange={(statuses) => setDraft({ ...draft, statuses })}
+                make={() => ({ id: 'estado-' + (draft.statuses.length + 1), name: 'Nuevo estado', category: 'doing' as const, color: '#2f6fed' })}
+                onRemove={(s) => {
+                  const n = usedBy('status', s.id)
+                  if (n) setRenames((r) => ({ ...r, [s.id]: draft.statuses.find((x) => x.id !== s.id)!.id }))
+                }}
+                render={(s, set) => (
+                  <>
+                    <input type="color" value={s.color ?? '#8590a2'} onChange={(e) => set({ color: e.target.value })} aria-label="Color" />
+                    <input
+                      className="grow"
+                      value={s.name}
+                      onChange={(e) =>
+                        set({ name: e.target.value, ...(P.config.statuses.some((x) => x.id === s.id) ? {} : { id: slugify(e.target.value) || s.id }) })
+                      }
+                      aria-label="Nombre del estado"
+                    />
+                    <select value={s.category} onChange={(e) => set({ category: e.target.value as 'todo' })} aria-label="Categoría">
+                      <option value="todo">Por hacer</option>
+                      <option value="doing">En curso</option>
+                      <option value="done">Hecho</option>
+                    </select>
+                    <input
+                      type="number"
+                      min={0}
+                      className="narrow"
+                      placeholder="WIP"
+                      title="Límite WIP (vacío = sin límite)"
+                      value={s.wip ?? ''}
+                      onChange={(e) => set({ wip: e.target.value ? Number(e.target.value) : undefined })}
+                      aria-label="Límite WIP"
+                    />
+                    <span className="muted small mono">{s.id}</span>
+                    <span className="muted small">{usedBy('status', s.id)} issues</span>
+                  </>
+                )}
+              />
+              {Object.keys(renames).filter((k) => !draft.statuses.some((s) => s.id === k)).length > 0 && (
+                <div className="notice">
+                  <strong>Estados eliminados con issues:</strong>
+                  {Object.entries(renames)
+                    .filter(([k]) => !draft.statuses.some((s) => s.id === k))
+                    .map(([k, v]) => (
+                      <label key={k}>
+                        {P.config.statuses.find((s) => s.id === k)?.name} ({usedBy('status', k)}) → mover a{' '}
+                        <select value={v} onChange={(e) => setRenames({ ...renames, [k]: e.target.value })}>
+                          {draft.statuses.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    ))}
+                </div>
+              )}
+            </>
+          )}
+
+          {current === 'types' && (
+            <Rows
+              items={draft.types}
+              onChange={(types) => setDraft({ ...draft, types })}
+              make={() => ({ id: 'tipo-' + (draft.types.length + 1), name: 'Nuevo tipo', icon: 'task', color: '#0e7490', kind: 'standard' as const })}
+              canRemove={(t) => !usedBy('type', t.id)}
+              render={(t, set) => (
+                <>
+                  <PickerButton
+                    label="Icono"
+                    className="field-button boxed"
+                    options={typeIcons.map((i) => ({ value: i, label: i, icon: <TypeGlyph icon={i} color={t.color} /> }))}
+                    value={t.icon}
+                    onChange={(icon) => set({ icon })}
+                  >
+                    <TypeGlyph icon={t.icon} color={t.color} />
+                  </PickerButton>
+                  <input type="color" value={t.color} onChange={(e) => set({ color: e.target.value })} aria-label="Color" />
+                  <input
+                    className="grow"
+                    value={t.name}
+                    onChange={(e) =>
+                      set({ name: e.target.value, ...(P.config.types.some((x) => x.id === t.id) ? {} : { id: slugify(e.target.value) || t.id }) })
+                    }
+                    aria-label="Nombre del tipo"
+                  />
+                  <select value={t.kind ?? 'standard'} onChange={(e) => set({ kind: e.target.value as 'standard' })} aria-label="Comportamiento">
+                    <option value="standard">Estándar</option>
+                    <option value="epic">Épica (agrupa issues)</option>
+                    <option value="subtask">Subtarea (necesita padre)</option>
+                  </select>
+                  <span className="muted small">{usedBy('type', t.id)} issues</span>
+                </>
+              )}
+            />
+          )}
+
+          {current === 'priorities' && (
+            <Rows
+              items={draft.priorities}
+              onChange={(priorities) => setDraft({ ...draft, priorities })}
+              make={() => ({ id: 'prioridad-' + (draft.priorities.length + 1), name: 'Nueva', icon: 'medium', color: '#d99a0b' })}
+              canRemove={(p) => !usedBy('priority', p.id)}
+              render={(p, set) => (
+                <>
+                  <PickerButton
+                    label="Icono"
+                    className="field-button boxed"
+                    options={priorityIcons.map((i) => ({ value: i, label: i, icon: <PriorityGlyph icon={i} color={p.color} /> }))}
+                    value={p.icon}
+                    onChange={(icon) => set({ icon })}
+                  >
+                    <PriorityGlyph icon={p.icon} color={p.color} />
+                  </PickerButton>
+                  <input type="color" value={p.color} onChange={(e) => set({ color: e.target.value })} aria-label="Color" />
+                  <input className="grow" value={p.name} onChange={(e) => set({ name: e.target.value })} aria-label="Nombre de la prioridad" />
+                  <span className="muted small">{usedBy('priority', p.id)} issues</span>
+                </>
+              )}
+            />
+          )}
+
+          {current === 'labels' && (
+            <>
+              <p className="muted">Las etiquetas se crean al usarlas; aquí puedes darles color.</p>
+              <Rows
+                items={draft.labels}
+                onChange={(labels) => setDraft({ ...draft, labels })}
+                make={() => ({ id: 'etiqueta-' + (draft.labels.length + 1), color: '#2f6fed' })}
+                render={(l, set) => (
+                  <>
+                    <input type="color" value={l.color} onChange={(e) => set({ color: e.target.value })} aria-label="Color" />
+                    <input className="grow" value={l.id} onChange={(e) => set({ id: slugify(e.target.value) || l.id })} aria-label="Etiqueta" />
+                    <span className="muted small">{P.issues.filter((i) => i.labels.includes(l.id)).length} issues</span>
+                  </>
+                )}
+              />
+              {(() => {
+                const loose = [...new Set(P.issues.flatMap((i) => i.labels))].filter((l) => !draft.labels.some((x) => x.id === l))
+                return loose.length ? (
+                  <p className="muted small">
+                    En uso sin color:{' '}
+                    {loose.map((l) => (
+                      <button
+                        key={l}
+                        type="button"
+                        className="chip"
+                        onClick={() => setDraft({ ...draft, labels: [...draft.labels, { id: l, color: '#5e7ba8' }] })}
+                      >
+                        + {l}
+                      </button>
+                    ))}
+                  </p>
+                ) : null
+              })()}
+            </>
+          )}
+
+          {current === 'members' && (
+            <>
+              <p className="muted">
+                Personas a las que se puede asignar trabajo. Tu usuario es <strong>{P.user}</strong> (de <code>git config user.name</code> o la variable{' '}
+                <code>NECO_USER</code>).
+              </p>
+              <Rows
+                items={draft.members}
+                onChange={(members) => setDraft({ ...draft, members })}
+                make={() => ({ id: 'persona-' + (draft.members.length + 1), name: 'Nueva persona', color: '#2f6fed' })}
+                render={(m, set) => (
+                  <>
+                    <Avatar id={m.id} size={26} />
+                    <input type="color" value={m.color ?? '#2f6fed'} onChange={(e) => set({ color: e.target.value })} aria-label="Color" />
+                    <input
+                      className="grow"
+                      value={m.name}
+                      onChange={(e) =>
+                        set({ name: e.target.value, ...(P.config.members.some((x) => x.id === m.id) ? {} : { id: slugify(e.target.value) || m.id }) })
+                      }
+                      aria-label="Nombre"
+                    />
+                    <input
+                      value={m.email ?? ''}
+                      placeholder="email (opcional)"
+                      onChange={(e) => set({ email: e.target.value || undefined })}
+                      aria-label="Email"
+                    />
+                    <span className="muted small mono">{m.id}</span>
+                  </>
+                )}
+              />
+            </>
+          )}
+
+          {current === 'fields' && (
+            <>
+              <p className="muted">
+                Campos extra que aparecen en el detalle de cada issue y en la búsqueda (<code>id:valor</code>).
+              </p>
+              <Rows
+                items={draft.fields}
+                onChange={(fields) => setDraft({ ...draft, fields })}
+                make={() => ({ id: 'campo-' + (draft.fields.length + 1), name: 'Nuevo campo', type: 'text' as const })}
+                render={(f, set) => (
+                  <>
+                    <input
+                      className="grow"
+                      value={f.name}
+                      onChange={(e) =>
+                        set({ name: e.target.value, ...(P.config.fields.some((x) => x.id === f.id) ? {} : { id: slugify(e.target.value) || f.id }) })
+                      }
+                      aria-label="Nombre del campo"
+                    />
+                    <select value={f.type} onChange={(e) => set({ type: e.target.value as 'text' })} aria-label="Tipo de campo">
+                      <option value="text">Texto</option>
+                      <option value="number">Número</option>
+                      <option value="select">Lista</option>
+                      <option value="date">Fecha</option>
+                      <option value="url">Enlace</option>
+                    </select>
+                    {f.type === 'select' && (
+                      <input
+                        className="grow"
+                        placeholder="Opciones separadas por comas"
+                        value={(f.options ?? []).join(', ')}
+                        onChange={(e) =>
+                          set({
+                            options: e.target.value
+                              .split(',')
+                              .map((s) => s.trim())
+                              .filter(Boolean),
+                          })
+                        }
+                        aria-label="Opciones"
+                      />
+                    )}
+                    <span className="muted small mono">{f.id}</span>
+                  </>
+                )}
+              />
+            </>
+          )}
+
+          {current === 'views' && (
+            <>
+              <p className="muted">Filtros guardados que aparecen en el menú «Vistas» de tablero, backlog y lista.</p>
+              <Rows
+                items={draft.views}
+                onChange={(views) => setDraft({ ...draft, views })}
+                make={() => ({ id: 'vista-' + (draft.views.length + 1), name: 'Nueva vista', query: 'is:open' })}
+                render={(v, set) => (
+                  <>
+                    <input value={v.name} onChange={(e) => set({ name: e.target.value })} aria-label="Nombre de la vista" />
+                    <input className="grow mono" value={v.query} onChange={(e) => set({ query: e.target.value })} aria-label="Consulta" />
+                    <button type="button" className="link small" onClick={() => go('/issues?q=' + encodeURIComponent(v.query))}>
+                      Probar
+                    </button>
+                  </>
+                )}
+              />
+            </>
+          )}
+
+          {current === 'templates' && <Templates />}
+          {current === 'git' && <GitSettings />}
+
+          {listEditor && (
+            <div className={'save-bar' + (dirty ? ' dirty' : '')}>
+              <span className="muted small">{dirty ? 'Hay cambios sin guardar.' : 'Todo guardado.'}</span>
+              <button type="button" className="btn btn-ghost" disabled={!dirty} onClick={() => (setDraft(P.config), setRenames({}))}>
+                Descartar
+              </button>
+              <button type="button" className="btn btn-primary" disabled={!dirty} onClick={save}>
+                Guardar cambios
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Editor de listas ordenables. */
+function Rows<T extends { id: string }>({
+  items,
+  onChange,
+  render,
+  make,
+  canRemove = () => true,
+  onRemove,
+}: {
+  items: T[]
+  onChange: (v: T[]) => void
+  render: (item: T, set: (p: Partial<T>) => void) => React.ReactNode
+  make: () => T
+  canRemove?: (t: T) => boolean
+  onRemove?: (t: T) => void
+}) {
+  const move = (i: number, d: number) => {
+    const n = [...items]
+    ;[n[i], n[i + d]] = [n[i + d], n[i]]
+    onChange(n)
+  }
+  return (
+    <div className="rows">
+      {items.map((it, i) => (
+        <div key={i} className="row-edit">
+          <span className="row-order">
+            <button type="button" className="icon-button tiny" disabled={!i} onClick={() => move(i, -1)} aria-label="Subir">
+              <I.arrowUp size={12} />
+            </button>
+            <button type="button" className="icon-button tiny" disabled={i === items.length - 1} onClick={() => move(i, 1)} aria-label="Bajar">
+              <I.arrowDown size={12} />
+            </button>
+          </span>
+          {render(it, (p) => onChange(items.map((x, j) => (j === i ? { ...x, ...p } : x))))}
+          <button
+            type="button"
+            className="icon-button tiny"
+            disabled={!canRemove(it)}
+            title={canRemove(it) ? 'Eliminar' : 'En uso: no se puede eliminar'}
+            aria-label="Eliminar"
+            onClick={() => {
+              onRemove?.(it)
+              onChange(items.filter((_, j) => j !== i))
+            }}
+          >
+            <I.trash size={14} />
+          </button>
+        </div>
+      ))}
+      <button type="button" className="btn btn-sm add-row" onClick={() => onChange([...items, make()])}>
+        <I.plus size={14} /> Añadir
+      </button>
+    </div>
+  )
+}
+
+function Templates() {
+  const P = useProject()
+  const opts = useOptions()
+  const [edit, setEdit] = useState<(Template & { previous?: string }) | null>(null)
+  const [confirm, node] = useConfirm()
+  if (edit)
+    return (
+      <div className="template-edit">
+        <div className="form-grid">
+          <label>
+            Nombre
+            <input autoFocus value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
+          </label>
+          <label>
+            Prefijo del título
+            <input
+              value={edit.title ?? ''}
+              placeholder="(opcional) p. ej. «Investigar: »"
+              onChange={(e) => setEdit({ ...edit, title: e.target.value || undefined })}
+            />
+          </label>
+          <label>
+            Tipo
+            <select value={edit.type ?? ''} onChange={(e) => setEdit({ ...edit, type: e.target.value || undefined })}>
+              <option value="">—</option>
+              {opts.type.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Prioridad
+            <select value={edit.priority ?? ''} onChange={(e) => setEdit({ ...edit, priority: e.target.value || undefined })}>
+              <option value="">—</option>
+              {opts.priority.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="span2">
+            Etiquetas
+            <input
+              value={(edit.labels ?? []).join(', ')}
+              onChange={(e) =>
+                setEdit({
+                  ...edit,
+                  labels: e.target.value
+                    .split(',')
+                    .map((s) => s.trim())
+                    .filter(Boolean),
+                })
+              }
+              placeholder="separadas por comas"
+            />
+          </label>
+        </div>
+        <h4>Descripción</h4>
+        <MarkdownEditor value={edit.body} onChange={(body) => setEdit({ ...edit, body })} minRows={10} />
+        <div className="save-bar dirty">
+          <span className="grow" />
+          <button type="button" className="btn btn-ghost" onClick={() => setEdit(null)}>
+            Cancelar
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={async () => {
+              const ok = await P.run(
+                () => (edit.previous ? api('templates/' + edit.previous, 'PUT', edit) : api('templates', 'POST', edit)),
+                'Plantilla guardada.',
+              )
+              if (ok) setEdit(null)
+            }}
+          >
+            Guardar plantilla
+          </button>
+        </div>
+      </div>
+    )
+  return (
+    <>
+      <p className="muted">
+        Las plantillas son archivos en <code>templates/</code> y se ofrecen al crear una issue.
+      </p>
+      <div className="rows">
+        {P.templates.map((t) => (
+          <div key={t.slug} className="row-edit">
+            <I.file size={16} />
+            <span className="grow">
+              <strong>{t.name}</strong> <span className="muted small mono">templates/{t.slug}.md</span>
+            </span>
+            <button type="button" className="btn btn-sm" onClick={() => setEdit({ ...t, previous: t.slug })}>
+              Editar
+            </button>
+            <button
+              type="button"
+              className="icon-button tiny"
+              aria-label={'Eliminar ' + t.name}
+              onClick={async () =>
+                (await confirm(`¿Eliminar la plantilla «${t.name}»?`)) && P.run(() => api('templates/' + t.slug, 'DELETE'), 'Plantilla eliminada.')
+              }
+            >
+              <I.trash size={14} />
+            </button>
+          </div>
+        ))}
+        <button type="button" className="btn btn-sm add-row" onClick={() => setEdit({ slug: '', name: 'Nueva plantilla', body: '' })}>
+          <I.plus size={14} /> Nueva plantilla
+        </button>
+      </div>
+      {node}
+    </>
+  )
+}
+
+function GitSettings() {
+  const P = useProject()
+  const { toast } = useToast()
+  const [s, setS] = useState<GitStatus | null>(P.git)
+  const [remote, setRemote] = useState('')
+  useEffect(() => {
+    void api<GitStatus>('git').then((g) => (setS(g), setRemote(g.remote ?? '')))
+  }, [P.version])
+  const act = async (action: string, extra: Record<string, unknown> = {}) => {
+    const r = await P.run(() => api<{ output: string }>('git', 'POST', { action, ...extra }))
+    if (r) toast(r.output || 'Hecho.')
+    setS(await api<GitStatus>('git'))
+  }
+  if (!s) return <div className="spinner" />
+  return (
+    <div className="git-settings">
+      {!s.repo ? (
+        <>
+          <p>Esta carpeta todavía no usa Git. Con Git tendrás historial de cada cambio y podrás compartir el proyecto en GitHub.</p>
+          <button type="button" className="btn btn-primary" onClick={() => act('init')}>
+            <I.git size={15} /> Inicializar repositorio
+          </button>
+        </>
+      ) : (
+        <>
+          <dl className="props wide">
+            <dt>Rama</dt>
+            <dd className="mono">{s.branch}</dd>
+            <dt>Remoto</dt>
+            <dd className="mono">{s.remote ?? <span className="muted">sin configurar</span>}</dd>
+            <dt>Sincronización</dt>
+            <dd>{s.upstream ? `${s.ahead} por enviar · ${s.behind} por recibir` : 'Sin rama remota'}</dd>
+            <dt>Cambios locales</dt>
+            <dd>{s.changes.length} archivos</dd>
+          </dl>
+          <div className="form-grid">
+            <label className="span2">
+              URL del repositorio en GitHub (origin)
+              <span className="row">
+                <input className="grow mono" value={remote} placeholder="https://github.com/usuario/proyecto.git" onChange={(e) => setRemote(e.target.value)} />
+                <button type="button" className="btn" onClick={() => act('remote', { remote })}>
+                  Guardar
+                </button>
+              </span>
+              <small className="muted">Crea el repositorio vacío en GitHub y pega aquí su URL. La autenticación usa tus credenciales de Git.</small>
+            </label>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
