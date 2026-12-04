@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
+import { Emblem } from './appearance'
 import { I, PriorityGlyph, TypeGlyph } from './icons'
 import { useLookups, useProject, useToast } from './state'
 import type { Issue, Member } from '../../src/types'
@@ -25,7 +26,26 @@ export function Avatar({ id, size = 24, title }: { id?: string; size?: number; t
         <I.user size={size * 0.6} />
       </span>
     )
+  if (id.startsWith('ia-') && !member.has(id))
+    return (
+      <span className="avatar avatar-ai" style={{ width: size, height: size }} title={title ? agentName(id) + ' (IA)' : undefined}>
+        <Emblem size={size * 0.78} />
+      </span>
+    )
   const m: Member = member.get(id) ?? { id, name: id }
+  if (m.avatar)
+    return (
+      <img
+        className="avatar avatar-img"
+        src={'/api/avatars/' + encodeURIComponent(m.avatar)}
+        alt={title ? m.name : ''}
+        title={title ? m.name : undefined}
+        width={size}
+        height={size}
+        loading="lazy"
+        draggable={false}
+      />
+    )
   return (
     <span
       className="avatar"
@@ -36,9 +56,27 @@ export function Avatar({ id, size = 24, title }: { id?: string; size?: number; t
     </span>
   )
 }
+/** «ia-claude-code» → «Claude Code». */
+export const agentName = (id: string) =>
+  id
+    .replace(/^ia-/, '')
+    .split('-')
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ')
 export function MemberName({ id }: { id?: string }) {
   const { member } = useLookups()
+  if (id?.startsWith('ia-') && !member.has(id)) return <>{agentName(id)}</>
   return <>{id ? (member.get(id)?.name ?? id) : 'Sin asignar'}</>
+}
+/** Distintivo de lo hecho por una IA, con la persona para la que trabajaba. */
+export function AgentBadge({ agent, forId }: { agent?: string; forId?: string }) {
+  const { member } = useLookups()
+  if (!agent) return null
+  return (
+    <span className="ai-badge" title={`Hecho por ${agent} (IA)${forId ? ' para ' + (member.get(forId)?.name ?? forId) : ''}`}>
+      IA{forId ? <> · para {member.get(forId)?.name ?? forId}</> : null}
+    </span>
+  )
 }
 
 // ───────────── Chips ─────────────
@@ -164,6 +202,7 @@ export function Picker({
   placeholder = 'Buscar…',
   create,
   width = 260,
+  onQuery,
 }: {
   anchor: HTMLElement | null
   options: Option[]
@@ -174,11 +213,14 @@ export function Picker({
   placeholder?: string
   create?: (q: string) => void
   width?: number
+  /** Búsqueda en el servidor: las opciones ya llegan filtradas. */
+  onQuery?: (q: string) => void
 }) {
   const [q, setQ] = useState('')
   const [active, setActive] = useState(0)
   const n = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-  const list = options.filter((o) => n(o.label + ' ' + o.value + ' ' + (o.hint ?? '')).includes(n(q)))
+  useEffect(() => onQuery?.(q), [q, onQuery])
+  const list = onQuery ? options : options.filter((o) => n(o.label + ' ' + o.value + ' ' + (o.hint ?? '')).includes(n(q)))
   const selected = (v: string) => (Array.isArray(value) ? value.includes(v) : value === v)
   const canCreate = create && q.trim() && !options.some((o) => n(o.label) === n(q.trim()))
   const total = list.length + (canCreate ? 1 : 0)
@@ -416,6 +458,19 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
 const ISSUE_REF = /(^|[\s(])([A-Z][A-Z0-9]{0,9}-\d+)\b/g
 
 /** Convierte rutas relativas de adjuntos (LUDO-3/attachments/x.png) en URLs del servidor. */
+/** URL real de un enlace del Markdown (los adjuntos se guardan con rutas relativas a la carpeta de issues). */
+export function resolveUrl(url: string) {
+  let u = url
+  try {
+    u = decodeURI(url)
+  } catch {}
+  const a = /^(?:\.\/)?(?:issues\/)?([A-Z][A-Z0-9]*-\d+)\/attachments\/(.+)$/.exec(u)
+  return a ? `/api/issues/${encodeURIComponent(a[1])}/attachments/${encodeURIComponent(a[2])}` : url
+}
+const RichEditor = lazy(() => import('./editor/RichEditor'))
+const FileLibrary = lazy(() => import('./views/Files').then((m) => ({ default: m.FileLibraryPicker })))
+type EditorMode = 'visual' | 'markdown' | 'preview'
+
 function rewriteSrc(html: string) {
   return html.replace(/(src|href)="([^"]+)"/g, (m, attr, url: string) => {
     const a = /^(?:\.\/)?(?:issues\/)?([A-Z][A-Z0-9]*-\d+)\/attachments\/(.+)$/.exec(decodeURI(url))
@@ -424,19 +479,21 @@ function rewriteSrc(html: string) {
 }
 
 export function Markdown({ text, onToggleTask, empty }: { text: string; onToggleTask?: (index: number, checked: boolean) => void; empty?: ReactNode }) {
-  const { byId } = useProject()
+  const { byId, large, config } = useProject()
+  // En proyectos grandes no están todas en memoria: se enlaza cualquier clave del proyecto.
+  const known = (id: string) => byId.has(id) || (large && id.startsWith(config.key + '-'))
   const html = useMemo(() => {
     const raw = marked.parse(text ?? '', { async: false }) as string
-    const clean = DOMPurify.sanitize(rewriteSrc(raw), { ADD_ATTR: ['target'] })
+    const clean = DOMPurify.sanitize(embedMedia(rewriteSrc(raw)), { ADD_ATTR: ['target', 'controls', 'preload'], ADD_TAGS: ['video', 'audio'] })
     // Enlaza referencias a issues (LUDO-12) fuera de etiquetas y código.
     return clean.replace(/(<code[\s\S]*?<\/code>|<a [\s\S]*?<\/a>|<[^>]+>)|([^<]+)/g, (m, tag, txt) =>
       tag
         ? tag
         : txt.replace(ISSUE_REF, (all: string, pre: string, id: string) =>
-            byId.has(id) ? `${pre}<a href="/issue/${id}" data-issue="${id}" class="issue-ref">${id}</a>` : all,
+            known(id) ? `${pre}<a href="/issue/${id}" data-issue="${id}" class="issue-ref">${id}</a>` : all,
           ),
     )
-  }, [text, byId])
+  }, [text, byId, large, config.key])  // eslint-disable-line react-hooks/exhaustive-deps
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const boxes = ref.current?.querySelectorAll<HTMLInputElement>('input[type=checkbox]') ?? []
@@ -464,6 +521,14 @@ export function Markdown({ text, onToggleTask, empty }: { text: string; onToggle
       dangerouslySetInnerHTML={{ __html: html }}
     />
   )
+}
+
+/** ![nombre](vídeo.mp4) se ve como vídeo y ![nombre](audio.mp3) como audio; los adjuntos enlazados, como ficha de archivo. */
+function embedMedia(html: string) {
+  return html
+    .replace(/<img ([^>]*?)src="([^"]+\.(mp4|webm|mov|m4v|ogv))"([^>]*)>/gi, '<video src="$2" controls preload="metadata" class="md-video"></video>')
+    .replace(/<img ([^>]*?)src="([^"]+\.(mp3|wav|ogg|oga|m4a|aac|flac|opus|weba))"([^>]*)>/gi, '<audio src="$2" controls preload="metadata" class="md-audio"></audio>')
+    .replace(/<a href="(\/api\/issues\/[^"]+\/attachments\/[^"]+)"/g, '<a href="$1" class="md-file" target="_blank"')
 }
 
 /** Cambia la casilla n-ésima de la lista de tareas en el texto Markdown. */
@@ -494,15 +559,43 @@ export function MarkdownEditor({
   saveLabel?: string
 }) {
   const ref = useRef<HTMLTextAreaElement>(null)
-  const [preview, setPreview] = useState(false)
+  const [mode, setModeState] = useState<EditorMode>(() => {
+    try {
+      const m = localStorage.getItem('neco-editor-mode')
+      return m === 'markdown' || m === 'visual' ? m : 'visual'
+    } catch {
+      return 'visual'
+    }
+  })
+  const setMode = (m: EditorMode) => {
+    setModeState(m)
+    if (m !== 'preview')
+      try {
+        localStorage.setItem('neco-editor-mode', m)
+      } catch {}
+  }
+  const preview = mode === 'preview'
   const [drag, setDrag] = useState(false)
+  const [library, setLibrary] = useState<((md: string | undefined) => void) | null>(null)
   const { toast } = useToast()
+  const P = useProject()
+  const pickFile = () => new Promise<string | undefined>((resolve) => setLibrary(() => resolve))
+  const hooks = useMemo(
+    () => ({
+      onUpload: onUpload && (async (f: File[]) => (await onUpload(f).catch((e) => (toast((e as Error).message, 'error'), []))) as string[]),
+      pickFile,
+      people: P.config.members,
+      issues: () => P.issues,
+      resolve: resolveUrl,
+    }),
+    [onUpload, P.config.members, P.issues], // eslint-disable-line react-hooks/exhaustive-deps
+  )
   useLayoutEffect(() => {
     const t = ref.current
     if (!t) return
     t.style.height = 'auto'
     t.style.height = Math.min(640, t.scrollHeight + 2) + 'px'
-  }, [value, preview])
+  }, [value, mode])
   const wrap = (before: string, after = before, placeholderText = '') => {
     const t = ref.current!
     const { selectionStart: s, selectionEnd: e } = t
@@ -551,34 +644,50 @@ export function MarkdownEditor({
   ]
   return (
     <div
-      className={'md-editor' + (drag ? ' drag' : '')}
+      className={'md-editor mode-' + mode + (drag ? ' drag' : '')}
       onDragOver={(e) => {
-        if (onUpload && e.dataTransfer.types.includes('Files')) (e.preventDefault(), setDrag(true))
+        if (mode !== 'visual' && onUpload && e.dataTransfer.types.includes('Files')) (e.preventDefault(), setDrag(true))
       }}
       onDragLeave={() => setDrag(false)}
       onDrop={(e) => {
-        if (!onUpload || !e.dataTransfer.files.length) return
+        if (mode === 'visual' || !onUpload || !e.dataTransfer.files.length) return
         e.preventDefault()
         setDrag(false)
         void doUpload([...e.dataTransfer.files])
       }}
     >
       <div className="md-toolbar">
-        <div className="seg">
-          <button type="button" aria-pressed={!preview} onClick={() => setPreview(false)}>
-            Escribir
+        <div className="seg" role="group" aria-label="Modo del editor">
+          <button type="button" aria-pressed={mode === 'visual'} onClick={() => setMode('visual')} title="Editor visual: «/» para insertar bloques">
+            Visual
           </button>
-          <button type="button" aria-pressed={preview} onClick={() => setPreview(true)}>
+          <button type="button" aria-pressed={mode === 'markdown'} onClick={() => setMode('markdown')} title="Escribir el Markdown directamente">
+            Markdown
+          </button>
+          <button type="button" aria-pressed={preview} onClick={() => setMode('preview')}>
             Vista previa
           </button>
         </div>
-        {!preview && (
+        {mode === 'visual' && (
+          <div className="md-tools">
+            <span className="muted small md-hint">
+              <Kbd>/</Kbd> bloques · <Kbd>@</Kbd> personas · <Kbd>#</Kbd> issues
+            </span>
+            <button type="button" title="Insertar de la biblioteca de archivos" aria-label="Biblioteca de archivos" onClick={() => void pickFile().then((md) => md && onChange(value + (value.endsWith('\n') || !value ? '' : '\n\n') + md))}>
+              <I.folderOpen size={15} />
+            </button>
+          </div>
+        )}
+        {mode === 'markdown' && (
           <div className="md-tools">
             {tools.map(([t, icon, fn]) => (
               <button key={t} type="button" title={t} aria-label={t} onClick={fn}>
                 {icon}
               </button>
             ))}
+            <button type="button" title="Insertar de la biblioteca de archivos" aria-label="Biblioteca de archivos" onClick={() => void pickFile().then((md) => md && insert(md))}>
+              <I.folderOpen size={15} />
+            </button>
             {onUpload && (
               <label className="md-attach" title="Adjuntar archivo (o arrastra / pega)">
                 <I.paperclip size={15} />
@@ -588,7 +697,11 @@ export function MarkdownEditor({
           </div>
         )}
       </div>
-      {preview ? (
+      {mode === 'visual' ? (
+        <Suspense fallback={<div className="ed-loading" style={{ minHeight: minRows * 22 }} />}>
+          <RichEditor value={value} onChange={onChange} onSave={onSave} onCancel={onCancel} placeholder={placeholder} autoFocus={autoFocus} hooks={hooks} minHeight={minRows * 22} />
+        </Suspense>
+      ) : preview ? (
         <div className="md-preview">
           <Markdown text={value} empty={<p className="muted">Nada que previsualizar.</p>} />
         </div>
@@ -633,9 +746,17 @@ export function MarkdownEditor({
           }}
         />
       )}
+      {library && (
+        <Suspense fallback={null}>
+          <FileLibrary
+            onClose={() => (library(undefined), setLibrary(null))}
+            onPick={(md) => (library(md), setLibrary(null))}
+          />
+        </Suspense>
+      )}
       {(onSave || onCancel) && (
         <div className="md-actions">
-          <span className="muted small">Markdown · Ctrl+Enter para guardar{onUpload ? ' · pega o arrastra archivos' : ''}</span>
+          <span className="muted small">Ctrl+Enter para guardar{onUpload ? ' · pega o arrastra archivos' : ''}</span>
           {onCancel && (
             <button type="button" className="btn btn-ghost" onClick={onCancel}>
               Cancelar
@@ -655,6 +776,7 @@ export function MarkdownEditor({
 export function Empty({ icon, title, children }: { icon?: ReactNode; title: string; children?: ReactNode }) {
   return (
     <div className="empty">
+      <img className="mascot" src="/brand/mago.png" alt="" width={104} draggable={false} />
       {icon && <div className="empty-icon">{icon}</div>}
       <h3>{title}</h3>
       {children && <div className="empty-body">{children}</div>}

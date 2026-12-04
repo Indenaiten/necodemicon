@@ -9,8 +9,9 @@ import type { Issue } from '../../src/types'
 /** Filtro compartido por tablero, backlog y lista: se guarda en la URL (?q=). */
 export function useFilter() {
   const [q, setQ] = useParam('q')
-  const { config, me, sprints, issues } = useProject()
-  const test = useMemo(() => matcher(q, { config, me, sprints, issues }), [q, config, me, sprints, issues])
+  const { config, me, sprints, issues, large } = useProject()
+  // En proyectos grandes filtra el servidor (cada vista le pasa la consulta): aquí todo pasa.
+  const test = useMemo(() => (large ? () => true : matcher(q, { config, me, sprints, issues })), [q, config, me, sprints, issues, large])
   return { q, setQ, test }
 }
 
@@ -27,9 +28,13 @@ export function FilterBar({ q, setQ, extra, count }: { q: string; setQ: (v: stri
     type: opts.type,
     priority: opts.priority,
     label: config.labels.map((l) => ({ value: l.id, label: l.id, icon: <span className="dot" style={{ background: l.color }} /> })),
+    repo: [
+      ...(config.repos ?? []).map((r) => ({ value: r.id, label: r.name, icon: <span className="dot" style={{ background: r.color }} /> })),
+      { value: 'none', label: 'Sin repositorio' },
+    ],
     status: opts.status,
   }
-  const names: Record<string, string> = { type: 'Tipo', priority: 'Prioridad', label: 'Etiqueta', status: 'Estado' }
+  const names: Record<string, string> = { type: 'Tipo', priority: 'Prioridad', label: 'Etiqueta', repo: 'Repositorio', status: 'Estado' }
   const active = (key: string) => terms.filter((t) => t.key === key && !t.neg).length
   const [naming, setNaming] = useState<string | null>(null)
   const saveView = async (name: string) => {
@@ -86,8 +91,8 @@ export function FilterBar({ q, setQ, extra, count }: { q: string; setQ: (v: stri
       <button type="button" className={'chip' + (hasTerm(q, 'assignee', 'me') ? ' on' : '')} onClick={() => toggle('assignee', 'me')}>
         Solo mías
       </button>
-      {(['type', 'priority', 'label', 'status'] as const).map((k) =>
-        k === 'label' && !config.labels.length ? null : (
+      {(['type', 'priority', 'label', 'repo', 'status'] as const).map((k) =>
+        (k === 'label' && !config.labels.length) || (k === 'repo' && !config.repos?.length) ? null : (
           <button key={k} type="button" className={'chip' + (active(k) ? ' on' : '')} onClick={(e) => setPick({ el: e.currentTarget, key: k })}>
             {names[k]}
             {active(k) ? ` · ${active(k)}` : ''}

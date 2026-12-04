@@ -2,6 +2,8 @@ import { useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import { Card, rankBetween, useBlocked } from '../card'
 import { FilterBar, useFilter } from '../filters'
+import { useIssues } from '../data'
+import { beginDrag, indexAt } from '../dnd'
 import { I } from '../icons'
 import { fmtDate, today, useLocalStorage, useLookups, useParam, useProject, useRouter } from '../state'
 import { Avatar, Empty, MemberName, Modal, PriorityIcon, TypeIcon } from '../ui'
@@ -11,7 +13,7 @@ type Lane = { key: string; title: React.ReactNode; field?: 'assignee' | 'parent'
 
 export function Board({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
   const P = useProject()
-  const { config, issues, sprints, patch, byId } = P
+  const { config, sprints, patch, byId } = P
   const L = useLookups()
   const { q, setQ, test } = useFilter()
   const [selected, setSelected] = useParam('selected')
@@ -22,6 +24,10 @@ export function Board({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
   const [completing, setCompleting] = useState<Sprint | null>(null)
   const blocked = useBlocked()
   const useSprint = mode === 'sprint' && !!active
+  // Proyecto grande: el servidor da solo lo que se ve en el tablero (con el filtro aplicado).
+  const scope = useIssues(`${useSprint ? 'sprint:' + active!.id : 'is:open'} -is:epic ${P.large ? q : ''}`.trim(), { pageSize: 2000, enabled: P.large })
+  const recent = useIssues(`is:done updated:>-14d -is:epic ${P.large ? q : ''}`.trim(), { pageSize: 300, sort: 'updated', enabled: P.large && !useSprint })
+  const issues = useMemo(() => (P.large ? [...scope.items, ...recent.items] : P.issues), [P.large, P.issues, scope.items, recent.items])
   const visible = useMemo(() => {
     const since = new Date(Date.now() - 14 * 86400e3).toISOString()
     return issues.filter(
@@ -69,29 +75,55 @@ export function Board({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
       }))
   }, [lanesBy, visible, config, byId, L])
 
-  // Arrastrar y soltar
+  // Arrastrar y soltar (puntero: ratón, táctil y lápiz)
   const [drag, setDrag] = useState<string | null>(null)
   const [over, setOver] = useState<{ lane: string; status: string; index: number } | null>(null)
+  const overRef = useRef(over)
+  overRef.current = over
+  const dragRef = useRef(drag)
+  dragRef.current = drag
   const colRefs = useRef(new Map<string, HTMLDivElement>())
-  const onDragOver = (e: React.DragEvent, lane: string, status: string) => {
-    if (!drag) return
+  const startDrag = (e: React.PointerEvent<HTMLElement>, id: string) =>
+    beginDrag(e, id, {
+      onStart: (i) => setDrag(i),
+      onMove: (_x, y, under) => {
+        const col = under?.closest<HTMLElement>('[data-col]')
+        if (!col) return setOver(null)
+        const [lane, status] = col.dataset.col!.split('|')
+        const index = indexAt(col, '.card:not(.dragging)', y)
+        const o = overRef.current
+        if (!o || o.lane !== lane || o.status !== status || o.index !== index) setOver({ lane, status, index })
+      },
+      onDrop: () => {
+        const o = overRef.current
+        const lane = o && lanes.find((l) => l.key === o.lane)
+        if (o && lane) onDrop(lane, o.status, dragRef.current, o.index)
+        setDrag(null)
+        setOver(null)
+      },
+      onCancel: () => (setDrag(null), setOver(null)),
+    })
+  /** Teclado: Alt+Mayús+← → cambia de columna; Alt+Mayús+↑ ↓ cambia el orden. */
+  const keyMove = (e: React.KeyboardEvent, i: Issue, lane: Lane) => {
+    if (!e.altKey || !e.shiftKey || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return
     e.preventDefault()
-    const el = colRefs.current.get(lane + '|' + status)
-    const cards = [...(el?.querySelectorAll<HTMLElement>('.card:not(.dragging)') ?? [])]
-    let index = cards.length
-    for (let k = 0; k < cards.length; k++) {
-      const r = cards[k].getBoundingClientRect()
-      if (e.clientY < r.top + r.height / 2) {
-        index = k
-        break
-      }
+    const sts = config.statuses
+    const si = sts.findIndex((s) => s.id === i.status)
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      const to = sts[si + (e.key === 'ArrowLeft' ? -1 : 1)]
+      if (to) onDrop(lane, to.id, i.id, lane.issues.filter((x) => x.status === to.id).length)
+    } else {
+      const col = lane.issues.filter((x) => x.status === i.status)
+      const k = col.findIndex((x) => x.id === i.id)
+      const target = k + (e.key === 'ArrowUp' ? -1 : 2)
+      if (target >= 0 && target <= col.length && target !== k && target !== k + 1) onDrop(lane, i.status, i.id, target)
     }
-    if (!over || over.lane !== lane || over.status !== status || over.index !== index) setOver({ lane, status, index })
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`.card[data-id="${i.id}"]`)?.focus())
   }
-  const onDrop = (lane: Lane, status: string) => {
-    if (!drag || !over) return
+  const onDrop = (lane: Lane, status: string, drag: string | null, index: number) => {
+    if (!drag) return
     const list = lane.issues.filter((i) => i.status === status && i.id !== drag)
-    const rank = rankBetween(list[over.index - 1]?.rank, list[over.index]?.rank)
+    const rank = rankBetween(list[index - 1]?.rank, list[index]?.rank)
     const p: Partial<Issue> = { status, rank }
     if (lane.field && lane.field !== undefined) {
       const cur = byId.get(drag)!
@@ -102,9 +134,8 @@ export function Board({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
     }
     const cur = byId.get(drag)!
     if (cur.status === status) delete p.status
+    if (cur.status === (p.status ?? cur.status) && Object.keys(p).length === 1 && cur.rank === rank) return
     void patch(drag, p)
-    setDrag(null)
-    setOver(null)
   }
 
   const days = active?.end ? Math.ceil((Date.parse(active.end) - Date.parse(today())) / 86400e3) : null
@@ -177,14 +208,24 @@ export function Board({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
           </a>
         </Empty>
       ) : (
-        <div className="board-scroll" onDragEnd={() => (setDrag(null), setOver(null))}>
+        <>
+        {P.large && scope.total > scope.items.length && (
+          <p className="notice">
+            El tablero muestra {scope.items.length} de {scope.label} issues.{' '}
+            <button type="button" className="link" onClick={() => void scope.more()}>
+              Cargar más
+            </button>{' '}
+            o filtra para afinar.
+          </p>
+        )}
+        <div className={'board-scroll' + (drag ? ' dragging-board' : '')}>
           <div className="board" style={{ '--cols': config.statuses.length } as React.CSSProperties}>
             <div className="board-head">
               {config.statuses.map((s) => {
                 const n = visible.filter((i) => i.status === s.id).length
                 const over = s.wip && n > s.wip
                 return (
-                  <div key={s.id} className={'col-head' + (over ? ' over' : '')} style={{ '--c': s.color ?? '#8590a2' } as React.CSSProperties}>
+                  <div key={s.id} className={'col-head' + (over ? ' over' : '')} style={{ '--c': s.color ?? '#8590a2', '--fg': readable(s.color ?? '#8590a2') } as React.CSSProperties}>
                     <span className="col-dot" />
                     <span className="col-name">{s.name}</span>
                     <span className="col-count">
@@ -224,9 +265,7 @@ export function Board({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
                               if (el) colRefs.current.set(lane.key + '|' + s.id, el)
                             }}
                             className={'col' + (isOver ? ' drop' : '')}
-                            onDragOver={(e) => onDragOver(e, lane.key, s.id)}
-                            onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setOver(null)}
-                            onDrop={(e) => (e.preventDefault(), onDrop(lane, s.id))}
+                            data-col={lane.key + '|' + s.id}
                             aria-label={s.name}
                           >
                             {list.map((i, k) => (
@@ -238,11 +277,8 @@ export function Board({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
                                   blocked={blocked.has(i.id)}
                                   dragging={drag === i.id}
                                   onOpen={(id) => setSelected(id, false)}
-                                  onDragStart={(e, id) => {
-                                    e.dataTransfer.effectAllowed = 'move'
-                                    e.dataTransfer.setData('text/plain', id)
-                                    setDrag(id)
-                                  }}
+                                  onPointerDown={startDrag}
+                                  onKeyDown={(e) => keyMove(e, i, lane)}
                                 />
                               </div>
                             ))}
@@ -272,6 +308,7 @@ export function Board({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
             })}
           </div>
         </div>
+        </>
       )}
       {completing && <CompleteSprint sprint={completing} onClose={() => setCompleting(null)} />}
     </div>
@@ -282,7 +319,8 @@ export function CompleteSprint({ sprint, onClose }: { sprint: Sprint; onClose: (
   const P = useProject()
   const L = useLookups()
   const { go } = useRouter()
-  const scope = P.issues.filter((i) => i.sprint === sprint.id)
+  const sprintScope = useIssues('sprint:' + sprint.id, { pageSize: 5000, enabled: P.large })
+  const scope = P.large ? sprintScope.items : P.issues.filter((i) => i.sprint === sprint.id)
   const done = scope.filter((i) => L.category(i.status) === 'done')
   const pending = scope.length - done.length
   const planned = P.sprints.filter((s) => s.state === 'planned')
@@ -348,4 +386,13 @@ export function CompleteSprint({ sprint, onClose }: { sprint: Sprint; onClose: (
       )}
     </Modal>
   )
+}
+
+/** Texto blanco u oscuro según la luminosidad del color de fondo (contraste legible). */
+function readable(hex: string) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim()) ?? /^#?([0-9a-f]{3})$/i.exec(hex.trim())
+  if (!m) return '#fff'
+  const h = m[1].length === 3 ? [...m[1]].map((c) => c + c).join('') : m[1]
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? '#172b4d' : '#fff'
 }

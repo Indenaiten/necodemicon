@@ -1,9 +1,12 @@
+import { clip, flushCommits, journalFor, type Commit } from './commits.js'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { parse, stringify } from 'yaml'
 import { defaultConfig, fail, keyFrom, normalizeConfig, slug, validateConfig } from './config.js'
+import { IssueIndex, sqlite } from './indexdb.js'
+import { matcher } from './query.js'
 import type { Attachment, Comment, Config, HistoryEntry, Issue, IssueDetail, Link, Sprint, Template } from './types.js'
 
 /*
@@ -22,12 +25,124 @@ import type { Attachment, Comment, Config, HistoryEntry, Issue, IssueDetail, Lin
 export const CONFIG_FILE = 'necodemicon.yaml'
 const FM = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/
 
+/**
+ * Lector rápido del YAML que escribe Necodemicon (claves con escalares, listas, listas de mapas planos y un nivel de
+ * mapa). Es ~10 veces más rápido que el lector completo, lo que importa al indexar cientos de miles de issues.
+ * Ante cualquier construcción que no reconozca devuelve undefined y se usa el lector YAML completo.
+ */
+export function fastYaml(src: string): Record<string, unknown> | undefined {
+  const scalar = (raw: string): unknown => {
+    let v = raw.trim()
+    if (v === '') return null
+    const q = v[0]
+    if (q === '"') {
+      const m = /^"((?:[^"\\]|\\.)*)"\s*(#.*)?$/.exec(v)
+      if (!m) throw 0
+      try {
+        return JSON.parse('"' + m[1].replace(/\\'/g, "'") + '"')
+      } catch {
+        throw 0
+      }
+    }
+    if (q === "'") {
+      const m = /^'((?:[^']|'')*)'\s*(#.*)?$/.exec(v)
+      if (!m) throw 0
+      return m[1].replace(/''/g, "'")
+    }
+    if ('&*!|>{%@`'.includes(q)) throw 0
+    if (q === '[') {
+      const m = /^\[(.*)\]\s*(#.*)?$/.exec(v)
+      if (!m || /[[\]{}"']/.test(m[1])) throw 0
+      return m[1].trim() === '' ? [] : m[1].split(',').map((x) => scalar(x))
+    }
+    const c = v.indexOf(' #')
+    if (c >= 0) v = v.slice(0, c).trimEnd()
+    if (v.includes(': ') || v.endsWith(':') || v.startsWith('- ') || v === '-') throw 0
+    if (v === 'null' || v === '~' || v === 'Null' || v === 'NULL') return null
+    if (v === 'true' || v === 'True' || v === 'TRUE') return true
+    if (v === 'false' || v === 'False' || v === 'FALSE') return false
+    if (/^[-+]?(0|[1-9][0-9]*)$/.test(v)) return Number(v)
+    if (/^[-+]?(\.[0-9]+|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?$/.test(v)) return Number(v)
+    if (/^(0o[0-7]+|0x[0-9a-fA-F]+|[-+]?\.(inf|Inf|INF)|\.(nan|NaN|NAN))$/.test(v)) throw 0
+    return v
+  }
+  try {
+    const out: Record<string, unknown> = {}
+    const lines = src.split(/\r?\n/)
+    let i = 0
+    const keyRe = /^([A-Za-z_][\w-]*):(?:\s+(.*))?$/
+    while (i < lines.length) {
+      const line = lines[i]
+      if (!line.trim() || line.trimStart().startsWith('#')) {
+        i++
+        continue
+      }
+      const m = keyRe.exec(line)
+      if (!m) return undefined
+      const [, key, rest] = m
+      i++
+      if (rest !== undefined && rest.trim() !== '' && !rest.trim().startsWith('#')) {
+        out[key] = scalar(rest)
+        continue
+      }
+      // Bloque: lista («  - …») o mapa («  clave: …»)
+      const block: string[] = []
+      while (i < lines.length && (lines[i].startsWith(' ') || lines[i].trim() === '')) block.push(lines[i++])
+      while (block.length && !block[block.length - 1].trim()) block.pop()
+      if (!block.length) {
+        out[key] = null
+        continue
+      }
+      if (/^\s+- /.test(block[0]) || /^\s+-$/.test(block[0])) {
+        const ind = block[0].indexOf('-')
+        const items: unknown[] = []
+        for (let k = 0; k < block.length; k++) {
+          const b = block[k]
+          if (!b.trim()) continue
+          if (b.indexOf('-') !== ind || b[ind + 1] !== ' ') return undefined
+          const body = b.slice(ind + 2)
+          const km = /^([A-Za-z_][\w-]*):(?:\s+(.*))?$/.exec(body)
+          if (!km) {
+            items.push(scalar(body))
+            continue
+          }
+          // Mapa plano dentro de la lista
+          const obj: Record<string, unknown> = {}
+          if (km[2] === undefined || km[2].trim() === '') return undefined
+          obj[km[1]] = scalar(km[2])
+          while (k + 1 < block.length && block[k + 1].startsWith(' '.repeat(ind + 2)) && !block[k + 1].slice(ind + 2).startsWith(' ')) {
+            const sm = /^([A-Za-z_][\w-]*):\s+(.*)$/.exec(block[++k].slice(ind + 2))
+            if (!sm) return undefined
+            obj[sm[1]] = scalar(sm[2])
+          }
+          items.push(obj)
+        }
+        out[key] = items
+      } else {
+        const ind = block[0].length - block[0].trimStart().length
+        const obj: Record<string, unknown> = {}
+        for (const b of block) {
+          if (!b.trim()) continue
+          if (b.length - b.trimStart().length !== ind) return undefined
+          const sm = /^([^\s:#][^:]*?):\s+(.*)$/.exec(b.slice(ind))
+          if (!sm || /^["'[{]/.test(sm[1])) return undefined
+          obj[sm[1]] = scalar(sm[2])
+        }
+        out[key] = obj
+      }
+    }
+    return out
+  } catch {
+    return undefined
+  }
+}
+
 export function readFrontmatter(text: string) {
   const m = FM.exec(text)
   if (!m) return { meta: {} as Record<string, unknown>, body: text }
   let meta: Record<string, unknown> = {}
   try {
-    meta = (parse(m[1]) as Record<string, unknown>) ?? {}
+    meta = fastYaml(m[1]) ?? (parse(m[1]) as Record<string, unknown>) ?? {}
   } catch (e) {
     fail(422, 'Frontmatter YAML inválido: ' + (e as Error).message)
   }
@@ -150,6 +265,16 @@ export function initProject(dir: string, o: { name?: string; key?: string; user?
   return root
 }
 
+/** Extensión de una imagen según su cabecera (no se fía del nombre). */
+export function imageExt(data: Buffer) {
+  const h = data.subarray(0, 12)
+  if (h[0] === 0x89 && h.toString('latin1', 1, 4) === 'PNG') return 'png'
+  if (h[0] === 0xff && h[1] === 0xd8) return 'jpg'
+  if (h.toString('latin1', 0, 4) === 'RIFF' && h.toString('latin1', 8, 12) === 'WEBP') return 'webp'
+  if (h.toString('latin1', 0, 3) === 'GIF') return 'gif'
+  return fail(415, 'Formato no admitido: usa PNG, JPG, WebP o GIF.')
+}
+
 function configText(c: Config) {
   return '# Proyecto de Necodemicon. Edítalo aquí o desde Ajustes en la aplicación.\n' + stringify(c, { lineWidth: 0 })
 }
@@ -164,16 +289,257 @@ const safeName = (n: string) => {
   return base.slice(0, 120)
 }
 
+// ───────────── Mensajes de commit (Conventional Commits) ─────────────
+const nameIn = <T extends { id: string; name: string }>(xs: T[] | undefined, id: unknown) => xs?.find((x) => x.id === id)?.name ?? (id == null || id === '' ? '' : String(id))
+const FIELD_ES: Record<string, string> = {
+  title: 'Título',
+  body: 'Descripción',
+  status: 'Estado',
+  type: 'Tipo',
+  priority: 'Prioridad',
+  assignee: 'Asignada a',
+  reporter: 'Informador',
+  labels: 'Etiquetas',
+  repos: 'Repositorios',
+  sprint: 'Sprint',
+  parent: 'Padre',
+  points: 'Puntos',
+  start: 'Inicio',
+  due: 'Vence',
+  links: 'Vínculos',
+  fields: 'Campos',
+}
+const CONFIG_ES: Record<string, string> = {
+  name: 'el nombre',
+  key: 'la clave',
+  description: 'la descripción',
+  statuses: 'los estados',
+  types: 'los tipos',
+  priorities: 'las prioridades',
+  labels: 'las etiquetas',
+  repos: 'los repositorios',
+  members: 'las personas',
+  fields: 'los campos',
+  views: 'las vistas',
+  points: 'los puntos',
+  appearance: 'la apariencia',
+  git: 'los ajustes de Git',
+}
+const joinEs = (xs: string[]) => (xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' y ' + xs[xs.length - 1])
+
+function fieldValue(c: Config, field: string, v: unknown): string {
+  if (v == null || v === '' || (Array.isArray(v) && !v.length)) return '—'
+  if (field === 'status') return nameIn(c.statuses, v)
+  if (field === 'type') return nameIn(c.types, v)
+  if (field === 'priority') return nameIn(c.priorities, v)
+  if (field === 'assignee' || field === 'reporter') return nameIn(c.members, v)
+  if (field === 'repos') return (v as string[]).map((r) => nameIn(c.repos, r)).join(', ')
+  if (field === 'links') return (v as { type: string; id: string }[]).map((l) => `${l.type} ${l.id}`).join(', ')
+  if (Array.isArray(v)) return v.join(', ')
+  if (typeof v === 'object') return clip(JSON.stringify(v), 60)
+  return clip(String(v), 80)
+}
+
+/** Resumen de una edición de issue: qué campos cambian y, en el cuerpo, de qué a qué. */
+function describeUpdate(c: Config, u: { issue: Issue; before: Issue; entries: HistoryEntry[]; rank: boolean }): Commit {
+  const { issue, entries } = u
+  if (!entries.length) return { type: 'chore', scope: issue.id, subject: 'reordenar' }
+  const phrases: { text: string; doc: boolean }[] = []
+  const add = (text: string, doc = false) => phrases.push({ text, doc })
+  for (const e of entries) {
+    const to = e.to
+    switch (e.field) {
+      case 'title':
+        add(`renombrar a «${clip(String(to), 40)}»`, true)
+        break
+      case 'body':
+        add('editar la descripción', true)
+        break
+      case 'status':
+        add(`mover a «${nameIn(c.statuses, to)}»`)
+        break
+      case 'assignee':
+        add(to ? `asignar a ${nameIn(c.members, to)}` : 'quitar la asignación')
+        break
+      case 'priority':
+        add(`cambiar la prioridad a «${nameIn(c.priorities, to)}»`)
+        break
+      case 'type':
+        add(`cambiar el tipo a «${nameIn(c.types, to)}»`)
+        break
+      case 'sprint':
+        add(to ? `mover al sprint ${to}` : 'sacar del sprint')
+        break
+      case 'parent':
+        add(to ? `colgar de ${to}` : 'quitar el padre')
+        break
+      case 'points':
+        add(to == null ? 'quitar la estimación' : `estimar en ${to} pts`)
+        break
+      case 'start':
+      case 'due':
+        add(e.field === 'start' ? 'cambiar la fecha de inicio' : 'cambiar la fecha de vencimiento')
+        break
+      case 'labels':
+        add('actualizar las etiquetas')
+        break
+      case 'repos':
+        add('actualizar los repositorios')
+        break
+      case 'links':
+        add('actualizar los vínculos')
+        break
+      case 'fields':
+        add('actualizar los campos')
+        break
+      case 'reporter':
+        add('cambiar el informador')
+        break
+    }
+  }
+  const uniq = [...new Set(phrases.map((p) => p.text))]
+  const subject = uniq.length > 3 ? `actualizar ${uniq.length} campos` : joinEs(uniq)
+  const lines = entries
+    .filter((e) => e.field !== 'body')
+    .map((e) => `- ${FIELD_ES[e.field] ?? e.field}: ${fieldValue(c, e.field, e.from)} → ${fieldValue(c, e.field, e.to)}`)
+  return {
+    type: phrases.every((p) => p.doc) ? 'docs' : 'chore',
+    scope: issue.id,
+    subject,
+    body: [`«${clip(issue.title, 80)}»`, ...(lines.length ? ['', ...lines] : [])].join('\n'),
+  }
+}
+
 export class Project {
   readonly root: string
   user: string
   private configCache?: { mtime: number; config: Config }
   private issueCache = new Map<string, { mtime: number; issue: Issue }>()
+  /** Si está activo, cada acción de escritura se guarda como su propio commit (ver commits.ts). */
+  private commitsOn = false
+  private txDepth = 0
+  private touched = new Set<string>()
+  /** Activa los commits automáticos (la app, la CLI y el MCP lo hacen; se puede desactivar en Ajustes → Git). */
+  enableCommits(on = true) {
+    this.commitsOn = on
+    return this
+  }
+  /** Espera a que terminen los commits pendientes y devuelve los errores (p. ej. «git no sabe quién eres»). */
+  flushCommits() {
+    return flushCommits(this.root)
+  }
+  private mark(...paths: string[]) {
+    if (this.commitsOn) for (const p of paths) this.touched.add(p)
+  }
+  /**
+   * Una acción de escritura: lo que toque (marcado con `mark`) se guarda en un solo commit al terminar. Si una acción
+   * llama a otras (borrar una issue limpia sus hijas), el commit es el de la más externa.
+   */
+  private tx<T>(fn: () => T, describe: (r: T) => Commit | undefined): T {
+    this.txDepth++
+    let r: T
+    try {
+      r = fn()
+    } catch (e) {
+      if (--this.txDepth === 0) this.touched.clear()
+      throw e
+    }
+    if (--this.txDepth === 0) {
+      const paths = [...this.touched]
+      this.touched.clear()
+      if (paths.length && this.commitsOn && this.config().git?.autoCommit !== false) {
+        const c = describe(r)
+        if (c) {
+          const me = this.config().members.find((m) => m.id === this.human())?.name ?? this.user
+          journalFor(this.root).add(paths, { by: me, agent: this.agent?.name, ...c })
+        }
+      }
+    }
+    return r
+  }
+
+  /** Índice SQLite (proyectos grandes): si está, las búsquedas y recuentos no leen todos los archivos. */
+  index?: IssueIndex
+  /** Abre (o crea) el índice local si este Node tiene SQLite. Devuelve undefined si no. */
+  useIndex() {
+    if (this.index) return this.index
+    if (!sqlite()) return undefined
+    try {
+      this.index = new IssueIndex(this)
+    } catch {
+      this.index = undefined
+    }
+    return this.index
+  }
+  /** Prepara el proyecto para consultar: abre el índice y, si nadie lo mantiene al día, lo sincroniza (solo lo que cambió). */
+  async ready(o: { onProgress?: (p: import('./indexdb.js').Progress) => void } = {}) {
+    const ix = this.useIndex()
+    if (ix && !ix.isFresh() && !ix.unchangedOnDisk()) {
+      ix.onProgress = o.onProgress
+      await ix.sync()
+    }
+    return this
+  }
+  /** Busca con el lenguaje de búsqueda (índice si lo hay; si no, en memoria). */
+  search(q = '', o: { sort?: string; order?: 'asc' | 'desc'; limit?: number; offset?: number } = {}): { total: number; capped?: boolean; items: Issue[] } {
+    if (this.index) return this.index.query({ q, ...o }) as { total: number; capped?: boolean; items: Issue[] }
+    const all = this.issues()
+    const c = this.config()
+    const test = matcher(q, { config: c, me: this.agent ? this.human() : this.me(), sprints: this.sprints(), issues: all })
+    const list = all.filter(test)
+    const pos = (arr: { id: string }[], id: string) => {
+      const k = arr.findIndex((x) => x.id === id)
+      return k < 0 ? 999 : k
+    }
+    const num = (i: Issue) => Number(i.id.split('-')[1])
+    const desc = o.order === 'desc'
+    const by: Record<string, (a: Issue, b: Issue) => number> = {
+      updated: (a, b) => b.updated.localeCompare(a.updated),
+      created: (a, b) => b.created.localeCompare(a.created),
+      priority: (a, b) => pos(c.priorities, a.priority) - pos(c.priorities, b.priority) || a.rank - b.rank,
+      status: (a, b) => pos(c.statuses, a.status) - pos(c.statuses, b.status) || a.rank - b.rank,
+      id: (a, b) => num(b) - num(a),
+      due: (a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.rank - b.rank,
+      title: (a, b) => a.title.localeCompare(b.title),
+      rank: (a, b) => a.rank - b.rank,
+    }
+    const cmp = by[o.sort ?? 'rank'] ?? by.rank
+    list.sort(desc && o.sort !== 'updated' && o.sort !== 'created' && o.sort !== 'id' ? (a, b) => cmp(b, a) : cmp)
+    const offset = o.offset ?? 0
+    return { total: list.length, items: list.slice(offset, offset + (o.limit ?? list.length)) }
+  }
+  /** Recuentos agrupados por un campo para una búsqueda. */
+  countBy(q: string, by: 'status' | 'assignee' | 'sprint' | 'type' | 'priority' | 'parent'): Record<string, { count: number; points: number }> {
+    if (this.index) return this.index.counts(q, by)
+    const out: Record<string, { count: number; points: number }> = {}
+    for (const i of this.search(q).items) {
+      const k = (i[by] as string | undefined) ?? ''
+      out[k] ??= { count: 0, points: 0 }
+      out[k].count++
+      out[k].points += i.points ?? 0
+    }
+    return out
+  }
+  /** ¿Existe la issue? (sin leer todas) */
+  exists(id: string) {
+    try {
+      return fs.existsSync(this.issueFile(id))
+    } catch {
+      return false
+    }
+  }
+  /** Issues que cumplen campo = valor (con el índice, sin leer todos los archivos). */
+  private where(field: 'status' | 'sprint' | 'parent', value: string): Issue[] {
+    if (this.index) return this.index.lookup(this.index.ids(`${field} = ?`, value)) as Issue[]
+    return this.issues().filter((i) => i[field] === value)
+  }
 
   constructor(root: string, user?: string) {
     this.root = path.resolve(root)
     if (!isProject(this.root)) fail(404, 'La carpeta no es un proyecto de Necodemicon: ' + this.root)
     this.user = user ?? whoami(this.root)
+    // Git no guarda carpetas vacías: en un clon recién hecho pueden faltar.
+    for (const d of ['issues', 'sprints', 'templates']) fs.mkdirSync(path.join(this.root, d), { recursive: true })
   }
 
   private p(...parts: string[]) {
@@ -200,23 +566,129 @@ export class Project {
     return config
   }
   saveConfig(next: Config, renames: { statuses?: Record<string, string> } = {}) {
+    const before = this.config()
+    return this.tx(
+      () => this.writeConfig(next, renames),
+      (c) => {
+        const keys = Object.keys(CONFIG_ES).filter((k) => JSON.stringify((before as Record<string, unknown>)[k] ?? null) !== JSON.stringify((c as Record<string, unknown>)[k] ?? null))
+        return { type: 'chore', scope: 'config', subject: keys.length ? 'actualizar ' + joinEs(keys.map((k) => CONFIG_ES[k])) : 'actualizar la configuración' }
+      },
+    )
+  }
+  private writeConfig(next: Config, renames: { statuses?: Record<string, string> } = {}) {
     const c = validateConfig(next)
     const prev = this.config()
+    // La foto de perfil se gestiona aparte (setAvatar): un borrador antiguo de Ajustes no debe perderla.
+    for (const m of c.members) {
+      const old = prev.members.find((x) => x.id === m.id)?.avatar
+      if (!m.avatar && old) m.avatar = old
+      if (m.avatar && !fs.existsSync(this.p('avatars', path.basename(m.avatar)))) delete m.avatar
+    }
+    // Imágenes de apariencia que dejan de usarse: fuera del repositorio.
+    for (const k of ['icon', 'cover'] as const) {
+      const was = prev.appearance[k]
+      const now = c.appearance[k]
+      if (now?.startsWith('img:') && !fs.existsSync(this.p('assets', path.basename(now.slice(4))))) delete c.appearance[k]
+      if (was?.startsWith('img:') && was !== now) {
+        this.mark(this.p('assets', path.basename(was.slice(4))))
+        fs.rmSync(this.p('assets', path.basename(was.slice(4))), { force: true })
+      }
+    }
     // Estados eliminados: las issues que los usen se mueven al que se indique.
     const removed = prev.statuses.filter((s) => !c.statuses.some((n) => n.id === s.id))
     for (const s of removed) {
-      const using = this.issues().filter((i) => i.status === s.id)
+      const using = this.where('status', s.id)
       if (!using.length) continue
       const target = renames.statuses?.[s.id]
       if (!target || !c.statuses.some((n) => n.id === target)) fail(409, `El estado «${s.name}» tiene ${using.length} issues: elige a qué estado moverlas.`)
       for (const i of using) this.update(i.id, { status: target })
     }
+    this.mark(this.p(CONFIG_FILE))
     fs.writeFileSync(this.p(CONFIG_FILE), configText(c))
     this.configCache = undefined
     return this.config()
   }
+  // ───────────── Fotos de perfil ─────────────
+  avatarPath(file: string) {
+    if (!/^[\w.-]+\.(png|jpe?g|webp|gif)$/i.test(file)) fail(400, 'Nombre de imagen inválido.')
+    const f = this.p('avatars', file)
+    if (!fs.existsSync(f)) fail(404, 'No existe la imagen.')
+    return f
+  }
+  /** Guarda (o quita, con null) la foto de un miembro en avatars/ y la enlaza en necodemicon.yaml. */
+  setAvatar(memberId: string, data: Buffer | null) {
+    return this.tx(
+      () => this.writeAvatar(memberId, data),
+      (c) => ({ type: 'chore', scope: 'config', subject: `${data ? 'cambiar' : 'quitar'} la foto de ${nameIn(c.members, memberId) || memberId}` }),
+    )
+  }
+  private writeAvatar(memberId: string, data: Buffer | null) {
+    this.mark(this.p('avatars'), this.p(CONFIG_FILE))
+    const c = this.config()
+    let m = c.members.find((x) => x.id === memberId)
+    if (!m) {
+      if (memberId !== this.me()) fail(404, 'No existe la persona ' + memberId + '.')
+      m = { id: memberId, name: this.user || memberId }
+      c.members.push(m)
+    }
+    const dir = this.p('avatars')
+    const ext = data ? imageExt(data) : undefined
+    const safe = slug(memberId) || 'persona'
+    if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) if (f.startsWith(safe + '-')) fs.rmSync(path.join(dir, f), { force: true })
+    if (data) {
+      fs.mkdirSync(dir, { recursive: true })
+      m.avatar = `${safe}-${Date.now().toString(36)}.${ext}`
+      fs.writeFileSync(path.join(dir, m.avatar), data)
+    } else delete m.avatar
+    fs.writeFileSync(this.p(CONFIG_FILE), configText(validateConfig(c)))
+    this.configCache = undefined
+    return this.config()
+  }
+  // ───────────── Apariencia ─────────────
+  assetPath(file: string) {
+    if (!/^[\w.-]+\.(png|jpe?g|webp|gif)$/i.test(file)) fail(400, 'Nombre de imagen inválido.')
+    const f = this.p('assets', file)
+    if (!fs.existsSync(f)) fail(404, 'No existe la imagen.')
+    return f
+  }
+  /** Guarda (o quita, con null) el icono o la portada del proyecto en assets/ y lo enlaza en la apariencia. */
+  setAppearanceImage(kind: 'icon' | 'cover', data: Buffer | null) {
+    return this.tx(
+      () => this.writeAppearanceImage(kind, data),
+      () => ({ type: 'chore', scope: 'config', subject: `${data ? 'cambiar' : 'quitar'} ${kind === 'icon' ? 'el icono' : 'la portada'} del proyecto` }),
+    )
+  }
+  private writeAppearanceImage(kind: 'icon' | 'cover', data: Buffer | null) {
+    this.mark(this.p('assets'), this.p(CONFIG_FILE))
+    const c = this.config()
+    const dir = this.p('assets')
+    const prev = c.appearance[kind]
+    if (prev?.startsWith('img:')) fs.rmSync(path.join(dir, path.basename(prev.slice(4))), { force: true })
+    if (data) {
+      const name = `${kind}-${Date.now().toString(36)}.${imageExt(data)}`
+      fs.mkdirSync(dir, { recursive: true })
+      fs.writeFileSync(path.join(dir, name), data)
+      c.appearance[kind] = 'img:' + name
+    } else c.appearance[kind] = kind === 'icon' ? 'initials' : 'none'
+    fs.writeFileSync(this.p(CONFIG_FILE), configText(validateConfig(c)))
+    this.configCache = undefined
+    return this.config()
+  }
   /** Miembro que corresponde al usuario actual (por id, nombre o email). */
+  /** Agente de IA que actúa sobre el proyecto (sus cambios quedan firmados como suyos, no de la persona). */
+  agent?: { id: string; name: string }
+  /** Hace que las acciones se registren como del agente `name` (por ejemplo «Claude Code»). */
+  asAgent(name: string) {
+    const id = 'ia-' + (slug(name) || 'agente')
+    this.agent = { id, name }
+    return this
+  }
   me() {
+    if (this.agent) return this.agent.id
+    return this.human()
+  }
+  /** La persona del equipo (aunque actúe un agente en su nombre). */
+  human() {
     const u = this.user.toLowerCase()
     const m = this.config().members.find((m) => m.id === slug(this.user) || m.name.toLowerCase() === u || m.email?.toLowerCase() === u)
     return m?.id ?? slug(this.user)
@@ -229,8 +701,15 @@ export class Project {
   private issueDir(id: string) {
     return this.p('issues', this.checkId(id))
   }
-  private parseIssue(file: string): Issue | undefined {
-    const stat = fs.statSync(file, { throwIfNoEntry: false })
+  /**
+   * Lee el archivo de una issue. `hasDir: false` evita mirar su carpeta (comentarios y adjuntos) cuando ya se sabe que no
+   * existe: con cientos de miles de issues, esos accesos al disco son lo que más cuesta.
+   */
+  readIssueFile(file: string, o: { hasDir?: boolean; stat?: fs.Stats } = {}): Issue | undefined {
+    return this.parseIssue(file, { ...o, noCache: true })
+  }
+  private parseIssue(file: string, o: { hasDir?: boolean; stat?: fs.Stats; noCache?: boolean } = {}): Issue | undefined {
+    const stat = o.stat ?? fs.statSync(file, { throwIfNoEntry: false })
     if (!stat?.isFile()) return
     const cached = this.issueCache.get(file)
     if (cached && cached.mtime === stat.mtimeMs) return cached.issue
@@ -239,6 +718,7 @@ export class Project {
     const c = this.config()
     const dir = path.join(path.dirname(file), id)
     const count = (sub: string) => {
+      if (o.hasDir === false) return 0
       try {
         return fs.readdirSync(path.join(dir, sub)).filter((f) => !f.startsWith('.')).length
       } catch {
@@ -256,6 +736,7 @@ export class Project {
       assignee: str(meta.assignee),
       reporter: str(meta.reporter),
       labels: Array.isArray(meta.labels) ? meta.labels.map(String) : [],
+      repos: Array.isArray(meta.repos) ? meta.repos.map(String) : typeof meta.repos === 'string' ? [meta.repos] : [],
       sprint: str(meta.sprint),
       parent: str(meta.parent),
       points: typeof meta.points === 'number' ? meta.points : undefined,
@@ -276,7 +757,7 @@ export class Project {
       attachments: count('attachments'),
       file: path.relative(this.root, file).split(path.sep).join('/'),
     }
-    this.issueCache.set(file, { mtime: stat.mtimeMs, issue })
+    if (!o.noCache) this.issueCache.set(file, { mtime: stat.mtimeMs, issue })
     return issue
   }
   issues(): Issue[] {
@@ -297,9 +778,10 @@ export class Project {
   issue(id: string) {
     return this.parseIssue(this.issueFile(id)) ?? fail(404, 'No existe la issue ' + id + '.')
   }
-  nextId() {
+  nextId(skip = 0) {
     const key = this.config().key
-    let max = 0
+    if (this.index) return key + '-' + (this.index.maxNum() + 1 + skip)
+    let max = skip
     const dir = this.p('issues')
     if (fs.existsSync(dir))
       for (const f of fs.readdirSync(dir)) {
@@ -319,6 +801,11 @@ export class Project {
     if (patch.points !== undefined && patch.points !== null && !(typeof patch.points === 'number' && patch.points >= 0))
       fail(400, 'Los puntos deben ser un número positivo.')
     if (patch.sprint && !this.sprints().some((s) => s.id === patch.sprint)) fail(400, 'Sprint desconocido: ' + patch.sprint)
+    if (patch.repos) {
+      if (!Array.isArray(patch.repos)) fail(400, 'Los repositorios van en una lista.')
+      for (const r of patch.repos) if (!c.repos.some((x) => x.id === r)) fail(400, 'Repositorio desconocido: ' + r + '. Añádelo en Ajustes → Repositorios.')
+      patch.repos = [...new Set(patch.repos)]
+    }
     if (patch.parent) {
       if (patch.parent === current?.id) fail(400, 'Una issue no puede ser su propio padre.')
       this.issue(patch.parent)
@@ -355,6 +842,7 @@ export class Project {
       'assignee',
       'reporter',
       'labels',
+      'repos',
       'sprint',
       'parent',
       'points',
@@ -376,6 +864,7 @@ export class Project {
       assignee: issue.assignee,
       reporter: issue.reporter,
       labels: issue.labels,
+      repos: issue.repos?.length ? issue.repos : undefined,
       sprint: issue.sprint,
       parent: issue.parent,
       points: issue.points,
@@ -395,14 +884,18 @@ export class Project {
     const tmp = file + '.' + process.pid + '.tmp'
     fs.writeFileSync(tmp, writeFrontmatter(meta, issue.body))
     fs.renameSync(tmp, file)
+    this.mark(file)
     this.issueCache.delete(file)
+    this.index?.refresh(issue.id)
     return this.issue(issue.id)
   }
 
   private log(file: string, entries: HistoryEntry[]) {
     if (!entries.length) return
+    if (this.agent) entries = entries.map((e) => ({ ...e, agent: this.agent!.name, for: this.human() }))
     fs.mkdirSync(path.dirname(file), { recursive: true })
     fs.appendFileSync(file, entries.map((e) => JSON.stringify(e)).join('\n') + '\n')
+    this.mark(file)
   }
   history(id: string): HistoryEntry[] {
     const file = path.join(this.issueDir(id), 'history.jsonl')
@@ -422,16 +915,43 @@ export class Project {
   }
   /** Actividad reciente de todo el proyecto (issues y sprints). */
   activity(limit = 200): HistoryEntry[] {
-    const out: HistoryEntry[] = []
+    if (this.index) {
+      const sprints = this.sprintHistory().map((e, n) => ({ ...e, n }))
+      return [...this.index.activity(limit).map((e, n) => ({ ...e, n: -n })), ...sprints]
+        .sort((a, b) => b.at.localeCompare(a.at) || b.n - a.n)
+        .slice(0, limit)
+        .map(({ n: _, ...e }) => e)
+    }
+    const out: (HistoryEntry & { n: number })[] = []
     const dir = this.p('issues')
     if (fs.existsSync(dir))
       for (const d of fs.readdirSync(dir, { withFileTypes: true }))
-        if (d.isDirectory() && /^[A-Z][A-Z0-9]*-\d+$/.test(d.name)) for (const e of this.history(d.name)) out.push({ ...e, issue: d.name })
-    out.push(...this.sprintHistory())
-    return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit)
+        if (d.isDirectory() && /^[A-Z][A-Z0-9]*-\d+$/.test(d.name)) this.history(d.name).forEach((e, n) => out.push({ ...e, issue: d.name, n }))
+    this.sprintHistory().forEach((e, n) => out.push({ ...e, n }))
+    // Mismo segundo: lo escrito después va antes.
+    return out
+      .sort((a, b) => b.at.localeCompare(a.at) || b.n - a.n)
+      .slice(0, limit)
+      .map(({ n: _, ...e }) => e)
   }
 
   create(input: Partial<Issue> & { title: string; template?: string }) {
+    return this.tx(
+      () => this.createIssue(input),
+      (i) => {
+        const c = this.config()
+        return {
+          type: 'feat',
+          scope: i.id,
+          subject: `crear «${clip(i.title, 50)}»`,
+          body: [`- Tipo: ${nameIn(c.types, i.type)}`, `- Estado: ${nameIn(c.statuses, i.status)}`, `- Prioridad: ${nameIn(c.priorities, i.priority)}`, i.assignee && `- Asignada a: ${nameIn(c.members, i.assignee)}`, i.sprint && `- Sprint: ${i.sprint}`, i.repos?.length && `- Repositorios: ${fieldValue(c, 'repos', i.repos)}`]
+            .filter(Boolean)
+            .join('\n'),
+        }
+      },
+    )
+  }
+  private createIssue(input: Partial<Issue> & { title: string; template?: string }) {
     const c = this.config()
     let tpl: Template | undefined
     if (input.template) tpl = this.templates().find((t) => t.slug === input.template) ?? fail(404, 'Plantilla desconocida.')
@@ -447,9 +967,9 @@ export class Project {
     }
     if (type?.kind === 'subtask' && !draft.parent) fail(400, 'Una subtarea necesita una issue padre.')
     this.validate(draft)
-    const ranks = this.issues().map((i) => i.rank)
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const id = this.nextId()
+    const maxRank = this.index ? this.index.maxRank() : this.issues().reduce((m, i) => Math.max(m, i.rank), 0)
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const id = this.nextId(attempt)
       const file = this.issueFile(id)
       try {
         fs.writeFileSync(file, '', { flag: 'wx' }) // reserva el id
@@ -467,13 +987,14 @@ export class Project {
         assignee: draft.assignee || undefined,
         reporter: draft.reporter ?? this.me(),
         labels: draft.labels ?? [],
+        repos: draft.repos ?? [],
         sprint: draft.sprint || undefined,
         parent: draft.parent || undefined,
         points: draft.points ?? undefined,
         start: draft.start,
         due: draft.due,
         links: draft.links ?? [],
-        rank: input.rank ?? (ranks.length ? Math.max(...ranks) + 1000 : 1000),
+        rank: input.rank ?? maxRank + 1000,
         created: at,
         updated: at,
         resolved: status.category === 'done' ? at : undefined,
@@ -491,6 +1012,12 @@ export class Project {
   }
 
   update(id: string, patch: Partial<Issue> & { expected?: string }) {
+    return this.tx(
+      () => this.applyUpdate(id, patch),
+      (u) => describeUpdate(this.config(), u),
+    ).issue
+  }
+  private applyUpdate(id: string, patch: Partial<Issue> & { expected?: string }): { issue: Issue; before: Issue; entries: HistoryEntry[]; rank: boolean } {
     const current = this.issue(id)
     if (patch.expected && patch.expected !== current.updated)
       fail(409, `La issue ${id} cambió mientras la editabas (quizá en otro editor o tras un git pull). Recarga para ver la última versión.`)
@@ -502,6 +1029,7 @@ export class Project {
       'assignee',
       'reporter',
       'labels',
+      'repos',
       'sprint',
       'parent',
       'points',
@@ -534,48 +1062,65 @@ export class Project {
       if (JSON.stringify(a ?? null) === JSON.stringify(b ?? null)) continue
       entries.push(k === 'body' ? { at, by: this.me(), field: 'body' } : { at, by: this.me(), field: k, from: a, to: b })
     }
-    if (!entries.length && clean.rank === undefined) return current
+    if (!entries.length && clean.rank === undefined) return { issue: current, before: current, entries, rank: false }
     if (entries.length) next.updated = at
     this.log(path.join(this.issueDir(id), 'history.jsonl'), entries)
-    return this.writeIssue(next)
+    return { issue: this.writeIssue(next), before: current, entries, rank: clean.rank !== undefined }
   }
 
   remove(id: string) {
+    const title = this.issue(id).title
+    return this.tx(
+      () => this.removeIssue(id),
+      () => ({ type: 'chore', scope: id, subject: `eliminar «${clip(title, 50)}»` }),
+    )
+  }
+  private removeIssue(id: string) {
     this.issue(id)
     // Las hijas y vínculos que apuntan a esta issue se limpian.
-    for (const i of this.issues()) {
+    const related = this.index
+      ? [...this.index.children(id), ...this.index.linkingTo(id).map((l) => l.issue)]
+      : this.issues().filter((i) => i.parent === id || i.links.some((l) => l.id === id))
+    for (const r of new Map(related.map((i) => [i.id, i])).values()) {
+      const i = this.issue(r.id)
       if (i.parent === id) this.update(i.id, { parent: undefined })
-      if (i.links.some((l) => l.id === id)) this.update(i.id, { links: i.links.filter((l) => l.id !== id) })
+      if (i.links.some((l) => l.id === id)) this.update(i.id, { links: this.issue(i.id).links.filter((l) => l.id !== id) })
     }
+    this.mark(this.issueFile(id), this.issueDir(id))
     fs.rmSync(this.issueFile(id), { force: true })
     fs.rmSync(this.issueDir(id), { recursive: true, force: true })
     this.issueCache.delete(this.issueFile(id))
+    this.index?.remove(id)
     return { id }
   }
 
   detail(id: string): IssueDetail {
     const issue = this.issue(id)
-    const all = this.issues()
-    const byId = new Map(all.map((i) => [i.id, i]))
+    const inverse = (t: string) => (t === 'blocks' ? 'blocked-by' : t === 'duplicates' ? 'duplicated-by' : 'relates')
     const linked: IssueDetail['linked'] = []
-    for (const l of issue.links) {
-      const t = byId.get(l.id)
-      if (t) linked.push({ type: l.type, issue: t })
+    let children: Issue[]
+    if (this.index) {
+      const targets = new Map(this.index.lookup(issue.links.map((l) => l.id)).map((i) => [i.id, i]))
+      for (const l of issue.links) if (targets.has(l.id)) linked.push({ type: l.type, issue: targets.get(l.id) as Issue })
+      for (const r of this.index.linkingTo(id)) linked.push({ type: inverse(r.type), issue: r.issue as Issue })
+      children = this.index.children(id) as Issue[]
+    } else {
+      const all = this.issues()
+      const byId = new Map(all.map((i) => [i.id, i]))
+      for (const l of issue.links) {
+        const t = byId.get(l.id)
+        if (t) linked.push({ type: l.type, issue: t })
+      }
+      // Vínculos inversos: «bloqueada por», «relacionada», «duplicada por».
+      for (const o of all) for (const l of o.links) if (l.id === id) linked.push({ type: inverse(l.type), issue: o })
+      children = all.filter((i) => i.parent === id)
     }
-    // Vínculos inversos: «bloqueada por», «relacionada», «duplicada por».
-    for (const o of all)
-      for (const l of o.links)
-        if (l.id === id)
-          linked.push({
-            type: l.type === 'blocks' ? 'blocked-by' : l.type === 'duplicates' ? 'duplicated-by' : 'relates',
-            issue: o,
-          })
     return {
       issue,
       comments: this.comments(id),
       attachments: this.attachments(id),
       history: this.history(id),
-      children: all.filter((i) => i.parent === id),
+      children,
       linked,
     }
   }
@@ -594,25 +1139,40 @@ export class Project {
           author: str(meta.author) ?? '?',
           created: iso(meta.created) ?? '',
           ...(meta.edited ? { edited: iso(meta.edited) } : {}),
+          ...(meta.agent ? { agent: str(meta.agent), for: str(meta.for) } : {}),
           body: body.trim(),
         }
       })
       .sort((a, b) => a.created.localeCompare(b.created) || a.id.localeCompare(b.id))
   }
   addComment(id: string, body: string) {
+    return this.tx(
+      () => this.commentOn(id, body),
+      (c) => ({ type: 'docs', scope: id, subject: 'comentar', body: '> ' + clip(c.body, 200) }),
+    )
+  }
+  private commentOn(id: string, body: string) {
     this.issue(id)
     if (!body?.trim()) fail(400, 'El comentario está vacío.')
     const at = now()
     const dir = path.join(this.issueDir(id), 'comments')
     fs.mkdirSync(dir, { recursive: true })
     const cid = at.replace(/[-:]/g, '').replace('Z', '') + '-' + slug(this.me()).slice(0, 20) + '-' + Math.random().toString(36).slice(2, 6)
-    fs.writeFileSync(path.join(dir, cid + '.md'), writeFrontmatter({ author: this.me(), created: at }, body))
+    this.mark(path.join(dir, cid + '.md'))
+    fs.writeFileSync(path.join(dir, cid + '.md'), writeFrontmatter({ author: this.me(), created: at, ...(this.agent ? { agent: this.agent.name, for: this.human() } : {}) }, body))
     this.log(path.join(this.issueDir(id), 'history.jsonl'), [{ at, by: this.me(), field: 'comment', to: cid }])
     this.touch(id)
     return this.comments(id).find((c) => c.id === cid)!
   }
   editComment(id: string, cid: string, body: string) {
+    return this.tx(
+      () => this.rewriteComment(id, cid, body),
+      () => ({ type: 'docs', scope: id, subject: 'editar un comentario' }),
+    )
+  }
+  private rewriteComment(id: string, cid: string, body: string) {
     const file = this.commentFile(id, cid)
+    this.mark(file)
     const { meta } = readFrontmatter(fs.readFileSync(file, 'utf8'))
     if (String(meta.author) !== this.me()) fail(403, 'Solo puedes editar tus comentarios.')
     if (!body?.trim()) fail(400, 'El comentario está vacío.')
@@ -620,7 +1180,14 @@ export class Project {
     return this.comments(id).find((c) => c.id === cid)!
   }
   deleteComment(id: string, cid: string) {
+    return this.tx(
+      () => this.dropComment(id, cid),
+      () => ({ type: 'docs', scope: id, subject: 'borrar un comentario' }),
+    )
+  }
+  private dropComment(id: string, cid: string) {
     const file = this.commentFile(id, cid)
+    this.mark(file)
     const { meta } = readFrontmatter(fs.readFileSync(file, 'utf8'))
     if (String(meta.author) !== this.me()) fail(403, 'Solo puedes borrar tus comentarios.')
     fs.rmSync(file)
@@ -670,12 +1237,60 @@ export class Project {
     return { file: path.join(dir, n), name: n }
   }
   attached(id: string, name: string) {
+    return this.tx(
+      () => this.registerAttachment(id, name),
+      () => ({ type: 'feat', scope: id, subject: `adjuntar «${clip(name, 50)}»` }),
+    )
+  }
+  private registerAttachment(id: string, name: string) {
+    this.mark(path.join(this.issueDir(id), 'attachments', name))
     this.log(path.join(this.issueDir(id), 'history.jsonl'), [{ at: now(), by: this.me(), field: 'attachment', to: name }])
     this.touch(id)
     return this.attachments(id).find((a) => a.name === name)!
   }
+  /** Todos los adjuntos del proyecto (biblioteca de archivos), los más recientes primero. */
+  library(o: { kind?: string; q?: string; limit?: number; offset?: number } = {}) {
+    const root = this.p('issues')
+    const out: (Attachment & { issue: string })[] = []
+    let dirs: fs.Dirent[] = []
+    try {
+      dirs = fs.readdirSync(root, { withFileTypes: true })
+    } catch {}
+    const q = o.q?.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    for (const d of dirs) {
+      if (!d.isDirectory() || !/^[A-Z][A-Z0-9]*-\d+$/.test(d.name)) continue
+      const dir = path.join(root, d.name, 'attachments')
+      let files: string[] = []
+      try {
+        files = fs.readdirSync(dir)
+      } catch {
+        continue
+      }
+      for (const name of files) {
+        if (name.startsWith('.')) continue
+        const type = mimeOf(name)
+        const kind = kindOf(type)
+        if (o.kind && o.kind !== 'all' && (o.kind === 'doc' ? kind !== 'pdf' && kind !== 'file' : kind !== o.kind)) continue
+        if (q && !(d.name + ' ' + name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(q)) continue
+        const st = fs.statSync(path.join(dir, name), { throwIfNoEntry: false })
+        if (st) out.push({ issue: d.name, name, size: st.size, type, kind, modified: st.mtime.toISOString() })
+      }
+    }
+    out.sort((a, b) => b.modified.localeCompare(a.modified))
+    const offset = Math.max(0, o.offset ?? 0)
+    const limit = Math.min(Math.max(o.limit ?? 200, 1), 1000)
+    return { total: out.length, size: out.reduce((n, f) => n + f.size, 0), files: out.slice(offset, offset + limit) }
+  }
   deleteAttachment(id: string, name: string) {
-    fs.rmSync(this.attachmentPath(id, name))
+    return this.tx(
+      () => this.dropAttachment(id, name),
+      () => ({ type: 'chore', scope: id, subject: `quitar el adjunto «${clip(name, 50)}»` }),
+    )
+  }
+  private dropAttachment(id: string, name: string) {
+    const f = this.attachmentPath(id, name)
+    this.mark(f)
+    fs.rmSync(f)
     this.log(path.join(this.issueDir(id), 'history.jsonl'), [{ at: now(), by: this.me(), field: 'attachment', from: name }])
     this.touch(id)
     return { name }
@@ -734,6 +1349,7 @@ export class Project {
   }
   private writeSprint(s: Sprint) {
     fs.mkdirSync(this.p('sprints'), { recursive: true })
+    this.mark(this.p('sprints', s.id + '.md'))
     fs.writeFileSync(
       this.p('sprints', s.id + '.md'),
       writeFrontmatter({ name: s.name, goal: s.goal, state: s.state, start: s.start, end: s.end, closed: s.closed }, s.body),
@@ -741,6 +1357,12 @@ export class Project {
     return this.sprint(s.id)
   }
   createSprint(input: Partial<Sprint> = {}) {
+    return this.tx(
+      () => this.newSprint(input),
+      (s) => ({ type: 'feat', scope: s.id, subject: `crear el sprint «${clip(s.name, 50)}»` }),
+    )
+  }
+  private newSprint(input: Partial<Sprint> = {}) {
     let max = 0
     for (const s of this.sprints()) max = Math.max(max, Number(s.id.split('-')[1]) || 0)
     const id = 'S-' + (max + 1)
@@ -758,6 +1380,20 @@ export class Project {
     return this.writeSprint(s)
   }
   updateSprint(id: string, patch: Partial<Sprint>) {
+    const before = this.sprint(id)
+    return this.tx(
+      () => this.editSprint(id, patch),
+      (s) => {
+        const ph: string[] = []
+        if (s.name !== before.name) ph.push(`renombrar a «${clip(s.name, 40)}»`)
+        if ((s.goal ?? '') !== (before.goal ?? '')) ph.push('cambiar el objetivo')
+        if (s.start !== before.start || s.end !== before.end) ph.push('cambiar las fechas')
+        if (s.body !== before.body) ph.push('editar las notas')
+        return { type: ph.length && ph.every((x) => x === 'editar las notas') ? 'docs' : 'chore', scope: id, subject: ph.length ? joinEs(ph) + ' del sprint' : 'actualizar el sprint' }
+      },
+    )
+  }
+  private editSprint(id: string, patch: Partial<Sprint>) {
     const cur = this.sprint(id)
     const next = { ...cur }
     for (const k of ['name', 'goal', 'start', 'end', 'body'] as const) if (k in patch) next[k] = (patch[k] || undefined) as never
@@ -774,6 +1410,12 @@ export class Project {
     return this.writeSprint(next)
   }
   startSprint(id: string, o: { start?: string; end?: string; goal?: string } = {}) {
+    return this.tx(
+      () => this.beginSprint(id, o),
+      (s) => ({ type: 'chore', scope: id, subject: `iniciar el sprint «${clip(s.name, 50)}»`, body: s.start && s.end ? `- Del ${s.start} al ${s.end}` : undefined }),
+    )
+  }
+  private beginSprint(id: string, o: { start?: string; end?: string; goal?: string } = {}) {
     const s = this.sprint(id)
     if (s.state !== 'planned') fail(409, 'Solo se puede iniciar un sprint planificado.')
     const active = this.sprints().find((x) => x.state === 'active')
@@ -782,7 +1424,7 @@ export class Project {
     const start = o.start || s.start || today
     const end = o.end || s.end || new Date(Date.parse(start) + 13 * 86400e3).toISOString().slice(0, 10)
     if (end < start) fail(400, 'La fecha de fin es anterior a la de inicio.')
-    const scope = this.issues().filter((i) => i.sprint === id)
+    const scope = this.where('sprint', id)
     this.log(this.p('sprints', 'history.jsonl'), [
       {
         at: now(),
@@ -796,6 +1438,20 @@ export class Project {
   }
   /** Completa el sprint; lo no terminado pasa a otro sprint o al backlog. */
   completeSprint(id: string, moveTo?: string) {
+    const c = this.config()
+    const before = this.where('sprint', id)
+    const done = before.filter((i) => c.statuses.find((x) => x.id === i.status)?.category === 'done').length
+    return this.tx(
+      () => this.finishSprint(id, moveTo),
+      (s) => ({
+        type: 'chore',
+        scope: id,
+        subject: `completar el sprint «${clip(s.name, 50)}»`,
+        body: [`- Terminadas: ${done}`, `- Pendientes: ${before.length - done} → ${moveTo ?? 'backlog'}`].join('\n'),
+      }),
+    )
+  }
+  private finishSprint(id: string, moveTo?: string) {
     const s = this.sprint(id)
     if (s.state !== 'active') fail(409, 'Solo se puede completar el sprint activo.')
     if (moveTo) {
@@ -804,7 +1460,7 @@ export class Project {
     }
     const c = this.config()
     const done = (i: Issue) => c.statuses.find((x) => x.id === i.status)?.category === 'done'
-    const scope = this.issues().filter((i) => i.sprint === id)
+    const scope = this.where('sprint', id)
     const pending = scope.filter((i) => !done(i))
     for (const i of pending) this.update(i.id, { sprint: moveTo })
     this.log(this.p('sprints', 'history.jsonl'), [
@@ -824,9 +1480,17 @@ export class Project {
     return this.writeSprint({ ...s, state: 'closed', closed: now() })
   }
   deleteSprint(id: string) {
+    const name = this.sprint(id).name
+    return this.tx(
+      () => this.removeSprint(id),
+      () => ({ type: 'chore', scope: id, subject: `eliminar el sprint «${clip(name, 50)}»` }),
+    )
+  }
+  private removeSprint(id: string) {
     const s = this.sprint(id)
     if (s.state === 'active') fail(409, 'Completa el sprint activo antes de borrarlo.')
-    for (const i of this.issues().filter((i) => i.sprint === id)) this.update(i.id, { sprint: undefined })
+    for (const i of this.where('sprint', id)) this.update(i.id, { sprint: undefined })
+    this.mark(this.p('sprints', id + '.md'))
     fs.rmSync(this.p('sprints', id + '.md'))
     this.log(this.p('sprints', 'history.jsonl'), [{ at: now(), by: this.me(), sprint: id, field: 'deleted', from: s.name }])
     return { id }
@@ -854,11 +1518,18 @@ export class Project {
       .sort((a, b) => a.name.localeCompare(b.name))
   }
   saveTemplate(t: Template, previous?: string) {
+    return this.tx(
+      () => this.writeTemplate(t, previous),
+      (r) => ({ type: previous ? 'chore' : 'feat', scope: 'templates', subject: `${previous ? 'actualizar' : 'crear'} la plantilla «${clip(r.name, 50)}»` }),
+    )
+  }
+  private writeTemplate(t: Template, previous?: string) {
     if (!t.name?.trim()) fail(400, 'La plantilla necesita un nombre.')
     const s = previous ?? (t.slug || slug(t.name))
     if (!/^[a-z0-9][a-z0-9-]*$/.test(s)) fail(400, 'Identificador de plantilla inválido.')
     if (!previous && fs.existsSync(this.p('templates', s + '.md'))) fail(409, 'Ya existe una plantilla con ese nombre.')
     fs.mkdirSync(this.p('templates'), { recursive: true })
+    this.mark(this.p('templates', s + '.md'))
     fs.writeFileSync(
       this.p('templates', s + '.md'),
       writeFrontmatter({ name: t.name, type: t.type, priority: t.priority, labels: t.labels, title: t.title }, t.body ?? ''),
@@ -866,7 +1537,14 @@ export class Project {
     return this.templates().find((x) => x.slug === s)!
   }
   deleteTemplate(s: string) {
+    return this.tx(
+      () => this.dropTemplate(s),
+      () => ({ type: 'chore', scope: 'templates', subject: `eliminar la plantilla «${s}»` }),
+    )
+  }
+  private dropTemplate(s: string) {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(s)) fail(400, 'Identificador de plantilla inválido.')
+    this.mark(this.p('templates', s + '.md'))
     fs.rmSync(this.p('templates', s + '.md'), { force: true })
     return { slug: s }
   }

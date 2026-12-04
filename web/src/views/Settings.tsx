@@ -1,21 +1,30 @@
-import { useEffect, useMemo, useState } from 'react'
+import { GitAccess } from '../gitauth'
+import { RepoUse } from '../repos'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
+import { applyAppearance, modeKey, storedMode } from '../appearance'
+import { useCounts } from '../data'
+import { beginDrag, indexAt } from '../dnd'
+import { AppearanceFields, fitImage, pickFile } from '../appearance-editor'
 import { I, PriorityGlyph, priorityIcons, TypeGlyph, typeIcons } from '../icons'
 import { useProject, useRouter, useToast } from '../state'
 import { Avatar, MarkdownEditor, PickerButton, useConfirm, useOptions } from '../ui'
-import type { Config, GitStatus, Template } from '../../../src/types'
+import type { Config, GitStatus, Repo, Template } from '../../../src/types'
 
 const TABS = [
   ['general', 'General'],
+  ['appearance', 'Apariencia'],
   ['workflow', 'Flujo de trabajo'],
   ['types', 'Tipos de issue'],
   ['priorities', 'Prioridades'],
   ['labels', 'Etiquetas'],
+  ['repos', 'Repositorios'],
   ['members', 'Personas'],
   ['fields', 'Campos'],
   ['templates', 'Plantillas'],
   ['views', 'Vistas'],
   ['git', 'Git y GitHub'],
+  ['ai', 'IA y agentes'],
 ] as const
 const slugify = (s: string) =>
   s
@@ -29,6 +38,7 @@ const slugify = (s: string) =>
 export function Settings({ tab }: { tab: string }) {
   const P = useProject()
   const { go } = useRouter()
+  const { toast } = useToast()
   const current = TABS.some(([k]) => k === tab) ? tab : 'general'
   const [draft, setDraft] = useState<Config>(P.config)
   const [renames, setRenames] = useState<Record<string, string>>({})
@@ -36,15 +46,48 @@ export function Settings({ tab }: { tab: string }) {
   useEffect(() => {
     if (!dirty) setDraft(P.config)
   }, [P.config]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Vista previa en vivo de la apariencia mientras se edita; al salir, vuelve la guardada.
+  useEffect(() => {
+    if (current !== 'appearance') return
+    applyAppearance(draft.appearance, null)
+  }, [current, draft.appearance])
+  useEffect(() => {
+    if (current !== 'appearance') return
+    return () => void applyAppearance(P.config.appearance, storedMode(P.root))
+  }, [current, P.config.appearance, P.root])
+  const uploadLook = async (kind: 'icon' | 'cover') => {
+    const f = await pickFile()
+    if (!f) return
+    try {
+      const blob = await fitImage(f, kind === 'icon' ? 256 : 1500, kind === 'icon' ? 256 : 500)
+      const r = await fetch('/api/appearance/' + kind, { method: 'PUT', body: blob })
+      const data = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(data.error ?? 'No se pudo subir la imagen.')
+      setDraft((d) => ({ ...d, appearance: { ...d.appearance, [kind]: (data as Config).appearance[kind] } }))
+      await P.reload()
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    }
+  }
   const save = async () => {
+    const lookChanged = JSON.stringify(draft.appearance) !== JSON.stringify(P.config.appearance)
+    if (lookChanged)
+      try {
+        localStorage.removeItem(modeKey(P.root))
+        dispatchEvent(new Event('neco:mode-reset'))
+      } catch {}
     const r = await P.run(() => api<Config>('config', 'PUT', { config: draft, renames: { statuses: renames } }), 'Ajustes guardados.')
     if (r) {
       setDraft(r)
       setRenames({})
     }
   }
-  const usedBy = (field: 'status' | 'type' | 'priority', id: string) => P.issues.filter((i) => i[field] === id).length
-  const listEditor = current !== 'templates' && current !== 'git'
+  const byStatus = useCounts('', 'status', P.large)
+  const byType = useCounts('', 'type', P.large)
+  const byPriority = useCounts('', 'priority', P.large)
+  const usedBy = (field: 'status' | 'type' | 'priority', id: string) =>
+    P.large ? ({ status: byStatus, type: byType, priority: byPriority }[field][id]?.count ?? 0) : P.issues.filter((i) => i[field] === id).length
+  const listEditor = current !== 'templates' && current !== 'git' && current !== 'ai'
   return (
     <div className="view settings-view">
       <div className="view-head">
@@ -64,6 +107,18 @@ export function Settings({ tab }: { tab: string }) {
           ))}
         </nav>
         <div className="settings-body">
+          {current === 'ai' && <AiSettings />}
+          {current === 'appearance' && (
+            <AppearanceFields
+              full
+              value={draft.appearance}
+              onChange={(appearance) => setDraft({ ...draft, appearance })}
+              name={draft.name}
+              code={draft.key}
+              asset={(f) => '/api/assets/' + encodeURIComponent(f)}
+              onUpload={uploadLook}
+            />
+          )}
           {current === 'general' && (
             <div className="form-grid">
               <label>
@@ -239,7 +294,7 @@ export function Settings({ tab }: { tab: string }) {
                   <>
                     <input type="color" value={l.color} onChange={(e) => set({ color: e.target.value })} aria-label="Color" />
                     <input className="grow" value={l.id} onChange={(e) => set({ id: slugify(e.target.value) || l.id })} aria-label="Etiqueta" />
-                    <span className="muted small">{P.issues.filter((i) => i.labels.includes(l.id)).length} issues</span>
+                    {!P.large && <span className="muted small">{P.issues.filter((i) => i.labels.includes(l.id)).length} issues</span>}
                   </>
                 )}
               />
@@ -264,11 +319,47 @@ export function Settings({ tab }: { tab: string }) {
             </>
           )}
 
+          {current === 'repos' && (
+            <>
+              <p className="muted">
+                Los proyectos de código que se gestionan desde este tablero. Una issue puede afectar a varios (campo «Repositorios»), y se filtra con{' '}
+                <code>repo:api</code> o <code>repo:none</code>.
+              </p>
+              <Rows
+                items={draft.repos ?? []}
+                onChange={(repos) => setDraft({ ...draft, repos })}
+                make={(): Repo => ({
+                  id: 'repo-' + ((draft.repos ?? []).length + 1),
+                  name: 'Nuevo repositorio',
+                  color: ['#2f6fed', '#14a37f', '#d9822b', '#9b51e0', '#e0457b', '#0ea5b7'][(draft.repos ?? []).length % 6],
+                })}
+                render={(r, set) => {
+                  const saved = P.config.repos?.some((x) => x.id === r.id)
+                  return (
+                    <>
+                      <input type="color" value={r.color} onChange={(e) => set({ color: e.target.value })} aria-label="Color" />
+                      <input
+                        className="grow"
+                        value={r.name}
+                        onChange={(e) => set({ name: e.target.value, ...(saved ? {} : { id: slugify(e.target.value) || r.id }) })}
+                        aria-label="Nombre"
+                        placeholder="Nombre"
+                      />
+                      <input className="repo-url" value={r.url ?? ''} placeholder="https://github.com/org/repo" onChange={(e) => set({ url: e.target.value || undefined })} aria-label="URL del repositorio" />
+                      <input className="repo-desc" value={r.description ?? ''} placeholder="Descripción (opcional)" onChange={(e) => set({ description: e.target.value || undefined })} aria-label="Descripción" />
+                      {saved ? <RepoUse id={r.id} /> : <span className="muted small">nuevo · id {r.id}</span>}
+                    </>
+                  )
+                }}
+              />
+            </>
+          )}
+
           {current === 'members' && (
             <>
               <p className="muted">
                 Personas a las que se puede asignar trabajo. Tu usuario es <strong>{P.user}</strong> (de <code>git config user.name</code> o la variable{' '}
-                <code>NECO_USER</code>).
+                <code>NECO_USER</code>). Pulsa en un avatar para ponerle foto.
               </p>
               <Rows
                 items={draft.members}
@@ -276,7 +367,11 @@ export function Settings({ tab }: { tab: string }) {
                 make={() => ({ id: 'persona-' + (draft.members.length + 1), name: 'Nueva persona', color: '#2f6fed' })}
                 render={(m, set) => (
                   <>
-                    <Avatar id={m.id} size={26} />
+                    <AvatarEdit
+                      id={m.id}
+                      saved={P.config.members.some((x) => x.id === m.id)}
+                      onChange={(avatar) => set({ avatar })}
+                    />
                     <input type="color" value={m.color ?? '#2f6fed'} onChange={(e) => set({ color: e.target.value })} aria-label="Color" />
                     <input
                       className="grow"
@@ -409,10 +504,40 @@ function Rows<T extends { id: string }>({
     ;[n[i], n[i + d]] = [n[i + d], n[i]]
     onChange(n)
   }
+  const [drag, setDrag] = useState<number | null>(null)
+  const [at, setAt] = useState<number | null>(null)
+  const st = useRef({ drag, at, items })
+  st.current = { drag, at, items }
+  const box = useRef<HTMLDivElement>(null)
+  const start = (e: React.PointerEvent<HTMLElement>, i: number) =>
+    beginDrag(
+      e,
+      i,
+      {
+        onStart: setDrag,
+        onMove: (_x, y) => box.current && setAt(indexAt(box.current, '.row-edit', y)),
+        onDrop: () => {
+          const { drag: from, at: to, items: list } = st.current
+          if (from !== null && to !== null && to !== from && to !== from + 1) {
+            const n = [...list]
+            const [it] = n.splice(from, 1)
+            n.splice(to > from ? to - 1 : to, 0, it)
+            onChange(n)
+          }
+          setDrag(null)
+          setAt(null)
+        },
+        onCancel: () => (setDrag(null), setAt(null)),
+      },
+      { axis: 'y', ghost: (e.currentTarget.closest('.row-edit') as HTMLElement) ?? undefined },
+    )
   return (
-    <div className="rows">
+    <div className="rows" ref={box}>
       {items.map((it, i) => (
-        <div key={i} className="row-edit">
+        <div key={i} className={'row-edit' + (drag === i ? ' dragging' : '') + (at === i && drag !== null && drag !== i && drag !== i - 1 ? ' drop-before' : '') + (at === items.length && i === items.length - 1 && drag !== null && drag !== i ? ' drop-after' : '')}>
+          <span className="row-grip" onPointerDown={(e) => start(e, i)} title="Arrastra para reordenar" aria-hidden>
+            <I.grip size={14} />
+          </span>
           <span className="row-order">
             <button type="button" className="icon-button tiny" disabled={!i} onClick={() => move(i, -1)} aria-label="Subir">
               <I.arrowUp size={12} />
@@ -596,7 +721,7 @@ function GitSettings() {
             <dt>Sincronización</dt>
             <dd>{s.upstream ? `${s.ahead} por enviar · ${s.behind} por recibir` : 'Sin rama remota'}</dd>
             <dt>Cambios locales</dt>
-            <dd>{s.changes.length} archivos</dd>
+            <dd>{s.changes.length ? `${s.changes.length} archivos sin commit (editados fuera de la app)` : 'Todo guardado en commits'}</dd>
           </dl>
           <div className="form-grid">
             <label className="span2">
@@ -607,11 +732,189 @@ function GitSettings() {
                   Guardar
                 </button>
               </span>
-              <small className="muted">Crea el repositorio vacío en GitHub y pega aquí su URL. La autenticación usa tus credenciales de Git.</small>
+              <small className="muted">Crea el repositorio vacío en GitHub y pega aquí su URL. Si es privado, Necodemicon pedirá el acceso la primera vez.</small>
             </label>
           </div>
+          <label className="check commit-toggle">
+            <input
+              type="checkbox"
+              checked={P.config.git?.autoCommit !== false}
+              onChange={(e) => void P.run(() => api<Config>('config', 'PUT', { config: { ...P.config, git: e.target.checked ? undefined : { autoCommit: false } }, renames: {} }), 'Ajuste guardado.')}
+            />
+            <span>
+              Guardar cada cambio como un commit
+              <small className="muted block">
+                Crear, mover, comentar, editar ajustes… cada acción hace su propio commit con formato Conventional Commits (<code>feat(APP-3): crear «…»</code>). Sync solo trae y envía. Si lo desactivas, Sync guardará
+                todo junto en un commit.
+              </small>
+            </span>
+          </label>
+          <GitAccess remote={s.remote} />
         </>
       )}
+    </div>
+  )
+}
+
+/** Foto de perfil: se recorta en cuadrado y se reduce a 256 px antes de subirla, para no engordar el repositorio. */
+function AvatarEdit({ id, saved, onChange }: { id: string; saved: boolean; onChange: (avatar?: string) => void }) {
+  const P = useProject()
+  const { toast } = useToast()
+  const [busy, setBusy] = useState(false)
+  const has = !!P.config.members.find((m) => m.id === id)?.avatar
+  const pick = () => {
+    if (!saved) return toast('Guarda los cambios antes de poner la foto a esta persona.', 'error')
+    const inp = document.createElement('input')
+    inp.type = 'file'
+    inp.accept = 'image/png,image/jpeg,image/webp,image/gif'
+    inp.onchange = async () => {
+      const f = inp.files?.[0]
+      if (!f) return
+      setBusy(true)
+      try {
+        const blob = await squareImage(f, 256)
+        const r = await fetch('/api/avatars/' + encodeURIComponent(id), { method: 'PUT', body: blob })
+        const data = await r.json().catch(() => ({}))
+        if (!r.ok) throw new Error(data.error ?? 'No se pudo subir la imagen.')
+        onChange(data.members?.find((m: { id: string; avatar?: string }) => m.id === id)?.avatar)
+        await P.reload()
+      } catch (e) {
+        toast((e as Error).message, 'error')
+      } finally {
+        setBusy(false)
+      }
+    }
+    inp.click()
+  }
+  const remove = async () => {
+    setBusy(true)
+    try {
+      await api('avatars/' + encodeURIComponent(id), 'DELETE')
+      onChange(undefined)
+      await P.reload()
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <span className="avatar-edit">
+      <button type="button" className="avatar-pick" onClick={pick} disabled={busy} title={has ? 'Cambiar foto' : 'Poner foto'} aria-label={has ? 'Cambiar foto' : 'Poner foto'}>
+        <Avatar id={id} size={30} />
+        <span className="avatar-pick-overlay">{busy ? '…' : <I.edit size={12} />}</span>
+      </button>
+      {has && (
+        <button type="button" className="icon-button tiny" onClick={() => void remove()} disabled={busy} title="Quitar foto" aria-label="Quitar foto">
+          <I.close size={12} />
+        </button>
+      )}
+    </span>
+  )
+}
+
+async function squareImage(file: File, size: number): Promise<Blob> {
+  if (file.type === 'image/gif') return file
+  const bmp = await createImageBitmap(file).catch(() => {
+    throw new Error('No se pudo leer la imagen.')
+  })
+  const side = Math.min(bmp.width, bmp.height)
+  const out = Math.min(size, side)
+  const c = document.createElement('canvas')
+  c.width = c.height = out
+  c.getContext('2d')!.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, out, out)
+  const webp = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/webp', 0.86))
+  return webp && webp.type === 'image/webp' ? webp : await new Promise<Blob>((r, j) => c.toBlob((b) => (b ? r(b) : j(new Error('No se pudo convertir la imagen.'))), 'image/png'))
+}
+
+type AiInfo = { installed: boolean; skill: string; claudeCode: string; codex: string; json: unknown }
+/** IA y agentes: conectar el MCP, descargar o instalar la skill. */
+function AiSettings() {
+  const { toast } = useToast()
+  const [info, setInfo] = useState<AiInfo | null>(null)
+  const [show, setShow] = useState(false)
+  const load = () => void api<AiInfo>('ai').then(setInfo)
+  useEffect(load, [])
+  const copy = (t: string) => void navigator.clipboard?.writeText(t).then(() => toast('Copiado.'))
+  const install = async (scope: 'project' | 'user') => {
+    try {
+      const r = await api<{ dir: string }>('ai/install', 'POST', { scope })
+      toast('Skill instalada en ' + r.dir)
+      load()
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    }
+  }
+  if (!info) return <div className="spinner small" />
+  const json = JSON.stringify(info.json, null, 2)
+  return (
+    <div className="ai-settings">
+      <p className="muted">
+        Deja que una IA (Claude, Codex, Cursor…) gestione los tickets contigo. Todo lo que haga queda en el historial <strong>firmado como suyo</strong> y{' '}
+        <strong>en tu nombre</strong>, con el distintivo <span className="ai-badge">IA</span>.
+      </p>
+
+      <section className="ai-card">
+        <header>
+          <h3>1 · Conecta el servidor MCP</h3>
+          <span className="pill-soft ok">recomendado</span>
+        </header>
+        <p className="muted small">Herramientas tipadas para buscar, crear, actualizar, comentar, mover y sincronizar. Elige tu cliente:</p>
+        {(
+          [
+            ['Claude Code', info.claudeCode],
+            ['Codex', info.codex],
+          ] as const
+        ).map(([n, cmd]) => (
+          <div key={n} className="ai-snippet">
+            <span className="ai-snippet-label">{n}</span>
+            <code className="grow">{cmd}</code>
+            <button type="button" className="btn btn-sm" onClick={() => copy(cmd)}>
+              <I.copy size={13} /> Copiar
+            </button>
+          </div>
+        ))}
+        <div className="ai-snippet block">
+          <span className="ai-snippet-label">Claude Desktop, Cursor y otros (JSON)</span>
+          <pre>{json}</pre>
+          <button type="button" className="btn btn-sm" onClick={() => copy(json)}>
+            <I.copy size={13} /> Copiar
+          </button>
+        </div>
+      </section>
+
+      <section className="ai-card">
+        <header>
+          <h3>2 · Añade la skill</h3>
+          {info.installed && <span className="pill-soft ok">instalada en este proyecto</span>}
+        </header>
+        <p className="muted small">Explica a la IA cómo trabajar con Necodemicon: flujo, búsquedas, comandos y formato. Sirve con MCP o solo con el CLI.</p>
+        <div className="ai-actions">
+          <a className="btn btn-primary" href="/api/ai/skill.zip" download>
+            <I.download size={14} /> Descargar skill (.zip)
+          </a>
+          <button type="button" className="btn" onClick={() => void install('project')}>
+            Instalar en este proyecto
+          </button>
+          <button type="button" className="btn" onClick={() => void install('user')}>
+            Instalar para todos mis proyectos
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={() => setShow(!show)}>
+            {show ? 'Ocultar' : 'Ver'} SKILL.md
+          </button>
+        </div>
+        {show && <pre className="ai-skill">{info.skill}</pre>}
+      </section>
+
+      <section className="ai-card">
+        <header>
+          <h3>Sin MCP: la terminal</h3>
+        </header>
+        <p className="muted small">
+          Todo se puede hacer con <code>neco</code> (<code>neco help</code>). Para que lo que haga un agente quede firmado como suyo, que exporte{' '}
+          <code>NECO_AGENT="Nombre"</code>.
+        </p>
+      </section>
     </div>
   )
 }

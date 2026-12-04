@@ -1,18 +1,42 @@
-import { execFile } from 'node:child_process'
 import { fail } from './config.js'
+import { flushCommits } from './commits.js'
+import { authProblem, gitAuth } from './credentials.js'
+import { git } from './gitexec.js'
 import type { GitStatus } from './types.js'
 
-/** Integración ligera con Git: estado, commit, pull y push de la carpeta del proyecto. */
-function git(cwd: string, args: string[], timeout = 60_000) {
-  return new Promise<string>((resolve, reject) =>
-    execFile(
-      'git',
-      args,
-      { cwd, timeout, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' }, windowsHide: true },
-      (err, stdout, stderr) =>
-        err ? reject(Object.assign(new Error((stderr || err.message).trim()), { code: (err as { code?: unknown }).code })) : resolve(stdout),
-    ),
-  )
+/** Integración ligera con Git: estado, pull y push de la carpeta del proyecto (los commits los hace cada acción de escritura: ver commits.ts). */
+
+const sshBase = new Map<string, string>()
+/** El ssh que usaría Git (respeta GIT_SSH_COMMAND y core.sshCommand, p. ej. el OpenSSH de Windows). */
+async function sshCommand(root: string) {
+  if (process.env.GIT_SSH_COMMAND) return process.env.GIT_SSH_COMMAND
+  let s = sshBase.get(root)
+  if (s === undefined) {
+    s = (await git(root, ['config', '--get', 'core.sshCommand']).catch(() => '')).trim() || 'ssh'
+    if (/^[A-Za-z]:\\\S*$/.test(s)) s = s.replace(/\\/g, '/')
+    sshBase.set(root, s)
+  }
+  return s
+}
+
+/**
+ * Comando de Git que habla con el remoto: usa las credenciales guardadas y, si falla por autenticación, lanza un
+ * error 401 que indica qué pedir (token o contraseña de la clave SSH).
+ */
+async function gitRemote(root: string, args: string[], timeout: number, remote?: string) {
+  const a = gitAuth(root, await sshCommand(root))
+  try {
+    return await git(root, [...a.config, ...args], timeout, a.env)
+  } catch (e) {
+    const need = authProblem((e as Error).message, remote)
+    if (need)
+      fail(401, (e as Error).message, {
+        auth: need.kind,
+        host: need.host,
+        remote,
+      })
+    throw e
+  }
 }
 
 export async function gitStatus(root: string): Promise<GitStatus> {
@@ -42,7 +66,25 @@ export async function gitStatus(root: string): Promise<GitStatus> {
   }
 }
 
-export async function gitAction(root: string, action: string, o: { message?: string; remote?: string } = {}) {
+const lastFetch = new Map<string, { at: number; run?: Promise<void> }>()
+/** Trae las novedades del remoto sin tocar el árbol de trabajo. Como mucho una vez cada 30 s por carpeta. */
+async function fetchRemote(root: string, remote?: string) {
+  const f = lastFetch.get(root) ?? { at: 0 }
+  lastFetch.set(root, f)
+  if (f.run) return f.run
+  if (Date.now() - f.at < 30_000) return
+  f.run = gitRemote(root, ['fetch', '--quiet', '--prune'], 30_000, remote)
+    .then(() => void 0)
+    .finally(() => {
+      f.at = Date.now()
+      f.run = undefined
+    })
+  return f.run
+}
+
+export async function gitAction(root: string, action: string, o: { message?: string; remote?: string; branch?: string; commitPending?: boolean } = {}) {
+  // Los commits de las acciones de la app van en cola: que terminen antes de mirar el estado, hacer pull o cambiar de rama.
+  await flushCommits(root)
   const s = await gitStatus(root)
   switch (action) {
     case 'init': {
@@ -52,7 +94,8 @@ export async function gitAction(root: string, action: string, o: { message?: str
     }
     case 'commit': {
       if (!s.repo) fail(409, 'La carpeta no está en un repositorio Git.')
-      const msg = o.message?.trim() || 'Actualiza el proyecto'
+      // Para lo editado fuera de la app (a mano o con otra herramienta); lo que hace la app ya se guarda solo, acción a acción.
+      const msg = o.message?.trim() || 'chore: guardar cambios hechos fuera de la app'
       await git(root, ['add', '-A', '--', '.'])
       try {
         const out = await git(root, ['commit', '-m', msg])
@@ -65,24 +108,47 @@ export async function gitAction(root: string, action: string, o: { message?: str
         throw e
       }
     }
+    case 'fetch': {
+      if (!s.repo || !s.remote) return { ok: true, output: '' }
+      await fetchRemote(root, s.remote)
+      return { ok: true, output: '' }
+    }
     case 'pull': {
       if (!s.repo) fail(409, 'La carpeta no está en un repositorio Git.')
       if (!s.upstream) fail(409, 'La rama no tiene remoto configurado.')
-      const out = await git(root, ['pull', '--rebase', '--autostash'], 120_000)
+      const out = await gitRemote(root, ['pull', '--rebase', '--autostash'], 120_000, s.remote)
       return { ok: true, output: out.trim() }
     }
     case 'push': {
       if (!s.repo) fail(409, 'La carpeta no está en un repositorio Git.')
       if (!s.remote) fail(409, 'No hay remoto «origin». Añádelo en Ajustes → Git.')
-      const out = await git(root, s.upstream ? ['push'] : ['push', '-u', 'origin', 'HEAD'], 120_000)
+      const out = await gitRemote(root, s.upstream ? ['push'] : ['push', '-u', 'origin', 'HEAD'], 120_000, s.remote)
       return { ok: true, output: out.trim() || 'Cambios enviados.' }
     }
     case 'sync': {
       const steps: string[] = []
-      if (s.changes.length) steps.push((await gitAction(root, 'commit', o)).output)
+      // Sync solo sincroniza: los commits los hace cada acción. Salvo que se haya desactivado el guardado automático.
+      if (s.changes.length && o.commitPending) steps.push((await gitAction(root, 'commit', o)).output)
+      if (s.remote)
+        await fetchRemote(root, s.remote).catch((e) => {
+          // Si falla por autenticación, mejor pedirla ya que intentar pull/push y fallar igual.
+          if ((e as { status?: number }).status === 401) throw e
+        })
       if (s.upstream) steps.push((await gitAction(root, 'pull')).output)
       if (s.remote) steps.push((await gitAction(root, 'push')).output)
       return { ok: true, output: steps.filter(Boolean).join('\n') || 'Todo al día.' }
+    }
+    case 'check':
+      return gitCheckAccess(root)
+    case 'checkout': {
+      if (!s.repo) fail(409, 'La carpeta no está en un repositorio Git.')
+      const name = o.branch?.trim() ?? ''
+      if (!/^[\w./-]+$/.test(name) || name.startsWith('-') || name.includes('..')) fail(400, 'Nombre de rama inválido.')
+      if (name === s.branch) return { ok: true, output: 'Ya estás en ' + name + '.' }
+      if (s.changes.length) fail(409, 'Tienes cambios sin sincronizar. Pulsa Sync antes de cambiar de rama.')
+      // `git switch rama` crea la rama local siguiendo a origin/rama si solo existe en el remoto.
+      await git(root, ['switch', name.replace(/^origin\//, '')])
+      return { ok: true, output: 'Ahora estás en ' + name.replace(/^origin\//, '') + '.' }
     }
     case 'remote': {
       if (!s.repo) fail(409, 'La carpeta no está en un repositorio Git.')
@@ -95,18 +161,71 @@ export async function gitAction(root: string, action: string, o: { message?: str
   return fail(400, 'Acción de Git desconocida.')
 }
 
-/** Commits que han tocado un archivo (para el historial de una issue). */
-export async function fileLog(root: string, file: string) {
+export type Commit = { hash: string; short: string; author: string; email: string; at: string; subject: string; files: string[]; issues: string[] }
+
+const issueOf = (f: string) => /^issues\/([A-Z][A-Z0-9]*-\d+)(?:\.md$|\/)/.exec(f)?.[1]
+
+/** Historial de commits del proyecto (o de unas rutas concretas), con los archivos y las issues que toca cada uno. */
+export async function gitLog(root: string, o: { paths?: string[]; limit?: number; skip?: number } = {}): Promise<Commit[]> {
+  const limit = Math.min(Math.max(o.limit ?? 50, 1), 200)
+  let out = ''
   try {
-    const out = await git(root, ['log', '--follow', '-n', '30', '--format=%H%x09%an%x09%aI%x09%s', '--', file])
-    return out
-      .split('\n')
-      .filter(Boolean)
-      .map((l) => {
-        const [hash, author, at, subject] = l.split('\t')
-        return { hash: hash.slice(0, 8), author, at, subject }
-      })
+    out = await git(root, [
+      'log',
+      '-n',
+      String(limit),
+      '--skip',
+      String(Math.max(o.skip ?? 0, 0)),
+      '--format=%x1e%H%x09%h%x09%an%x09%ae%x09%aI%x09%s',
+      '--name-only',
+      '--relative',
+      '--',
+      ...(o.paths?.length ? o.paths : ['.']),
+    ])
   } catch {
     return []
   }
+  return out
+    .split('\x1e')
+    .filter((b) => b.trim())
+    .map((b) => {
+      const [head, ...rest] = b.split('\n')
+      const [hash, short, author, email, at, ...subject] = head.split('\t')
+      const files = rest.map((l) => l.trim()).filter(Boolean)
+      return { hash, short, author, email, at, subject: subject.join('\t'), files, issues: [...new Set(files.map(issueOf).filter((x): x is string => !!x))] }
+    })
+}
+
+/** Cambios de un commit (limitados a unas rutas si se indican), como parche unificado. */
+export async function gitShow(root: string, hash: string, paths: string[] = []) {
+  if (!/^[0-9a-f]{4,40}$/i.test(hash)) fail(400, 'Commit inválido.')
+  const out = await git(root, ['show', '--format=', '--patch', '--no-color', '--relative', '--find-renames', hash, '--', ...(paths.length ? paths : ['.'])])
+  const max = 200_000
+  return { patch: out.length > max ? out.slice(0, max) + '\n… (recortado)' : out, truncated: out.length > max }
+}
+
+/** Ramas locales y remotas (las remotas solo si no tienen ya una local con el mismo nombre). */
+export async function gitBranches(root: string) {
+  try {
+    const out = await git(root, ['for-each-ref', '--sort=-committerdate', '--format=%(refname)%09%(refname:short)%09%(committerdate:iso-strict)', 'refs/heads', 'refs/remotes'])
+    const local: { name: string; at: string }[] = []
+    const remote: { name: string; at: string }[] = []
+    for (const l of out.split('\n').filter(Boolean)) {
+      const [ref, name, at] = l.split('\t')
+      if (ref.startsWith('refs/heads/')) local.push({ name, at })
+      else if (!ref.endsWith('/HEAD') && name.includes('/')) remote.push({ name, at })
+    }
+    const names = new Set(local.map((b) => b.name))
+    return { local, remote: remote.filter((r) => !names.has(r.name.replace(/^[^/]+\//, ''))) }
+  } catch {
+    return { local: [], remote: [] }
+  }
+}
+
+/** Comprueba que las credenciales guardadas sirven, sin traer nada (ls-remote). */
+export async function gitCheckAccess(root: string) {
+  const s = await gitStatus(root)
+  if (!s.remote) fail(409, 'No hay remoto «origin».')
+  await gitRemote(root, ['ls-remote', '--heads', 'origin'], 30_000, s.remote)
+  return { ok: true, output: 'Acceso correcto a ' + s.remote + '.' }
 }

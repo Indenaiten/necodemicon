@@ -8,29 +8,31 @@ Gestor de proyectos estilo **Jira** que guarda todo en **archivos Markdown** den
 - **Roadmap** de épicas con barras que se arrastran para cambiar fechas.
 - **Informes**: burndown, velocidad, flujo acumulado, creadas/resueltas, tiempos de ciclo y entrega, distribuciones.
 - **Issue completa**: descripción Markdown con checklist, subtareas, vínculos (bloquea, relacionada, duplica), adjuntos (imágenes, vídeo, audio, documentos; pegar, arrastrar o grabar notas de voz), comentarios, historial de cambios y commits de Git que la tocan.
+- **Editor estilo Notion**: modo visual con «/» para insertar bloques (títulos, tareas, tablas, citas, avisos, código, imágenes, vídeos, archivos…), «@» para mencionar y «#» para enlazar issues, barra flotante de formato y pegar o arrastrar archivos; o modo Markdown para escribir el texto tal cual. El .md sigue siendo la fuente de verdad.
+- **Archivos**: biblioteca con todas las imágenes, vídeos, audios y documentos del proyecto, con búsqueda, visor, descarga y borrado, y para insertarlos en cualquier texto.
 - **Búsqueda** con sintaxis tipo JQL (`assignee:me type:bug is:open due:<+7d`), vistas guardadas y paleta de comandos (`Ctrl K`).
+- **Varios repositorios**: un tablero puede gestionar varios proyectos de código (Ajustes → Repositorios, o «Editar proyecto» en el panel general: nombre, enlace al repo y descripción). Cada issue indica a qué repositorios afecta, se ve en tarjetas y listas y se filtra con `repo:api`.
 - **Configurable**: estados y flujo, tipos de issue (con iconos), prioridades, etiquetas, personas, campos personalizados y plantillas.
-- **Git integrado**: estado, commit, pull, push y sincronizar desde la barra lateral.
+- **Git integrado**: cada cambio hecho en la app se guarda como su propio commit con mensaje Conventional Commits (`feat(KEY-1): crear «…»`, `docs(KEY-1): comentar`, `chore(KEY-1): mover a En curso`…, con trailers `Neco-By`/`Neco-Agent`; se desactiva en Ajustes con `git.autoCommit: false`), y el botón Sync en la cabecera (solo pull + push de la rama actual) con aviso de novedades, cambio de rama, historial de commits del proyecto y de cada issue con sus diferencias.
+- **Personalizable**: piel Arcana (la de Necodemi, con el mago y el emblema) o Clásica, modo claro/oscuro, color de acento, icono (iniciales, emblema, emoji o imagen) y portada por proyecto, en Ajustes → Apariencia.
+- **Fotos de perfil** para las personas del proyecto (se guardan en `avatars/`).
 - **En vivo**: si editas un archivo con otro editor o haces `git pull`, la interfaz se actualiza sola.
 - Tema claro y oscuro, atajos de teclado y diseño accesible.
 
-## Empezar
+## Instalar
 
-Necesitas [Node.js](https://nodejs.org) 20 o posterior y Git.
+Necesitas [Node.js](https://nodejs.org) 20 o posterior (22.5 o posterior para el índice de búsqueda; ver «Rendimiento»). Desde cualquier equipo:
 
 ```sh
-git clone <este repositorio> necodemicon
-cd necodemicon
-npm install
-npm run build
-npm link            # deja los comandos «neco» y «necodemicon» disponibles
+pnpm add -g github:Indenaiten/necodemicon#release
+# o: npm install -g github:Indenaiten/necodemicon#release
 ```
 
-En Windows también puedes ejecutar `install.ps1` (hace lo mismo y crea el comando `neco`):
+Si pnpm dice que no tiene carpeta global, ejecuta antes `pnpm setup` y abre una terminal nueva.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1
-```
+Para actualizar: `neco update` (`neco update --check` solo avisa). Descarga la última versión publicada; no usa Git.
+
+La rama `release` la genera automáticamente GitHub Actions (`.github/workflows/release.yml`) con cada push a `main`: contiene Necodemicon ya compilado.
 
 Después:
 
@@ -97,10 +99,38 @@ Puedes editar los archivos a mano: los campos que no conoce la aplicación se co
 | Tipo, prioridad, etiqueta | `type:bug priority:high label:ux` |
 | Sprint | `sprint:active`, `sprint:S-3`, `sprint:none` |
 | Épica o padre | `epic:APP-2` |
+| Repositorio | `repo:api`, `repo:api,web`, `repo:none` |
 | Estados especiales | `is:open is:overdue is:blocked is:unassigned` |
 | Fechas | `due:<+7d`, `updated:>-3d`, `created:>2026-11-01` |
 | Puntos | `points:>=5` |
 | Negación | `-label:mobile` |
+
+## Repositorios privados
+
+Si el remoto pide autenticación, Necodemicon la pide **una sola vez** (como IntelliJ) y la recuerda:
+
+- En la web, al pulsar **Sync** aparece un diálogo para el token HTTPS (GitHub, GitLab…) o la contraseña de tu clave SSH; el botón muestra un candado si el remoto ya ha rechazado el acceso. También en Ajustes → Git y GitHub → «Acceso al remoto» (probar, cambiar u olvidar).
+- En la terminal, `neco sync` lo pregunta si hace falta, o `neco auth --token`, `neco auth --passphrase [--key ~/.ssh/id_ed25519]`, `neco auth --check`, `neco auth --forget`.
+
+Antes de guardarlo se comprueba contra el remoto. Se guarda cifrado (AES-256-GCM) en `.neco/credentials.json`, que está en `.gitignore`, con una clave propia de tu usuario y tu equipo (`~/.necodemicon/secret.key`): nunca se sube al repositorio y copiar la carpeta a otro equipo no copia el acceso. Git lo recibe por `GIT_ASKPASS`/`SSH_ASKPASS`, sin escribirlo en la URL ni en la configuración. Si no guardas nada, se usan las credenciales de Git del sistema (agente SSH, gestor de credenciales…).
+
+## Rendimiento
+
+Con Node 22.5 o posterior, Necodemicon mantiene un índice SQLite con búsqueda de texto completo en `.neco/index.sqlite`. Es local de cada equipo: se añade solo a `.gitignore`, se puede borrar cuando quieras y se reconstruye a partir de los `.md`, que siguen siendo la única fuente de verdad. Se actualiza solo con lo que cambia (al guardar, al editar a mano o tras un `git pull`).
+
+A partir de 3000 issues (`NECO_LARGE` cambia el umbral) la interfaz deja de cargarlas todas: lista, tablero, backlog y roadmap piden al servidor solo la página que se ve, con filas virtualizadas y búsqueda en el servidor. Con más de 10 000 coincidencias el total se muestra como «10.000+».
+
+Medido con un millón de issues en un equipo de 2 núcleos:
+
+| Operación | Tiempo |
+| --- | --- |
+| Primera indexación | ~3 min (una sola vez) |
+| Comprobar cambios al abrir | ~7 s en el servidor; instantáneo en la CLI si no hay archivos nuevos ni borrados |
+| `is:open`, filtros por persona o tipo | 2–50 ms |
+| Texto libre con cientos de miles de coincidencias | 0,2–0,4 s |
+| Recuentos por estado o persona | 30–40 ms |
+
+Con Node 20 todo funciona igual, pero en memoria: va bien hasta unos pocos miles de issues.
 
 ## Atajos
 
@@ -108,15 +138,55 @@ Puedes editar los archivos a mano: los campos que no conoce la aplicación se co
 
 ## Línea de comandos
 
+El día a día en cuatro comandos:
+
 ```sh
-neco new "Arreglar login" --type bug --priority high --assignee marta
-neco list --open --assignee marta
-neco show APP-12
-neco move APP-12 done
-neco comment APP-12 "Listo para revisar"
+neco summon mi-app && cd mi-app   # crea el proyecto (o «neco summon .» en la carpeta actual)
+neco                              # abre el tablero (si ya está abierto, solo enfoca la pestaña)
+neco status                       # sprint activo, tu trabajo, lo vencido y el estado de Git
+neco hub                          # panel con todos tus proyectos (también «neco start»)
+neco projects --scan              # busca proyectos en disco y los lista en la terminal
+neco sync                         # pull + push, como el botón Sync (los commits ya los hace cada acción)
 ```
 
-Útil también para agentes de IA, que pueden leer y escribir los mismos archivos.
+Issues, con ID abreviados (`12` = `CLAVE-12`) y valores por nombre o id:
+
+```sh
+neco new "Falla el login" -t bug -p alta -a me -s actual -l auth
+neco ls                           # abiertas
+neco ls type:bug assignee:me      # mismo lenguaje de búsqueda que la web
+neco mine                         # lo tuyo
+neco show 12                      # detalle con comentarios
+neco start 12                     # te la asignas y pasa a «en curso»
+neco done 12 13                   # hechas
+neco move 12 "en revisión"
+neco assign 12 marta
+neco comment 12 "Listo para revisar"
+neco edit 12                      # abre el .md en tu $EDITOR (o cambia campos: neco edit 12 -p baja)
+neco sprint                       # el sprint activo como tablero en la terminal
+neco log 12                       # commits que tocaron la issue
+neco link 12 bloquea 15           # vínculos (bloquea, relacionada, duplica) · neco unlink 12 15
+neco attach 12 captura.png        # adjuntar archivos
+neco sprint new "Sprint 5" --end 2026-12-20 · neco sprint start S-5 · neco sprint close
+neco activity · neco files · neco rm 12
+```
+
+`neco help` lista todo y `neco help COMANDO` explica cada uno. Con `--json` la salida sirve para scripts y agentes de IA, que además pueden leer y escribir los mismos archivos.
+
+## IA y agentes
+
+Necodemicon incluye un **servidor MCP** y una **skill** para que una IA (Claude, Codex, Cursor…) gestione los tickets contigo.
+Todo lo que hace queda en el historial firmado como suyo y en tu nombre, con el distintivo «IA».
+
+```sh
+claude mcp add necodemicon -- neco mcp     # Claude Code (en la carpeta del proyecto)
+neco mcp --config                          # configuración para otros clientes
+neco skill --install                       # skill en .claude/skills del proyecto
+neco skill --zip necodemicon.zip           # paquete para subirla donde haga falta
+```
+
+También desde la web: **Ajustes → IA y agentes** (descargar la skill, instalarla y copiar la configuración del MCP).
+Sin MCP, la IA puede usar el CLI: con `NECO_AGENT="Nombre"` sus cambios quedan firmados como suyos.
 
 ## Desarrollo
 
@@ -129,3 +199,27 @@ npm test            # pruebas del núcleo, del servidor y de extremo a extremo (
 El núcleo (`src/`) no tiene más dependencias que `yaml`; la interfaz (`web/`) usa React y se compila con Vite.
 
 Inspirado en Jira, Linear y [Backlog.md](https://github.com/MrLesk/Backlog.md). Licencia MIT.
+
+
+## Empezar un proyecto nuevo
+
+```
+neco summon mi-proyecto-wiki
+cd mi-proyecto-wiki
+pnpm start
+```
+
+`neco install` (una vez) instala el comando `neco` en el PATH. Desde una copia nueva del repositorio: `pnpm install && pnpm run install`.
+
+`summon` crea la carpeta (o usa la actual con `neco summon .`, sin tocar lo que ya haya) con el proyecto, un `package.json` con el script `start` (`neco open`), `.gitignore` y un repositorio git. Necesita el comando `neco` global (`install.ps1`).
+
+## Desarrollar con una copia del repositorio
+
+```sh
+git clone git@github.com:Indenaiten/necodemicon.git
+cd necodemicon
+pnpm install
+pnpm run install     # compila y crea el comando «neco» apuntando a esta copia
+```
+
+`neco uninstall` quita ese atajo (por ejemplo, antes de pasarte a la versión instalada con `pnpm add -g`).

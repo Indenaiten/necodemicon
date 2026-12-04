@@ -1,13 +1,17 @@
+import { authNeedOf, GitAuthDialog, type AuthNeed } from './gitauth'
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './app.css'
 import { api } from './api'
+import { useCounts } from './data'
+import { applyAppearance, coverClass, coverStyle, modeKey, ProjectIcon, restoreAppearance, storedMode } from './appearance'
 import { CreateIssue } from './create'
 import { I } from './icons'
 import { IssueView } from './issue'
-import { ProjectProvider, Router, Toasts, useLocalStorage, useLookups, useParam, useProject, useRouter, useToast } from './state'
+import { ProjectProvider, relTime, Router, Toasts, useLocalStorage, useLookups, useParam, useProject, useRouter, useToast } from './state'
 import { Avatar, Kbd, Modal, Popover, Progress, ToastRegion, TypeIcon } from './ui'
 import { Activity } from './views/Activity'
+import { Files } from './views/Files'
 import { Backlog } from './views/Backlog'
 import { Board } from './views/Board'
 import { Issues } from './views/Issues'
@@ -17,11 +21,10 @@ import { Roadmap } from './views/Roadmap'
 import { Settings } from './views/Settings'
 import type { Issue } from '../../src/types'
 
-// Tema antes del primer render
-try {
-  const t = localStorage.getItem('neco-theme')
-  if (t === 'dark' || (!t && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.theme = 'dark'
-} catch {}
+// Última apariencia usada, antes del primer render (sin parpadeos)
+restoreAppearance()
+
+const assetUrl = (f: string) => '/api/assets/' + encodeURIComponent(f)
 
 const NAV = [
   ['/board', 'Tablero', I.board, 'b'],
@@ -29,6 +32,7 @@ const NAV = [
   ['/issues', 'Issues', I.list, 'i'],
   ['/roadmap', 'Roadmap', I.roadmap, 'r'],
   ['/reports', 'Informes', I.chart, 'm'],
+  ['/files', 'Archivos', I.paperclip, 'f'],
   ['/activity', 'Actividad', I.activity, 'a'],
 ] as const
 
@@ -40,13 +44,31 @@ function Shell() {
   const [palette, setPalette] = useState(false)
   const [help, setHelp] = useState(false)
   const [collapsed, setCollapsed] = useLocalStorage('neco-sidebar', false)
-  const [theme, setTheme] = useState(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
+  // Apariencia del proyecto; el botón de la luna solo cambia el modo en este navegador.
+  const look = P.config.appearance
+  const [override, setOverride] = useState(() => storedMode(P.root))
+  const [theme, setTheme] = useState<'light' | 'dark'>('dark')
+  useEffect(() => {
+    setTheme(applyAppearance(look, override))
+    if (look.mode === 'auto' && !override) {
+      const mq = matchMedia('(prefers-color-scheme: dark)')
+      const on = () => setTheme(applyAppearance(look, null))
+      mq.addEventListener('change', on)
+      return () => mq.removeEventListener('change', on)
+    }
+  }, [look, override])
+  useEffect(() => {
+    const reset = () => setOverride(null)
+    addEventListener('neco:mode-reset', reset)
+    return () => removeEventListener('neco:mode-reset', reset)
+  }, [])
   const toggleTheme = useCallback(() => {
     const t = theme === 'dark' ? 'light' : 'dark'
-    document.documentElement.dataset.theme = t
-    localStorage.setItem('neco-theme', t)
-    setTheme(t)
-  }, [theme])
+    try {
+      localStorage.setItem(modeKey(P.root), t)
+    } catch {}
+    setOverride(t)
+  }, [theme, P.root])
   const path = route.path === '/' ? '/board' : route.path
   useEffect(() => {
     if (route.path === '/') go('/board', true)
@@ -98,7 +120,9 @@ function Shell() {
 
   const active = P.sprints.find((s) => s.state === 'active')
   const L = useLookups()
-  const sprintIssues = active ? P.issues.filter((i) => i.sprint === active.id) : []
+  const sprintCounts = useCounts(active ? 'sprint:' + active.id : '', 'status', !!active)
+  const sprintTotal = Object.values(sprintCounts).reduce((n, x) => n + x.count, 0)
+  const sprintDone = Object.entries(sprintCounts).reduce((n, [k, x]) => n + (L.category(k) === 'done' ? x.count : 0), 0)
   const view = (() => {
     if (path.startsWith('/issue/')) return <IssueView id={decodeURIComponent(path.slice(7))} mode="page" />
     if (path.startsWith('/settings')) return <Settings tab={path.split('/')[2] ?? 'general'} />
@@ -113,6 +137,8 @@ function Shell() {
         return <Reports />
       case '/activity':
         return <Activity />
+      case '/files':
+        return <Files />
       case '/projects':
         return <Launcher embedded />
       default:
@@ -122,8 +148,14 @@ function Shell() {
   return (
     <div className={'app' + (collapsed ? ' collapsed' : '') + (selected && !path.startsWith('/issue/') ? ' with-panel' : '')}>
       <aside className="sidebar">
-        <button type="button" className="project-switch" onClick={() => go('/projects')} title="Cambiar de proyecto">
-          <span className="project-icon">{P.config.key.slice(0, 2)}</span>
+        <button
+          type="button"
+          className={'project-switch' + (look.cover && look.cover !== 'none' ? ' with-cover' + coverClass(look.cover) : '')}
+          style={coverStyle(look.cover, assetUrl)}
+          onClick={() => go('/projects')}
+          title="Todos los proyectos"
+        >
+          <ProjectIcon a={look} name={P.config.name} code={P.config.key} asset={assetUrl} />
           {!collapsed && (
             <span className="grow">
               <strong>{P.config.name}</strong>
@@ -154,11 +186,10 @@ function Shell() {
           <button type="button" className="sprint-mini" onClick={() => go('/board')}>
             <span className="muted small">Sprint activo</span>
             <strong>{active.name}</strong>
-            <Progress done={sprintIssues.filter((i) => L.category(i.status) === 'done').length} total={sprintIssues.length} />
+            <Progress done={sprintDone} total={sprintTotal} />
           </button>
         )}
         <div className="sidebar-foot">
-          <GitButton collapsed={collapsed} />
           <a
             href="/settings"
             aria-current={path.startsWith('/settings') ? 'page' : undefined}
@@ -207,10 +238,23 @@ function Shell() {
             <span>Buscar issues, vistas y acciones…</span>
             <Kbd>Ctrl K</Kbd>
           </button>
-          <button type="button" className="btn btn-primary" onClick={() => setCreate({})}>
-            <I.plus size={16} /> Crear
-          </button>
+          <div className="topbar-right">
+            <SyncButton />
+            <button type="button" className="btn btn-primary" onClick={() => setCreate({})}>
+              <I.plus size={16} /> Crear
+            </button>
+          </div>
         </header>
+        {P.indexing && (
+          <div className="index-banner" role="status">
+            <span className="spinner small" /> Indexando el proyecto para búsquedas rápidas:{' '}
+            {P.indexing.phase === 'scan' ? 'revisando archivos' : P.indexing.phase === 'parse' ? 'leyendo issues' : 'leyendo historial'} ·{' '}
+            {P.indexing.done.toLocaleString('es')} de {P.indexing.total.toLocaleString('es')}
+            <span className="index-bar">
+              <span style={{ width: (P.indexing.total ? (P.indexing.done / P.indexing.total) * 100 : 0) + '%' }} />
+            </span>
+          </div>
+        )}
         <div className="content">
           {view}
           {selected && !path.startsWith('/issue/') && (
@@ -228,21 +272,109 @@ function Shell() {
   )
 }
 
-function GitButton({ collapsed }: { collapsed: boolean }) {
+function SyncButton() {
   const P = useProject()
   const { toast } = useToast()
-  const { go } = useRouter()
-  const [el, setEl] = useState<HTMLElement | null>(null)
-  const [msg, setMsg] = useState('')
-  const [busy, setBusy] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [need, setNeed] = useState<AuthNeed | null>(null)
+  const [locked, setLocked] = useState(false)
   const g = P.git
+  const hasRemote = !!g?.remote
+  // Novedades del remoto: un `git fetch` ligero (solo con la pestaña visible, al volver a ella y cada 5 min).
+  const last = useRef(0)
+  const { reloadGit } = P
+  useEffect(() => {
+    if (!hasRemote) return
+    const tick = (min = 0) => {
+      if (document.visibilityState !== 'visible' || Date.now() - last.current < min) return
+      last.current = Date.now()
+      api('git', 'POST', { action: 'fetch' })
+        .then(() => (setLocked(false), reloadGit()))
+        .catch((e) => authNeedOf(e) && setLocked(true))
+    }
+    tick()
+    const t = setInterval(() => tick(240_000), 300_000)
+    const v = () => tick(120_000)
+    document.addEventListener('visibilitychange', v)
+    return () => (clearInterval(t), document.removeEventListener('visibilitychange', v))
+  }, [hasRemote, reloadGit])
   if (!g) return null
-  const act = async (action: string) => {
-    setBusy(action)
+  const n = g.changes.length
+  const pending = g.repo && (n > 0 || g.ahead > 0 || g.behind > 0)
+  const detail = [
+    n > 0 && n + (n === 1 ? ' archivo sin commit' : ' archivos sin commit'),
+    g.ahead > 0 && g.ahead + ' por enviar',
+    g.behind > 0 && g.behind + ' por recibir',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const tip = !g.repo
+    ? 'Esta carpeta no es un repositorio Git: pulsa para crearlo'
+    : `Sincronizar la rama «${g.branch}» (pull + push)\n${detail || 'Todo sincronizado'}${g.remote ? '' : '\nSin remoto «origin»: solo se guardará en local'}${locked ? '\nEl remoto pide acceso: pulsa para introducirlo' : ''}`
+  const click = async () => {
+    setBusy(true)
     try {
-      const r = await api<{ output: string }>('git', 'POST', { action, message: msg })
+      const r = await api<{ output: string }>('git', 'POST', { action: g.repo ? 'sync' : 'init' })
+      setLocked(false)
       toast(r.output || 'Hecho.')
-      setMsg('')
+    } catch (e) {
+      const n = authNeedOf(e)
+      if (n) setNeed(n)
+      else toast((e as Error).message, 'error')
+    } finally {
+      setBusy(false)
+      last.current = Date.now()
+      void P.reloadGit()
+      void P.reload()
+    }
+  }
+  return (
+    <div className={'sync' + (g.behind > 0 ? ' has-updates' : '')}>
+      {g.repo && g.branch && <BranchPicker current={g.branch} dirty={n > 0} />}
+      {need && (
+        <GitAuthDialog
+          need={need}
+          onClose={() => setNeed(null)}
+          onSaved={() => {
+            setNeed(null)
+            void click()
+          }}
+        />
+      )}
+      <button type="button" className="btn sync-main" onClick={() => void click()} disabled={busy} title={tip}>
+        <I.sync size={16} className={busy ? 'spin' : ''} />
+        <span>{busy ? 'Sincronizando…' : 'Sync'}</span>
+        {locked && !busy && <I.lock size={13} className="sync-locked" aria-label="El remoto pide acceso" />}
+        {pending && (
+          <span className="git-badge">
+            {n > 0 && <span>●{n}</span>}
+            {g.ahead > 0 && <span>↑{g.ahead}</span>}
+            {g.behind > 0 && <span className="git-behind">↓{g.behind}</span>}
+          </span>
+        )}
+      </button>
+    </div>
+  )
+}
+
+function BranchPicker({ current, dirty }: { current: string; dirty: boolean }) {
+  const P = useProject()
+  const { toast } = useToast()
+  const [el, setEl] = useState<HTMLElement | null>(null)
+  const [list, setList] = useState<{ local: { name: string; at: string }[]; remote: { name: string; at: string }[] } | null>(null)
+  const [busy, setBusy] = useState('')
+  const [q, setQ] = useState('')
+  const open = (e: React.MouseEvent<HTMLElement>) => {
+    setEl(e.currentTarget)
+    setQ('')
+    void api<typeof list>('git/branches').then(setList)
+  }
+  const go = async (name: string) => {
+    setBusy(name)
+    try {
+      const r = await api<{ output: string }>('git', 'POST', { action: 'checkout', branch: name })
+      toast(r.output)
+      setEl(null)
     } catch (e) {
       toast((e as Error).message, 'error')
     } finally {
@@ -251,82 +383,44 @@ function GitButton({ collapsed }: { collapsed: boolean }) {
       void P.reload()
     }
   }
-  const n = g.changes.length
+  const match = (b: { name: string }) => !q || b.name.toLowerCase().includes(q.toLowerCase())
+  const row = (b: { name: string; at: string }, remote = false) => (
+    <button
+      key={b.name}
+      type="button"
+      role="menuitem"
+      className={'picker-item' + (b.name === current ? ' active' : '')}
+      disabled={!!busy || b.name === current}
+      onClick={() => void go(b.name)}
+    >
+      <I.git size={14} />
+      <span className="grow ellipsis mono">{remote ? b.name.replace(/^[^/]+\//, '') : b.name}</span>
+      {b.name === current ? <I.check size={14} /> : <span className="muted small">{busy === b.name ? '…' : relTime(b.at)}</span>}
+    </button>
+  )
   return (
     <>
-      <button type="button" className="foot-link git-link" onClick={(e) => setEl(e.currentTarget)} title="Git">
-        <I.git size={18} />
-        {!collapsed && <span className="grow ellipsis">{g.repo ? g.branch : 'Sin Git'}</span>}
-        {g.repo && (n > 0 || g.ahead > 0 || g.behind > 0) && (
-          <span className="git-badge">
-            {n > 0 && <span title={n + ' cambios sin guardar'}>●{n}</span>}
-            {g.ahead > 0 && <span title={g.ahead + ' por enviar'}>↑{g.ahead}</span>}
-            {g.behind > 0 && <span title={g.behind + ' por recibir'}>↓{g.behind}</span>}
-          </span>
-        )}
+      <button type="button" className="btn sync-branch" onClick={open} title={'Rama actual: ' + current + '. Pulsa para cambiar.'}>
+        <I.git size={15} />
+        <span className="ellipsis mono">{current}</span>
+        <I.chevronDown size={14} />
       </button>
       {el && (
-        <Popover anchor={el} onClose={() => setEl(null)} width={340}>
-          <div className="git-pop">
-            {!g.repo ? (
-              <>
-                <p>La carpeta no está en un repositorio Git.</p>
-                <button type="button" className="btn btn-primary" onClick={() => void act('init')}>
-                  Inicializar Git
-                </button>
-              </>
+        <Popover anchor={el} onClose={() => setEl(null)} width={300} align="end">
+          <div className="branch-pop" role="menu">
+            {!list ? (
+              <div className="spinner small" />
             ) : (
               <>
-                <div className="git-head">
-                  <I.git size={16} /> <strong className="mono">{g.branch}</strong>
-                  <span className="muted small">{g.upstream ? `↑${g.ahead} ↓${g.behind}` : g.remote ? 'sin rama remota' : 'sin remoto'}</span>
-                </div>
-                {n > 0 ? (
-                  <>
-                    <ul className="git-changes">
-                      {g.changes.slice(0, 8).map((c) => (
-                        <li key={c.path}>
-                          <span className={'git-state s-' + c.state.replace('?', 'u')}>{c.state}</span> <span className="mono ellipsis">{c.path}</span>
-                        </li>
-                      ))}
-                      {n > 8 && <li className="muted small">y {n - 8} más…</li>}
-                    </ul>
-                    <textarea
-                      rows={2}
-                      value={msg}
-                      onChange={(e) => setMsg(e.target.value)}
-                      placeholder="Mensaje del commit (opcional)"
-                      aria-label="Mensaje del commit"
-                    />
-                  </>
-                ) : (
-                  <p className="muted small">Sin cambios locales.</p>
+                {list.local.length + list.remote.length > 7 && (
+                  <input autoFocus className="branch-search" placeholder="Buscar rama…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar rama" />
                 )}
-                <div className="git-actions">
-                  <button type="button" className="btn btn-sm" disabled={!n || !!busy} onClick={() => void act('commit')}>
-                    {busy === 'commit' ? '…' : 'Commit'}
-                  </button>
-                  <button type="button" className="btn btn-sm" disabled={!g.upstream || !!busy} onClick={() => void act('pull')}>
-                    {busy === 'pull' ? '…' : 'Pull'}
-                  </button>
-                  <button type="button" className="btn btn-sm" disabled={!g.remote || !!busy} onClick={() => void act('push')}>
-                    {busy === 'push' ? '…' : 'Push'}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-primary"
-                    disabled={!!busy || (!n && !g.remote)}
-                    onClick={() => void act('sync')}
-                    title="Commit + pull + push"
-                  >
-                    <I.sync size={14} /> {busy === 'sync' ? 'Sincronizando…' : 'Sincronizar'}
-                  </button>
-                </div>
-                {!g.remote && (
-                  <button type="button" className="link small" onClick={() => (setEl(null), go('/settings/git'))}>
-                    Conectar con GitHub…
-                  </button>
-                )}
+                {dirty && <p className="branch-warn small">Tienes cambios sin sincronizar: pulsa Sync antes de cambiar de rama.</p>}
+                <div className="branch-group">Locales</div>
+                {list.local.filter(match).map((b) => row(b))}
+                {list.remote.filter(match).length > 0 && <div className="branch-group">Solo en el remoto</div>}
+                {list.remote.filter(match).map((b) => row(b, true))}
+                {list.local.length + list.remote.length <= 1 && <p className="muted small branch-warn">No hay más ramas. Créalas con Git y aparecerán aquí.</p>}
               </>
             )}
           </div>
@@ -343,6 +437,14 @@ function Palette({ onClose, onCreate, toggleTheme }: { onClose: () => void; onCr
   const [q, setQ] = useState('')
   const [active, setActive] = useState(0)
   const n = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  // Proyecto grande: las issues de la paleta las busca el servidor (por clave, título o texto)
+  const [found, setFound] = useState<Issue[]>([])
+  useEffect(() => {
+    if (!P.large) return
+    const t = setTimeout(() => void P.query(q.trim(), { limit: 30, sort: q.trim() ? 'rank' : 'updated' }).then((r) => setFound(r.items)), q ? 120 : 0)
+    return () => clearTimeout(t)
+  }, [q, P.large, P.query])
+  const pool = P.large ? found : P.issues
   const items = useMemo(() => {
     const cmds = [
       { label: 'Crear issue', hint: 'C', icon: <I.plus size={16} />, run: onCreate },
@@ -357,11 +459,11 @@ function Palette({ onClose, onCreate, toggleTheme }: { onClose: () => void; onCr
         run: () => go('/issues?q=' + encodeURIComponent(v.query)),
       })),
     ]
-    const issues = P.issues.map((i) => ({ label: i.title, key: i.id, icon: <TypeIcon id={i.type} />, run: () => setSelected(i.id, false), hint: i.id }))
+    const issues = pool.map((i) => ({ label: i.title, key: i.id, icon: <TypeIcon id={i.type} />, run: () => setSelected(i.id, false), hint: i.id }))
     if (!q.trim())
       return [
         ...cmds.slice(0, 9),
-        ...[...P.issues]
+        ...[...pool]
           .sort((a, b) => b.updated.localeCompare(a.updated))
           .slice(0, 6)
           .map((i) => ({ label: i.title, key: i.id, icon: <TypeIcon id={i.type} />, run: () => setSelected(i.id, false), hint: i.id })),
@@ -370,10 +472,10 @@ function Palette({ onClose, onCreate, toggleTheme }: { onClose: () => void; onCr
     const exact = issues.filter((i) => n(i.key) === t)
     return [
       ...exact,
-      ...issues.filter((i) => !exact.includes(i) && n(i.key + ' ' + i.label).includes(t)).slice(0, 30),
+      ...(P.large ? issues.filter((i) => !exact.includes(i)) : issues.filter((i) => !exact.includes(i) && n(i.key + ' ' + i.label).includes(t))).slice(0, 30),
       ...cmds.filter((c) => n(c.label).includes(t)),
     ]
-  }, [q, P, go, onCreate, toggleTheme, setSelected])
+  }, [q, P, pool, go, onCreate, toggleTheme, setSelected])
   useEffect(() => setActive(0), [q])
   return (
     <Modal title="Buscar" onClose={onClose} width={620} className="palette">
@@ -422,10 +524,13 @@ function Shortcuts({ onClose }: { onClose: () => void }) {
     ['G I', 'Ir a la lista de issues'],
     ['G R', 'Ir al roadmap'],
     ['G M', 'Ir a informes'],
+    ['G F', 'Ir a archivos'],
     ['G A', 'Ir a actividad'],
     ['G S', 'Ir a ajustes'],
     ['Esc', 'Cerrar el panel o el diálogo'],
     ['Ctrl Enter', 'Guardar descripción o comentario'],
+    ['Alt Mayús ← →', 'Mover la tarjeta enfocada de columna'],
+    ['Alt Mayús ↑ ↓', 'Subir o bajar la tarjeta o fila enfocada'],
     ['?', 'Mostrar esta ayuda'],
   ]
   return (

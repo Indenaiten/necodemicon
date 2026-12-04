@@ -1,8 +1,15 @@
+import { RepoChip } from './repos'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, attachmentUrl, upload } from './api'
+import { rankBetween } from './card'
+import { useIssueOptions } from './data'
+import { beginDrag, indexAt } from './dnd'
+import { CommitList } from './gitlog'
+import { fileMarkdown } from './views/Files'
 import { I } from './icons'
 import { fmtDate, fmtDateTime, relTime, today, useLookups, useProject, useRouter, useToast } from './state'
 import {
+  AgentBadge,
   Avatar,
   Empty,
   LabelChip,
@@ -31,6 +38,7 @@ const fieldNames: Record<string, string> = {
   assignee: 'la persona asignada',
   reporter: 'el informador',
   labels: 'las etiquetas',
+  repos: 'los repositorios',
   sprint: 'el sprint',
   parent: 'la issue padre',
   points: 'los puntos',
@@ -108,10 +116,13 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
     return names
   }
   const mdFor = (names: string[]) =>
-    names.map((n) => {
-      const url = issue!.id + '/attachments/' + encodeURIComponent(n).replace(/%2F/g, '/')
-      return /\.(png|jpe?g|gif|webp|avif|svg)$/i.test(n) ? `![${n}](${url})` : `[${n}](${url})`
-    })
+    names.map((n) =>
+      fileMarkdown({
+        issue: issue!.id,
+        name: n,
+        kind: /\.(png|jpe?g|gif|webp|avif|svg)$/i.test(n) ? 'image' : /\.(mp4|webm|mov|m4v|ogv)$/i.test(n) ? 'video' : /\.(mp3|wav|ogg|oga|m4a|aac|flac|opus|weba)$/i.test(n) ? 'audio' : 'file',
+      }),
+    )
 
   if (error)
     return (
@@ -256,11 +267,7 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
                     <Progress done={detail.children.filter((c) => L.category(c.status) === 'done').length} total={detail.children.length} />
                   )}
                 </h3>
-                <ul className="mini-list">
-                  {detail?.children.map((c) => (
-                    <MiniRow key={c.id} issue={c} />
-                  ))}
-                </ul>
+                <SortableChildren list={detail?.children ?? []} reload={load} />
                 {childTitle !== null && (
                   <form
                     className="inline-create"
@@ -376,7 +383,7 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
               {detail && tab !== 'commits' && (
                 <Activity issue={issue} detail={detail} tab={tab} reload={load} onUpload={async (f) => mdFor(await uploadFiles(f))} confirm={confirm} />
               )}
-              {tab === 'commits' && <Commits id={issue.id} />}
+              {tab === 'commits' && <CommitList issue={issue.id} compact />}
             </section>
           </main>
 
@@ -445,7 +452,7 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
                   label="Añadir etiqueta"
                   className="icon-button tiny"
                   multi
-                  options={[...new Set([...config.labels.map((l) => l.id), ...P.issues.flatMap((i) => i.labels)])].map((l) => ({
+                  options={[...new Set([...config.labels.map((l) => l.id), ...(P.large ? [...P.byId.values()] : P.issues).flatMap((i) => i.labels)])].map((l) => ({
                     value: l,
                     label: l,
                     icon: <span className="dot" style={{ background: L.label.get(l)?.color ?? '#8590a2' }} />,
@@ -457,6 +464,31 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
                   <I.plus size={14} />
                 </PickerButton>
               </dd>
+              {(config.repos?.length > 0 || (issue.repos?.length ?? 0) > 0) && (
+                <>
+                  <dt>Repositorios</dt>
+                  <dd className="labels-dd">
+                    {(issue.repos ?? []).map((r) => (
+                      <RepoChip key={r} id={r} onRemove={() => set({ repos: (issue.repos ?? []).filter((x) => x !== r) })} />
+                    ))}
+                    {config.repos?.length > 0 && (
+                      <PickerButton
+                        label="Añadir repositorio"
+                        className="icon-button tiny"
+                        multi
+                        options={config.repos.map((r) => ({ value: r.id, label: r.name, icon: <span className="dot" style={{ background: r.color }} /> }))}
+                        value={issue.repos ?? []}
+                        onChange={(v) => {
+                          const cur = issue.repos ?? []
+                          set({ repos: cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v] })
+                        }}
+                      >
+                        <I.plus size={14} />
+                      </PickerButton>
+                    )}
+                  </dd>
+                </>
+              )}
               <dt>Puntos</dt>
               <dd>
                 <PickerButton
@@ -599,11 +631,79 @@ function Description({ issue, onSave, onUpload }: { issue: Issue; onSave: (b: st
   )
 }
 
-function MiniRow({ issue, onRemove }: { issue: Issue; onRemove?: () => void }) {
+/** Hijas de una issue, reordenables arrastrando (el orden es su rango, como en el backlog). */
+function SortableChildren({ list, reload }: { list: Issue[]; reload: () => void }) {
+  const P = useProject()
+  const sorted = useMemo(() => [...list].sort((a, b) => a.rank - b.rank), [list])
+  const [drag, setDrag] = useState<string | null>(null)
+  const [at, setAt] = useState<number | null>(null)
+  const st = useRef({ drag, at, sorted })
+  st.current = { drag, at, sorted }
+  const box = useRef<HTMLUListElement>(null)
+  const start = (e: React.PointerEvent<HTMLElement>, id: string) =>
+    beginDrag(
+      e,
+      id,
+      {
+        onStart: setDrag,
+        onMove: (_x, y) => box.current && setAt(indexAt(box.current, '.mini-row:not(.dragging)', y)),
+        onDrop: async () => {
+          const { drag: id, at: index, sorted: all } = st.current
+          setDrag(null)
+          setAt(null)
+          if (!id || index === null) return
+          const rest = all.filter((x) => x.id !== id)
+          const rank = rankBetween(rest[index - 1]?.rank, rest[index]?.rank)
+          if (all.find((x) => x.id === id)?.rank === rank) return
+          await P.patch(id, { rank })
+          reload()
+        },
+        onCancel: () => (setDrag(null), setAt(null)),
+      },
+      { axis: 'y' },
+    )
+  const rest = sorted.filter((x) => x.id !== drag)
+  return (
+    <ul className="mini-list" ref={box}>
+      {sorted.map((c) => {
+        const k = rest.findIndex((x) => x.id === c.id)
+        return (
+          <MiniRow
+            key={c.id}
+            issue={c}
+            dragging={drag === c.id}
+            dropBefore={drag !== null && drag !== c.id && at === k}
+            onPointerDown={sorted.length > 1 ? (e) => start(e, c.id) : undefined}
+          />
+        )
+      })}
+      {drag !== null && at === rest.length && <li className="drop-line" />}
+    </ul>
+  )
+}
+
+function MiniRow({
+  issue,
+  onRemove,
+  onPointerDown,
+  dragging,
+  dropBefore,
+}: {
+  issue: Issue
+  onRemove?: () => void
+  onPointerDown?: (e: React.PointerEvent<HTMLElement>) => void
+  dragging?: boolean
+  dropBefore?: boolean
+}) {
   const { go } = useRouter()
   const L = useLookups()
   return (
-    <li className="mini-row">
+    <li className={'mini-row' + (dragging ? ' dragging' : '') + (dropBefore ? ' drop-before' : '')}>
+      {onPointerDown && (
+        <span className="row-grip" onPointerDown={onPointerDown} title="Arrastra para reordenar" aria-hidden>
+          <I.grip size={13} />
+        </span>
+      )}
       <button type="button" className="mini-main" onClick={() => go('/issue/' + issue.id)}>
         <TypeIcon id={issue.type} size={14} />
         <span className={'issue-key' + (L.category(issue.status) === 'done' ? ' done' : '')}>{issue.id}</span>
@@ -622,18 +722,20 @@ function MiniRow({ issue, onRemove }: { issue: Issue; onRemove?: () => void }) {
 }
 
 function ParentPicker({ issue, onChange }: { issue: Issue; onChange: (v: string) => void }) {
-  const { issues, byId } = useProject()
+  const { byId, config } = useProject()
   const L = useLookups()
+  const subtasks = config.types.filter((t) => t.kind === 'subtask').map((t) => t.id)
+  const found = useIssueOptions(subtasks.length ? `-type:${subtasks.join(',')}` : '', issue.id)
   const options: Option[] = [
     { value: '', label: 'Ninguno' },
-    ...issues
+    ...found.issues
       .filter((i) => i.id !== issue.id && (L.isSubtask(issue) ? !L.isSubtask(i) : L.isEpic(i) || !L.isSubtask(i)))
       .sort((a, b) => Number(L.isEpic(b)) - Number(L.isEpic(a)))
       .map((i) => ({ value: i.id, label: i.id + ' ' + i.title, icon: <TypeIcon id={i.type} size={14} />, group: L.isEpic(i) ? 'Épicas' : 'Issues' })),
   ]
   const p = issue.parent ? byId.get(issue.parent) : undefined
   return (
-    <PickerButton label="Cambiar padre" options={options} value={issue.parent ?? ''} onChange={onChange} width={340}>
+    <PickerButton label="Cambiar padre" options={options} value={issue.parent ?? ''} onChange={onChange} width={340} onQuery={found.onQuery}>
       {p ? (
         <>
           <TypeIcon id={p.type} size={14} /> <span className="ellipsis">{p.title}</span>
@@ -710,7 +812,7 @@ function LinkForm({
   onAdd: (l: { type: 'blocks' | 'relates' | 'duplicates'; id: string }) => void
   onDone: () => void
 }) {
-  const { issues } = useProject()
+  const found = useIssueOptions('', issue.id)
   const [type, setType] = useState<'blocks' | 'relates' | 'duplicates'>('relates')
   return (
     <div className="link-form">
@@ -723,7 +825,8 @@ function LinkForm({
         label="Elegir issue a vincular"
         className="btn btn-sm"
         width={360}
-        options={issues.filter((i) => i.id !== issue.id).map((i) => ({ value: i.id, label: i.id + ' ' + i.title, icon: <TypeIcon id={i.type} size={14} /> }))}
+        options={found.issues.map((i) => ({ value: i.id, label: i.id + ' ' + i.title, icon: <TypeIcon id={i.type} size={14} /> }))}
+        onQuery={found.onQuery}
         value={undefined}
         onChange={(v) => (onAdd({ type, id: v }), onDone())}
       >
@@ -934,6 +1037,7 @@ function Activity({
                 <strong>
                   <MemberName id={it.c.author} />
                 </strong>
+                <AgentBadge agent={it.c.agent} forId={it.c.for} />
                 <span className="muted small" title={fmtDateTime(it.c.created)}>
                   {relTime(it.c.created)}
                   {it.c.edited && ' · editado'}
@@ -1019,6 +1123,14 @@ export function HistoryValue({ field, v }: { field: string; v: unknown }) {
           ))}
         </span>
       )
+    case 'repos':
+      return (
+        <span className="inline">
+          {((v as string[]) ?? []).map((r) => (
+            <RepoChip key={r} id={r} link={false} />
+          ))}
+        </span>
+      )
     case 'links':
       return <span>{(v as { type: string; id: string }[]).map((l) => (linkNames[l.type] ?? l.type) + ' ' + l.id).join(', ')}</span>
     case 'start':
@@ -1048,7 +1160,7 @@ function HistoryRow({ e }: { e: HistoryEntry }) {
           <strong>
             <MemberName id={e.by} />
           </strong>{' '}
-          {verb}
+          <AgentBadge agent={e.agent} forId={e.for} /> {verb}
           {e.field === 'attachment' && <span className="mono"> {String(e.to ?? e.from)}</span>}
         </span>
         <span className="muted small" title={fmtDateTime(e.at)}>
@@ -1062,28 +1174,6 @@ function HistoryRow({ e }: { e: HistoryEntry }) {
         )}
       </div>
     </div>
-  )
-}
-
-function Commits({ id }: { id: string }) {
-  const [list, setList] = useState<{ hash: string; author: string; at: string; subject: string }[] | null>(null)
-  useEffect(() => {
-    void api<typeof list>(`issues/${id}/commits`).then(setList)
-  }, [id])
-  if (!list) return <div className="spinner small" />
-  if (!list.length) return <p className="muted">Ningún commit ha tocado esta issue todavía (o la carpeta no usa Git).</p>
-  return (
-    <ul className="commit-list">
-      {list.map((c) => (
-        <li key={c.hash}>
-          <span className="mono hash">{c.hash}</span> {c.subject}
-          <span className="muted small">
-            {' '}
-            · {c.author} · {relTime(c.at)}
-          </span>
-        </li>
-      ))}
-    </ul>
   )
 }
 

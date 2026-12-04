@@ -10,10 +10,11 @@ if ($major -lt 20) { throw "Node.js $(node -v) es antiguo: se necesita la versi�
 if (-not (Tiene 'git')) { Write-Warning 'Git no está instalado: funcionará, pero sin historial ni GitHub.' }
 
 Write-Host '» Instalando dependencias' -ForegroundColor Magenta
-npm install --no-audit --no-fund
-if ($LASTEXITCODE -ne 0) { throw 'npm install ha fallado.' }
+$pm = if (Tiene 'pnpm') { 'pnpm' } else { 'npm' }
+if ($pm -eq 'pnpm') { pnpm install } else { npm install --no-audit --no-fund }
+if ($LASTEXITCODE -ne 0) { throw "$pm install ha fallado." }
 Write-Host '» Compilando' -ForegroundColor Magenta
-npm run build
+& $pm run build
 if ($LASTEXITCODE -ne 0) { throw 'La compilación ha fallado.' }
 
 Write-Host '» Creando el comando neco' -ForegroundColor Magenta
@@ -29,6 +30,7 @@ if (-not (($userPath -split ';') -contains $bin)) {
   Write-Host "  Añadido $bin a tu PATH (abre una terminal nueva)."
 }
 Write-Host "`nListo. Prueba:" -ForegroundColor Green
+Write-Host '  neco summon mi-proyecto-wiki      # carpeta nueva + pnpm start'
 Write-Host '  neco demo $HOME\ludocon-demo     # proyecto de ejemplo'
 Write-Host '  neco init D:\develop\mi-proyecto  # proyecto nuevo'
 Write-Host '  neco                              # selector de proyectos'

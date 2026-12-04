@@ -20,7 +20,16 @@ export type IssueType = {
 }
 export type Priority = { id: string; name: string; color: string; icon: string }
 export type Label = { id: string; color: string }
-export type Member = { id: string; name: string; email?: string; color?: string }
+/** Un repositorio (proyecto de código) que se gestiona desde este tablero. Una issue puede afectar a varios. */
+export type Repo = {
+  id: string
+  name: string
+  /** URL del repositorio (https://github.com/…, git@…). */
+  url?: string
+  description?: string
+  color: string
+}
+export type Member = { id: string; name: string; email?: string; color?: string; /** Archivo dentro de avatars/ */ avatar?: string }
 export type FieldDef = {
   id: string
   name: string
@@ -28,6 +37,22 @@ export type FieldDef = {
   options?: string[]
 }
 export type SavedView = { id: string; name: string; query: string }
+
+/** Aspecto de un proyecto (o del panel de proyectos). */
+export type Appearance = {
+  /** Piel: «arcane» (por defecto, la de Necodemi) o «classic». */
+  skin?: 'arcane' | 'classic'
+  /** Claro, oscuro o según el sistema. */
+  mode?: 'auto' | 'light' | 'dark'
+  /** Color de acento (#rrggbb); vacío = el de la piel. */
+  accent?: string
+  /** «initials», «emblem», «emoji:🐙» o «img:archivo» (dentro de assets/). */
+  icon?: string
+  /** «none», «runes», «stars», «grad:#a,#b» o «img:archivo». */
+  cover?: string
+  /** Muestra al mago en estados vacíos y cabeceras. */
+  mascot?: boolean
+}
 
 export type Config = {
   name: string
@@ -37,11 +62,16 @@ export type Config = {
   types: IssueType[]
   priorities: Priority[]
   labels: Label[]
+  /** Repositorios que gestiona este tablero. */
+  repos: Repo[]
   members: Member[]
   fields: FieldDef[]
   views: SavedView[]
   /** Puntos de historia admitidos al estimar. */
   points: number[]
+  appearance: Appearance
+  /** Ajustes de Git. `autoCommit` (por defecto sí): cada cambio hecho desde la app se guarda como un commit. */
+  git?: { autoCommit?: boolean }
 }
 
 export type LinkType = 'blocks' | 'relates' | 'duplicates'
@@ -56,6 +86,8 @@ export type Issue = {
   assignee?: string
   reporter?: string
   labels: string[]
+  /** Repositorios afectados (ids de Config.repos). */
+  repos: string[]
   sprint?: string
   parent?: string
   points?: number
@@ -82,6 +114,9 @@ export type Comment = {
   created: string
   edited?: string
   body: string
+  /** Escrito por un agente de IA. */
+  agent?: string
+  for?: string
 }
 export type Attachment = {
   name: string
@@ -98,6 +133,9 @@ export type HistoryEntry = {
   to?: unknown
   issue?: string
   sprint?: string
+  /** Hecho por un agente de IA (MCP o CLI con NECO_AGENT); `for` es la persona para la que trabajaba. */
+  agent?: string
+  for?: string
 }
 
 export type SprintState = 'planned' | 'active' | 'closed'

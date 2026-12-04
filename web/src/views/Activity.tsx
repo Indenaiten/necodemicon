@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { HistoryValue } from '../issue'
+import { CommitList } from '../gitlog'
 import { I } from '../icons'
 import { fmtDate, relTime, useParam, useProject } from '../state'
-import { Avatar, Empty, MemberName, TypeIcon } from '../ui'
+import { AgentBadge, Avatar, Empty, MemberName, TypeIcon } from '../ui'
 import type { HistoryEntry } from '../../../src/types'
 
 const verbs: Record<string, string> = {
@@ -17,6 +18,7 @@ const verbs: Record<string, string> = {
   sprint: 'cambió el sprint de',
   title: 'renombró',
   labels: 'cambió las etiquetas de',
+  repos: 'cambió los repositorios de',
   parent: 'cambió el padre de',
   points: 'estimó',
   due: 'cambió el vencimiento de',
@@ -40,16 +42,43 @@ export function Activity() {
   const [list, setList] = useState<HistoryEntry[] | null>(null)
   const [, setSelected] = useParam('selected')
   const [who, setWho] = useState('')
+  const [tab, setTabParam] = useParam('tab')
+  const commits = tab === 'commits'
+  const tabs = (
+    <div className="seg" role="group" aria-label="Tipo de historial">
+      <button type="button" aria-pressed={!commits} onClick={() => setTabParam(null)}>
+        Actividad
+      </button>
+      <button type="button" aria-pressed={commits} onClick={() => setTabParam('commits')}>
+        <I.git size={14} /> Commits
+      </button>
+    </div>
+  )
   useEffect(() => {
     void api<HistoryEntry[]>('activity?limit=300').then(setList)
   }, [P.version])
+  if (commits)
+    return (
+      <div className="view activity-view">
+        <div className="view-head">
+          <div>
+            <h1>Commits</h1>
+            <p className="view-sub">
+              Historial de Git del proyecto{P.git?.branch ? ` en la rama ${P.git.branch}` : ''}. Pulsa un commit para ver sus cambios.
+            </p>
+          </div>
+          <div className="view-actions">{tabs}</div>
+        </div>
+        <CommitList />
+      </div>
+    )
   if (!list)
     return (
       <div className="view">
         <div className="spinner" />
       </div>
     )
-  const shown = list.filter((e) => !who || e.by === who)
+  const shown = list.filter((e) => !who || (who === '@ia' ? !!e.agent : e.by === who))
   const days = new Map<string, HistoryEntry[]>()
   for (const e of shown) days.set(e.at.slice(0, 10), [...(days.get(e.at.slice(0, 10)) ?? []), e])
   return (
@@ -60,13 +89,15 @@ export function Activity() {
           <p className="view-sub">Todo lo que ha cambiado en el proyecto, de más reciente a más antiguo.</p>
         </div>
         <div className="view-actions">
+          {tabs}
           <label className="select-inline">
             <span>Persona</span>
             <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Filtrar por persona">
               <option value="">Todas</option>
+              {list.some((e) => e.agent) && <option value="@ia">Solo IA</option>}
               {[...new Set(list.map((e) => e.by))].map((b) => (
                 <option key={b} value={b}>
-                  {P.config.members.find((m) => m.id === b)?.name ?? b}
+                  {P.config.members.find((m) => m.id === b)?.name ?? (b.startsWith('ia-') ? b.slice(3) + ' (IA)' : b)}
                 </option>
               ))}
             </select>
@@ -89,6 +120,7 @@ export function Activity() {
                       <strong>
                         <MemberName id={e.by} />
                       </strong>{' '}
+                      <AgentBadge agent={e.agent} forId={e.for} />{' '}
                       {e.sprint ? (sprintVerbs[e.field] ?? 'cambió') : (verbs[e.field] ?? 'cambió')}{' '}
                       {issue ? (
                         <button type="button" className="link" onClick={() => setSelected(issue.id, false)}>

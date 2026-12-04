@@ -1,3 +1,4 @@
+import { RepoChip } from './repos'
 import { memo } from 'react'
 import { I } from './icons'
 import { fmtDate, today, useLookups, useProject } from './state'
@@ -10,14 +11,16 @@ export const Card = memo(function Card({
   selected,
   blocked,
   onOpen,
-  onDragStart,
+  onPointerDown,
+  onKeyDown,
   dragging,
 }: {
   issue: Issue
   selected?: boolean
   blocked?: boolean
   onOpen: (id: string) => void
-  onDragStart?: (e: React.DragEvent, id: string) => void
+  onPointerDown?: (e: React.PointerEvent<HTMLElement>, id: string) => void
+  onKeyDown?: (e: React.KeyboardEvent) => void
   dragging?: boolean
 }) {
   const L = useLookups()
@@ -28,22 +31,25 @@ export const Card = memo(function Card({
   return (
     <article
       className={'card' + (selected ? ' selected' : '') + (dragging ? ' dragging' : '') + (done ? ' is-done' : '')}
-      draggable={!!onDragStart}
-      onDragStart={(e) => onDragStart?.(e, issue.id)}
+      onPointerDown={onPointerDown && ((e) => onPointerDown(e, issue.id))}
       onClick={() => onOpen(issue.id)}
-      onKeyDown={(e) => e.key === 'Enter' && onOpen(issue.id)}
+      onKeyDown={(e) => (e.key === 'Enter' ? onOpen(issue.id) : onKeyDown?.(e))}
+      aria-keyshortcuts={onPointerDown ? 'Alt+Shift+ArrowLeft Alt+Shift+ArrowRight Alt+Shift+ArrowUp Alt+Shift+ArrowDown' : undefined}
       tabIndex={0}
       aria-label={issue.id + ' ' + issue.title}
       data-id={issue.id}
     >
       <div className="card-title">{issue.title}</div>
-      {(issue.labels.length > 0 || epic) && (
+      {(issue.labels.length > 0 || (issue.repos?.length ?? 0) > 0 || epic) && (
         <div className="card-tags">
           {epic && (
             <span className="epic-chip" style={{ '--c': L.type.get(epic.type)?.color ?? '#8b5cf6' } as React.CSSProperties} title={'Épica: ' + epic.title}>
               {epic.title}
             </span>
           )}
+          {(issue.repos ?? []).slice(0, 3).map((r) => (
+            <RepoChip key={'@' + r} id={r} link={false} />
+          ))}
           {issue.labels.slice(0, 3).map((l) => (
             <LabelChip key={l} id={l} />
           ))}
@@ -90,9 +96,14 @@ export const Card = memo(function Card({
 
 /** Conjunto de issues bloqueadas por otras abiertas. */
 export function useBlocked() {
-  const { issues } = useProject()
+  const { issues, large, byId } = useProject()
   const L = useLookups()
   const set = new Set<string>()
+  // En proyectos grandes lo calcula el servidor (marca «blocked» en cada issue que envía).
+  if (large) {
+    for (const i of byId.values()) if ((i as Issue & { blocked?: boolean }).blocked) set.add(i.id)
+    return set
+  }
   for (const i of issues) if (L.category(i.status) !== 'done') for (const l of i.links) if (l.type === 'blocks') set.add(l.id)
   return set
 }

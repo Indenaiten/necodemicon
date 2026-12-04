@@ -1,15 +1,17 @@
-import type { Config, Status } from './types.js'
+import type { Appearance, Config, Status } from './types.js'
 
 export class Problem extends Error {
   constructor(
     public status: number,
     message: string,
+    /** Datos extra que acompañan al error en la respuesta de la API. */
+    public extra?: Record<string, unknown>,
   ) {
     super(message)
   }
 }
-export const fail = (status: number, message: string): never => {
-  throw new Problem(status, message)
+export const fail = (status: number, message: string, extra?: Record<string, unknown>): never => {
+  throw new Problem(status, message, extra)
 }
 
 export const defaultStatuses: Status[] = [
@@ -41,6 +43,7 @@ export function defaultConfig(name: string, key: string): Config {
       { id: 'lowest', name: 'Mínima', color: '#6b7a99', icon: 'lowest' },
     ],
     labels: [],
+    repos: [],
     members: [],
     fields: [],
     views: [
@@ -49,6 +52,7 @@ export function defaultConfig(name: string, key: string): Config {
       { id: 'recientes', name: 'Actualizadas esta semana', query: 'updated:>-7d' },
     ],
     points: [0, 1, 2, 3, 5, 8, 13, 21],
+    appearance: {},
   }
 }
 
@@ -85,10 +89,13 @@ export function normalizeConfig(raw: unknown, fallbackName: string): Config {
     types: list(r.types, base.types),
     priorities: list(r.priorities, base.priorities),
     labels: Array.isArray(r.labels) ? (r.labels as Config['labels']) : [],
+    repos: Array.isArray(r.repos) ? (r.repos as Config['repos']).filter((x) => x && typeof x.id === 'string').map((x) => ({ ...x, name: x.name || x.id, color: x.color || '#5e7ba8' })) : [],
     members: Array.isArray(r.members) ? (r.members as Config['members']) : [],
     fields: Array.isArray(r.fields) ? (r.fields as Config['fields']) : [],
     views: Array.isArray(r.views) ? (r.views as Config['views']) : base.views,
     points: Array.isArray(r.points) && r.points.length ? (r.points as number[]) : base.points,
+    appearance: normalizeAppearance(r.appearance),
+    ...(r.git && typeof r.git === 'object' && (r.git as { autoCommit?: unknown }).autoCommit === false ? { git: { autoCommit: false } } : {}),
   }
   return c
 }
@@ -130,6 +137,15 @@ export function validateConfig(c: Config): Config {
   )
   for (const l of c.labels ?? []) if (!COLOR.test(l.color ?? '')) fail(400, `Color inválido en la etiqueta ${l.id}.`)
   unique(
+    'repositorios',
+    (c.repos ?? []).map((r) => r.id),
+  )
+  for (const r of c.repos ?? []) {
+    if (!r.name?.trim()) fail(400, `El repositorio ${r.id} necesita nombre.`)
+    if (!COLOR.test(r.color ?? '')) fail(400, `Color inválido en el repositorio ${r.name}.`)
+    if (r.url && !/^(https?:\/\/|git@|ssh:\/\/)\S+$/.test(r.url.trim())) fail(400, `URL inválida en el repositorio ${r.name}.`)
+  }
+  unique(
     'miembros',
     (c.members ?? []).map((m) => m.id),
   )
@@ -145,10 +161,13 @@ export function validateConfig(c: Config): Config {
   return {
     ...c,
     labels: c.labels ?? [],
+    repos: (c.repos ?? []).map((r) => ({ id: r.id, name: r.name.trim(), color: r.color, url: r.url?.trim() || undefined, description: r.description?.trim() || undefined })),
     members: c.members ?? [],
     fields: c.fields ?? [],
     views: c.views ?? [],
     points: (c.points ?? []).filter((n) => Number.isFinite(n) && n >= 0),
+    appearance: normalizeAppearance(c.appearance),
+    ...(c.git?.autoCommit === false ? { git: { autoCommit: false } } : { git: undefined }),
   }
 }
 
@@ -160,3 +179,16 @@ export const slug = (s: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 40) || 'item'
+
+/** Deja solo valores válidos de apariencia (lo que no se entiende se ignora). */
+export function normalizeAppearance(raw: unknown): Appearance {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const a: Appearance = {}
+  if (r.skin === 'arcane' || r.skin === 'classic') a.skin = r.skin
+  if (r.mode === 'auto' || r.mode === 'light' || r.mode === 'dark') a.mode = r.mode
+  if (typeof r.accent === 'string' && /^#[0-9a-f]{6}$/i.test(r.accent)) a.accent = r.accent.toLowerCase()
+  if (typeof r.icon === 'string' && /^(initials|emblem|emoji:.{1,16}|img:[\w.-]+)$/u.test(r.icon)) a.icon = r.icon
+  if (typeof r.cover === 'string' && /^(none|runes|stars|grad:#[0-9a-f]{6},#[0-9a-f]{6}|img:[\w.-]+)$/i.test(r.cover)) a.cover = r.cover
+  if (typeof r.mascot === 'boolean') a.mascot = r.mascot
+  return a
+}
