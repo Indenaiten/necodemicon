@@ -1,0 +1,135 @@
+import { fail } from './config.js';
+/*
+ Traduce lo que escribe una persona (o una IA) a los identificadores del proyecto: «12» → «LUDO-12»,
+ «en curso» → «progress», «me» → la persona actual, «actual» → el sprint activo… Lo usan el CLI y el MCP.
+*/
+export const norm = (s) => s
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .trim();
+/** «14», «ludo-14» o «LUDO-14» → «LUDO-14» (debe existir). */
+export function issueId(p, raw) {
+    if (raw === undefined || raw === '')
+        return fail(400, `Falta el identificador de la issue (por ejemplo ${p.config().key}-12, o solo 12).`);
+    const r = String(raw).trim();
+    const id = /^\d+$/.test(r) ? `${p.config().key}-${r}` : r.toUpperCase();
+    if (!/^[A-Z][A-Z0-9]*-\d+$/.test(id) || !p.exists(id))
+        fail(404, `No existe la issue ${id}.`);
+    return id;
+}
+/** Busca por id o nombre (sin tildes ni mayúsculas); un prefijo vale si solo encaja uno. */
+export function pick(list, raw, what) {
+    const v = norm(raw);
+    const exact = list.find((x) => norm(x.id) === v) ?? list.find((x) => norm(x.name ?? '') === v);
+    if (exact)
+        return exact;
+    const near = list.filter((x) => norm(x.name ?? '').startsWith(v) || norm(x.id).startsWith(v));
+    if (near.length === 1)
+        return near[0];
+    return fail(400, `No reconozco «${raw}» (${what.toLowerCase()}). Opciones: ${list.map((x) => (x.name && x.name !== x.id ? `${x.name} (${x.id})` : x.id)).join(', ')}`);
+}
+const CATEGORY = {
+    todo: 'todo',
+    pendiente: 'todo',
+    doing: 'doing',
+    curso: 'doing',
+    progreso: 'doing',
+    done: 'done',
+    hecho: 'done',
+    hecha: 'done',
+    terminada: 'done',
+    cerrada: 'done',
+};
+export function statusOf(p, raw) {
+    const c = p.config();
+    const cat = CATEGORY[norm(raw)];
+    if (cat && !c.statuses.some((s) => norm(s.id) === norm(raw)))
+        return c.statuses.find((s) => s.category === cat).id;
+    return pick(c.statuses, raw, 'Estado').id;
+}
+/** «me», un nombre, un id o «none» (sin asignar, devuelve ''). */
+export function memberOf(p, raw) {
+    const v = norm(raw);
+    if (['me', 'yo', 'mi'].includes(v))
+        return p.agent ? p.human() : p.me();
+    if (['none', 'nadie', '-', ''].includes(v))
+        return '';
+    const members = p.config().members;
+    return members.length ? pick(members, raw, 'Persona').id : raw;
+}
+/** «S-3», un nombre, «actual» (el activo) o «none» (backlog, devuelve ''). */
+export function sprintOf(p, raw) {
+    const v = norm(raw);
+    if (['none', 'ninguno', 'backlog', '-', ''].includes(v))
+        return '';
+    if (['active', 'activo', 'actual', 'current'].includes(v))
+        return p.sprints().find((s) => s.state === 'active')?.id ?? fail(400, 'No hay ningún sprint activo.');
+    return pick(p.sprints(), raw, 'Sprint').id;
+}
+export function linkTypeOf(raw) {
+    const v = norm(raw);
+    if (['blocks', 'bloquea', 'block'].includes(v))
+        return 'blocks';
+    if (['relates', 'relacionada', 'relaciona', 'related', 'rel'].includes(v))
+        return 'relates';
+    if (['duplicates', 'duplica', 'duplicada', 'dup'].includes(v))
+        return 'duplicates';
+    return fail(400, `Tipo de vínculo desconocido: «${raw}». Usa: bloquea, relacionada o duplica.`);
+}
+const list = (v) => Array.isArray(v)
+    ? v.map(String)
+    : String(v)
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+export function fieldsFrom(p, f) {
+    const c = p.config();
+    const out = {};
+    if (f.title !== undefined)
+        out.title = String(f.title);
+    if (f.body !== undefined)
+        out.body = String(f.body);
+    if (f.type)
+        out.type = pick(c.types, f.type, 'Tipo').id;
+    if (f.priority)
+        out.priority = pick(c.priorities, f.priority, 'Prioridad').id;
+    if (f.status)
+        out.status = statusOf(p, f.status);
+    if (f.assignee !== undefined)
+        out.assignee = memberOf(p, f.assignee);
+    if (f.sprint !== undefined)
+        out.sprint = sprintOf(p, f.sprint);
+    if (f.labels !== undefined)
+        out.labels = list(f.labels);
+    if (f.repos !== undefined)
+        out.repos = list(f.repos).map((r) => pick(c.repos, r, 'Repositorio').id);
+    if (f.points !== undefined)
+        out.points = f.points === null || f.points === '' ? undefined : Number(f.points);
+    if (f.parent !== undefined)
+        out.parent = f.parent ? issueId(p, f.parent) : undefined;
+    if (f.due !== undefined)
+        out.due = f.due || undefined;
+    if (f.start !== undefined)
+        out.start = f.start || undefined;
+    return out;
+}
+/** Resumen compacto de una issue (para listas en la terminal o para una IA). */
+export function brief(p, i) {
+    const c = p.config();
+    return {
+        id: i.id,
+        title: i.title,
+        type: c.types.find((t) => t.id === i.type)?.name ?? i.type,
+        status: c.statuses.find((s) => s.id === i.status)?.name ?? i.status,
+        priority: c.priorities.find((x) => x.id === i.priority)?.name ?? i.priority,
+        assignee: i.assignee ?? null,
+        sprint: i.sprint ?? null,
+        parent: i.parent ?? null,
+        labels: i.labels,
+        repos: i.repos?.length ? i.repos : undefined,
+        points: i.points ?? null,
+        due: i.due ?? null,
+        updated: i.updated,
+    };
+}

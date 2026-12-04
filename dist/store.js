@@ -1,0 +1,1621 @@
+import { clip, flushCommits, journalFor } from './commits.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { parse, stringify } from 'yaml';
+import { defaultConfig, fail, keyFrom, normalizeConfig, slug, validateConfig } from './config.js';
+import { IssueIndex, sqlite } from './indexdb.js';
+import { matcher } from './query.js';
+/*
+ Formato en disco (todo texto, pensado para Git):
+
+   necodemicon.yaml                 configuración del proyecto
+   issues/KEY-12.md                 una issue: frontmatter YAML + descripción Markdown
+   issues/KEY-12/comments/*.md      un archivo por comentario (sin conflictos al fusionar)
+   issues/KEY-12/attachments/*      adjuntos
+   issues/KEY-12/history.jsonl      registro de cambios (merge=union en .gitattributes)
+   sprints/S-3.md                   sprint: frontmatter + notas
+   sprints/history.jsonl            registro de cambios de los sprints
+   templates/bug.md                 plantillas de issue
+*/
+export const CONFIG_FILE = 'necodemicon.yaml';
+const FM = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
+/**
+ * Lector rápido del YAML que escribe Necodemicon (claves con escalares, listas, listas de mapas planos y un nivel de
+ * mapa). Es ~10 veces más rápido que el lector completo, lo que importa al indexar cientos de miles de issues.
+ * Ante cualquier construcción que no reconozca devuelve undefined y se usa el lector YAML completo.
+ */
+export function fastYaml(src) {
+    const scalar = (raw) => {
+        let v = raw.trim();
+        if (v === '')
+            return null;
+        const q = v[0];
+        if (q === '"') {
+            const m = /^"((?:[^"\\]|\\.)*)"\s*(#.*)?$/.exec(v);
+            if (!m)
+                throw 0;
+            try {
+                return JSON.parse('"' + m[1].replace(/\\'/g, "'") + '"');
+            }
+            catch {
+                throw 0;
+            }
+        }
+        if (q === "'") {
+            const m = /^'((?:[^']|'')*)'\s*(#.*)?$/.exec(v);
+            if (!m)
+                throw 0;
+            return m[1].replace(/''/g, "'");
+        }
+        if ('&*!|>{%@`'.includes(q))
+            throw 0;
+        if (q === '[') {
+            const m = /^\[(.*)\]\s*(#.*)?$/.exec(v);
+            if (!m || /[[\]{}"']/.test(m[1]))
+                throw 0;
+            return m[1].trim() === '' ? [] : m[1].split(',').map((x) => scalar(x));
+        }
+        const c = v.indexOf(' #');
+        if (c >= 0)
+            v = v.slice(0, c).trimEnd();
+        if (v.includes(': ') || v.endsWith(':') || v.startsWith('- ') || v === '-')
+            throw 0;
+        if (v === 'null' || v === '~' || v === 'Null' || v === 'NULL')
+            return null;
+        if (v === 'true' || v === 'True' || v === 'TRUE')
+            return true;
+        if (v === 'false' || v === 'False' || v === 'FALSE')
+            return false;
+        if (/^[-+]?(0|[1-9][0-9]*)$/.test(v))
+            return Number(v);
+        if (/^[-+]?(\.[0-9]+|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?$/.test(v))
+            return Number(v);
+        if (/^(0o[0-7]+|0x[0-9a-fA-F]+|[-+]?\.(inf|Inf|INF)|\.(nan|NaN|NAN))$/.test(v))
+            throw 0;
+        return v;
+    };
+    try {
+        const out = {};
+        const lines = src.split(/\r?\n/);
+        let i = 0;
+        const keyRe = /^([A-Za-z_][\w-]*):(?:\s+(.*))?$/;
+        while (i < lines.length) {
+            const line = lines[i];
+            if (!line.trim() || line.trimStart().startsWith('#')) {
+                i++;
+                continue;
+            }
+            const m = keyRe.exec(line);
+            if (!m)
+                return undefined;
+            const [, key, rest] = m;
+            i++;
+            if (rest !== undefined && rest.trim() !== '' && !rest.trim().startsWith('#')) {
+                out[key] = scalar(rest);
+                continue;
+            }
+            // Bloque: lista («  - …») o mapa («  clave: …»)
+            const block = [];
+            while (i < lines.length && (lines[i].startsWith(' ') || lines[i].trim() === ''))
+                block.push(lines[i++]);
+            while (block.length && !block[block.length - 1].trim())
+                block.pop();
+            if (!block.length) {
+                out[key] = null;
+                continue;
+            }
+            if (/^\s+- /.test(block[0]) || /^\s+-$/.test(block[0])) {
+                const ind = block[0].indexOf('-');
+                const items = [];
+                for (let k = 0; k < block.length; k++) {
+                    const b = block[k];
+                    if (!b.trim())
+                        continue;
+                    if (b.indexOf('-') !== ind || b[ind + 1] !== ' ')
+                        return undefined;
+                    const body = b.slice(ind + 2);
+                    const km = /^([A-Za-z_][\w-]*):(?:\s+(.*))?$/.exec(body);
+                    if (!km) {
+                        items.push(scalar(body));
+                        continue;
+                    }
+                    // Mapa plano dentro de la lista
+                    const obj = {};
+                    if (km[2] === undefined || km[2].trim() === '')
+                        return undefined;
+                    obj[km[1]] = scalar(km[2]);
+                    while (k + 1 < block.length && block[k + 1].startsWith(' '.repeat(ind + 2)) && !block[k + 1].slice(ind + 2).startsWith(' ')) {
+                        const sm = /^([A-Za-z_][\w-]*):\s+(.*)$/.exec(block[++k].slice(ind + 2));
+                        if (!sm)
+                            return undefined;
+                        obj[sm[1]] = scalar(sm[2]);
+                    }
+                    items.push(obj);
+                }
+                out[key] = items;
+            }
+            else {
+                const ind = block[0].length - block[0].trimStart().length;
+                const obj = {};
+                for (const b of block) {
+                    if (!b.trim())
+                        continue;
+                    if (b.length - b.trimStart().length !== ind)
+                        return undefined;
+                    const sm = /^([^\s:#][^:]*?):\s+(.*)$/.exec(b.slice(ind));
+                    if (!sm || /^["'[{]/.test(sm[1]))
+                        return undefined;
+                    obj[sm[1]] = scalar(sm[2]);
+                }
+                out[key] = obj;
+            }
+        }
+        return out;
+    }
+    catch {
+        return undefined;
+    }
+}
+export function readFrontmatter(text) {
+    const m = FM.exec(text);
+    if (!m)
+        return { meta: {}, body: text };
+    let meta = {};
+    try {
+        meta = fastYaml(m[1]) ?? parse(m[1]) ?? {};
+    }
+    catch (e) {
+        fail(422, 'Frontmatter YAML inválido: ' + e.message);
+    }
+    return { meta, body: text.slice(m[0].length) };
+}
+export function writeFrontmatter(meta, body) {
+    const clean = Object.fromEntries(Object.entries(meta).filter(([, v]) => v !== undefined &&
+        v !== null &&
+        v !== '' &&
+        !(Array.isArray(v) && v.length === 0) &&
+        !(typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 0)));
+    const b = body.replace(/^\s*\n/, '').replace(/\s*$/, '');
+    return '---\n' + stringify(clean, { lineWidth: 0 }) + '---\n' + (b ? '\n' + b + '\n' : '');
+}
+const now = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+const str = (v) => (v === undefined || v === null ? undefined : String(v));
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const day = (v) => {
+    if (v instanceof Date)
+        return v.toISOString().slice(0, 10);
+    const s = str(v);
+    return s && DATE.test(s) ? s : undefined;
+};
+const iso = (v) => (v instanceof Date ? v.toISOString().replace(/\.\d{3}Z$/, 'Z') : str(v));
+/** Atributos de Git para que los registros se fusionen sin conflictos. */
+const gitattributes = '**/history.jsonl merge=union\n';
+const mimeTypes = {
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.gif': 'image/gif',
+    '.webp': 'image/webp',
+    '.avif': 'image/avif',
+    '.svg': 'image/svg+xml',
+    '.bmp': 'image/bmp',
+    '.mp4': 'video/mp4',
+    '.webm': 'video/webm',
+    '.mov': 'video/quicktime',
+    '.mkv': 'video/x-matroska',
+    '.mp3': 'audio/mpeg',
+    '.wav': 'audio/wav',
+    '.ogg': 'audio/ogg',
+    '.oga': 'audio/ogg',
+    '.m4a': 'audio/mp4',
+    '.weba': 'audio/webm',
+    '.flac': 'audio/flac',
+    '.pdf': 'application/pdf',
+    '.txt': 'text/plain; charset=utf-8',
+    '.md': 'text/markdown; charset=utf-8',
+    '.csv': 'text/csv; charset=utf-8',
+    '.json': 'application/json',
+    '.zip': 'application/zip',
+    '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+};
+export const mimeOf = (file) => mimeTypes[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
+const kindOf = (mime) => mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : mime.startsWith('audio/') ? 'audio' : mime === 'application/pdf' ? 'pdf' : 'file';
+/** Nombre de usuario: NECO_USER, el user.name de Git o el usuario del sistema. */
+export function whoami(cwd) {
+    if (process.env.NECO_USER)
+        return process.env.NECO_USER;
+    try {
+        const n = execFileSync('git', ['config', 'user.name'], {
+            cwd,
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'ignore'],
+            timeout: 3000,
+        }).trim();
+        if (n)
+            return n;
+    }
+    catch { }
+    return os.userInfo().username;
+}
+export const isProject = (dir) => fs.existsSync(path.join(dir, CONFIG_FILE));
+/** Crea un proyecto en la carpeta (conserva lo que ya exista). */
+export function initProject(dir, o = {}) {
+    const root = path.resolve(dir);
+    fs.mkdirSync(root, { recursive: true });
+    if (!isProject(root)) {
+        const name = o.name || path.basename(root);
+        const c = defaultConfig(name, (o.key || keyFrom(name)).toUpperCase());
+        const user = o.user ?? whoami(root);
+        if (user)
+            c.members = [{ id: slug(user), name: user, color: '#2f6fed' }];
+        validateConfig(c);
+        fs.writeFileSync(path.join(root, CONFIG_FILE), configText(c));
+    }
+    for (const d of ['issues', 'sprints', 'templates'])
+        fs.mkdirSync(path.join(root, d), { recursive: true });
+    const attrs = path.join(root, '.gitattributes');
+    const current = fs.existsSync(attrs) ? fs.readFileSync(attrs, 'utf8') : '';
+    if (!current.includes('history.jsonl merge=union'))
+        fs.writeFileSync(attrs, current + (current && !current.endsWith('\n') ? '\n' : '') + gitattributes);
+    const tdir = path.join(root, 'templates');
+    if (!fs.readdirSync(tdir).length) {
+        const t = (file, meta, body) => fs.writeFileSync(path.join(tdir, file), writeFrontmatter(meta, body));
+        t('bug.md', { name: 'Bug', type: 'bug', priority: 'high', labels: [] }, '## Pasos para reproducir\n\n1. \n\n## Resultado esperado\n\n## Resultado actual\n\n## Entorno\n');
+        t('historia.md', { name: 'Historia de usuario', type: 'story', priority: 'medium' }, 'Como **[rol]** quiero **[objetivo]** para **[beneficio]**.\n\n## Criterios de aceptación\n\n- [ ] \n- [ ] \n');
+        t('spike.md', { name: 'Investigación (spike)', type: 'task', priority: 'medium', title: 'Investigar: ' }, '## Pregunta a responder\n\n## Opciones\n\n## Conclusión\n');
+    }
+    return root;
+}
+/** Extensión de una imagen según su cabecera (no se fía del nombre). */
+export function imageExt(data) {
+    const h = data.subarray(0, 12);
+    if (h[0] === 0x89 && h.toString('latin1', 1, 4) === 'PNG')
+        return 'png';
+    if (h[0] === 0xff && h[1] === 0xd8)
+        return 'jpg';
+    if (h.toString('latin1', 0, 4) === 'RIFF' && h.toString('latin1', 8, 12) === 'WEBP')
+        return 'webp';
+    if (h.toString('latin1', 0, 3) === 'GIF')
+        return 'gif';
+    return fail(415, 'Formato no admitido: usa PNG, JPG, WebP o GIF.');
+}
+function configText(c) {
+    return '# Proyecto de Necodemicon. Edítalo aquí o desde Ajustes en la aplicación.\n' + stringify(c, { lineWidth: 0 });
+}
+const safeName = (n) => {
+    const base = path
+        .basename(n.normalize('NFC'))
+        .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')
+        .replace(/^\.+/, '_')
+        .trim();
+    if (!base)
+        fail(400, 'Nombre de archivo inválido.');
+    return base.slice(0, 120);
+};
+// ───────────── Mensajes de commit (Conventional Commits) ─────────────
+const nameIn = (xs, id) => xs?.find((x) => x.id === id)?.name ?? (id == null || id === '' ? '' : String(id));
+const FIELD_ES = {
+    title: 'Título',
+    body: 'Descripción',
+    status: 'Estado',
+    type: 'Tipo',
+    priority: 'Prioridad',
+    assignee: 'Asignada a',
+    reporter: 'Informador',
+    labels: 'Etiquetas',
+    repos: 'Repositorios',
+    sprint: 'Sprint',
+    parent: 'Padre',
+    points: 'Puntos',
+    start: 'Inicio',
+    due: 'Vence',
+    links: 'Vínculos',
+    fields: 'Campos',
+};
+const CONFIG_ES = {
+    name: 'el nombre',
+    key: 'la clave',
+    description: 'la descripción',
+    statuses: 'los estados',
+    types: 'los tipos',
+    priorities: 'las prioridades',
+    labels: 'las etiquetas',
+    repos: 'los repositorios',
+    members: 'las personas',
+    fields: 'los campos',
+    views: 'las vistas',
+    points: 'los puntos',
+    appearance: 'la apariencia',
+    git: 'los ajustes de Git',
+};
+const joinEs = (xs) => (xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' y ' + xs[xs.length - 1]);
+function fieldValue(c, field, v) {
+    if (v == null || v === '' || (Array.isArray(v) && !v.length))
+        return '—';
+    if (field === 'status')
+        return nameIn(c.statuses, v);
+    if (field === 'type')
+        return nameIn(c.types, v);
+    if (field === 'priority')
+        return nameIn(c.priorities, v);
+    if (field === 'assignee' || field === 'reporter')
+        return nameIn(c.members, v);
+    if (field === 'repos')
+        return v.map((r) => nameIn(c.repos, r)).join(', ');
+    if (field === 'links')
+        return v.map((l) => `${l.type} ${l.id}`).join(', ');
+    if (Array.isArray(v))
+        return v.join(', ');
+    if (typeof v === 'object')
+        return clip(JSON.stringify(v), 60);
+    return clip(String(v), 80);
+}
+/** Resumen de una edición de issue: qué campos cambian y, en el cuerpo, de qué a qué. */
+function describeUpdate(c, u) {
+    const { issue, entries } = u;
+    if (!entries.length)
+        return { type: 'chore', scope: issue.id, subject: 'reordenar' };
+    const phrases = [];
+    const add = (text, doc = false) => phrases.push({ text, doc });
+    for (const e of entries) {
+        const to = e.to;
+        switch (e.field) {
+            case 'title':
+                add(`renombrar a «${clip(String(to), 40)}»`, true);
+                break;
+            case 'body':
+                add('editar la descripción', true);
+                break;
+            case 'status':
+                add(`mover a «${nameIn(c.statuses, to)}»`);
+                break;
+            case 'assignee':
+                add(to ? `asignar a ${nameIn(c.members, to)}` : 'quitar la asignación');
+                break;
+            case 'priority':
+                add(`cambiar la prioridad a «${nameIn(c.priorities, to)}»`);
+                break;
+            case 'type':
+                add(`cambiar el tipo a «${nameIn(c.types, to)}»`);
+                break;
+            case 'sprint':
+                add(to ? `mover al sprint ${to}` : 'sacar del sprint');
+                break;
+            case 'parent':
+                add(to ? `colgar de ${to}` : 'quitar el padre');
+                break;
+            case 'points':
+                add(to == null ? 'quitar la estimación' : `estimar en ${to} pts`);
+                break;
+            case 'start':
+            case 'due':
+                add(e.field === 'start' ? 'cambiar la fecha de inicio' : 'cambiar la fecha de vencimiento');
+                break;
+            case 'labels':
+                add('actualizar las etiquetas');
+                break;
+            case 'repos':
+                add('actualizar los repositorios');
+                break;
+            case 'links':
+                add('actualizar los vínculos');
+                break;
+            case 'fields':
+                add('actualizar los campos');
+                break;
+            case 'reporter':
+                add('cambiar el informador');
+                break;
+        }
+    }
+    const uniq = [...new Set(phrases.map((p) => p.text))];
+    const subject = uniq.length > 3 ? `actualizar ${uniq.length} campos` : joinEs(uniq);
+    const lines = entries
+        .filter((e) => e.field !== 'body')
+        .map((e) => `- ${FIELD_ES[e.field] ?? e.field}: ${fieldValue(c, e.field, e.from)} → ${fieldValue(c, e.field, e.to)}`);
+    return {
+        type: phrases.every((p) => p.doc) ? 'docs' : 'chore',
+        scope: issue.id,
+        subject,
+        body: [`«${clip(issue.title, 80)}»`, ...(lines.length ? ['', ...lines] : [])].join('\n'),
+    };
+}
+export class Project {
+    root;
+    user;
+    configCache;
+    issueCache = new Map();
+    /** Si está activo, cada acción de escritura se guarda como su propio commit (ver commits.ts). */
+    commitsOn = false;
+    txDepth = 0;
+    touched = new Set();
+    /** Activa los commits automáticos (la app, la CLI y el MCP lo hacen; se puede desactivar en Ajustes → Git). */
+    enableCommits(on = true) {
+        this.commitsOn = on;
+        return this;
+    }
+    /** Espera a que terminen los commits pendientes y devuelve los errores (p. ej. «git no sabe quién eres»). */
+    flushCommits() {
+        return flushCommits(this.root);
+    }
+    mark(...paths) {
+        if (this.commitsOn)
+            for (const p of paths)
+                this.touched.add(p);
+    }
+    /**
+     * Una acción de escritura: lo que toque (marcado con `mark`) se guarda en un solo commit al terminar. Si una acción
+     * llama a otras (borrar una issue limpia sus hijas), el commit es el de la más externa.
+     */
+    tx(fn, describe) {
+        this.txDepth++;
+        let r;
+        try {
+            r = fn();
+        }
+        catch (e) {
+            if (--this.txDepth === 0)
+                this.touched.clear();
+            throw e;
+        }
+        if (--this.txDepth === 0) {
+            const paths = [...this.touched];
+            this.touched.clear();
+            if (paths.length && this.commitsOn && this.config().git?.autoCommit !== false) {
+                const c = describe(r);
+                if (c) {
+                    const me = this.config().members.find((m) => m.id === this.human())?.name ?? this.user;
+                    journalFor(this.root).add(paths, { by: me, agent: this.agent?.name, ...c });
+                }
+            }
+        }
+        return r;
+    }
+    /** Índice SQLite (proyectos grandes): si está, las búsquedas y recuentos no leen todos los archivos. */
+    index;
+    /** Abre (o crea) el índice local si este Node tiene SQLite. Devuelve undefined si no. */
+    useIndex() {
+        if (this.index)
+            return this.index;
+        if (!sqlite())
+            return undefined;
+        try {
+            this.index = new IssueIndex(this);
+        }
+        catch {
+            this.index = undefined;
+        }
+        return this.index;
+    }
+    /** Prepara el proyecto para consultar: abre el índice y, si nadie lo mantiene al día, lo sincroniza (solo lo que cambió). */
+    async ready(o = {}) {
+        const ix = this.useIndex();
+        if (ix && !ix.isFresh() && !ix.unchangedOnDisk()) {
+            ix.onProgress = o.onProgress;
+            await ix.sync();
+        }
+        return this;
+    }
+    /** Busca con el lenguaje de búsqueda (índice si lo hay; si no, en memoria). */
+    search(q = '', o = {}) {
+        if (this.index)
+            return this.index.query({ q, ...o });
+        const all = this.issues();
+        const c = this.config();
+        const test = matcher(q, { config: c, me: this.agent ? this.human() : this.me(), sprints: this.sprints(), issues: all });
+        const list = all.filter(test);
+        const pos = (arr, id) => {
+            const k = arr.findIndex((x) => x.id === id);
+            return k < 0 ? 999 : k;
+        };
+        const num = (i) => Number(i.id.split('-')[1]);
+        const desc = o.order === 'desc';
+        const by = {
+            updated: (a, b) => b.updated.localeCompare(a.updated),
+            created: (a, b) => b.created.localeCompare(a.created),
+            priority: (a, b) => pos(c.priorities, a.priority) - pos(c.priorities, b.priority) || a.rank - b.rank,
+            status: (a, b) => pos(c.statuses, a.status) - pos(c.statuses, b.status) || a.rank - b.rank,
+            id: (a, b) => num(b) - num(a),
+            due: (a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.rank - b.rank,
+            title: (a, b) => a.title.localeCompare(b.title),
+            rank: (a, b) => a.rank - b.rank,
+        };
+        const cmp = by[o.sort ?? 'rank'] ?? by.rank;
+        list.sort(desc && o.sort !== 'updated' && o.sort !== 'created' && o.sort !== 'id' ? (a, b) => cmp(b, a) : cmp);
+        const offset = o.offset ?? 0;
+        return { total: list.length, items: list.slice(offset, offset + (o.limit ?? list.length)) };
+    }
+    /** Recuentos agrupados por un campo para una búsqueda. */
+    countBy(q, by) {
+        if (this.index)
+            return this.index.counts(q, by);
+        const out = {};
+        for (const i of this.search(q).items) {
+            const k = i[by] ?? '';
+            out[k] ??= { count: 0, points: 0 };
+            out[k].count++;
+            out[k].points += i.points ?? 0;
+        }
+        return out;
+    }
+    /** ¿Existe la issue? (sin leer todas) */
+    exists(id) {
+        try {
+            return fs.existsSync(this.issueFile(id));
+        }
+        catch {
+            return false;
+        }
+    }
+    /** Issues que cumplen campo = valor (con el índice, sin leer todos los archivos). */
+    where(field, value) {
+        if (this.index)
+            return this.index.lookup(this.index.ids(`${field} = ?`, value));
+        return this.issues().filter((i) => i[field] === value);
+    }
+    constructor(root, user) {
+        this.root = path.resolve(root);
+        if (!isProject(this.root))
+            fail(404, 'La carpeta no es un proyecto de Necodemicon: ' + this.root);
+        this.user = user ?? whoami(this.root);
+        // Git no guarda carpetas vacías: en un clon recién hecho pueden faltar.
+        for (const d of ['issues', 'sprints', 'templates'])
+            fs.mkdirSync(path.join(this.root, d), { recursive: true });
+    }
+    p(...parts) {
+        return path.join(this.root, ...parts);
+    }
+    checkId(id) {
+        if (!/^[A-Z][A-Z0-9]*-\d+$/.test(id))
+            fail(400, 'Identificador de issue inválido: ' + id);
+        return id;
+    }
+    // ───────────── Configuración ─────────────
+    config() {
+        const file = this.p(CONFIG_FILE);
+        const mtime = fs.statSync(file).mtimeMs;
+        if (this.configCache?.mtime === mtime)
+            return this.configCache.config;
+        let raw;
+        try {
+            raw = parse(fs.readFileSync(file, 'utf8'));
+        }
+        catch (e) {
+            fail(422, 'necodemicon.yaml no es YAML válido: ' + e.message);
+        }
+        const config = normalizeConfig(raw, path.basename(this.root));
+        this.configCache = { mtime, config };
+        return config;
+    }
+    saveConfig(next, renames = {}) {
+        const before = this.config();
+        return this.tx(() => this.writeConfig(next, renames), (c) => {
+            const keys = Object.keys(CONFIG_ES).filter((k) => JSON.stringify(before[k] ?? null) !== JSON.stringify(c[k] ?? null));
+            return { type: 'chore', scope: 'config', subject: keys.length ? 'actualizar ' + joinEs(keys.map((k) => CONFIG_ES[k])) : 'actualizar la configuración' };
+        });
+    }
+    writeConfig(next, renames = {}) {
+        const c = validateConfig(next);
+        const prev = this.config();
+        // La foto de perfil se gestiona aparte (setAvatar): un borrador antiguo de Ajustes no debe perderla.
+        for (const m of c.members) {
+            const old = prev.members.find((x) => x.id === m.id)?.avatar;
+            if (!m.avatar && old)
+                m.avatar = old;
+            if (m.avatar && !fs.existsSync(this.p('avatars', path.basename(m.avatar))))
+                delete m.avatar;
+        }
+        // Imágenes de apariencia que dejan de usarse: fuera del repositorio.
+        for (const k of ['icon', 'cover']) {
+            const was = prev.appearance[k];
+            const now = c.appearance[k];
+            if (now?.startsWith('img:') && !fs.existsSync(this.p('assets', path.basename(now.slice(4)))))
+                delete c.appearance[k];
+            if (was?.startsWith('img:') && was !== now) {
+                this.mark(this.p('assets', path.basename(was.slice(4))));
+                fs.rmSync(this.p('assets', path.basename(was.slice(4))), { force: true });
+            }
+        }
+        // Estados eliminados: las issues que los usen se mueven al que se indique.
+        const removed = prev.statuses.filter((s) => !c.statuses.some((n) => n.id === s.id));
+        for (const s of removed) {
+            const using = this.where('status', s.id);
+            if (!using.length)
+                continue;
+            const target = renames.statuses?.[s.id];
+            if (!target || !c.statuses.some((n) => n.id === target))
+                fail(409, `El estado «${s.name}» tiene ${using.length} issues: elige a qué estado moverlas.`);
+            for (const i of using)
+                this.update(i.id, { status: target });
+        }
+        this.mark(this.p(CONFIG_FILE));
+        fs.writeFileSync(this.p(CONFIG_FILE), configText(c));
+        this.configCache = undefined;
+        return this.config();
+    }
+    // ───────────── Fotos de perfil ─────────────
+    avatarPath(file) {
+        if (!/^[\w.-]+\.(png|jpe?g|webp|gif)$/i.test(file))
+            fail(400, 'Nombre de imagen inválido.');
+        const f = this.p('avatars', file);
+        if (!fs.existsSync(f))
+            fail(404, 'No existe la imagen.');
+        return f;
+    }
+    /** Guarda (o quita, con null) la foto de un miembro en avatars/ y la enlaza en necodemicon.yaml. */
+    setAvatar(memberId, data) {
+        return this.tx(() => this.writeAvatar(memberId, data), (c) => ({ type: 'chore', scope: 'config', subject: `${data ? 'cambiar' : 'quitar'} la foto de ${nameIn(c.members, memberId) || memberId}` }));
+    }
+    writeAvatar(memberId, data) {
+        this.mark(this.p('avatars'), this.p(CONFIG_FILE));
+        const c = this.config();
+        let m = c.members.find((x) => x.id === memberId);
+        if (!m) {
+            if (memberId !== this.me())
+                fail(404, 'No existe la persona ' + memberId + '.');
+            m = { id: memberId, name: this.user || memberId };
+            c.members.push(m);
+        }
+        const dir = this.p('avatars');
+        const ext = data ? imageExt(data) : undefined;
+        const safe = slug(memberId) || 'persona';
+        if (fs.existsSync(dir))
+            for (const f of fs.readdirSync(dir))
+                if (f.startsWith(safe + '-'))
+                    fs.rmSync(path.join(dir, f), { force: true });
+        if (data) {
+            fs.mkdirSync(dir, { recursive: true });
+            m.avatar = `${safe}-${Date.now().toString(36)}.${ext}`;
+            fs.writeFileSync(path.join(dir, m.avatar), data);
+        }
+        else
+            delete m.avatar;
+        fs.writeFileSync(this.p(CONFIG_FILE), configText(validateConfig(c)));
+        this.configCache = undefined;
+        return this.config();
+    }
+    // ───────────── Apariencia ─────────────
+    assetPath(file) {
+        if (!/^[\w.-]+\.(png|jpe?g|webp|gif)$/i.test(file))
+            fail(400, 'Nombre de imagen inválido.');
+        const f = this.p('assets', file);
+        if (!fs.existsSync(f))
+            fail(404, 'No existe la imagen.');
+        return f;
+    }
+    /** Guarda (o quita, con null) el icono o la portada del proyecto en assets/ y lo enlaza en la apariencia. */
+    setAppearanceImage(kind, data) {
+        return this.tx(() => this.writeAppearanceImage(kind, data), () => ({ type: 'chore', scope: 'config', subject: `${data ? 'cambiar' : 'quitar'} ${kind === 'icon' ? 'el icono' : 'la portada'} del proyecto` }));
+    }
+    writeAppearanceImage(kind, data) {
+        this.mark(this.p('assets'), this.p(CONFIG_FILE));
+        const c = this.config();
+        const dir = this.p('assets');
+        const prev = c.appearance[kind];
+        if (prev?.startsWith('img:'))
+            fs.rmSync(path.join(dir, path.basename(prev.slice(4))), { force: true });
+        if (data) {
+            const name = `${kind}-${Date.now().toString(36)}.${imageExt(data)}`;
+            fs.mkdirSync(dir, { recursive: true });
+            fs.writeFileSync(path.join(dir, name), data);
+            c.appearance[kind] = 'img:' + name;
+        }
+        else
+            c.appearance[kind] = kind === 'icon' ? 'initials' : 'none';
+        fs.writeFileSync(this.p(CONFIG_FILE), configText(validateConfig(c)));
+        this.configCache = undefined;
+        return this.config();
+    }
+    /** Miembro que corresponde al usuario actual (por id, nombre o email). */
+    /** Agente de IA que actúa sobre el proyecto (sus cambios quedan firmados como suyos, no de la persona). */
+    agent;
+    /** Hace que las acciones se registren como del agente `name` (por ejemplo «Claude Code»). */
+    asAgent(name) {
+        const id = 'ia-' + (slug(name) || 'agente');
+        this.agent = { id, name };
+        return this;
+    }
+    me() {
+        if (this.agent)
+            return this.agent.id;
+        return this.human();
+    }
+    /** La persona del equipo (aunque actúe un agente en su nombre). */
+    human() {
+        const u = this.user.toLowerCase();
+        const m = this.config().members.find((m) => m.id === slug(this.user) || m.name.toLowerCase() === u || m.email?.toLowerCase() === u);
+        return m?.id ?? slug(this.user);
+    }
+    // ───────────── Issues ─────────────
+    issueFile(id) {
+        return this.p('issues', this.checkId(id) + '.md');
+    }
+    issueDir(id) {
+        return this.p('issues', this.checkId(id));
+    }
+    /**
+     * Lee el archivo de una issue. `hasDir: false` evita mirar su carpeta (comentarios y adjuntos) cuando ya se sabe que no
+     * existe: con cientos de miles de issues, esos accesos al disco son lo que más cuesta.
+     */
+    readIssueFile(file, o = {}) {
+        return this.parseIssue(file, { ...o, noCache: true });
+    }
+    parseIssue(file, o = {}) {
+        const stat = o.stat ?? fs.statSync(file, { throwIfNoEntry: false });
+        if (!stat?.isFile())
+            return;
+        const cached = this.issueCache.get(file);
+        if (cached && cached.mtime === stat.mtimeMs)
+            return cached.issue;
+        const { meta, body } = readFrontmatter(fs.readFileSync(file, 'utf8'));
+        const id = str(meta.id) ?? path.basename(file, '.md');
+        const c = this.config();
+        const dir = path.join(path.dirname(file), id);
+        const count = (sub) => {
+            if (o.hasDir === false)
+                return 0;
+            try {
+                return fs.readdirSync(path.join(dir, sub)).filter((f) => !f.startsWith('.')).length;
+            }
+            catch {
+                return 0;
+            }
+        };
+        const boxes = [...body.matchAll(/^\s*[-*+] \[( |x|X)\] /gm)];
+        const links = Array.isArray(meta.links) ? meta.links.filter((l) => l && typeof l.id === 'string' && typeof l.type === 'string') : [];
+        const issue = {
+            id,
+            title: str(meta.title) ?? '(sin título)',
+            type: str(meta.type) ?? c.types[0].id,
+            status: str(meta.status) ?? c.statuses[0].id,
+            priority: str(meta.priority) ?? c.priorities[Math.floor(c.priorities.length / 2)].id,
+            assignee: str(meta.assignee),
+            reporter: str(meta.reporter),
+            labels: Array.isArray(meta.labels) ? meta.labels.map(String) : [],
+            repos: Array.isArray(meta.repos) ? meta.repos.map(String) : typeof meta.repos === 'string' ? [meta.repos] : [],
+            sprint: str(meta.sprint),
+            parent: str(meta.parent),
+            points: typeof meta.points === 'number' ? meta.points : undefined,
+            start: day(meta.start),
+            due: day(meta.due),
+            links,
+            rank: typeof meta.rank === 'number' ? meta.rank : Number(id.split('-')[1]) * 1000,
+            created: iso(meta.created) ?? new Date(stat.birthtimeMs || stat.mtimeMs).toISOString(),
+            updated: iso(meta.updated) ?? new Date(stat.mtimeMs).toISOString(),
+            resolved: iso(meta.resolved),
+            fields: meta.fields && typeof meta.fields === 'object' ? meta.fields : {},
+            body: body.replace(/^\s*\n/, ''),
+            checklist: {
+                done: boxes.filter((b) => b[1] !== ' ').length,
+                total: boxes.length,
+            },
+            comments: count('comments'),
+            attachments: count('attachments'),
+            file: path.relative(this.root, file).split(path.sep).join('/'),
+        };
+        if (!o.noCache)
+            this.issueCache.set(file, { mtime: stat.mtimeMs, issue });
+        return issue;
+    }
+    issues() {
+        const dir = this.p('issues');
+        if (!fs.existsSync(dir))
+            return [];
+        const out = [];
+        for (const f of fs.readdirSync(dir)) {
+            if (!f.endsWith('.md'))
+                continue;
+            try {
+                const i = this.parseIssue(path.join(dir, f));
+                if (i)
+                    out.push(i);
+            }
+            catch {
+                // Un archivo mal formado no debe tumbar el tablero.
+            }
+        }
+        return out.sort((a, b) => a.rank - b.rank);
+    }
+    issue(id) {
+        return this.parseIssue(this.issueFile(id)) ?? fail(404, 'No existe la issue ' + id + '.');
+    }
+    nextId(skip = 0) {
+        const key = this.config().key;
+        if (this.index)
+            return key + '-' + (this.index.maxNum() + 1 + skip);
+        let max = skip;
+        const dir = this.p('issues');
+        if (fs.existsSync(dir))
+            for (const f of fs.readdirSync(dir)) {
+                const m = /^([A-Z][A-Z0-9]*)-(\d+)(\.md)?$/.exec(f);
+                if (m)
+                    max = Math.max(max, Number(m[2]));
+            }
+        return key + '-' + (max + 1);
+    }
+    validate(patch, current) {
+        const c = this.config();
+        if (patch.title !== undefined && !String(patch.title).trim())
+            fail(400, 'El título no puede estar vacío.');
+        if (patch.status !== undefined && !c.statuses.some((s) => s.id === patch.status))
+            fail(400, 'Estado desconocido: ' + patch.status);
+        if (patch.type !== undefined && !c.types.some((t) => t.id === patch.type))
+            fail(400, 'Tipo desconocido: ' + patch.type);
+        if (patch.priority !== undefined && !c.priorities.some((t) => t.id === patch.priority))
+            fail(400, 'Prioridad desconocida: ' + patch.priority);
+        for (const k of ['start', 'due'])
+            if (patch[k] && !DATE.test(patch[k]))
+                fail(400, 'Fecha inválida (AAAA-MM-DD).');
+        if (patch.points !== undefined && patch.points !== null && !(typeof patch.points === 'number' && patch.points >= 0))
+            fail(400, 'Los puntos deben ser un número positivo.');
+        if (patch.sprint && !this.sprints().some((s) => s.id === patch.sprint))
+            fail(400, 'Sprint desconocido: ' + patch.sprint);
+        if (patch.repos) {
+            if (!Array.isArray(patch.repos))
+                fail(400, 'Los repositorios van en una lista.');
+            for (const r of patch.repos)
+                if (!c.repos.some((x) => x.id === r))
+                    fail(400, 'Repositorio desconocido: ' + r + '. Añádelo en Ajustes → Repositorios.');
+            patch.repos = [...new Set(patch.repos)];
+        }
+        if (patch.parent) {
+            if (patch.parent === current?.id)
+                fail(400, 'Una issue no puede ser su propio padre.');
+            this.issue(patch.parent);
+            // Evita ciclos
+            let p = patch.parent;
+            const seen = new Set();
+            while (p) {
+                if (p === current?.id)
+                    fail(400, 'Esa relación padre/hijo crearía un ciclo.');
+                if (seen.has(p))
+                    break;
+                seen.add(p);
+                p = this.parseIssue(this.issueFile(p))?.parent;
+            }
+        }
+        if (patch.links)
+            for (const l of patch.links) {
+                if (!['blocks', 'relates', 'duplicates'].includes(l.type))
+                    fail(400, 'Tipo de vínculo inválido.');
+                if (l.id === current?.id)
+                    fail(400, 'Una issue no puede vincularse consigo misma.');
+                this.issue(l.id);
+            }
+    }
+    writeIssue(issue, extra = {}) {
+        const c = this.config();
+        const file = this.issueFile(issue.id);
+        // Conserva claves desconocidas del frontmatter (otras herramientas).
+        let keep = {};
+        if (fs.existsSync(file))
+            keep = readFrontmatter(fs.readFileSync(file, 'utf8')).meta;
+        const known = new Set([
+            'id',
+            'title',
+            'type',
+            'status',
+            'priority',
+            'assignee',
+            'reporter',
+            'labels',
+            'repos',
+            'sprint',
+            'parent',
+            'points',
+            'start',
+            'due',
+            'links',
+            'rank',
+            'created',
+            'updated',
+            'resolved',
+            'fields',
+        ]);
+        const meta = {
+            id: issue.id,
+            title: issue.title,
+            type: issue.type,
+            status: issue.status,
+            priority: issue.priority,
+            assignee: issue.assignee,
+            reporter: issue.reporter,
+            labels: issue.labels,
+            repos: issue.repos?.length ? issue.repos : undefined,
+            sprint: issue.sprint,
+            parent: issue.parent,
+            points: issue.points,
+            start: issue.start,
+            due: issue.due,
+            links: issue.links,
+            rank: issue.rank,
+            created: issue.created,
+            updated: issue.updated,
+            resolved: issue.resolved,
+            fields: issue.fields,
+            ...Object.fromEntries(Object.entries(keep).filter(([k]) => !known.has(k))),
+            ...extra,
+        };
+        void c;
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        const tmp = file + '.' + process.pid + '.tmp';
+        fs.writeFileSync(tmp, writeFrontmatter(meta, issue.body));
+        fs.renameSync(tmp, file);
+        this.mark(file);
+        this.issueCache.delete(file);
+        this.index?.refresh(issue.id);
+        return this.issue(issue.id);
+    }
+    log(file, entries) {
+        if (!entries.length)
+            return;
+        if (this.agent)
+            entries = entries.map((e) => ({ ...e, agent: this.agent.name, for: this.human() }));
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.appendFileSync(file, entries.map((e) => JSON.stringify(e)).join('\n') + '\n');
+        this.mark(file);
+    }
+    history(id) {
+        const file = path.join(this.issueDir(id), 'history.jsonl');
+        if (!fs.existsSync(file))
+            return [];
+        return fs
+            .readFileSync(file, 'utf8')
+            .split('\n')
+            .filter(Boolean)
+            .flatMap((l) => {
+            try {
+                return [JSON.parse(l)];
+            }
+            catch {
+                return [];
+            }
+        })
+            .sort((a, b) => a.at.localeCompare(b.at));
+    }
+    /** Actividad reciente de todo el proyecto (issues y sprints). */
+    activity(limit = 200) {
+        if (this.index) {
+            const sprints = this.sprintHistory().map((e, n) => ({ ...e, n }));
+            return [...this.index.activity(limit).map((e, n) => ({ ...e, n: -n })), ...sprints]
+                .sort((a, b) => b.at.localeCompare(a.at) || b.n - a.n)
+                .slice(0, limit)
+                .map(({ n: _, ...e }) => e);
+        }
+        const out = [];
+        const dir = this.p('issues');
+        if (fs.existsSync(dir))
+            for (const d of fs.readdirSync(dir, { withFileTypes: true }))
+                if (d.isDirectory() && /^[A-Z][A-Z0-9]*-\d+$/.test(d.name))
+                    this.history(d.name).forEach((e, n) => out.push({ ...e, issue: d.name, n }));
+        this.sprintHistory().forEach((e, n) => out.push({ ...e, n }));
+        // Mismo segundo: lo escrito después va antes.
+        return out
+            .sort((a, b) => b.at.localeCompare(a.at) || b.n - a.n)
+            .slice(0, limit)
+            .map(({ n: _, ...e }) => e);
+    }
+    create(input) {
+        return this.tx(() => this.createIssue(input), (i) => {
+            const c = this.config();
+            return {
+                type: 'feat',
+                scope: i.id,
+                subject: `crear «${clip(i.title, 50)}»`,
+                body: [`- Tipo: ${nameIn(c.types, i.type)}`, `- Estado: ${nameIn(c.statuses, i.status)}`, `- Prioridad: ${nameIn(c.priorities, i.priority)}`, i.assignee && `- Asignada a: ${nameIn(c.members, i.assignee)}`, i.sprint && `- Sprint: ${i.sprint}`, i.repos?.length && `- Repositorios: ${fieldValue(c, 'repos', i.repos)}`]
+                    .filter(Boolean)
+                    .join('\n'),
+            };
+        });
+    }
+    createIssue(input) {
+        const c = this.config();
+        let tpl;
+        if (input.template)
+            tpl = this.templates().find((t) => t.slug === input.template) ?? fail(404, 'Plantilla desconocida.');
+        const typeId = input.type ?? tpl?.type ?? c.types.find((t) => !t.kind || t.kind === 'standard')?.id ?? c.types[0].id;
+        const type = c.types.find((t) => t.id === typeId);
+        const draft = {
+            ...input,
+            title: ((tpl?.title && !input.title?.startsWith(tpl.title) ? tpl.title : '') + (input.title ?? '')).trim(),
+            type: typeId,
+            priority: input.priority ?? tpl?.priority ?? c.priorities[Math.floor(c.priorities.length / 2)].id,
+            status: input.status ?? c.statuses[0].id,
+            labels: input.labels ?? tpl?.labels ?? [],
+        };
+        if (type?.kind === 'subtask' && !draft.parent)
+            fail(400, 'Una subtarea necesita una issue padre.');
+        this.validate(draft);
+        const maxRank = this.index ? this.index.maxRank() : this.issues().reduce((m, i) => Math.max(m, i.rank), 0);
+        for (let attempt = 0; attempt < 20; attempt++) {
+            const id = this.nextId(attempt);
+            const file = this.issueFile(id);
+            try {
+                fs.writeFileSync(file, '', { flag: 'wx' }); // reserva el id
+            }
+            catch {
+                continue;
+            }
+            const at = now();
+            const status = c.statuses.find((s) => s.id === draft.status);
+            const issue = {
+                id,
+                title: draft.title,
+                type: draft.type,
+                status: draft.status,
+                priority: draft.priority,
+                assignee: draft.assignee || undefined,
+                reporter: draft.reporter ?? this.me(),
+                labels: draft.labels ?? [],
+                repos: draft.repos ?? [],
+                sprint: draft.sprint || undefined,
+                parent: draft.parent || undefined,
+                points: draft.points ?? undefined,
+                start: draft.start,
+                due: draft.due,
+                links: draft.links ?? [],
+                rank: input.rank ?? maxRank + 1000,
+                created: at,
+                updated: at,
+                resolved: status.category === 'done' ? at : undefined,
+                fields: draft.fields ?? {},
+                body: input.body ?? tpl?.body ?? '',
+                checklist: { done: 0, total: 0 },
+                comments: 0,
+                attachments: 0,
+                file: '',
+            };
+            this.log(path.join(this.issueDir(id), 'history.jsonl'), [{ at, by: this.me(), field: 'created', to: issue.title }]);
+            return this.writeIssue(issue);
+        }
+        return fail(409, 'No se pudo reservar un identificador nuevo.');
+    }
+    update(id, patch) {
+        return this.tx(() => this.applyUpdate(id, patch), (u) => describeUpdate(this.config(), u)).issue;
+    }
+    applyUpdate(id, patch) {
+        const current = this.issue(id);
+        if (patch.expected && patch.expected !== current.updated)
+            fail(409, `La issue ${id} cambió mientras la editabas (quizá en otro editor o tras un git pull). Recarga para ver la última versión.`);
+        const allowed = [
+            'title',
+            'type',
+            'status',
+            'priority',
+            'assignee',
+            'reporter',
+            'labels',
+            'repos',
+            'sprint',
+            'parent',
+            'points',
+            'start',
+            'due',
+            'links',
+            'rank',
+            'fields',
+            'body',
+        ];
+        const clean = {};
+        for (const k of allowed)
+            if (k in patch)
+                clean[k] = patch[k] ?? undefined;
+        for (const k of ['assignee', 'sprint', 'parent', 'start', 'due'])
+            if (k in clean && !clean[k])
+                clean[k] = undefined;
+        if ('points' in clean && clean.points === '')
+            clean.points = undefined;
+        if (clean.title !== undefined)
+            clean.title = String(clean.title).trim();
+        this.validate(clean, current);
+        const next = { ...current, ...clean };
+        const c = this.config();
+        const cat = (s) => c.statuses.find((x) => x.id === s)?.category;
+        if (clean.status && clean.status !== current.status) {
+            if (cat(clean.status) === 'done' && cat(current.status) !== 'done')
+                next.resolved = now();
+            if (cat(clean.status) !== 'done')
+                next.resolved = undefined;
+        }
+        const at = now();
+        const entries = [];
+        for (const k of Object.keys(clean)) {
+            if (k === 'rank')
+                continue;
+            const a = current[k], b = next[k];
+            if (JSON.stringify(a ?? null) === JSON.stringify(b ?? null))
+                continue;
+            entries.push(k === 'body' ? { at, by: this.me(), field: 'body' } : { at, by: this.me(), field: k, from: a, to: b });
+        }
+        if (!entries.length && clean.rank === undefined)
+            return { issue: current, before: current, entries, rank: false };
+        if (entries.length)
+            next.updated = at;
+        this.log(path.join(this.issueDir(id), 'history.jsonl'), entries);
+        return { issue: this.writeIssue(next), before: current, entries, rank: clean.rank !== undefined };
+    }
+    remove(id) {
+        const title = this.issue(id).title;
+        return this.tx(() => this.removeIssue(id), () => ({ type: 'chore', scope: id, subject: `eliminar «${clip(title, 50)}»` }));
+    }
+    removeIssue(id) {
+        this.issue(id);
+        // Las hijas y vínculos que apuntan a esta issue se limpian.
+        const related = this.index
+            ? [...this.index.children(id), ...this.index.linkingTo(id).map((l) => l.issue)]
+            : this.issues().filter((i) => i.parent === id || i.links.some((l) => l.id === id));
+        for (const r of new Map(related.map((i) => [i.id, i])).values()) {
+            const i = this.issue(r.id);
+            if (i.parent === id)
+                this.update(i.id, { parent: undefined });
+            if (i.links.some((l) => l.id === id))
+                this.update(i.id, { links: this.issue(i.id).links.filter((l) => l.id !== id) });
+        }
+        this.mark(this.issueFile(id), this.issueDir(id));
+        fs.rmSync(this.issueFile(id), { force: true });
+        fs.rmSync(this.issueDir(id), { recursive: true, force: true });
+        this.issueCache.delete(this.issueFile(id));
+        this.index?.remove(id);
+        return { id };
+    }
+    detail(id) {
+        const issue = this.issue(id);
+        const inverse = (t) => (t === 'blocks' ? 'blocked-by' : t === 'duplicates' ? 'duplicated-by' : 'relates');
+        const linked = [];
+        let children;
+        if (this.index) {
+            const targets = new Map(this.index.lookup(issue.links.map((l) => l.id)).map((i) => [i.id, i]));
+            for (const l of issue.links)
+                if (targets.has(l.id))
+                    linked.push({ type: l.type, issue: targets.get(l.id) });
+            for (const r of this.index.linkingTo(id))
+                linked.push({ type: inverse(r.type), issue: r.issue });
+            children = this.index.children(id);
+        }
+        else {
+            const all = this.issues();
+            const byId = new Map(all.map((i) => [i.id, i]));
+            for (const l of issue.links) {
+                const t = byId.get(l.id);
+                if (t)
+                    linked.push({ type: l.type, issue: t });
+            }
+            // Vínculos inversos: «bloqueada por», «relacionada», «duplicada por».
+            for (const o of all)
+                for (const l of o.links)
+                    if (l.id === id)
+                        linked.push({ type: inverse(l.type), issue: o });
+            children = all.filter((i) => i.parent === id);
+        }
+        return {
+            issue,
+            comments: this.comments(id),
+            attachments: this.attachments(id),
+            history: this.history(id),
+            children,
+            linked,
+        };
+    }
+    // ───────────── Comentarios ─────────────
+    comments(id) {
+        const dir = path.join(this.issueDir(id), 'comments');
+        if (!fs.existsSync(dir))
+            return [];
+        return fs
+            .readdirSync(dir)
+            .filter((f) => f.endsWith('.md'))
+            .map((f) => {
+            const { meta, body } = readFrontmatter(fs.readFileSync(path.join(dir, f), 'utf8'));
+            return {
+                id: f.slice(0, -3),
+                author: str(meta.author) ?? '?',
+                created: iso(meta.created) ?? '',
+                ...(meta.edited ? { edited: iso(meta.edited) } : {}),
+                ...(meta.agent ? { agent: str(meta.agent), for: str(meta.for) } : {}),
+                body: body.trim(),
+            };
+        })
+            .sort((a, b) => a.created.localeCompare(b.created) || a.id.localeCompare(b.id));
+    }
+    addComment(id, body) {
+        return this.tx(() => this.commentOn(id, body), (c) => ({ type: 'docs', scope: id, subject: 'comentar', body: '> ' + clip(c.body, 200) }));
+    }
+    commentOn(id, body) {
+        this.issue(id);
+        if (!body?.trim())
+            fail(400, 'El comentario está vacío.');
+        const at = now();
+        const dir = path.join(this.issueDir(id), 'comments');
+        fs.mkdirSync(dir, { recursive: true });
+        const cid = at.replace(/[-:]/g, '').replace('Z', '') + '-' + slug(this.me()).slice(0, 20) + '-' + Math.random().toString(36).slice(2, 6);
+        this.mark(path.join(dir, cid + '.md'));
+        fs.writeFileSync(path.join(dir, cid + '.md'), writeFrontmatter({ author: this.me(), created: at, ...(this.agent ? { agent: this.agent.name, for: this.human() } : {}) }, body));
+        this.log(path.join(this.issueDir(id), 'history.jsonl'), [{ at, by: this.me(), field: 'comment', to: cid }]);
+        this.touch(id);
+        return this.comments(id).find((c) => c.id === cid);
+    }
+    editComment(id, cid, body) {
+        return this.tx(() => this.rewriteComment(id, cid, body), () => ({ type: 'docs', scope: id, subject: 'editar un comentario' }));
+    }
+    rewriteComment(id, cid, body) {
+        const file = this.commentFile(id, cid);
+        this.mark(file);
+        const { meta } = readFrontmatter(fs.readFileSync(file, 'utf8'));
+        if (String(meta.author) !== this.me())
+            fail(403, 'Solo puedes editar tus comentarios.');
+        if (!body?.trim())
+            fail(400, 'El comentario está vacío.');
+        fs.writeFileSync(file, writeFrontmatter({ ...meta, edited: now() }, body));
+        return this.comments(id).find((c) => c.id === cid);
+    }
+    deleteComment(id, cid) {
+        return this.tx(() => this.dropComment(id, cid), () => ({ type: 'docs', scope: id, subject: 'borrar un comentario' }));
+    }
+    dropComment(id, cid) {
+        const file = this.commentFile(id, cid);
+        this.mark(file);
+        const { meta } = readFrontmatter(fs.readFileSync(file, 'utf8'));
+        if (String(meta.author) !== this.me())
+            fail(403, 'Solo puedes borrar tus comentarios.');
+        fs.rmSync(file);
+        return { id: cid };
+    }
+    commentFile(id, cid) {
+        if (!/^[\w.-]+$/.test(cid))
+            fail(400, 'Comentario inválido.');
+        const f = path.join(this.issueDir(id), 'comments', cid + '.md');
+        if (!fs.existsSync(f))
+            fail(404, 'Comentario no encontrado.');
+        return f;
+    }
+    /** Marca la issue como actualizada sin cambiar sus campos. */
+    touch(id) {
+        const i = this.issue(id);
+        this.writeIssue({ ...i, updated: now() });
+    }
+    // ───────────── Adjuntos ─────────────
+    attachments(id) {
+        const dir = path.join(this.issueDir(id), 'attachments');
+        if (!fs.existsSync(dir))
+            return [];
+        return fs
+            .readdirSync(dir)
+            .filter((f) => !f.startsWith('.'))
+            .map((name) => {
+            const s = fs.statSync(path.join(dir, name));
+            const type = mimeOf(name);
+            return { name, size: s.size, type, kind: kindOf(type), modified: s.mtime.toISOString() };
+        })
+            .sort((a, b) => a.modified.localeCompare(b.modified));
+    }
+    attachmentPath(id, name) {
+        const f = path.join(this.issueDir(id), 'attachments', safeName(name));
+        if (!fs.existsSync(f))
+            fail(404, 'Adjunto no encontrado.');
+        return f;
+    }
+    /** Reserva un nombre libre para un adjunto nuevo y devuelve su ruta. */
+    attachmentTarget(id, name) {
+        this.issue(id);
+        const dir = path.join(this.issueDir(id), 'attachments');
+        fs.mkdirSync(dir, { recursive: true });
+        const clean = safeName(name);
+        const ext = path.extname(clean);
+        const base = clean.slice(0, clean.length - ext.length);
+        let n = clean;
+        for (let i = 2; fs.existsSync(path.join(dir, n)); i++)
+            n = base + ' (' + i + ')' + ext;
+        return { file: path.join(dir, n), name: n };
+    }
+    attached(id, name) {
+        return this.tx(() => this.registerAttachment(id, name), () => ({ type: 'feat', scope: id, subject: `adjuntar «${clip(name, 50)}»` }));
+    }
+    registerAttachment(id, name) {
+        this.mark(path.join(this.issueDir(id), 'attachments', name));
+        this.log(path.join(this.issueDir(id), 'history.jsonl'), [{ at: now(), by: this.me(), field: 'attachment', to: name }]);
+        this.touch(id);
+        return this.attachments(id).find((a) => a.name === name);
+    }
+    /** Todos los adjuntos del proyecto (biblioteca de archivos), los más recientes primero. */
+    library(o = {}) {
+        const root = this.p('issues');
+        const out = [];
+        let dirs = [];
+        try {
+            dirs = fs.readdirSync(root, { withFileTypes: true });
+        }
+        catch { }
+        const q = o.q?.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        for (const d of dirs) {
+            if (!d.isDirectory() || !/^[A-Z][A-Z0-9]*-\d+$/.test(d.name))
+                continue;
+            const dir = path.join(root, d.name, 'attachments');
+            let files = [];
+            try {
+                files = fs.readdirSync(dir);
+            }
+            catch {
+                continue;
+            }
+            for (const name of files) {
+                if (name.startsWith('.'))
+                    continue;
+                const type = mimeOf(name);
+                const kind = kindOf(type);
+                if (o.kind && o.kind !== 'all' && (o.kind === 'doc' ? kind !== 'pdf' && kind !== 'file' : kind !== o.kind))
+                    continue;
+                if (q && !(d.name + ' ' + name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(q))
+                    continue;
+                const st = fs.statSync(path.join(dir, name), { throwIfNoEntry: false });
+                if (st)
+                    out.push({ issue: d.name, name, size: st.size, type, kind, modified: st.mtime.toISOString() });
+            }
+        }
+        out.sort((a, b) => b.modified.localeCompare(a.modified));
+        const offset = Math.max(0, o.offset ?? 0);
+        const limit = Math.min(Math.max(o.limit ?? 200, 1), 1000);
+        return { total: out.length, size: out.reduce((n, f) => n + f.size, 0), files: out.slice(offset, offset + limit) };
+    }
+    deleteAttachment(id, name) {
+        return this.tx(() => this.dropAttachment(id, name), () => ({ type: 'chore', scope: id, subject: `quitar el adjunto «${clip(name, 50)}»` }));
+    }
+    dropAttachment(id, name) {
+        const f = this.attachmentPath(id, name);
+        this.mark(f);
+        fs.rmSync(f);
+        this.log(path.join(this.issueDir(id), 'history.jsonl'), [{ at: now(), by: this.me(), field: 'attachment', from: name }]);
+        this.touch(id);
+        return { name };
+    }
+    // ───────────── Sprints ─────────────
+    sprints() {
+        const dir = this.p('sprints');
+        if (!fs.existsSync(dir))
+            return [];
+        const order = { active: 0, planned: 1, closed: 2 };
+        return fs
+            .readdirSync(dir)
+            .filter((f) => f.endsWith('.md'))
+            .map((f) => {
+            const { meta, body } = readFrontmatter(fs.readFileSync(path.join(dir, f), 'utf8'));
+            const state = (['planned', 'active', 'closed'].includes(String(meta.state)) ? meta.state : 'planned');
+            return {
+                id: f.slice(0, -3),
+                name: str(meta.name) ?? f.slice(0, -3),
+                goal: str(meta.goal),
+                state,
+                start: day(meta.start),
+                end: day(meta.end),
+                closed: iso(meta.closed),
+                body: body.trim(),
+            };
+        })
+            .sort((a, b) => order[a.state] - order[b.state] ||
+            (a.state === 'closed' ? (b.closed ?? '').localeCompare(a.closed ?? '') : Number(a.id.split('-')[1]) - Number(b.id.split('-')[1])));
+    }
+    sprint(id) {
+        return this.sprints().find((s) => s.id === id) ?? fail(404, 'Sprint desconocido.');
+    }
+    sprintHistory() {
+        const f = this.p('sprints', 'history.jsonl');
+        if (!fs.existsSync(f))
+            return [];
+        return fs
+            .readFileSync(f, 'utf8')
+            .split('\n')
+            .filter(Boolean)
+            .flatMap((l) => {
+            try {
+                return [JSON.parse(l)];
+            }
+            catch {
+                return [];
+            }
+        });
+    }
+    sprintLog(id) {
+        return this.sprintHistory()
+            .filter((e) => e.sprint === id)
+            .sort((a, b) => a.at.localeCompare(b.at));
+    }
+    writeSprint(s) {
+        fs.mkdirSync(this.p('sprints'), { recursive: true });
+        this.mark(this.p('sprints', s.id + '.md'));
+        fs.writeFileSync(this.p('sprints', s.id + '.md'), writeFrontmatter({ name: s.name, goal: s.goal, state: s.state, start: s.start, end: s.end, closed: s.closed }, s.body));
+        return this.sprint(s.id);
+    }
+    createSprint(input = {}) {
+        return this.tx(() => this.newSprint(input), (s) => ({ type: 'feat', scope: s.id, subject: `crear el sprint «${clip(s.name, 50)}»` }));
+    }
+    newSprint(input = {}) {
+        let max = 0;
+        for (const s of this.sprints())
+            max = Math.max(max, Number(s.id.split('-')[1]) || 0);
+        const id = 'S-' + (max + 1);
+        const s = {
+            id,
+            name: input.name?.trim() || 'Sprint ' + (max + 1),
+            goal: input.goal,
+            state: 'planned',
+            start: input.start,
+            end: input.end,
+            body: input.body ?? '',
+        };
+        for (const d of [s.start, s.end])
+            if (d && !DATE.test(d))
+                fail(400, 'Fecha inválida (AAAA-MM-DD).');
+        this.log(this.p('sprints', 'history.jsonl'), [{ at: now(), by: this.me(), sprint: id, field: 'created', to: s.name }]);
+        return this.writeSprint(s);
+    }
+    updateSprint(id, patch) {
+        const before = this.sprint(id);
+        return this.tx(() => this.editSprint(id, patch), (s) => {
+            const ph = [];
+            if (s.name !== before.name)
+                ph.push(`renombrar a «${clip(s.name, 40)}»`);
+            if ((s.goal ?? '') !== (before.goal ?? ''))
+                ph.push('cambiar el objetivo');
+            if (s.start !== before.start || s.end !== before.end)
+                ph.push('cambiar las fechas');
+            if (s.body !== before.body)
+                ph.push('editar las notas');
+            return { type: ph.length && ph.every((x) => x === 'editar las notas') ? 'docs' : 'chore', scope: id, subject: ph.length ? joinEs(ph) + ' del sprint' : 'actualizar el sprint' };
+        });
+    }
+    editSprint(id, patch) {
+        const cur = this.sprint(id);
+        const next = { ...cur };
+        for (const k of ['name', 'goal', 'start', 'end', 'body'])
+            if (k in patch)
+                next[k] = (patch[k] || undefined);
+        if (!next.name?.trim())
+            fail(400, 'El sprint necesita un nombre.');
+        for (const d of [next.start, next.end])
+            if (d && !DATE.test(d))
+                fail(400, 'Fecha inválida (AAAA-MM-DD).');
+        if (next.start && next.end && next.end < next.start)
+            fail(400, 'La fecha de fin es anterior a la de inicio.');
+        const at = now();
+        this.log(this.p('sprints', 'history.jsonl'), ['name', 'goal', 'start', 'end']
+            .filter((k) => (cur[k] ?? null) !== (next[k] ?? null))
+            .map((k) => ({ at, by: this.me(), sprint: id, field: k, from: cur[k], to: next[k] })));
+        return this.writeSprint(next);
+    }
+    startSprint(id, o = {}) {
+        return this.tx(() => this.beginSprint(id, o), (s) => ({ type: 'chore', scope: id, subject: `iniciar el sprint «${clip(s.name, 50)}»`, body: s.start && s.end ? `- Del ${s.start} al ${s.end}` : undefined }));
+    }
+    beginSprint(id, o = {}) {
+        const s = this.sprint(id);
+        if (s.state !== 'planned')
+            fail(409, 'Solo se puede iniciar un sprint planificado.');
+        const active = this.sprints().find((x) => x.state === 'active');
+        if (active)
+            fail(409, `Ya hay un sprint activo (${active.name}). Complétalo antes de iniciar otro.`);
+        const today = new Date().toISOString().slice(0, 10);
+        const start = o.start || s.start || today;
+        const end = o.end || s.end || new Date(Date.parse(start) + 13 * 86400e3).toISOString().slice(0, 10);
+        if (end < start)
+            fail(400, 'La fecha de fin es anterior a la de inicio.');
+        const scope = this.where('sprint', id);
+        this.log(this.p('sprints', 'history.jsonl'), [
+            {
+                at: now(),
+                by: this.me(),
+                sprint: id,
+                field: 'started',
+                to: { issues: scope.length, points: scope.reduce((n, i) => n + (i.points ?? 0), 0) },
+            },
+        ]);
+        return this.writeSprint({ ...s, state: 'active', start, end, goal: o.goal ?? s.goal });
+    }
+    /** Completa el sprint; lo no terminado pasa a otro sprint o al backlog. */
+    completeSprint(id, moveTo) {
+        const c = this.config();
+        const before = this.where('sprint', id);
+        const done = before.filter((i) => c.statuses.find((x) => x.id === i.status)?.category === 'done').length;
+        return this.tx(() => this.finishSprint(id, moveTo), (s) => ({
+            type: 'chore',
+            scope: id,
+            subject: `completar el sprint «${clip(s.name, 50)}»`,
+            body: [`- Terminadas: ${done}`, `- Pendientes: ${before.length - done} → ${moveTo ?? 'backlog'}`].join('\n'),
+        }));
+    }
+    finishSprint(id, moveTo) {
+        const s = this.sprint(id);
+        if (s.state !== 'active')
+            fail(409, 'Solo se puede completar el sprint activo.');
+        if (moveTo) {
+            const t = this.sprint(moveTo);
+            if (t.state === 'closed' || t.id === id)
+                fail(400, 'Destino inválido para las issues pendientes.');
+        }
+        const c = this.config();
+        const done = (i) => c.statuses.find((x) => x.id === i.status)?.category === 'done';
+        const scope = this.where('sprint', id);
+        const pending = scope.filter((i) => !done(i));
+        for (const i of pending)
+            this.update(i.id, { sprint: moveTo });
+        this.log(this.p('sprints', 'history.jsonl'), [
+            {
+                at: now(),
+                by: this.me(),
+                sprint: id,
+                field: 'closed',
+                to: {
+                    done: scope.length - pending.length,
+                    pending: pending.length,
+                    points: scope.filter(done).reduce((n, i) => n + (i.points ?? 0), 0),
+                    moveTo: moveTo ?? 'backlog',
+                },
+            },
+        ]);
+        return this.writeSprint({ ...s, state: 'closed', closed: now() });
+    }
+    deleteSprint(id) {
+        const name = this.sprint(id).name;
+        return this.tx(() => this.removeSprint(id), () => ({ type: 'chore', scope: id, subject: `eliminar el sprint «${clip(name, 50)}»` }));
+    }
+    removeSprint(id) {
+        const s = this.sprint(id);
+        if (s.state === 'active')
+            fail(409, 'Completa el sprint activo antes de borrarlo.');
+        for (const i of this.where('sprint', id))
+            this.update(i.id, { sprint: undefined });
+        this.mark(this.p('sprints', id + '.md'));
+        fs.rmSync(this.p('sprints', id + '.md'));
+        this.log(this.p('sprints', 'history.jsonl'), [{ at: now(), by: this.me(), sprint: id, field: 'deleted', from: s.name }]);
+        return { id };
+    }
+    // ───────────── Plantillas ─────────────
+    templates() {
+        const dir = this.p('templates');
+        if (!fs.existsSync(dir))
+            return [];
+        return fs
+            .readdirSync(dir)
+            .filter((f) => f.endsWith('.md'))
+            .map((f) => {
+            const { meta, body } = readFrontmatter(fs.readFileSync(path.join(dir, f), 'utf8'));
+            return {
+                slug: f.slice(0, -3),
+                name: str(meta.name) ?? f.slice(0, -3),
+                type: str(meta.type),
+                priority: str(meta.priority),
+                labels: Array.isArray(meta.labels) ? meta.labels.map(String) : [],
+                title: str(meta.title),
+                body: body.replace(/^\s*\n/, ''),
+            };
+        })
+            .sort((a, b) => a.name.localeCompare(b.name));
+    }
+    saveTemplate(t, previous) {
+        return this.tx(() => this.writeTemplate(t, previous), (r) => ({ type: previous ? 'chore' : 'feat', scope: 'templates', subject: `${previous ? 'actualizar' : 'crear'} la plantilla «${clip(r.name, 50)}»` }));
+    }
+    writeTemplate(t, previous) {
+        if (!t.name?.trim())
+            fail(400, 'La plantilla necesita un nombre.');
+        const s = previous ?? (t.slug || slug(t.name));
+        if (!/^[a-z0-9][a-z0-9-]*$/.test(s))
+            fail(400, 'Identificador de plantilla inválido.');
+        if (!previous && fs.existsSync(this.p('templates', s + '.md')))
+            fail(409, 'Ya existe una plantilla con ese nombre.');
+        fs.mkdirSync(this.p('templates'), { recursive: true });
+        this.mark(this.p('templates', s + '.md'));
+        fs.writeFileSync(this.p('templates', s + '.md'), writeFrontmatter({ name: t.name, type: t.type, priority: t.priority, labels: t.labels, title: t.title }, t.body ?? ''));
+        return this.templates().find((x) => x.slug === s);
+    }
+    deleteTemplate(s) {
+        return this.tx(() => this.dropTemplate(s), () => ({ type: 'chore', scope: 'templates', subject: `eliminar la plantilla «${s}»` }));
+    }
+    dropTemplate(s) {
+        if (!/^[a-z0-9][a-z0-9-]*$/.test(s))
+            fail(400, 'Identificador de plantilla inválido.');
+        this.mark(this.p('templates', s + '.md'));
+        fs.rmSync(this.p('templates', s + '.md'), { force: true });
+        return { slug: s };
+    }
+}
