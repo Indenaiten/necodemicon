@@ -20,7 +20,7 @@ Gestor de proyectos estilo **Jira** que guarda todo en **archivos Markdown** den
 
 ## Instalar
 
-Necesitas [Node.js](https://nodejs.org) 20 o posterior. Desde cualquier equipo:
+Necesitas [Node.js](https://nodejs.org) 20 o posterior (22.5 o posterior para el índice de búsqueda; ver «Rendimiento»). Desde cualquier equipo:
 
 ```sh
 pnpm add -g github:Indenaiten/necodemicon#release
@@ -102,6 +102,24 @@ Puedes editar los archivos a mano: los campos que no conoce la aplicación se co
 | Fechas | `due:<+7d`, `updated:>-3d`, `created:>2026-11-01` |
 | Puntos | `points:>=5` |
 | Negación | `-label:mobile` |
+
+## Rendimiento
+
+Con Node 22.5 o posterior, Necodemicon mantiene un índice SQLite con búsqueda de texto completo en `.neco/index.sqlite`. Es local de cada equipo: se añade solo a `.gitignore`, se puede borrar cuando quieras y se reconstruye a partir de los `.md`, que siguen siendo la única fuente de verdad. Se actualiza solo con lo que cambia (al guardar, al editar a mano o tras un `git pull`).
+
+A partir de 3000 issues (`NECO_LARGE` cambia el umbral) la interfaz deja de cargarlas todas: lista, tablero, backlog y roadmap piden al servidor solo la página que se ve, con filas virtualizadas y búsqueda en el servidor. Con más de 10 000 coincidencias el total se muestra como «10.000+».
+
+Medido con un millón de issues en un equipo de 2 núcleos:
+
+| Operación | Tiempo |
+| --- | --- |
+| Primera indexación | ~3 min (una sola vez) |
+| Comprobar cambios al abrir | ~7 s en el servidor; instantáneo en la CLI si no hay archivos nuevos ni borrados |
+| `is:open`, filtros por persona o tipo | 2–50 ms |
+| Texto libre con cientos de miles de coincidencias | 0,2–0,4 s |
+| Recuentos por estado o persona | 30–40 ms |
+
+Con Node 20 todo funciona igual, pero en memoria: va bien hasta unos pocos miles de issues.
 
 ## Atajos
 

@@ -2,7 +2,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import readline from 'node:readline'
 import { gitAction, gitLog, gitStatus } from './git.js'
-import { matcher } from './query.js'
 import { register, summaries } from './registry.js'
 import * as R from './resolve.js'
 import { isProject, Project } from './store.js'
@@ -40,10 +39,14 @@ export async function serveMcp(o: { dir?: string; version: string; agent?: strin
   let agent = o.agent
   const open = (dir: string) => {
     if (!isProject(dir)) throw new Error(`${dir} no es un proyecto de Necodemicon.`)
+    project?.index?.close()
     project = new Project(dir)
     if (agent) project.asAgent(agent)
     register(project.root)
     return project
+  }
+  const ready = async () => {
+    if (project) await project.ready()
   }
   const find = (start: string) => {
     for (let d = path.resolve(start); ; d = path.dirname(d)) {
@@ -81,9 +84,10 @@ export async function serveMcp(o: { dir?: string; version: string; agent?: strin
       run: () => {
         const p = P()
         const c = p.config()
-        const all = p.issues()
         const cat = (s: string) => c.statuses.find((x) => x.id === s)?.category
-        const open = all.filter((i) => cat(i.status) !== 'done')
+        const byStatus = p.countBy('', 'status')
+        const total = Object.values(byStatus).reduce((n, x) => n + x.count, 0)
+        const openN = Object.entries(byStatus).reduce((n, [k, x]) => n + (cat(k) !== 'done' ? x.count : 0), 0)
         return {
           name: c.name,
           key: c.key,
@@ -96,8 +100,8 @@ export async function serveMcp(o: { dir?: string; version: string; agent?: strin
           members: c.members.map((m) => ({ id: m.id, name: m.name })),
           labels: c.labels.map((l) => l.id),
           sprints: p.sprints().filter((s) => s.state !== 'closed').map((s) => ({ id: s.id, name: s.name, state: s.state, start: s.start, end: s.end, goal: s.goal })),
-          counts: { total: all.length, open: open.length },
-          yourOpenIssues: open.filter((i) => i.assignee === p.human()).map((i) => R.brief(p, i)),
+          counts: { total, open: openN, byStatus: Object.fromEntries(Object.entries(byStatus).map(([k, v]) => [k, v.count])) },
+          yourOpenIssues: p.search('assignee:me is:open', { sort: 'status', limit: 50 }).items.map((i) => R.brief(p, i)),
           searchSyntax:
             'texto libre, status:progress, assignee:me|none, type:bug, priority:high, label:x, sprint:active|none|S-3, epic:KEY-2, is:open|done|overdue|blocked|unassigned, due:<+7d, updated:>-7d, -label:x (negación)',
         }
@@ -111,6 +115,7 @@ export async function serveMcp(o: { dir?: string; version: string; agent?: strin
         type: 'object',
         properties: {
           query: S('Consulta, p. ej. «assignee:me is:open», «type:bug login», «sprint:active»'),
+          sort: S('Orden: status (por defecto), rank, updated, created, priority, due, id'),
           include_done: { type: 'boolean', description: 'Incluir terminadas si la consulta no dice nada de estado' },
           limit: { type: 'number', description: 'Máximo (50 por defecto, 500 como mucho)' },
           offset: { type: 'number' },
@@ -120,13 +125,10 @@ export async function serveMcp(o: { dir?: string; version: string; agent?: strin
         const p = P()
         let q = String(a.query ?? '')
         if (!a.include_done && !/\bis:(open|done)\b|status:/.test(q)) q = 'is:open ' + q
-        const all = p.issues()
-        const test = matcher(q, { config: p.config(), me: p.human(), sprints: p.sprints(), issues: all })
-        const order = new Map(p.config().statuses.map((s, n) => [s.id, n]))
-        const found = all.filter(test).sort((x, y) => (order.get(x.status) ?? 0) - (order.get(y.status) ?? 0) || x.rank - y.rank)
         const limit = Math.min(Number(a.limit) || 50, 500)
         const offset = Number(a.offset) || 0
-        return { total: found.length, offset, issues: found.slice(offset, offset + limit).map((i) => R.brief(p, i)) }
+        const r = p.search(q, { sort: a.sort ? String(a.sort) : 'status', limit, offset })
+        return { total: r.total, ...(r.capped ? { totalIsLowerBound: true } : {}), offset, issues: r.items.map((i) => R.brief(p, i)) }
       },
       needsProject: true,
     },
@@ -241,7 +243,7 @@ export async function serveMcp(o: { dir?: string; version: string; agent?: strin
       run: (a) => {
         const p = P()
         const act = String(a.action)
-        if (act === 'list') return p.sprints().map((s) => ({ ...s, issues: p.issues().filter((i) => i.sprint === s.id).length }))
+        if (act === 'list') return p.sprints().map((s) => ({ ...s, issues: p.search('sprint:' + s.id, { limit: 0 }).total }))
         if (act === 'create') return p.createSprint({ name: a.name ? String(a.name) : undefined, goal: a.goal ? String(a.goal) : undefined, start: a.start as string, end: a.end as string })
         const id = R.sprintOf(p, String(a.sprint ?? 'actual'))
         if (act === 'start') return p.startSprint(id, { start: a.start as string, end: a.end as string, goal: a.goal as string })
@@ -329,6 +331,7 @@ export async function serveMcp(o: { dir?: string; version: string; agent?: strin
       if (method === 'ping') return reply(id, {})
       if (method === 'tools/list') return reply(id, { tools: tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) })
       if (method === 'tools/call') {
+        await ready()
         const t = tools.find((x) => x.name === params.name)
         if (!t) return error(id, -32602, 'Herramienta desconocida: ' + String(params.name))
         try {

@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import { Card, rankBetween, useBlocked } from '../card'
 import { FilterBar, useFilter } from '../filters'
+import { useIssues } from '../data'
 import { beginDrag, indexAt } from '../dnd'
 import { I } from '../icons'
 import { fmtDate, today, useLocalStorage, useLookups, useParam, useProject, useRouter } from '../state'
@@ -12,7 +13,7 @@ type Lane = { key: string; title: React.ReactNode; field?: 'assignee' | 'parent'
 
 export function Board({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
   const P = useProject()
-  const { config, issues, sprints, patch, byId } = P
+  const { config, sprints, patch, byId } = P
   const L = useLookups()
   const { q, setQ, test } = useFilter()
   const [selected, setSelected] = useParam('selected')
@@ -23,6 +24,10 @@ export function Board({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
   const [completing, setCompleting] = useState<Sprint | null>(null)
   const blocked = useBlocked()
   const useSprint = mode === 'sprint' && !!active
+  // Proyecto grande: el servidor da solo lo que se ve en el tablero (con el filtro aplicado).
+  const scope = useIssues(`${useSprint ? 'sprint:' + active!.id : 'is:open'} -is:epic ${P.large ? q : ''}`.trim(), { pageSize: 2000, enabled: P.large })
+  const recent = useIssues(`is:done updated:>-14d -is:epic ${P.large ? q : ''}`.trim(), { pageSize: 300, sort: 'updated', enabled: P.large && !useSprint })
+  const issues = useMemo(() => (P.large ? [...scope.items, ...recent.items] : P.issues), [P.large, P.issues, scope.items, recent.items])
   const visible = useMemo(() => {
     const since = new Date(Date.now() - 14 * 86400e3).toISOString()
     return issues.filter(
@@ -203,6 +208,16 @@ export function Board({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
           </a>
         </Empty>
       ) : (
+        <>
+        {P.large && scope.total > scope.items.length && (
+          <p className="notice">
+            El tablero muestra {scope.items.length} de {scope.label} issues.{' '}
+            <button type="button" className="link" onClick={() => void scope.more()}>
+              Cargar más
+            </button>{' '}
+            o filtra para afinar.
+          </p>
+        )}
         <div className={'board-scroll' + (drag ? ' dragging-board' : '')}>
           <div className="board" style={{ '--cols': config.statuses.length } as React.CSSProperties}>
             <div className="board-head">
@@ -293,6 +308,7 @@ export function Board({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
             })}
           </div>
         </div>
+        </>
       )}
       {completing && <CompleteSprint sprint={completing} onClose={() => setCompleting(null)} />}
     </div>
@@ -303,7 +319,8 @@ export function CompleteSprint({ sprint, onClose }: { sprint: Sprint; onClose: (
   const P = useProject()
   const L = useLookups()
   const { go } = useRouter()
-  const scope = P.issues.filter((i) => i.sprint === sprint.id)
+  const sprintScope = useIssues('sprint:' + sprint.id, { pageSize: 5000, enabled: P.large })
+  const scope = P.large ? sprintScope.items : P.issues.filter((i) => i.sprint === sprint.id)
   const done = scope.filter((i) => L.category(i.status) === 'done')
   const pending = scope.length - done.length
   const planned = P.sprints.filter((s) => s.state === 'planned')

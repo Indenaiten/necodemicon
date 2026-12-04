@@ -2,6 +2,7 @@ import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from 'r
 import { createRoot } from 'react-dom/client'
 import './app.css'
 import { api } from './api'
+import { useCounts } from './data'
 import { applyAppearance, coverClass, coverStyle, modeKey, ProjectIcon, restoreAppearance, storedMode } from './appearance'
 import { CreateIssue } from './create'
 import { I } from './icons'
@@ -118,7 +119,9 @@ function Shell() {
 
   const active = P.sprints.find((s) => s.state === 'active')
   const L = useLookups()
-  const sprintIssues = active ? P.issues.filter((i) => i.sprint === active.id) : []
+  const sprintCounts = useCounts(active ? 'sprint:' + active.id : '', 'status', !!active)
+  const sprintTotal = Object.values(sprintCounts).reduce((n, x) => n + x.count, 0)
+  const sprintDone = Object.entries(sprintCounts).reduce((n, [k, x]) => n + (L.category(k) === 'done' ? x.count : 0), 0)
   const view = (() => {
     if (path.startsWith('/issue/')) return <IssueView id={decodeURIComponent(path.slice(7))} mode="page" />
     if (path.startsWith('/settings')) return <Settings tab={path.split('/')[2] ?? 'general'} />
@@ -182,7 +185,7 @@ function Shell() {
           <button type="button" className="sprint-mini" onClick={() => go('/board')}>
             <span className="muted small">Sprint activo</span>
             <strong>{active.name}</strong>
-            <Progress done={sprintIssues.filter((i) => L.category(i.status) === 'done').length} total={sprintIssues.length} />
+            <Progress done={sprintDone} total={sprintTotal} />
           </button>
         )}
         <div className="sidebar-foot">
@@ -241,6 +244,16 @@ function Shell() {
             </button>
           </div>
         </header>
+        {P.indexing && (
+          <div className="index-banner" role="status">
+            <span className="spinner small" /> Indexando el proyecto para búsquedas rápidas:{' '}
+            {P.indexing.phase === 'scan' ? 'revisando archivos' : P.indexing.phase === 'parse' ? 'leyendo issues' : 'leyendo historial'} ·{' '}
+            {P.indexing.done.toLocaleString('es')} de {P.indexing.total.toLocaleString('es')}
+            <span className="index-bar">
+              <span style={{ width: (P.indexing.total ? (P.indexing.done / P.indexing.total) * 100 : 0) + '%' }} />
+            </span>
+          </div>
+        )}
         <div className="content">
           {view}
           {selected && !path.startsWith('/issue/') && (
@@ -407,6 +420,14 @@ function Palette({ onClose, onCreate, toggleTheme }: { onClose: () => void; onCr
   const [q, setQ] = useState('')
   const [active, setActive] = useState(0)
   const n = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  // Proyecto grande: las issues de la paleta las busca el servidor (por clave, título o texto)
+  const [found, setFound] = useState<Issue[]>([])
+  useEffect(() => {
+    if (!P.large) return
+    const t = setTimeout(() => void P.query(q.trim(), { limit: 30, sort: q.trim() ? 'rank' : 'updated' }).then((r) => setFound(r.items)), q ? 120 : 0)
+    return () => clearTimeout(t)
+  }, [q, P.large, P.query])
+  const pool = P.large ? found : P.issues
   const items = useMemo(() => {
     const cmds = [
       { label: 'Crear issue', hint: 'C', icon: <I.plus size={16} />, run: onCreate },
@@ -421,11 +442,11 @@ function Palette({ onClose, onCreate, toggleTheme }: { onClose: () => void; onCr
         run: () => go('/issues?q=' + encodeURIComponent(v.query)),
       })),
     ]
-    const issues = P.issues.map((i) => ({ label: i.title, key: i.id, icon: <TypeIcon id={i.type} />, run: () => setSelected(i.id, false), hint: i.id }))
+    const issues = pool.map((i) => ({ label: i.title, key: i.id, icon: <TypeIcon id={i.type} />, run: () => setSelected(i.id, false), hint: i.id }))
     if (!q.trim())
       return [
         ...cmds.slice(0, 9),
-        ...[...P.issues]
+        ...[...pool]
           .sort((a, b) => b.updated.localeCompare(a.updated))
           .slice(0, 6)
           .map((i) => ({ label: i.title, key: i.id, icon: <TypeIcon id={i.type} />, run: () => setSelected(i.id, false), hint: i.id })),
@@ -434,10 +455,10 @@ function Palette({ onClose, onCreate, toggleTheme }: { onClose: () => void; onCr
     const exact = issues.filter((i) => n(i.key) === t)
     return [
       ...exact,
-      ...issues.filter((i) => !exact.includes(i) && n(i.key + ' ' + i.label).includes(t)).slice(0, 30),
+      ...(P.large ? issues.filter((i) => !exact.includes(i)) : issues.filter((i) => !exact.includes(i) && n(i.key + ' ' + i.label).includes(t))).slice(0, 30),
       ...cmds.filter((c) => n(c.label).includes(t)),
     ]
-  }, [q, P, go, onCreate, toggleTheme, setSelected])
+  }, [q, P, pool, go, onCreate, toggleTheme, setSelected])
   useEffect(() => setActive(0), [q])
   return (
     <Modal title="Buscar" onClose={onClose} width={620} className="palette">

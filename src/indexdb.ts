@@ -1,0 +1,708 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { parseQuery, type Term } from './query.js'
+import type { Project } from './store.js'
+import type { Config, HistoryEntry, Issue, Sprint } from './types.js'
+
+/*
+ Índice local de un proyecto (SQLite de Node, con búsqueda de texto FTS5), en .neco/index.sqlite.
+ Los archivos Markdown siguen siendo la fuente de verdad: el índice se rehace solo si falta o cambia de versión,
+ y se mantiene al día leyendo únicamente lo que cambia (por fecha y tamaño). Es local de cada equipo: no va a Git.
+
+ Con él, buscar, filtrar, contar y paginar entre un millón de issues cuesta milisegundos.
+*/
+
+type Sqlite = typeof import('node:sqlite')
+type Db = import('node:sqlite').DatabaseSync
+type Stmt = import('node:sqlite').StatementSync
+
+/** El módulo node:sqlite (Node 22.5+), o undefined si este Node no lo tiene. */
+export function sqlite(): Sqlite | undefined {
+  try {
+    const get = (process as unknown as { getBuiltinModule?: (m: string) => unknown }).getBuiltinModule
+    return (get?.('node:sqlite') as Sqlite | undefined) ?? undefined
+  } catch {
+    return undefined
+  }
+}
+
+const SCHEMA_VERSION = 3
+/** Por encima de este número de coincidencias no se cuentan exactamente (se muestra «10.000+»). */
+const CAP = 10_000
+const now = () => Date.now()
+const norm = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+
+export type Lite = Omit<Issue, 'body'> & { body: string; blocked?: boolean }
+export type QueryOptions = { q?: string; sort?: string; order?: 'asc' | 'desc'; limit?: number; offset?: number }
+export type Progress = { phase: 'scan' | 'parse' | 'history' | 'done'; done: number; total: number }
+
+export class IssueIndex {
+  readonly db: Db
+  private st: Record<string, Stmt> = {}
+  /** Indexando por primera vez (las consultas devuelven lo que haya hasta ahora). */
+  building = false
+  progress: Progress = { phase: 'done', done: 0, total: 0 }
+  /** Número de archivos de issue vistos en la última sincronización. */
+  files = 0
+  onProgress?: (p: Progress) => void
+
+  constructor(
+    readonly project: Project,
+    file = path.join(project.root, '.neco', 'index.sqlite'),
+  ) {
+    const S = sqlite()
+    if (!S) throw new Error('Este Node no incluye SQLite (node:sqlite): actualiza a Node 22 o posterior para proyectos grandes.')
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    ensureIgnored(project.root)
+    let db = new S.DatabaseSync(file)
+    db.exec('create table if not exists meta (k text primary key, v text)')
+    const version = Number((db.prepare("select v from meta where k = 'schema'").get() as { v?: string } | undefined)?.v ?? 0) || 0
+    if (version !== SCHEMA_VERSION && version !== 0) {
+      db.close()
+      for (const f of [file, file + '-wal', file + '-shm']) fs.rmSync(f, { force: true })
+      db = new S.DatabaseSync(file)
+    }
+    this.db = db
+    this.db.exec(`
+      pragma busy_timeout = 5000;
+      pragma journal_mode = wal;
+      pragma synchronous = normal;
+      pragma temp_store = memory;
+      pragma cache_size = -65536;
+      pragma mmap_size = 268435456;
+      create table if not exists meta (k text primary key, v text);
+      create table if not exists issues (
+        rid integer primary key,
+        id text not null unique,
+        num integer, title text, type text, status text, priority text, assignee text, reporter text,
+        sprint text, parent text, points real, start text, due text, created text, updated text, resolved text,
+        rank real, labels text, links text, fields text, ck_done integer, ck_total integer,
+        comments integer, attachments integer, mtime real, size integer, dmtime real, file text
+      );
+      create index if not exists i_status on issues(status, rank);
+      create index if not exists i_assignee on issues(assignee);
+      create index if not exists i_sprint on issues(sprint, rank);
+      create index if not exists i_parent on issues(parent);
+      create index if not exists i_type on issues(type);
+      create index if not exists i_priority on issues(priority);
+      drop index if exists i_rank;
+      drop index if exists i_updated;
+      create index if not exists i_rank_num on issues(rank, num);
+      create index if not exists i_updated_num on issues(updated, num);
+      create index if not exists i_due on issues(due);
+      create index if not exists i_num on issues(num);
+      create table if not exists labels (rid integer not null, label text not null);
+      create index if not exists l_label on labels(label, rid);
+      create index if not exists l_rid on labels(rid);
+      create table if not exists links (rid integer not null, type text not null, target text not null);
+      create index if not exists k_target on links(target, type);
+      create index if not exists k_rid on links(rid);
+      create virtual table if not exists fts using fts5(
+        id, title, body, labels,
+        content = '', contentless_delete = 1,
+        tokenize = "unicode61 remove_diacritics 2 tokenchars '-'",
+        prefix = '2 3'
+      );
+      create table if not exists history (
+        hid integer primary key, issue text, seq integer, at text, by text, field text,
+        frm text, too text, agent text, fr text
+      );
+      create index if not exists h_at on history(at desc, hid desc);
+      create index if not exists h_issue on history(issue, at);
+      create index if not exists h_field on history(field, at);
+      create table if not exists history_files (issue text primary key, size integer);
+      insert or replace into meta values ('schema', '${SCHEMA_VERSION}');
+    `)
+    const q = (k: string, sql: string) => (this.st[k] = this.db.prepare(sql))
+    q('get', 'select * from issues where id = ?')
+    q('rid', 'select rid, mtime, size, dmtime from issues where id = ?')
+    q('insert', `insert into issues (id, num, title, type, status, priority, assignee, reporter, sprint, parent, points, start, due, created, updated, resolved,
+      rank, labels, links, fields, ck_done, ck_total, comments, attachments, mtime, size, dmtime, file)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+      on conflict(id) do update set num=excluded.num, title=excluded.title, type=excluded.type, status=excluded.status, priority=excluded.priority,
+      assignee=excluded.assignee, reporter=excluded.reporter, sprint=excluded.sprint, parent=excluded.parent, points=excluded.points, start=excluded.start,
+      due=excluded.due, created=excluded.created, updated=excluded.updated, resolved=excluded.resolved, rank=excluded.rank, labels=excluded.labels,
+      links=excluded.links, fields=excluded.fields, ck_done=excluded.ck_done, ck_total=excluded.ck_total, comments=excluded.comments,
+      attachments=excluded.attachments, mtime=excluded.mtime, size=excluded.size, dmtime=excluded.dmtime, file=excluded.file
+      returning rid`)
+    q('delLabels', 'delete from labels where rid = ?')
+    q('delLinks', 'delete from links where rid = ?')
+    q('delFts', 'delete from fts where rowid = ?')
+    q('addLabel', 'insert into labels values (?, ?)')
+    q('addLink', 'insert into links values (?, ?, ?)')
+    q('addFts', 'insert into fts (rowid, id, title, body, labels) values (?, ?, ?, ?, ?)')
+    q('delIssue', 'delete from issues where rid = ?')
+    q('histSize', 'select size from history_files where issue = ?')
+    q('histSetSize', 'insert or replace into history_files values (?, ?)')
+    q('histAdd', 'insert into history (issue, seq, at, by, field, frm, too, agent, fr) values (?,?,?,?,?,?,?,?,?)')
+    q('histDel', 'delete from history where issue = ?')
+    q('histDelFile', 'delete from history_files where issue = ?')
+    q('count', 'select count(*) n from issues')
+  }
+
+  close() {
+    try {
+      this.db.close()
+    } catch {}
+  }
+  private tx<T>(fn: () => T): T {
+    this.db.exec('begin')
+    try {
+      const r = fn()
+      this.db.exec('commit')
+      return r
+    } catch (e) {
+      this.db.exec('rollback')
+      throw e
+    }
+  }
+  /** Marca el índice como al día (lo hace el servidor mientras vigila los archivos). */
+  markFresh() {
+    this.db.prepare("insert or replace into meta values ('fresh', ?)").run(String(Date.now()))
+  }
+  /** ¿Lo ha puesto al día alguien (el servidor) hace menos de `ms`? */
+  isFresh(ms = 120_000) {
+    const v = Number((this.db.prepare("select v from meta where k = 'fresh'").get() as { v?: string } | undefined)?.v ?? 0)
+    return Date.now() - v < ms
+  }
+  /**
+   * ¿Puede usarse sin recorrer el disco? Sí si nadie ha añadido, borrado ni renombrado archivos en issues/ desde la
+   * última sincronización (lo que Necodemicon y Git hacen al escribir cambia la fecha de la carpeta).
+   */
+  unchangedOnDisk() {
+    const v = Number((this.db.prepare("select v from meta where k = 'dirmtime'").get() as { v?: string } | undefined)?.v ?? -1)
+    const now = fs.statSync(path.join(this.project.root, 'issues'), { throwIfNoEntry: false })?.mtimeMs ?? 0
+    // Solo compensa en proyectos grandes: en uno pequeño recorrer el disco cuesta milisegundos y además detecta
+    // ediciones hechas a mano en un archivo ya existente (que no cambian la fecha de la carpeta).
+    return v === now && this.count() >= 20_000
+  }
+  count() {
+    return Number((this.st.count.get() as { n: number }).n)
+  }
+
+  // ───────────── Escritura ─────────────
+  private put(i: Issue, mtime: number, size: number, dmtime: number) {
+    const num = Number(/-(\d+)$/.exec(i.id)?.[1] ?? 0)
+    const { rid } = this.st.insert.get(
+      i.id, num, i.title, i.type, i.status, i.priority, i.assignee ?? null, i.reporter ?? null, i.sprint ?? null, i.parent ?? null,
+      i.points ?? null, i.start ?? null, i.due ?? null, i.created, i.updated, i.resolved ?? null, i.rank,
+      JSON.stringify(i.labels), JSON.stringify(i.links), JSON.stringify(i.fields ?? {}), i.checklist.done, i.checklist.total,
+      i.comments, i.attachments, mtime, size, dmtime, i.file,
+    ) as { rid: number }
+    this.st.delLabels.run(rid)
+    this.st.delLinks.run(rid)
+    this.st.delFts.run(rid)
+    for (const l of new Set(i.labels.map(norm))) this.st.addLabel.run(rid, l)
+    for (const l of i.links) this.st.addLink.run(rid, l.type, l.id)
+    this.st.addFts.run(rid, i.id, i.title, i.body, i.labels.join(' '))
+  }
+  private drop(id: string) {
+    const r = this.st.rid.get(id) as { rid: number } | undefined
+    if (!r) return
+    this.st.delLabels.run(r.rid)
+    this.st.delLinks.run(r.rid)
+    this.st.delFts.run(r.rid)
+    this.st.delIssue.run(r.rid)
+    this.st.histDel.run(id)
+    this.st.histDelFile.run(id)
+  }
+
+  /** Vuelve a leer una issue concreta (tras guardarla, o porque cambió en disco). */
+  refresh(id: string) {
+    const dir = path.join(this.project.root, 'issues')
+    const file = path.join(dir, id + '.md')
+    const stat = fs.statSync(file, { throwIfNoEntry: false })
+    this.tx(() => {
+      if (!stat?.isFile()) return this.drop(id)
+      const i = this.project.readIssueFile(file, { stat })
+      if (!i) return
+      this.put(i, stat.mtimeMs, stat.size, dirMtime(path.join(dir, id)))
+      this.syncHistory(id)
+    })
+  }
+  remove(id: string) {
+    this.tx(() => this.drop(id))
+  }
+  /** Rutas cambiadas (relativas a la raíz) → issues a releer. */
+  refreshPaths(paths: string[]) {
+    const ids = new Set<string>()
+    for (const p of paths) {
+      const m = /^issues\/([A-Z][A-Z0-9]*-\d+)(?:\.md$|\/)/.exec(p.split(path.sep).join('/'))
+      if (m) ids.add(m[1])
+    }
+    for (const id of ids) this.refresh(id)
+    return ids.size
+  }
+
+  /** Historial de una issue: solo se leen las líneas añadidas desde la última vez (es un archivo que solo crece). */
+  private syncHistory(id: string) {
+    const file = path.join(this.project.root, 'issues', id, 'history.jsonl')
+    const size = fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0
+    const known = Number((this.st.histSize.get(id) as { size?: number } | undefined)?.size ?? 0)
+    if (size === known) return
+    let from = known
+    if (size < known) {
+      // Se reescribió (p. ej. un merge): se vuelve a leer entero.
+      this.st.histDel.run(id)
+      from = 0
+    }
+    if (size) {
+      const fd = fs.openSync(file, 'r')
+      const buf = Buffer.alloc(size - from)
+      fs.readSync(fd, buf, 0, buf.length, from)
+      fs.closeSync(fd)
+      const text = buf.toString('utf8')
+      const end = text.lastIndexOf('\n') + 1 // una línea a medio escribir se leerá la próxima vez
+      let seq = Date.now() * 1000
+      for (const line of text.slice(0, end).split('\n')) {
+        if (!line.trim()) continue
+        try {
+          const e = JSON.parse(line) as HistoryEntry
+          this.st.histAdd.run(id, seq++, e.at, e.by, e.field, e.from === undefined ? null : JSON.stringify(e.from), e.to === undefined ? null : JSON.stringify(e.to), e.agent ?? null, e.for ?? null)
+        } catch {}
+      }
+      this.st.histSetSize.run(id, from + Buffer.byteLength(text.slice(0, end)))
+    } else this.st.histSetSize.run(id, 0)
+  }
+
+  /**
+   * Pone el índice al día con el disco: añade, actualiza y borra solo lo que cambió.
+   * La primera vez de un proyecto grande reparte la lectura entre varios hilos.
+   */
+  async sync() {
+    const t0 = now()
+    const root = path.join(this.project.root, 'issues')
+    let entries: fs.Dirent[] = []
+    try {
+      entries = fs.readdirSync(root, { withFileTypes: true })
+    } catch {}
+    const dirs = new Set(entries.filter((e) => e.isDirectory()).map((e) => e.name))
+    const md = entries.filter((e) => e.isFile() && /^[A-Z][A-Z0-9]*-\d+\.md$/.test(e.name)).map((e) => e.name.slice(0, -3))
+    const known = new Map<string, { mtime: number; size: number; dmtime: number }>()
+    for (const r of this.db.prepare('select id, mtime, size, dmtime from issues').iterate() as Iterable<{ id: string; mtime: number; size: number; dmtime: number }>)
+      known.set(r.id, { mtime: r.mtime, size: r.size, dmtime: r.dmtime })
+    this.building = known.size === 0 && md.length > 0
+    const report = (p: Progress) => {
+      this.progress = p
+      this.onProgress?.(p)
+    }
+    // Se sabe cuántas issues hay antes de empezar (la web decide con esto si pedirlas todas o por partes).
+    this.files = md.length
+    report({ phase: 'scan', done: 0, total: md.length })
+    // 1. Qué ha cambiado
+    const changed: { id: string; mtime: number; size: number; dmtime: number }[] = []
+    let k = 0
+    for (const id of md) {
+      if (++k % 20000 === 0) {
+        report({ phase: 'scan', done: k, total: md.length })
+        await tick()
+      }
+      const stat = fs.statSync(path.join(root, id + '.md'), { throwIfNoEntry: false })
+      if (!stat) continue
+      const dm = dirs.has(id) ? dirMtime(path.join(root, id)) : 0
+      const old = known.get(id)
+      if (!old || old.mtime !== stat.mtimeMs || old.size !== stat.size || old.dmtime !== dm) changed.push({ id, mtime: stat.mtimeMs, size: stat.size, dmtime: dm })
+    }
+    const present = new Set(md)
+    const gone = [...known.keys()].filter((id) => !present.has(id))
+    // 2. Leer lo cambiado (en paralelo si es mucho)
+    const parse = async (list: typeof changed) => {
+      const total = list.length
+      const batch = 5000
+      const write = (items: { issue: Issue; mtime: number; size: number; dmtime: number }[]) =>
+        this.tx(() => {
+          for (const it of items) this.put(it.issue, it.mtime, it.size, it.dmtime)
+        })
+      if (total > 4000 && os.availableParallelism?.() > 1) {
+        const { parseInWorkers } = await import('./index-workers.js')
+        const meta = new Map(list.map((c) => [c.id, c]))
+        await parseInWorkers(this.project.root, list.map((c) => ({ id: c.id, hasDir: dirs.has(c.id) })), (items, done) => {
+          write(items.map((issue) => ({ issue, mtime: meta.get(issue.id)!.mtime, size: meta.get(issue.id)!.size, dmtime: meta.get(issue.id)!.dmtime })))
+          report({ phase: 'parse', done, total })
+        })
+        return
+      }
+      for (let s = 0; s < total; s += batch) {
+        const items = []
+        for (const c of list.slice(s, s + batch)) {
+          try {
+            const issue = this.project.readIssueFile(path.join(root, c.id + '.md'), { hasDir: dirs.has(c.id) })
+            if (issue) items.push({ issue, mtime: c.mtime, size: c.size, dmtime: c.dmtime })
+          } catch {}
+        }
+        write(items)
+        report({ phase: 'parse', done: Math.min(total, s + batch), total })
+        await tick()
+      }
+    }
+    await parse(changed)
+    if (gone.length) this.tx(() => gone.forEach((id) => this.drop(id)))
+    // 3. Historiales (solo los que crecieron)
+    const withDir = md.filter((id) => dirs.has(id))
+    for (let s = 0; s < withDir.length; s += 2000) {
+      this.tx(() => withDir.slice(s, s + 2000).forEach((id) => this.syncHistory(id)))
+      report({ phase: 'history', done: Math.min(withDir.length, s + 2000), total: withDir.length })
+      await tick()
+    }
+    if (changed.length > 1000 || gone.length > 1000) this.db.exec("insert into fts(fts) values('optimize'); pragma optimize;")
+    this.building = false
+    this.db.prepare("insert or replace into meta values ('dirmtime', ?)").run(String(fs.statSync(root, { throwIfNoEntry: false })?.mtimeMs ?? 0))
+    this.markFresh()
+    report({ phase: 'done', done: md.length, total: md.length })
+    return { changed: changed.length, removed: gone.length, total: md.length, ms: now() - t0 }
+  }
+
+  // ───────────── Lectura ─────────────
+  private lite(r: Record<string, unknown>): Lite {
+    return {
+      id: r.id as string,
+      title: r.title as string,
+      type: r.type as string,
+      status: r.status as string,
+      priority: r.priority as string,
+      assignee: (r.assignee as string) ?? undefined,
+      reporter: (r.reporter as string) ?? undefined,
+      labels: JSON.parse((r.labels as string) || '[]'),
+      sprint: (r.sprint as string) ?? undefined,
+      parent: (r.parent as string) ?? undefined,
+      points: (r.points as number) ?? undefined,
+      start: (r.start as string) ?? undefined,
+      due: (r.due as string) ?? undefined,
+      links: JSON.parse((r.links as string) || '[]'),
+      rank: r.rank as number,
+      created: r.created as string,
+      updated: r.updated as string,
+      resolved: (r.resolved as string) ?? undefined,
+      fields: JSON.parse((r.fields as string) || '{}'),
+      body: '',
+      checklist: { done: Number(r.ck_done ?? 0), total: Number(r.ck_total ?? 0) },
+      comments: Number(r.comments ?? 0),
+      attachments: Number(r.attachments ?? 0),
+      file: r.file as string,
+    }
+  }
+  get(id: string) {
+    const r = this.st.get.get(id) as Record<string, unknown> | undefined
+    return r ? this.lite(r) : undefined
+  }
+  has(id: string) {
+    return !!this.st.rid.get(id)
+  }
+  maxNum() {
+    return Number((this.db.prepare('select max(num) n from issues').get() as { n: number | null }).n ?? 0)
+  }
+  maxRank() {
+    return Number((this.db.prepare('select max(rank) n from issues').get() as { n: number | null }).n ?? 0)
+  }
+  ids(where: string, ...params: (string | number | null)[]) {
+    return (this.db.prepare(`select id from issues where ${where}`).all(...params) as { id: string }[]).map((r) => r.id)
+  }
+  lookup(ids: string[]) {
+    if (!ids.length) return []
+    const out: Lite[] = []
+    for (let s = 0; s < ids.length; s += 500) {
+      const part = ids.slice(s, s + 500)
+      const rows = this.db.prepare(`select * from issues where id in (${part.map(() => '?').join(',')})`).all(...part) as Record<string, unknown>[]
+      out.push(...rows.map((r) => this.lite(r)))
+    }
+    return this.markBlocked(out)
+  }
+  children(id: string) {
+    return (this.db.prepare('select * from issues where parent = ? order by rank').all(id) as Record<string, unknown>[]).map((r) => this.lite(r))
+  }
+  /** Issues que tienen un vínculo hacia `id`. */
+  linkingTo(id: string) {
+    return (
+      this.db.prepare('select i.*, l.type as ltype from links l join issues i on i.rid = l.rid where l.target = ?').all(id) as (Record<string, unknown> & { ltype: string })[]
+    ).map((r) => ({ type: r.ltype, issue: this.lite(r) }))
+  }
+  private openStatuses() {
+    return this.project
+      .config()
+      .statuses.filter((s) => s.category !== 'done')
+      .map((s) => s.id)
+  }
+  /** Marca las que están bloqueadas por otra issue abierta. */
+  markBlocked(list: Lite[]) {
+    if (!list.length) return list
+    const open = this.openStatuses()
+    const ids = list.map((i) => i.id)
+    const blocked = new Set<string>()
+    for (let s = 0; s < ids.length; s += 500) {
+      const part = ids.slice(s, s + 500)
+      const rows = this.db
+        .prepare(
+          `select distinct l.target t from links l join issues s on s.rid = l.rid
+           where l.type = 'blocks' and l.target in (${part.map(() => '?').join(',')}) and s.status in (${open.map(() => '?').join(',') || "''"})`,
+        )
+        .all(...part, ...open) as { t: string }[]
+      rows.forEach((r) => blocked.add(r.t))
+    }
+    for (const i of list) i.blocked = blocked.has(i.id)
+    return list
+  }
+
+  /** Traduce el lenguaje de búsqueda a SQL, con el mismo significado que el filtro de la web. */
+  compile(q: string, sprints: Sprint[] = this.project.sprints()): { where: string; params: (string | number | null)[] } {
+    const c: Config = this.project.config()
+    const terms = parseQuery((q ?? '').trim())
+    const me = this.project.agent ? this.project.human() : this.project.me()
+    const conds: string[] = []
+    const params: (string | number | null)[] = []
+    const byName = <T extends { id: string; name?: string }>(list: T[], v: string) => list.find((x) => x.id === v || norm(x.name ?? '') === norm(v))?.id ?? v
+    const multi = (v: string) =>
+      v
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    const inList = (col: string, vals: (string | number)[]) => {
+      if (!vals.length) return '0'
+      params.push(...vals)
+      return `${col} in (${vals.map(() => '?').join(',')})`
+    }
+    const cat = (k: string) => c.statuses.filter((s) => s.category === k).map((s) => s.id)
+    const open = c.statuses.filter((s) => s.category !== 'done').map((s) => s.id)
+    const active = sprints.find((s) => s.state === 'active')?.id
+    const today = new Date().toISOString().slice(0, 10)
+    const ops: Record<string, string> = { '<': '<', '>': '>', '<=': '<=', '>=': '>=', '': '=', '=': '=' }
+    const dateOf = (v: string) => {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v
+      if (v === 'today' || v === 'hoy') return today
+      const m = /^([+-]?\d+)([dwm])$/.exec(v)
+      if (!m) return null
+      const n = Number(m[1]) * (m[2] === 'w' ? 7 : m[2] === 'm' ? 30 : 1)
+      return new Date(Date.now() + n * 86400e3).toISOString().slice(0, 10)
+    }
+    const fts = (v: string) => {
+      const toks = norm(v)
+        .split(/[^\p{L}\p{N}-]+/u)
+        .filter(Boolean)
+      if (!toks.length) return '1'
+      params.push(toks.map((t) => `"${t.replace(/"/g, '')}"*`).join(' AND '))
+      const idLike = /^[a-z][a-z0-9]*-\d+$/i.test(v.trim())
+      if (idLike) params.push(v.trim().toUpperCase())
+      return `(rid in (select rowid from fts where fts match ?)${idLike ? ' or id = ?' : ''})`
+    }
+    const one = (t: Term): string => {
+      const v = t.value
+      switch (t.key) {
+        case 'text':
+          return fts(v)
+        case 'status':
+        case 'estado':
+          return inList('status', [...new Set(multi(v).flatMap((x) => (['todo', 'doing', 'done'].includes(x) && !c.statuses.some((s) => s.id === x) ? cat(x) : [byName(c.statuses, x)])))])
+        case 'type':
+        case 'tipo':
+          return inList('type', multi(v).map((x) => byName(c.types, x)))
+        case 'priority':
+        case 'prioridad':
+          return inList('priority', multi(v).map((x) => byName(c.priorities, x)))
+        case 'assignee':
+        case 'asignada': {
+          const vs = multi(v)
+          const none = vs.some((x) => x === 'none' || x === 'nadie')
+          const named = vs.filter((x) => x !== 'none' && x !== 'nadie').map((x) => (x === 'me' || x === 'yo' ? me : byName(c.members, x)))
+          return '(' + [none && 'assignee is null', named.length && inList('assignee', named)].filter(Boolean).join(' or ') + ')'
+        }
+        case 'reporter':
+          params.push(v === 'me' ? me : byName(c.members, v))
+          return 'reporter = ?'
+        case 'label':
+        case 'etiqueta':
+          return `rid in (select rid from labels where ${inList('label', multi(v).map(norm))})`
+        case 'sprint': {
+          const parts = multi(v).map((x) => {
+            if (x === 'none' || x === 'backlog') return 'sprint is null'
+            if (x === 'active' || x === 'activo') {
+              if (!active) return '0'
+              params.push(active)
+              return 'sprint = ?'
+            }
+            params.push(sprints.find((s) => s.id === x || norm(s.name) === norm(x))?.id ?? x)
+            return 'sprint = ?'
+          })
+          return '(' + (parts.join(' or ') || '0') + ')'
+        }
+        case 'epic':
+        case 'parent': {
+          const parts = multi(v).map((x) => {
+            if (x === 'none') return 'parent is null'
+            params.push(x.toUpperCase())
+            return 'parent = ?'
+          })
+          return '(' + (parts.join(' or ') || '0') + ')'
+        }
+        case 'is':
+          switch (v) {
+            case 'open':
+            case 'abierta':
+              return inList('status', open)
+            case 'done':
+            case 'hecha':
+              return inList('status', cat('done'))
+            case 'doing':
+              return inList('status', cat('doing'))
+            case 'overdue':
+            case 'vencida':
+              params.push(today)
+              return `(due is not null and due < ? and ${inList('status', open)})`
+            case 'blocked':
+            case 'bloqueada':
+              return `id in (select l.target from links l join issues s on s.rid = l.rid where l.type = 'blocks' and ${inList('s.status', open)})`
+            case 'unassigned':
+              return 'assignee is null'
+            case 'epic':
+              return inList('type', c.types.filter((x) => x.kind === 'epic').map((x) => x.id))
+            case 'estimated':
+              return 'points is not null'
+          }
+          return '0'
+        case 'due':
+        case 'start': {
+          const d = dateOf(v)
+          if (!d) return '0'
+          params.push(d)
+          return `(${t.key} is not null and ${t.key} ${ops[t.op] ?? '='} ?)`
+        }
+        case 'updated':
+        case 'created':
+        case 'resolved': {
+          const d = dateOf(v)
+          if (!d) return '0'
+          params.push(d)
+          return `(${t.key} is not null and substr(${t.key}, 1, 10) ${ops[t.op] ?? '='} ?)`
+        }
+        case 'points':
+          params.push(Number(v))
+          return `(points is not null and points ${ops[t.op] ?? '='} ?)`
+        default: {
+          const f = c.fields.find((f) => f.id === t.key || norm(f.name) === t.key)
+          if (f) {
+            params.push('$.' + JSON.stringify(f.id), norm(v))
+            return `lower(coalesce(json_extract(fields, ?), '')) = ?`
+          }
+          return fts(t.key + ' ' + v)
+        }
+      }
+    }
+    for (const t of terms) {
+      const sql = one(t)
+      conds.push(t.neg ? `not coalesce((${sql}), 0)` : sql)
+    }
+    return { where: conds.length ? conds.join(' and ') : '1', params }
+  }
+
+  private orderBy(sort = 'rank', order?: 'asc' | 'desc') {
+    const c = this.project.config()
+    const caseOf = (col: string, list: { id: string }[]) => `case ${col} ${list.map((x, k) => `when '${x.id.replace(/'/g, "''")}' then ${k}`).join(' ')} else 999 end`
+    const dir = order === 'desc' ? 'desc' : order === 'asc' ? 'asc' : undefined
+    switch (sort) {
+      case 'updated':
+      case 'created':
+      case 'resolved':
+        return `${sort} ${dir ?? 'desc'}, num desc`
+      case 'due':
+      case 'start':
+        return `${sort} is null, ${sort} ${dir ?? 'asc'}, rank`
+      case 'priority':
+        return `${caseOf('priority', c.priorities)} ${dir ?? 'asc'}, rank`
+      case 'status':
+        return `${caseOf('status', c.statuses)} ${dir ?? 'asc'}, rank`
+      case 'id':
+      case 'key':
+        return `num ${dir ?? 'desc'}`
+      case 'title':
+        return `title collate nocase ${dir ?? 'asc'}`
+      case 'points':
+        return `points is null, points ${dir ?? 'desc'}, rank`
+      case 'assignee':
+        return `assignee is null, assignee ${dir ?? 'asc'}, rank`
+      default:
+        return `rank ${dir ?? 'asc'}, num`
+    }
+  }
+
+  /** Consulta paginada: total y la página pedida. */
+  query(o: QueryOptions & { exact?: boolean } = {}) {
+    const { where, params } = this.compile(o.q ?? '')
+    const limit = Math.min(Math.max(o.limit ?? 100, 0), 5000)
+    const offset = Math.max(o.offset ?? 0, 0)
+    // Contar cientos de miles de coincidencias cuesta más que traerlas: por encima del tope basta con «10.000+».
+    const cap = o.exact ? 0 : Math.max(CAP, offset + limit + 1)
+    const n = Number(
+      (this.db.prepare(cap ? `select count(*) n from (select 1 from issues where ${where} limit ${cap})` : `select count(*) n from issues where ${where}`).get(...params) as { n: number }).n,
+    )
+    const capped = !!cap && n >= cap
+    const total = n
+    // Si coinciden muchísimas, recorrer en el orden pedido y parar al llenar la página es mucho más rápido que
+    // ordenarlas todas (SQLite no lo intuye por sí solo).
+    const sort = o.sort ?? 'rank'
+    const hint = capped && !o.order ? ({ rank: ' indexed by i_rank_num', updated: ' indexed by i_updated_num' } as Record<string, string>)[sort] ?? '' : ''
+    const rows = limit ? (this.db.prepare(`select * from issues${hint} where ${where} order by ${this.orderBy(o.sort, o.order)} limit ? offset ?`).all(...params, limit, offset) as Record<string, unknown>[]) : []
+    return { total, capped: capped || undefined, items: this.markBlocked(rows.map((r) => this.lite(r))), indexing: this.building || undefined }
+  }
+  /** Recuentos agrupados por un campo (status, assignee, sprint, type, priority, parent) para la consulta. */
+  counts(q: string, by: string, withPoints = false) {
+    const col = ({ status: 'status', assignee: 'assignee', sprint: 'sprint', type: 'type', priority: 'priority', parent: 'parent', epic: 'parent' } as Record<string, string>)[by]
+    if (!col) throw new Error('Agrupación desconocida: ' + by)
+    const { where, params } = this.compile(q)
+    // Sin puntos, el recuento sale solo del índice del campo (no lee las filas).
+    const extra = col === 'parent' ? ' and parent is not null' : ''
+    const rows = this.db.prepare(`select ${col} k, count(*) n${withPoints ? ', sum(coalesce(points, 0)) p' : ''} from issues where ${where}${extra} group by ${col}`).all(...params) as {
+      k: string | null
+      n: number
+      p?: number
+    }[]
+    return Object.fromEntries(rows.map((r) => [r.k ?? '', { count: Number(r.n), points: Number(r.p ?? 0) }]))
+  }
+
+  /** Actividad reciente de todas las issues (lo más nuevo primero). */
+  activity(limit = 200, issue?: string) {
+    const rows = (
+      issue
+        ? this.db.prepare('select * from history where issue = ? order by at desc, hid desc limit ?').all(issue, limit)
+        : this.db.prepare('select * from history order by at desc, hid desc limit ?').all(limit)
+    ) as Record<string, unknown>[]
+    return rows.map((r) => {
+      const e: HistoryEntry = { at: r.at as string, by: r.by as string, field: r.field as string, issue: r.issue as string }
+      if (r.frm !== null) e.from = JSON.parse(r.frm as string)
+      if (r.too !== null) e.to = JSON.parse(r.too as string)
+      if (r.agent) e.agent = r.agent as string
+      if (r.fr) e.for = r.fr as string
+      return e
+    })
+  }
+  /** Cambios de un campo desde una fecha (para reconstruir el pasado en los informes). */
+  changesSince(field: string, since: string) {
+    return (this.db.prepare('select issue, at, frm, too from history where field = ? and at >= ? order by at').all(field, since) as { issue: string; at: string; frm: string | null; too: string | null }[]).map((r) => ({
+      issue: r.issue,
+      at: r.at,
+      from: r.frm === null ? undefined : JSON.parse(r.frm),
+      to: r.too === null ? undefined : JSON.parse(r.too),
+    }))
+  }
+}
+
+const tick = () => new Promise<void>((r) => setImmediate(r))
+/** Fecha de modificación más reciente de la carpeta de una issue y sus subcarpetas (comentarios, adjuntos). */
+function dirMtime(dir: string) {
+  let m = 0
+  for (const d of [dir, path.join(dir, 'comments'), path.join(dir, 'attachments')]) {
+    const s = fs.statSync(d, { throwIfNoEntry: false })
+    if (s && s.mtimeMs > m) m = s.mtimeMs
+  }
+  return m
+}
+/** .neco/ guarda datos locales de este equipo (índice, credenciales): nunca debe ir al repositorio. */
+export function ensureIgnored(root: string) {
+  const f = path.join(root, '.gitignore')
+  try {
+    const cur = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : ''
+    if (!/^\/?\.neco\/?$/m.test(cur)) fs.writeFileSync(f, cur + (cur && !cur.endsWith('\n') ? '\n' : '') + '.neco/\n')
+  } catch {}
+}

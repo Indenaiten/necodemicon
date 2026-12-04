@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, attachmentUrl, upload } from './api'
 import { rankBetween } from './card'
+import { useIssueOptions } from './data'
 import { beginDrag, indexAt } from './dnd'
 import { CommitList } from './gitlog'
 import { fileMarkdown } from './views/Files'
@@ -449,7 +450,7 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
                   label="Añadir etiqueta"
                   className="icon-button tiny"
                   multi
-                  options={[...new Set([...config.labels.map((l) => l.id), ...P.issues.flatMap((i) => i.labels)])].map((l) => ({
+                  options={[...new Set([...config.labels.map((l) => l.id), ...(P.large ? [...P.byId.values()] : P.issues).flatMap((i) => i.labels)])].map((l) => ({
                     value: l,
                     label: l,
                     icon: <span className="dot" style={{ background: L.label.get(l)?.color ?? '#8590a2' }} />,
@@ -694,18 +695,20 @@ function MiniRow({
 }
 
 function ParentPicker({ issue, onChange }: { issue: Issue; onChange: (v: string) => void }) {
-  const { issues, byId } = useProject()
+  const { byId, config } = useProject()
   const L = useLookups()
+  const subtasks = config.types.filter((t) => t.kind === 'subtask').map((t) => t.id)
+  const found = useIssueOptions(subtasks.length ? `-type:${subtasks.join(',')}` : '', issue.id)
   const options: Option[] = [
     { value: '', label: 'Ninguno' },
-    ...issues
+    ...found.issues
       .filter((i) => i.id !== issue.id && (L.isSubtask(issue) ? !L.isSubtask(i) : L.isEpic(i) || !L.isSubtask(i)))
       .sort((a, b) => Number(L.isEpic(b)) - Number(L.isEpic(a)))
       .map((i) => ({ value: i.id, label: i.id + ' ' + i.title, icon: <TypeIcon id={i.type} size={14} />, group: L.isEpic(i) ? 'Épicas' : 'Issues' })),
   ]
   const p = issue.parent ? byId.get(issue.parent) : undefined
   return (
-    <PickerButton label="Cambiar padre" options={options} value={issue.parent ?? ''} onChange={onChange} width={340}>
+    <PickerButton label="Cambiar padre" options={options} value={issue.parent ?? ''} onChange={onChange} width={340} onQuery={found.onQuery}>
       {p ? (
         <>
           <TypeIcon id={p.type} size={14} /> <span className="ellipsis">{p.title}</span>
@@ -782,7 +785,7 @@ function LinkForm({
   onAdd: (l: { type: 'blocks' | 'relates' | 'duplicates'; id: string }) => void
   onDone: () => void
 }) {
-  const { issues } = useProject()
+  const found = useIssueOptions('', issue.id)
   const [type, setType] = useState<'blocks' | 'relates' | 'duplicates'>('relates')
   return (
     <div className="link-form">
@@ -795,7 +798,8 @@ function LinkForm({
         label="Elegir issue a vincular"
         className="btn btn-sm"
         width={360}
-        options={issues.filter((i) => i.id !== issue.id).map((i) => ({ value: i.id, label: i.id + ' ' + i.title, icon: <TypeIcon id={i.type} size={14} /> }))}
+        options={found.issues.map((i) => ({ value: i.id, label: i.id + ' ' + i.title, icon: <TypeIcon id={i.type} size={14} /> }))}
+        onQuery={found.onQuery}
         value={undefined}
         onChange={(v) => (onAdd({ type, id: v }), onDone())}
       >

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useIssueOptions } from './data'
 import { I } from './icons'
 import { useLookups, useProject, useRouter, useToast } from './state'
 import { Avatar, LabelChip, MarkdownEditor, MemberName, Modal, PickerButton, PriorityIcon, StatusPill, TypeIcon, useOptions } from './ui'
@@ -52,7 +53,9 @@ export function CreateIssue({ defaults, onClose }: { defaults: CreateDefaults; o
     if (another) setD((x) => ({ ...x, title: '', body: templates.find((t) => t.slug === x.template)?.body ?? '' }))
     else onClose()
   }
-  const parents = issues.filter((i) => (isSub ? !L.isSubtask(i) : L.isEpic(i)))
+  const subtasks = config.types.filter((t) => t.kind === 'subtask').map((t) => t.id)
+  const found = useIssueOptions(isSub ? (subtasks.length ? `-type:${subtasks.join(',')}` : '') : 'is:epic')
+  const parents = found.issues.filter((i) => (isSub ? !L.isSubtask(i) : L.isEpic(i)))
   return (
     <Modal
       title="Crear issue"
@@ -142,6 +145,7 @@ export function CreateIssue({ defaults, onClose }: { defaults: CreateDefaults; o
                 ...parents.map((i) => ({ value: i.id, label: i.id + ' ' + i.title, icon: <TypeIcon id={i.type} size={14} /> })),
               ]}
               value={d.parent ?? ''}
+              onQuery={found.onQuery}
               onChange={(v) => set({ parent: v || undefined })}
             >
               <I.layers size={15} /> {d.parent ? d.parent : isSub ? 'Padre (obligatorio)' : 'Épica'}
@@ -164,7 +168,7 @@ export function CreateIssue({ defaults, onClose }: { defaults: CreateDefaults; o
             label="Etiquetas"
             className="field-button boxed"
             multi
-            options={[...new Set([...config.labels.map((l) => l.id), ...issues.flatMap((i) => i.labels)])].map((l) => ({ value: l, label: l }))}
+            options={[...new Set([...config.labels.map((l) => l.id), ...(P.large ? [...P.byId.values()] : issues).flatMap((i) => i.labels)])].map((l) => ({ value: l, label: l }))}
             value={d.labels}
             onChange={(v) => set({ labels: d.labels!.includes(v) ? d.labels!.filter((x) => x !== v) : [...d.labels!, v] })}
             create={(q) => set({ labels: [...d.labels!, q.toLowerCase().replace(/\s+/g, '-')] })}

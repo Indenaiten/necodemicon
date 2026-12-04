@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
+import { useCounts, useIssues, useWindowed } from '../data'
 import { FilterBar, sortIssues, useFilter } from '../filters'
 import { I } from '../icons'
 import { fmtDate, relTime, today, useLocalStorage, useLookups, useParam, useProject } from '../state'
@@ -53,9 +54,18 @@ export function Issues() {
     () => ({ priorityOrder: new Map(config.priorities.map((p, i) => [p.id, i])), statusOrder: new Map(config.statuses.map((s, i) => [s.id, i])) }),
     [config],
   )
-  const list = useMemo(() => sortIssues(issues.filter(test), sort.key, sort.dir, ctx), [issues, test, sort, ctx])
+  // Proyecto grande: el servidor filtra, ordena y pagina (agrupar = ordenar por ese campo).
+  const serverSort = (k: string) => (['updated', 'created', 'priority', 'status', 'id', 'due', 'title', 'points', 'assignee'].includes(k) ? k : 'rank')
+  const remote = useIssues(q, {
+    sort: group !== 'none' && ['status', 'priority', 'assignee'].includes(group) ? group : serverSort(sort.key),
+    order: sort.dir === 1 ? 'asc' : 'desc',
+    pageSize: 300,
+    enabled: P.large,
+  })
+  const groupCounts = useCounts(q, (['status', 'assignee', 'type', 'priority', 'sprint', 'parent'].includes(group) ? group : 'status') as 'status', P.large && group !== 'none')
+  const list = useMemo(() => (P.large ? remote.items : sortIssues(issues.filter(test), sort.key, sort.dir, ctx)), [P.large, remote.items, issues, test, sort, ctx])
   const groups = useMemo(() => {
-    if (group === 'none') return [{ key: '', title: '', list }]
+    if (group === 'none') return [{ key: '', title: '', list, total: list.length }]
     const m = new Map<string, Issue[]>()
     const k = (i: Issue) => String((i as Record<string, unknown>)[group] ?? '')
     for (const i of list) m.set(k(i), [...(m.get(k(i)) ?? []), i])
@@ -80,8 +90,22 @@ export function Issues() {
                     : 'Sin épica'
                   : v
     const order = (v: string) => (group === 'status' ? (ctx.statusOrder.get(v) ?? 99) : group === 'priority' ? (ctx.priorityOrder.get(v) ?? 99) : v ? 0 : 1)
-    return [...m].sort((a, b) => order(a[0]) - order(b[0]) || a[0].localeCompare(b[0])).map(([key, l]) => ({ key, title: title(key) ?? key, list: l }))
-  }, [group, list, L, sprints, byId, ctx])
+    return [...m]
+      .sort((a, b) => order(a[0]) - order(b[0]) || a[0].localeCompare(b[0]))
+      .map(([key, l]) => ({ key, title: title(key) ?? key, list: l, total: P.large ? (groupCounts[key]?.count ?? l.length) : l.length }))
+  }, [group, list, L, sprints, byId, ctx, P.large, groupCounts])
+  // Filas planas (cabeceras de grupo + issues) para pintar solo las visibles
+  const rows = useMemo(
+    () => groups.flatMap((g) => [...(group !== 'none' ? [{ kind: 'group' as const, g }] : []), ...g.list.map((i) => ({ kind: 'issue' as const, i }))]),
+    [groups, group],
+  )
+  const bodyRef = useRef<HTMLTableSectionElement>(null)
+  const win = useWindowed(rows.length, bodyRef)
+  // Al acercarse al final, la siguiente página
+  useEffect(() => {
+    if (P.large && remote.hasMore && !remote.loading && win.end >= rows.length - 40) void remote.more()
+  }, [P.large, remote, win.end, rows.length])
+  const totalShown = P.large ? remote.total : list.length
 
   const allChecked = list.length > 0 && list.every((i) => checked.includes(i.id))
   const bulkApply = async (field: string, v: string) => {
@@ -222,8 +246,12 @@ export function Issues() {
       <div className="view-head">
         <div>
           <h1>Issues</h1>
-          <p className="view-sub">
-            {list.length} de {issues.length} issues
+          <p className="view-sub" aria-live="polite">
+            {P.large
+              ? remote.loading
+                ? 'Buscando…'
+                : `${P.large ? remote.label : totalShown.toLocaleString('es')} issues${q ? ' coinciden' : ''}`
+              : `${list.length} de ${issues.length} issues`}
           </p>
         </div>
         <div className="view-actions">
@@ -247,7 +275,7 @@ export function Issues() {
           </button>
         </div>
       </div>
-      <FilterBar q={q} setQ={setQ} count={list.length} />
+      <FilterBar q={q} setQ={setQ} count={totalShown} />
       {checked.length > 0 && (
         <div className="bulk-bar" role="toolbar" aria-label="Acciones en bloque">
           <strong>{checked.length} seleccionadas</strong>
@@ -276,7 +304,7 @@ export function Issues() {
           </button>
         </div>
       )}
-      {!list.length ? (
+      {!list.length && !(P.large && remote.loading) ? (
         <Empty icon={<I.search size={28} />} title="Ninguna issue coincide">
           {q && (
             <button type="button" className="btn" onClick={() => setQ(null)}>
@@ -307,35 +335,45 @@ export function Issues() {
                 ))}
               </tr>
             </thead>
-            {groups.map((g) => (
-              <tbody key={g.key || 'all'}>
-                {group !== 'none' && (
-                  <tr className="group-row">
+            <tbody ref={bodyRef}>
+              {win.padTop > 0 && (
+                <tr aria-hidden style={{ height: win.padTop }}>
+                  <td colSpan={cols.length + 1} />
+                </tr>
+              )}
+              {rows.slice(win.start, win.end).map((r) =>
+                r.kind === 'group' ? (
+                  <tr key={'g:' + r.g.key} className="group-row">
                     <td colSpan={cols.length + 1}>
-                      {g.title} <span className="count">{g.list.length}</span>
+                      {r.g.title} <span className="count">{r.g.total}</span>
                     </td>
                   </tr>
-                )}
-                {g.list.map((i) => (
-                  <tr key={i.id} className={selected === i.id ? 'selected' : ''} onClick={() => setSelected(i.id, false)}>
+                ) : (
+                  <tr key={r.i.id} className={selected === r.i.id ? 'selected' : ''} onClick={() => setSelected(r.i.id, false)}>
                     <td className="check-col" onClick={(e) => e.stopPropagation()}>
                       <input
                         type="checkbox"
-                        aria-label={'Seleccionar ' + i.id}
-                        checked={checked.includes(i.id)}
-                        onChange={() => setChecked(checked.includes(i.id) ? checked.filter((x) => x !== i.id) : [...checked, i.id])}
+                        aria-label={'Seleccionar ' + r.i.id}
+                        checked={checked.includes(r.i.id)}
+                        onChange={() => setChecked(checked.includes(r.i.id) ? checked.filter((x) => x !== r.i.id) : [...checked, r.i.id])}
                       />
                     </td>
                     {cols.map((c) => (
                       <td key={c} className={'col-' + c}>
-                        {cell(i, c)}
+                        {cell(r.i, c)}
                       </td>
                     ))}
                   </tr>
-                ))}
-              </tbody>
-            ))}
+                ),
+              )}
+              {win.padBottom > 0 && (
+                <tr aria-hidden style={{ height: win.padBottom }}>
+                  <td colSpan={cols.length + 1} />
+                </tr>
+              )}
+            </tbody>
           </table>
+          {P.large && remote.hasMore && <div className="list-more muted small">{remote.loading ? 'Cargando…' : `${list.length.toLocaleString('es')} de ${remote.label}`}</div>}
         </div>
       )}
       {colsEl && (

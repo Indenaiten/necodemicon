@@ -9,13 +9,17 @@ import { createDemo } from './demo.js'
 import { gitAction, gitLog, gitStatus } from './git.js'
 import { serveMcp } from './mcp.js'
 import { mcpConfig, skillMarkdown, skillZip } from './skill.js'
-import { matcher } from './query.js'
 import * as R from './resolve.js'
 import { register, scan, summaries, unregister } from './registry.js'
 import { createServer } from './server.js'
 import { initProject, isProject, Project } from './store.js'
 import type { Issue } from './types.js'
 
+// node:sqlite avisa de que es experimental en cada arranque: no aporta nada a quien usa la terminal.
+{
+  const emit = process.emitWarning.bind(process)
+  process.emitWarning = ((w: string | Error, ...a: unknown[]) => (String((w as Error)?.message ?? w).includes('SQLite') ? undefined : (emit as (...x: unknown[]) => void)(w, ...a))) as typeof process.emitWarning
+}
 const HOME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const VERSION: string = (() => {
   try {
@@ -133,19 +137,12 @@ function table(rows: Record<string, string>[], empty = 'Sin resultados.') {
   console.log(c.dim(keys.map((k, n) => pad(k, w[n])).join('  ')))
   for (const r of rows) console.log(keys.map((k, n) => pad(r[k], w[n])).join('  ').trimEnd())
 }
-function query(q: string) {
-  const p = project()
-  const all = p.issues()
-  const m = matcher(q, { config: p.config(), me: p.me(), sprints: p.sprints(), issues: all })
-  const cat = new Map(p.config().statuses.map((s, n) => [s.id, n]))
-  return all.filter(m).sort((a, b) => (cat.get(a.status) ?? 0) - (cat.get(b.status) ?? 0) || a.rank - b.rank)
-}
 function list(q: string, empty?: string) {
-  const rows = query(q)
-  if (flags.json) return console.log(JSON.stringify(rows, null, 2))
-  const n = Number(flag('limit') ?? 0)
-  table((n ? rows.slice(0, n) : rows).map(row), empty)
-  if (n && rows.length > n) console.log(c.dim(`… y ${rows.length - n} más (usa --limit)`))
+  const n = Number(flag('limit') ?? (flags.json ? 1000 : 200))
+  const r = project().search(q, { sort: flag('sort') ?? 'status', limit: n, offset: Number(flag('offset') ?? 0) })
+  if (flags.json) return console.log(JSON.stringify(r.items, null, 2))
+  table(r.items.map(row), empty)
+  if (r.total > r.items.length) console.log(c.dim(`… ${r.items.length} de ${r.total}${r.capped ? '+' : ''} (usa --limit, --offset o afina la búsqueda)`))
 }
 
 // ───────────── Servidor ─────────────
@@ -344,36 +341,37 @@ const commands: Record<string, Cmd> = {
     run: async () => {
       const p = project()
       const cfg = p.config()
-      const all = p.issues()
       const cat = (s: string) => cfg.statuses.find((x) => x.id === s)?.category
-      const open = all.filter((i) => cat(i.status) !== 'done')
-      console.log(`${c.bold(cfg.name)} ${c.dim(`(${cfg.key}) · ${all.length} issues, ${open.length} abiertas`)}`)
+      const byStatus = p.countBy('', 'status')
+      const total = Object.values(byStatus).reduce((n, x) => n + x.count, 0)
+      const openN = Object.entries(byStatus).reduce((n, [k, x]) => n + (cat(k) !== 'done' ? x.count : 0), 0)
+      console.log(`${c.bold(cfg.name)} ${c.dim(`(${cfg.key}) · ${total} issues, ${openN} abiertas`)}`)
       const sp = p.sprints().find((s) => s.state === 'active')
       if (sp) {
-        const si = all.filter((i) => i.sprint === sp.id)
-        const done = si.filter((i) => cat(i.status) === 'done').length
+        const sc = p.countBy('sprint:' + sp.id, 'status')
+        const siN = Object.values(sc).reduce((n, x) => n + x.count, 0)
+        const done = Object.entries(sc).reduce((n, [k, x]) => n + (cat(k) === 'done' ? x.count : 0), 0)
         const bar = 20
-        const fill = si.length ? Math.round((done / si.length) * bar) : 0
+        const fill = siN ? Math.round((done / siN) * bar) : 0
         const left = sp.end ? Math.ceil((new Date(sp.end).getTime() - Date.now()) / 86400000) : undefined
         console.log(
           `\n${c.bold(/sprint/i.test(sp.name) ? sp.name : 'Sprint ' + sp.name)}${sp.end ? c.dim(` · hasta ${sp.end}` + (left !== undefined ? (left >= 0 ? `, quedan ${left} d` : c.red(`, terminó hace ${-left} d`)) : '')) : ''}`,
         )
-        console.log(`  ${c.green('█'.repeat(fill))}${c.dim('░'.repeat(bar - fill))} ${done}/${si.length} hechas`)
+        console.log(`  ${c.green('█'.repeat(fill))}${c.dim('░'.repeat(bar - fill))} ${done}/${siN} hechas`)
         for (const s of cfg.statuses) {
-          const n = si.filter((i) => i.status === s.id).length
+          const n = sc[s.id]?.count ?? 0
           if (n) process.stdout.write('  ' + hex(s.color, `${s.name} ${n}`))
         }
         console.log()
       } else console.log(c.dim('\nSin sprint activo.'))
-      const mine = open.filter((i) => i.assignee === p.me())
+      const mine = p.search('assignee:me is:open', { sort: 'status', limit: 10 })
       console.log(`\n${c.bold('Tu trabajo')} ${c.dim(`(${p.me()})`)}`)
-      table(mine.slice(0, 10).map(row), 'No tienes nada asignado. Coge algo con: neco start ID')
-      if (mine.length > 10) console.log(c.dim(`… y ${mine.length - 10} más: neco mine`))
-      const today = new Date().toISOString().slice(0, 10)
-      const late = open.filter((i) => i.due && i.due < today)
-      if (late.length) {
-        console.log(`\n${c.red(c.bold('Vencidas'))}`)
-        table(late.map(row))
+      table(mine.items.map(row), 'No tienes nada asignado. Coge algo con: neco start ID')
+      if (mine.total > 10) console.log(c.dim(`… y ${mine.capped ? 'muchas' : mine.total - 10} más: neco mine`))
+      const late = p.search('is:overdue', { sort: 'due', limit: 10 })
+      if (late.total) {
+        console.log(`\n${c.red(c.bold('Vencidas'))}${late.total > 10 ? c.dim(` (${late.total}${late.capped ? '+' : ''}; las 10 más antiguas)`) : ''}`)
+        table(late.items.map(row))
       }
       const g = await gitStatus(p.root)
       if (g.repo) {
@@ -437,7 +435,7 @@ const commands: Record<string, Cmd> = {
           .join(c.dim(' · ')),
       )
       if (i.labels.length) console.log(c.dim('Etiquetas: ') + i.labels.join(', '))
-      if (i.parent) console.log(c.dim('Padre: ') + i.parent + ' ' + (p.issues().find((x) => x.id === i.parent)?.title ?? ''))
+      if (i.parent) console.log(c.dim('Padre: ') + i.parent + ' ' + (p.exists(i.parent) ? p.issue(i.parent).title : ''))
       for (const l of i.links) console.log(c.dim(`${l.type}: `) + l.id)
       if (i.body.trim()) console.log('\n' + i.body.trim())
       if (d.attachments.length) console.log('\n' + c.dim('Adjuntos: ') + d.attachments.map((a) => a.name).join(', '))
@@ -540,7 +538,7 @@ const commands: Record<string, Cmd> = {
             nombre: x.name,
             estado: x.state === 'active' ? c.green('activo') : x.state === 'planned' ? 'planificado' : c.dim('cerrado'),
             fechas: x.start && x.end ? `${x.start} → ${x.end}` : '',
-            issues: String(p.issues().filter((i) => i.sprint === x.id).length),
+            issues: String(p.search('sprint:' + x.id, { limit: 0 }).total),
           })),
           'Sin sprints. Crea uno con: neco sprint new "Sprint 1"',
         )
@@ -561,9 +559,8 @@ const commands: Record<string, Cmd> = {
       }
       const sp = args[0] ? p.sprint(sprintOf(args[0])) : (p.sprints().find((s) => s.state === 'active') ?? die('No hay sprint activo. Planifícalo en el Backlog de la web.'))
       console.log(`${c.bold(sp.name)} ${c.dim([sp.start && sp.end && `${sp.start} → ${sp.end}`, sp.goal].filter(Boolean).join(' · '))}`)
-      const si = p.issues().filter((i) => i.sprint === sp.id)
       for (const s of cfg.statuses) {
-        const items = si.filter((i) => i.status === s.id).sort((a, b) => a.rank - b.rank)
+        const items = p.search(`sprint:${sp.id} status:${s.id}`, { limit: 500 }).items
         if (!items.length) continue
         console.log('\n' + hex(s.color, c.bold(`${s.name.toUpperCase()} (${items.length})`)))
         for (const i of items) {
@@ -838,6 +835,18 @@ try {
       die(`Comando desconocido: «${args[0]}».${near.length ? ' ¿Querías decir ' + near.map((k) => c.bold(k)).join(' o ') + '?' : ''} Mira «neco help».`)
     }
     const cmd = name || 'open'
+    // Los comandos de consulta usan el índice: si nadie lo mantiene al día, se pone al día ahora (solo lo que cambió).
+    if (!flags.help && ['status', 'ls', 'mine', 'sprint', 'show', 'log', 'activity'].includes(cmd) && findRoot()) {
+      let shown = false
+      await project().ready({
+        onProgress: (pr) => {
+          if (pr.phase === 'done' || !process.stderr.isTTY || pr.total < 5000) return
+          shown = true
+          process.stderr.write(`\r${c.dim(`Indexando ${pr.phase === 'scan' ? 'archivos' : pr.phase === 'parse' ? 'issues' : 'historial'}: ${pr.done} de ${pr.total}…`)}   `)
+        },
+      })
+      if (shown) process.stderr.write('\r' + ' '.repeat(60) + '\r')
+    }
     if (flags.help) usage(cmd === 'open' && !name ? undefined : cmd)
     else await commands[cmd].run()
   }

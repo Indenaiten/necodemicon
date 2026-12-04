@@ -92,9 +92,14 @@ export const Card = memo(function Card({
 
 /** Conjunto de issues bloqueadas por otras abiertas. */
 export function useBlocked() {
-  const { issues } = useProject()
+  const { issues, large, byId } = useProject()
   const L = useLookups()
   const set = new Set<string>()
+  // En proyectos grandes lo calcula el servidor (marca «blocked» en cada issue que envía).
+  if (large) {
+    for (const i of byId.values()) if ((i as Issue & { blocked?: boolean }).blocked) set.add(i.id)
+    return set
+  }
   for (const i of issues) if (L.category(i.status) !== 'done') for (const l of i.links) if (l.type === 'blocks') set.add(l.id)
   return set
 }

@@ -79,23 +79,42 @@ type ProjectState = {
   create: (input: Partial<Issue> & { title: string; template?: string }) => Promise<Issue | undefined>
   run: <T>(fn: () => Promise<T>, ok?: string) => Promise<T | undefined>
   version: number
+  /**
+   * Proyecto grande: la web no carga todas las issues. `issues` queda vacío y cada vista pide lo suyo con
+   * `query` (o el hook useIssues); `byId` es una caché con lo ya visto.
+   */
+  large: boolean
+  count?: number
+  indexing?: { phase: string; done: number; total: number }
+  query: (q: string, o?: { sort?: string; order?: 'asc' | 'desc'; limit?: number; offset?: number }) => Promise<{ total: number; capped?: boolean; items: Issue[] }>
+  counts: (q: string, by: string) => Promise<Record<string, { count: number; points: number }>>
+  lookup: (ids: string[]) => Promise<Issue[]>
 }
 const ProjectCtx = createContext<ProjectState | null>(null)
 export const useProject = () => useContext(ProjectCtx)!
 
 export function ProjectProvider({ children, onMissing }: { children: ReactNode; onMissing: () => void }) {
-  const [state, setState] = useState<Omit<ProjectState, 'byId' | 'reload' | 'reloadGit' | 'patch' | 'create' | 'run'> | null>(null)
+  type Base = Omit<ProjectState, 'byId' | 'reload' | 'reloadGit' | 'patch' | 'create' | 'run' | 'query' | 'counts' | 'lookup'>
+  const [state, setState] = useState<Base | null>(null)
   const { toast } = useToast()
   const busy = useRef(0)
+  // Caché de issues vistas (modo grande)
+  const cache = useRef(new Map<string, Issue>())
+  const [cacheVer, setCacheVer] = useState(0)
+  const remember = useCallback((items: Issue[]) => {
+    if (!items.length) return
+    for (const i of items) cache.current.set(i.id, i)
+    setCacheVer((v) => v + 1)
+  }, [])
   const load = useCallback(async () => {
     try {
-      const [p, issues, sprints, templates] = await Promise.all([
-        api<{ root: string; config: Config; me: string; user: string }>('project'),
-        api<Issue[]>('issues'),
+      const [p, sprints, templates] = await Promise.all([
+        api<{ root: string; config: Config; me: string; user: string; count?: number; large?: boolean; indexing?: Base['indexing'] }>('project'),
         api<Sprint[]>('sprints'),
         api<Template[]>('templates'),
       ])
-      setState((s) => ({ ...p, issues, sprints, templates, git: s?.git ?? null, version: (s?.version ?? 0) + 1 }))
+      const issues = p.large ? [] : await api<Issue[]>('issues')
+      setState((s) => ({ ...p, large: !!p.large, issues, sprints, templates, git: s?.git ?? null, version: (s?.version ?? 0) + 1 }))
     } catch (e) {
       if ((e as { status?: number }).status === 409) onMissing()
       else toast((e as Error).message, 'error')
@@ -123,6 +142,11 @@ export function ProjectProvider({ children, onMissing }: { children: ReactNode; 
       }, 150)
     })
     es.addEventListener('project', () => location.assign('/board'))
+    es.addEventListener('index', (ev) => {
+      const pr = JSON.parse((ev as MessageEvent).data) as { phase: string; done: number; total: number }
+      setState((s) => (s ? { ...s, indexing: pr.phase === 'done' ? undefined : pr } : s))
+      if (pr.phase === 'done') void load()
+    })
     return () => es.close()
   }, [load, reloadGit])
 
@@ -147,23 +171,50 @@ export function ProjectProvider({ children, onMissing }: { children: ReactNode; 
   const patch = useCallback(
     async (id: string, p: Partial<Issue>) => {
       setState((s) => (s ? { ...s, issues: s.issues.map((i) => (i.id === id ? { ...i, ...p } : i)) } : s))
-      return run(() => api<Issue>('issues/' + id, 'PATCH', p))
+      const cur = cache.current.get(id)
+      if (cur) remember([{ ...cur, ...p }])
+      const r = await run(() => api<Issue>('issues/' + id, 'PATCH', p))
+      if (r) remember([r])
+      return r
     },
-    [run],
+    [run, remember],
+  )
+  const query = useCallback(
+    async (q: string, o: { sort?: string; order?: 'asc' | 'desc'; limit?: number; offset?: number } = {}) => {
+      const sp = new URLSearchParams({ q, limit: String(o.limit ?? 100), offset: String(o.offset ?? 0) })
+      if (o.sort) sp.set('sort', o.sort)
+      if (o.order) sp.set('order', o.order)
+      const r = await api<{ total: number; items: Issue[] }>('issues?' + sp)
+      remember(r.items)
+      return r
+    },
+    [remember],
+  )
+  const counts = useCallback((q: string, by: string) => api<Record<string, { count: number; points: number }>>(`issues/_counts?q=${encodeURIComponent(q)}&by=${by}`), [])
+  const lookup = useCallback(
+    async (ids: string[]) => {
+      const missing = [...new Set(ids)].filter((id) => id && !cache.current.has(id))
+      if (missing.length) remember(await api<Issue[]>('issues/_lookup?ids=' + encodeURIComponent(missing.join(','))))
+      return ids.map((id) => cache.current.get(id)).filter((x): x is Issue => !!x)
+    },
+    [remember],
   )
   const create = useCallback((input: Partial<Issue> & { title: string; template?: string }) => run(() => api<Issue>('issues', 'POST', input)), [run])
   const value = useMemo<ProjectState | null>(
     () =>
       state && {
         ...state,
-        byId: new Map(state.issues.map((i) => [i.id, i])),
+        byId: state.large ? new Map(cache.current) : new Map(state.issues.map((i) => [i.id, i])),
         reload: load,
         reloadGit,
         patch,
         create,
         run,
+        query,
+        counts,
+        lookup,
       },
-    [state, load, reloadGit, patch, create, run],
+    [state, load, reloadGit, patch, create, run, query, counts, lookup, cacheVer], // eslint-disable-line react-hooks/exhaustive-deps
   )
   if (!value)
     return (

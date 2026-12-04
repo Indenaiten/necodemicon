@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import { useCounts, useIssues } from '../data'
 import { I } from '../icons'
 import { useLocalStorage, useLookups, useParam, useProject } from '../state'
 import { Avatar, Empty, StatusPill, TypeIcon } from '../ui'
@@ -10,12 +11,21 @@ const fromDay = (n: number) => new Date(n * DAY).toISOString().slice(0, 10)
 
 export function Roadmap({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
   const P = useProject()
-  const { issues, config } = P
+  const { config } = P
   const L = useLookups()
   const [, setSelected] = useParam('selected')
   const [zoom, setZoom] = useLocalStorage<'week' | 'month' | 'quarter'>('neco-roadmap-zoom', 'month')
   const [expanded, setExpanded] = useLocalStorage<string[]>('neco-roadmap-open', [])
   const [showDone, setShowDone] = useLocalStorage('neco-roadmap-done', true)
+  // Proyecto grande: épicas e hijas de las desplegadas, del servidor; el progreso, de los recuentos.
+  const epicScope = useIssues(`is:epic${showDone ? '' : ' is:open'}`, { pageSize: 1000, enabled: P.large })
+  const kidScope = useIssues(`epic:${expanded.join(',')}`, { pageSize: 2000, enabled: P.large && expanded.length > 0 })
+  const kidsAll = useCounts('', 'parent', P.large)
+  const kidsDone = useCounts('is:done', 'parent', P.large)
+  const issues = useMemo(
+    () => (P.large ? [...epicScope.items, ...(expanded.length ? kidScope.items : [])] : P.issues),
+    [P.large, P.issues, epicScope.items, kidScope.items, expanded.length],
+  )
   const epics = issues.filter((i) => L.isEpic(i) && (showDone || L.category(i.status) !== 'done'))
   const pxPerDay = zoom === 'week' ? 28 : zoom === 'month' ? 9 : 3.5
   const todayN = toDay(new Date().toISOString().slice(0, 10))
@@ -98,7 +108,9 @@ export function Roadmap({ onCreate }: { onCreate: (d: Partial<Issue>) => void })
     const s = live?.ds ?? toDay(i.start ?? i.due!)
     const e = live?.de ?? toDay(i.due ?? i.start!)
     const kids = issues.filter((c) => c.parent === i.id)
-    const pct = kids.length ? kids.filter((c) => L.category(c.status) === 'done').length / kids.length : L.category(i.status) === 'done' ? 1 : 0
+    const kn = P.large ? (kidsAll[i.id]?.count ?? 0) : kids.length
+    const kd = P.large ? (kidsDone[i.id]?.count ?? 0) : kids.filter((c) => L.category(c.status) === 'done').length
+    const pct = kn ? kd / kn : L.category(i.status) === 'done' ? 1 : 0
     const color = L.type.get(i.type)?.color ?? '#2f6fed'
     return (
       <div
@@ -155,13 +167,14 @@ export function Roadmap({ onCreate }: { onCreate: (d: Partial<Issue>) => void })
             {epics.map((e) => {
               const open = expanded.includes(e.id)
               const kids = issues.filter((c) => c.parent === e.id)
+              const hasKids = P.large ? (kidsAll[e.id]?.count ?? 0) > 0 : kids.length > 0
               return (
                 <div key={e.id}>
                   <div className="rm-name">
                     <button
                       type="button"
                       className="icon-button tiny"
-                      disabled={!kids.length}
+                      disabled={!hasKids}
                       aria-expanded={open}
                       aria-label={open ? 'Contraer' : 'Expandir'}
                       onClick={() => setExpanded(open ? expanded.filter((x) => x !== e.id) : [...expanded, e.id])}

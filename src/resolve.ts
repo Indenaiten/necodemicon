@@ -19,7 +19,7 @@ export function issueId(p: Project, raw: string | number | undefined) {
   if (raw === undefined || raw === '') return fail(400, `Falta el identificador de la issue (por ejemplo ${p.config().key}-12, o solo 12).`)
   const r = String(raw).trim()
   const id = /^\d+$/.test(r) ? `${p.config().key}-${r}` : r.toUpperCase()
-  if (!p.issues().some((i) => i.id === id)) fail(404, `No existe la issue ${id}.`)
+  if (!/^[A-Z][A-Z0-9]*-\d+$/.test(id) || !p.exists(id)) fail(404, `No existe la issue ${id}.`)
   return id
 }
 

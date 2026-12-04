@@ -9,8 +9,9 @@ import type { Issue } from '../../src/types'
 /** Filtro compartido por tablero, backlog y lista: se guarda en la URL (?q=). */
 export function useFilter() {
   const [q, setQ] = useParam('q')
-  const { config, me, sprints, issues } = useProject()
-  const test = useMemo(() => matcher(q, { config, me, sprints, issues }), [q, config, me, sprints, issues])
+  const { config, me, sprints, issues, large } = useProject()
+  // En proyectos grandes filtra el servidor (cada vista le pasa la consulta): aquí todo pasa.
+  const test = useMemo(() => (large ? () => true : matcher(q, { config, me, sprints, issues })), [q, config, me, sprints, issues, large])
   return { q, setQ, test }
 }
 

@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import { rankBetween, useBlocked } from '../card'
+import { useCounts, useIssues } from '../data'
 import { beginDrag, indexAt } from '../dnd'
 import { FilterBar, useFilter } from '../filters'
 import { I } from '../icons'
@@ -12,7 +13,7 @@ import type { Issue, Sprint } from '../../../src/types'
 
 export function Backlog({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
   const P = useProject()
-  const { issues, sprints, patch, run, byId } = P
+  const { sprints, patch, run, byId } = P
   const L = useLookups()
   const { q, setQ, test } = useFilter()
   const [selected, setSelected] = useParam('selected')
@@ -24,6 +25,17 @@ export function Backlog({ onCreate }: { onCreate: (d: Partial<Issue>) => void })
   const [confirm, confirmNode] = useConfirm()
   const blocked = useBlocked()
   const open = sprints.filter((s) => s.state !== 'closed')
+  // Proyecto grande: sprints abiertos enteros (son acotados), backlog por páginas y épicas aparte.
+  const fq = P.large ? q : ''
+  const inSprints = useIssues(`-is:epic sprint:${open.map((s) => s.id).join(',') || 'none'} ${fq}`.trim(), { pageSize: 3000, enabled: P.large && open.length > 0 })
+  const loose = useIssues(`-is:epic is:open ${open.map((s) => '-sprint:' + s.id).join(' ')} ${fq}`.trim(), { pageSize: 300, enabled: P.large })
+  const epicScope = useIssues('is:epic is:open', { pageSize: 500, enabled: P.large })
+  const kidsAll = useCounts('', 'parent', P.large)
+  const kidsDone = useCounts('is:done', 'parent', P.large)
+  const issues = useMemo(
+    () => (P.large ? [...(open.length ? inSprints.items : []), ...loose.items, ...epicScope.items] : P.issues),
+    [P.large, P.issues, inSprints.items, loose.items, epicScope.items, open.length],
+  )
   const shown = useMemo(() => issues.filter((i) => !L.isEpic(i) && test(i)), [issues, test, L])
   const sections = [
     ...open.map((s) => ({ key: s.id, sprint: s, list: shown.filter((i) => i.sprint === s.id) })),
@@ -126,8 +138,9 @@ export function Backlog({ onCreate }: { onCreate: (d: Partial<Issue>) => void })
               Todas las issues
             </button>
             {epics.map((e) => {
-              const kids = issues.filter((i) => i.parent === e.id)
-              const done = kids.filter((i) => L.category(i.status) === 'done').length
+              const kids = P.large ? [] : issues.filter((i) => i.parent === e.id)
+              const kidsN = P.large ? (kidsAll[e.id]?.count ?? 0) : kids.length
+              const done = P.large ? (kidsDone[e.id]?.count ?? 0) : kids.filter((i) => L.category(i.status) === 'done').length
               const on = hasTerm(q, 'epic', e.id)
               return (
                 <div key={e.id} data-epic={e.id} className={'epic-item' + (on ? ' on' : '') + (overEpic === e.id ? ' drop' : '')} style={{ '--c': L.type.get(e.type)?.color } as React.CSSProperties}>
@@ -139,7 +152,7 @@ export function Backlog({ onCreate }: { onCreate: (d: Partial<Issue>) => void })
                     <span className="epic-bar" />
                     <span className="epic-title">{e.title}</span>
                   </button>
-                  <Progress done={done} total={kids.length} compact />
+                  <Progress done={done} total={kidsN} compact />
                   <button type="button" className="link small" onClick={() => setSelected(e.id, false)}>
                     Detalles
                   </button>
@@ -240,6 +253,11 @@ export function Backlog({ onCreate }: { onCreate: (d: Partial<Issue>) => void })
                       </div>
                     ))}
                     {over?.key === key && over.index >= list.filter((i) => i.id !== drag).length && <div className="drop-line" />}
+                    {!sprint && P.large && loose.hasMore && (
+                      <button type="button" className="col-add" onClick={() => void loose.more()}>
+                        Cargar más ({loose.capped ? 'quedan muchas' : `${(loose.total - loose.items.length).toLocaleString('es')} restantes`})
+                      </button>
+                    )}
                     <QuickCreate sprint={sprint?.id} />
                   </div>
                 )}

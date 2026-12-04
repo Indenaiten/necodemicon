@@ -30,9 +30,28 @@ export function recentProjects(): { path: string; name: string; opened: string }
 const remember = (p: Project) => register(p.root, { opened: true, name: p.config().name })
 
 /** Servidor local: API JSON, eventos de cambios (SSE) y la interfaz web. */
+/** A partir de cuántas issues la web deja de cargarlas todas y pide solo lo que muestra. */
+export const LARGE = Number(process.env.NECO_LARGE ?? 3000)
+
 export function createServer(o: { root?: string; assets?: string } = {}) {
   let project: Project | undefined = o.root && isProject(o.root) ? new Project(o.root) : undefined
   if (project) remember(project)
+  /** Abre el índice del proyecto y lo pone al día en segundo plano (avisando del progreso). */
+  const index = (p: Project) => {
+    const ix = p.useIndex()
+    if (!ix) {
+      console.warn('Aviso: este Node no incluye SQLite (node:sqlite). Funciona igual, pero con proyectos grandes será lento: usa Node 22 o posterior.')
+      return
+    }
+    ix.onProgress = (pr) => broadcast('index', pr)
+    void ix
+      .sync()
+      .then((r) => {
+        ix.markFresh()
+        if (r.changed || r.removed) broadcast('change', ['issues/'])
+      })
+      .catch((e) => console.error('Índice:', (e as Error).message))
+  }
   const assets = o.assets ?? fileURLToPath(new URL('./web/', import.meta.url))
   const clients = new Set<http.ServerResponse>()
   let watcher: fs.FSWatcher | undefined
@@ -54,8 +73,12 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
         changed.add(name)
         clearTimeout(pending)
         pending = setTimeout(() => {
-          broadcast('change', [...changed])
+          const list = [...changed]
           changed.clear()
+          try {
+            project?.index?.refreshPaths(list)
+          } catch {}
+          broadcast('change', list)
         }, 120)
       })
       watcher.on('error', () => {})
@@ -64,11 +87,17 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
     }
   }
   watch()
+  if (project) index(project)
+  // Mientras el servidor vigila, el índice está al día: el CLI y el MCP pueden usarlo sin volver a recorrer el disco.
+  const fresh = setInterval(() => project?.index?.markFresh(), 30_000)
+  fresh.unref()
   const open = (dir: string, create?: { name?: string; key?: string }) => {
     const root = path.resolve(dir)
     if (create) initProject(root, create)
+    project?.index?.close()
     project = new Project(root)
     remember(project)
+    index(project)
     watch()
     broadcast('project', { root })
     return project
@@ -211,13 +240,38 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
         }
 
         const p = need()
-        if (a === 'project' && m === 'GET') return send(200, { root: p.root, config: p.config(), me: p.me(), user: p.user })
+        if (a === 'project' && m === 'GET') {
+          const count = p.index ? Math.max(p.index.count(), p.index.files) : undefined
+          return send(200, {
+            root: p.root,
+            config: p.config(),
+            me: p.me(),
+            user: p.user,
+            count,
+            large: !!p.index && (count ?? 0) > LARGE,
+            indexing: p.index?.building ? p.index.progress : undefined,
+          })
+        }
         if (a === 'config' && m === 'PUT') {
           const { config, renames } = await body()
           return send(200, p.saveConfig(config, renames))
         }
         if (a === 'issues') {
-          if (!b && m === 'GET') return send(200, p.issues())
+          if (!b && m === 'GET') {
+            const sp = url.searchParams
+            // Consulta paginada (índice): ?q=&sort=&order=&limit=&offset=
+            if (p.index && (sp.has('q') || sp.has('limit') || sp.has('offset') || sp.has('sort')))
+              return send(200, p.index.query({ q: sp.get('q') ?? '', sort: sp.get('sort') ?? undefined, order: (sp.get('order') as 'asc' | 'desc') ?? undefined, limit: Number(sp.get('limit') ?? 100), offset: Number(sp.get('offset') ?? 0) }))
+            return send(200, p.issues())
+          }
+          if (b === '_counts' && m === 'GET') {
+            if (!p.index) fail(501, 'Sin índice.')
+            return send(200, p.index!.counts(url.searchParams.get('q') ?? '', url.searchParams.get('by') ?? 'status', url.searchParams.has('points')))
+          }
+          if (b === '_lookup' && m === 'GET') {
+            const ids = (url.searchParams.get('ids') ?? '').split(',').map((x) => x.trim().toUpperCase()).filter(Boolean).slice(0, 2000)
+            return send(200, p.index ? p.index.lookup(ids) : p.issues().filter((i) => ids.includes(i.id)))
+          }
           if (!b && m === 'POST') return send(201, p.create(await body()))
           if (b && !c && m === 'GET') return send(200, p.detail(b))
           if (b && !c && m === 'PATCH') return send(200, p.update(b, await body()))

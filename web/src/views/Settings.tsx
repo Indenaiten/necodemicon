@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import { applyAppearance, modeKey, storedMode } from '../appearance'
+import { useCounts } from '../data'
 import { beginDrag, indexAt } from '../dnd'
 import { AppearanceFields, fitImage, pickFile } from '../appearance-editor'
 import { I, PriorityGlyph, priorityIcons, TypeGlyph, typeIcons } from '../icons'
@@ -78,7 +79,11 @@ export function Settings({ tab }: { tab: string }) {
       setRenames({})
     }
   }
-  const usedBy = (field: 'status' | 'type' | 'priority', id: string) => P.issues.filter((i) => i[field] === id).length
+  const byStatus = useCounts('', 'status', P.large)
+  const byType = useCounts('', 'type', P.large)
+  const byPriority = useCounts('', 'priority', P.large)
+  const usedBy = (field: 'status' | 'type' | 'priority', id: string) =>
+    P.large ? ({ status: byStatus, type: byType, priority: byPriority }[field][id]?.count ?? 0) : P.issues.filter((i) => i[field] === id).length
   const listEditor = current !== 'templates' && current !== 'git' && current !== 'ai'
   return (
     <div className="view settings-view">
@@ -286,7 +291,7 @@ export function Settings({ tab }: { tab: string }) {
                   <>
                     <input type="color" value={l.color} onChange={(e) => set({ color: e.target.value })} aria-label="Color" />
                     <input className="grow" value={l.id} onChange={(e) => set({ id: slugify(e.target.value) || l.id })} aria-label="Etiqueta" />
-                    <span className="muted small">{P.issues.filter((i) => i.labels.includes(l.id)).length} issues</span>
+                    {!P.large && <span className="muted small">{P.issues.filter((i) => i.labels.includes(l.id)).length} issues</span>}
                   </>
                 )}
               />

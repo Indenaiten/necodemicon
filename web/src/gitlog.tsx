@@ -42,6 +42,10 @@ export function CommitList({ issue, compact = false }: { issue?: string; compact
   useEffect(() => {
     void load().catch(() => setList([]))
   }, [load, head])
+  // Proyecto grande: trae los títulos de las issues que aparecen en los commits
+  useEffect(() => {
+    if (P.large && list) void P.lookup([...new Set(list.flatMap((c) => c.issues))].slice(0, 500))
+  }, [P.large, list, P.lookup]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!list) return <div className="spinner small" />
   if (!P.git?.repo) return <Empty icon={<I.git size={28} />} title="Sin Git">Esta carpeta no está en un repositorio Git: pulsa Sync para crearlo.</Empty>

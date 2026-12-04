@@ -88,27 +88,35 @@ export async function summaries(): Promise<Summary[]> {
         const p = new Project(e.path)
         const c = p.config()
         const cat = (s: string) => c.statuses.find((x) => x.id === s)?.category
-        const all = p.issues()
-        const open = all.filter((i) => cat(i.status) !== 'done')
-        const today = new Date().toISOString().slice(0, 10)
-        const sp = p.sprints().find((s) => s.state === 'active')
-        const si = sp ? all.filter((i) => i.sprint === sp.id) : []
+        // Con el índice (si este Node lo tiene) no se leen todas las issues; si nunca se indexó, se indexa ahora.
+        const ix = p.useIndex()
+        if (ix && (ix.count() === 0 || !ix.isFresh(10 * 60_000))) await ix.sync()
         const g = await gitStatus(p.root).catch(() => null)
-        if (c.name !== e.name) register(e.path, { name: c.name })
-        return {
-          ...e,
-          name: c.name,
-          key: c.key,
-          description: c.description,
-          appearance: c.appearance,
-          issues: all.length,
-          open: open.length,
-          mine: open.filter((i) => i.assignee === p.me()).length,
-          overdue: open.filter((i) => i.due && i.due < today).length,
-          inProgress: all.filter((i) => cat(i.status) === 'doing').length,
-          sprint: sp ? { name: sp.name, done: si.filter((i) => cat(i.status) === 'done').length, total: si.length, end: sp.end } : undefined,
-          updated: all.reduce((m, i) => (i.updated > m ? i.updated : m), ''),
-          git: g?.repo ? { branch: g.branch, changes: g.changes.length, ahead: g.ahead, behind: g.behind, remote: !!g.remote } : null,
+        try {
+          const byStatus = p.countBy('', 'status')
+          const sum = (f: (k: string) => boolean) => Object.entries(byStatus).reduce((n, [k, x]) => n + (f(k) ? x.count : 0), 0)
+          const sp = p.sprints().find((s) => s.state === 'active')
+          const sc = sp ? p.countBy('sprint:' + sp.id, 'status') : {}
+          const scN = (f: (k: string) => boolean) => Object.entries(sc).reduce((n, [k, x]) => n + (f(k) ? x.count : 0), 0)
+          const last = p.search('', { sort: 'updated', limit: 1 }).items[0]
+          if (c.name !== e.name) register(e.path, { name: c.name })
+          return {
+            ...e,
+            name: c.name,
+            key: c.key,
+            description: c.description,
+            appearance: c.appearance,
+            issues: sum(() => true),
+            open: sum((k) => cat(k) !== 'done'),
+            mine: p.search('assignee:me is:open', { limit: 0 }).total,
+            overdue: p.search('is:overdue', { limit: 0 }).total,
+            inProgress: sum((k) => cat(k) === 'doing'),
+            sprint: sp ? { name: sp.name, done: scN((k) => cat(k) === 'done'), total: scN(() => true), end: sp.end } : undefined,
+            updated: last?.updated ?? '',
+            git: g?.repo ? { branch: g.branch, changes: g.changes.length, ahead: g.ahead, behind: g.behind, remote: !!g.remote } : null,
+          }
+        } finally {
+          ix?.close()
         }
       } catch (err) {
         return { ...e, error: (err as Error).message }

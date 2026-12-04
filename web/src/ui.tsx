@@ -202,6 +202,7 @@ export function Picker({
   placeholder = 'Buscar…',
   create,
   width = 260,
+  onQuery,
 }: {
   anchor: HTMLElement | null
   options: Option[]
@@ -212,11 +213,14 @@ export function Picker({
   placeholder?: string
   create?: (q: string) => void
   width?: number
+  /** Búsqueda en el servidor: las opciones ya llegan filtradas. */
+  onQuery?: (q: string) => void
 }) {
   const [q, setQ] = useState('')
   const [active, setActive] = useState(0)
   const n = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-  const list = options.filter((o) => n(o.label + ' ' + o.value + ' ' + (o.hint ?? '')).includes(n(q)))
+  useEffect(() => onQuery?.(q), [q, onQuery])
+  const list = onQuery ? options : options.filter((o) => n(o.label + ' ' + o.value + ' ' + (o.hint ?? '')).includes(n(q)))
   const selected = (v: string) => (Array.isArray(value) ? value.includes(v) : value === v)
   const canCreate = create && q.trim() && !options.some((o) => n(o.label) === n(q.trim()))
   const total = list.length + (canCreate ? 1 : 0)
@@ -475,7 +479,9 @@ function rewriteSrc(html: string) {
 }
 
 export function Markdown({ text, onToggleTask, empty }: { text: string; onToggleTask?: (index: number, checked: boolean) => void; empty?: ReactNode }) {
-  const { byId } = useProject()
+  const { byId, large, config } = useProject()
+  // En proyectos grandes no están todas en memoria: se enlaza cualquier clave del proyecto.
+  const known = (id: string) => byId.has(id) || (large && id.startsWith(config.key + '-'))
   const html = useMemo(() => {
     const raw = marked.parse(text ?? '', { async: false }) as string
     const clean = DOMPurify.sanitize(embedMedia(rewriteSrc(raw)), { ADD_ATTR: ['target', 'controls', 'preload'], ADD_TAGS: ['video', 'audio'] })
@@ -484,10 +490,10 @@ export function Markdown({ text, onToggleTask, empty }: { text: string; onToggle
       tag
         ? tag
         : txt.replace(ISSUE_REF, (all: string, pre: string, id: string) =>
-            byId.has(id) ? `${pre}<a href="/issue/${id}" data-issue="${id}" class="issue-ref">${id}</a>` : all,
+            known(id) ? `${pre}<a href="/issue/${id}" data-issue="${id}" class="issue-ref">${id}</a>` : all,
           ),
     )
-  }, [text, byId])
+  }, [text, byId, large, config.key])  // eslint-disable-line react-hooks/exhaustive-deps
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const boxes = ref.current?.querySelectorAll<HTMLInputElement>('input[type=checkbox]') ?? []

@@ -4,6 +4,8 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { parse, stringify } from 'yaml'
 import { defaultConfig, fail, keyFrom, normalizeConfig, slug, validateConfig } from './config.js'
+import { IssueIndex, sqlite } from './indexdb.js'
+import { matcher } from './query.js'
 import type { Attachment, Comment, Config, HistoryEntry, Issue, IssueDetail, Link, Sprint, Template } from './types.js'
 
 /*
@@ -22,12 +24,124 @@ import type { Attachment, Comment, Config, HistoryEntry, Issue, IssueDetail, Lin
 export const CONFIG_FILE = 'necodemicon.yaml'
 const FM = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/
 
+/**
+ * Lector rápido del YAML que escribe Necodemicon (claves con escalares, listas, listas de mapas planos y un nivel de
+ * mapa). Es ~10 veces más rápido que el lector completo, lo que importa al indexar cientos de miles de issues.
+ * Ante cualquier construcción que no reconozca devuelve undefined y se usa el lector YAML completo.
+ */
+export function fastYaml(src: string): Record<string, unknown> | undefined {
+  const scalar = (raw: string): unknown => {
+    let v = raw.trim()
+    if (v === '') return null
+    const q = v[0]
+    if (q === '"') {
+      const m = /^"((?:[^"\\]|\\.)*)"\s*(#.*)?$/.exec(v)
+      if (!m) throw 0
+      try {
+        return JSON.parse('"' + m[1].replace(/\\'/g, "'") + '"')
+      } catch {
+        throw 0
+      }
+    }
+    if (q === "'") {
+      const m = /^'((?:[^']|'')*)'\s*(#.*)?$/.exec(v)
+      if (!m) throw 0
+      return m[1].replace(/''/g, "'")
+    }
+    if ('&*!|>{%@`'.includes(q)) throw 0
+    if (q === '[') {
+      const m = /^\[(.*)\]\s*(#.*)?$/.exec(v)
+      if (!m || /[[\]{}"']/.test(m[1])) throw 0
+      return m[1].trim() === '' ? [] : m[1].split(',').map((x) => scalar(x))
+    }
+    const c = v.indexOf(' #')
+    if (c >= 0) v = v.slice(0, c).trimEnd()
+    if (v.includes(': ') || v.endsWith(':') || v.startsWith('- ') || v === '-') throw 0
+    if (v === 'null' || v === '~' || v === 'Null' || v === 'NULL') return null
+    if (v === 'true' || v === 'True' || v === 'TRUE') return true
+    if (v === 'false' || v === 'False' || v === 'FALSE') return false
+    if (/^[-+]?(0|[1-9][0-9]*)$/.test(v)) return Number(v)
+    if (/^[-+]?(\.[0-9]+|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?$/.test(v)) return Number(v)
+    if (/^(0o[0-7]+|0x[0-9a-fA-F]+|[-+]?\.(inf|Inf|INF)|\.(nan|NaN|NAN))$/.test(v)) throw 0
+    return v
+  }
+  try {
+    const out: Record<string, unknown> = {}
+    const lines = src.split(/\r?\n/)
+    let i = 0
+    const keyRe = /^([A-Za-z_][\w-]*):(?:\s+(.*))?$/
+    while (i < lines.length) {
+      const line = lines[i]
+      if (!line.trim() || line.trimStart().startsWith('#')) {
+        i++
+        continue
+      }
+      const m = keyRe.exec(line)
+      if (!m) return undefined
+      const [, key, rest] = m
+      i++
+      if (rest !== undefined && rest.trim() !== '' && !rest.trim().startsWith('#')) {
+        out[key] = scalar(rest)
+        continue
+      }
+      // Bloque: lista («  - …») o mapa («  clave: …»)
+      const block: string[] = []
+      while (i < lines.length && (lines[i].startsWith(' ') || lines[i].trim() === '')) block.push(lines[i++])
+      while (block.length && !block[block.length - 1].trim()) block.pop()
+      if (!block.length) {
+        out[key] = null
+        continue
+      }
+      if (/^\s+- /.test(block[0]) || /^\s+-$/.test(block[0])) {
+        const ind = block[0].indexOf('-')
+        const items: unknown[] = []
+        for (let k = 0; k < block.length; k++) {
+          const b = block[k]
+          if (!b.trim()) continue
+          if (b.indexOf('-') !== ind || b[ind + 1] !== ' ') return undefined
+          const body = b.slice(ind + 2)
+          const km = /^([A-Za-z_][\w-]*):(?:\s+(.*))?$/.exec(body)
+          if (!km) {
+            items.push(scalar(body))
+            continue
+          }
+          // Mapa plano dentro de la lista
+          const obj: Record<string, unknown> = {}
+          if (km[2] === undefined || km[2].trim() === '') return undefined
+          obj[km[1]] = scalar(km[2])
+          while (k + 1 < block.length && block[k + 1].startsWith(' '.repeat(ind + 2)) && !block[k + 1].slice(ind + 2).startsWith(' ')) {
+            const sm = /^([A-Za-z_][\w-]*):\s+(.*)$/.exec(block[++k].slice(ind + 2))
+            if (!sm) return undefined
+            obj[sm[1]] = scalar(sm[2])
+          }
+          items.push(obj)
+        }
+        out[key] = items
+      } else {
+        const ind = block[0].length - block[0].trimStart().length
+        const obj: Record<string, unknown> = {}
+        for (const b of block) {
+          if (!b.trim()) continue
+          if (b.length - b.trimStart().length !== ind) return undefined
+          const sm = /^([^\s:#][^:]*?):\s+(.*)$/.exec(b.slice(ind))
+          if (!sm || /^["'[{]/.test(sm[1])) return undefined
+          obj[sm[1]] = scalar(sm[2])
+        }
+        out[key] = obj
+      }
+    }
+    return out
+  } catch {
+    return undefined
+  }
+}
+
 export function readFrontmatter(text: string) {
   const m = FM.exec(text)
   if (!m) return { meta: {} as Record<string, unknown>, body: text }
   let meta: Record<string, unknown> = {}
   try {
-    meta = (parse(m[1]) as Record<string, unknown>) ?? {}
+    meta = fastYaml(m[1]) ?? (parse(m[1]) as Record<string, unknown>) ?? {}
   } catch (e) {
     fail(422, 'Frontmatter YAML inválido: ' + (e as Error).message)
   }
@@ -179,6 +293,81 @@ export class Project {
   user: string
   private configCache?: { mtime: number; config: Config }
   private issueCache = new Map<string, { mtime: number; issue: Issue }>()
+  /** Índice SQLite (proyectos grandes): si está, las búsquedas y recuentos no leen todos los archivos. */
+  index?: IssueIndex
+  /** Abre (o crea) el índice local si este Node tiene SQLite. Devuelve undefined si no. */
+  useIndex() {
+    if (this.index) return this.index
+    if (!sqlite()) return undefined
+    try {
+      this.index = new IssueIndex(this)
+    } catch {
+      this.index = undefined
+    }
+    return this.index
+  }
+  /** Prepara el proyecto para consultar: abre el índice y, si nadie lo mantiene al día, lo sincroniza (solo lo que cambió). */
+  async ready(o: { onProgress?: (p: import('./indexdb.js').Progress) => void } = {}) {
+    const ix = this.useIndex()
+    if (ix && !ix.isFresh() && !ix.unchangedOnDisk()) {
+      ix.onProgress = o.onProgress
+      await ix.sync()
+    }
+    return this
+  }
+  /** Busca con el lenguaje de búsqueda (índice si lo hay; si no, en memoria). */
+  search(q = '', o: { sort?: string; order?: 'asc' | 'desc'; limit?: number; offset?: number } = {}): { total: number; capped?: boolean; items: Issue[] } {
+    if (this.index) return this.index.query({ q, ...o }) as { total: number; capped?: boolean; items: Issue[] }
+    const all = this.issues()
+    const c = this.config()
+    const test = matcher(q, { config: c, me: this.agent ? this.human() : this.me(), sprints: this.sprints(), issues: all })
+    const list = all.filter(test)
+    const pos = (arr: { id: string }[], id: string) => {
+      const k = arr.findIndex((x) => x.id === id)
+      return k < 0 ? 999 : k
+    }
+    const num = (i: Issue) => Number(i.id.split('-')[1])
+    const desc = o.order === 'desc'
+    const by: Record<string, (a: Issue, b: Issue) => number> = {
+      updated: (a, b) => b.updated.localeCompare(a.updated),
+      created: (a, b) => b.created.localeCompare(a.created),
+      priority: (a, b) => pos(c.priorities, a.priority) - pos(c.priorities, b.priority) || a.rank - b.rank,
+      status: (a, b) => pos(c.statuses, a.status) - pos(c.statuses, b.status) || a.rank - b.rank,
+      id: (a, b) => num(b) - num(a),
+      due: (a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.rank - b.rank,
+      title: (a, b) => a.title.localeCompare(b.title),
+      rank: (a, b) => a.rank - b.rank,
+    }
+    const cmp = by[o.sort ?? 'rank'] ?? by.rank
+    list.sort(desc && o.sort !== 'updated' && o.sort !== 'created' && o.sort !== 'id' ? (a, b) => cmp(b, a) : cmp)
+    const offset = o.offset ?? 0
+    return { total: list.length, items: list.slice(offset, offset + (o.limit ?? list.length)) }
+  }
+  /** Recuentos agrupados por un campo para una búsqueda. */
+  countBy(q: string, by: 'status' | 'assignee' | 'sprint' | 'type' | 'priority' | 'parent'): Record<string, { count: number; points: number }> {
+    if (this.index) return this.index.counts(q, by)
+    const out: Record<string, { count: number; points: number }> = {}
+    for (const i of this.search(q).items) {
+      const k = (i[by] as string | undefined) ?? ''
+      out[k] ??= { count: 0, points: 0 }
+      out[k].count++
+      out[k].points += i.points ?? 0
+    }
+    return out
+  }
+  /** ¿Existe la issue? (sin leer todas) */
+  exists(id: string) {
+    try {
+      return fs.existsSync(this.issueFile(id))
+    } catch {
+      return false
+    }
+  }
+  /** Issues que cumplen campo = valor (con el índice, sin leer todos los archivos). */
+  private where(field: 'status' | 'sprint' | 'parent', value: string): Issue[] {
+    if (this.index) return this.index.lookup(this.index.ids(`${field} = ?`, value)) as Issue[]
+    return this.issues().filter((i) => i[field] === value)
+  }
 
   constructor(root: string, user?: string) {
     this.root = path.resolve(root)
@@ -230,7 +419,7 @@ export class Project {
     // Estados eliminados: las issues que los usen se mueven al que se indique.
     const removed = prev.statuses.filter((s) => !c.statuses.some((n) => n.id === s.id))
     for (const s of removed) {
-      const using = this.issues().filter((i) => i.status === s.id)
+      const using = this.where('status', s.id)
       if (!using.length) continue
       const target = renames.statuses?.[s.id]
       if (!target || !c.statuses.some((n) => n.id === target)) fail(409, `El estado «${s.name}» tiene ${using.length} issues: elige a qué estado moverlas.`)
@@ -319,8 +508,15 @@ export class Project {
   private issueDir(id: string) {
     return this.p('issues', this.checkId(id))
   }
-  private parseIssue(file: string): Issue | undefined {
-    const stat = fs.statSync(file, { throwIfNoEntry: false })
+  /**
+   * Lee el archivo de una issue. `hasDir: false` evita mirar su carpeta (comentarios y adjuntos) cuando ya se sabe que no
+   * existe: con cientos de miles de issues, esos accesos al disco son lo que más cuesta.
+   */
+  readIssueFile(file: string, o: { hasDir?: boolean; stat?: fs.Stats } = {}): Issue | undefined {
+    return this.parseIssue(file, { ...o, noCache: true })
+  }
+  private parseIssue(file: string, o: { hasDir?: boolean; stat?: fs.Stats; noCache?: boolean } = {}): Issue | undefined {
+    const stat = o.stat ?? fs.statSync(file, { throwIfNoEntry: false })
     if (!stat?.isFile()) return
     const cached = this.issueCache.get(file)
     if (cached && cached.mtime === stat.mtimeMs) return cached.issue
@@ -329,6 +525,7 @@ export class Project {
     const c = this.config()
     const dir = path.join(path.dirname(file), id)
     const count = (sub: string) => {
+      if (o.hasDir === false) return 0
       try {
         return fs.readdirSync(path.join(dir, sub)).filter((f) => !f.startsWith('.')).length
       } catch {
@@ -366,7 +563,7 @@ export class Project {
       attachments: count('attachments'),
       file: path.relative(this.root, file).split(path.sep).join('/'),
     }
-    this.issueCache.set(file, { mtime: stat.mtimeMs, issue })
+    if (!o.noCache) this.issueCache.set(file, { mtime: stat.mtimeMs, issue })
     return issue
   }
   issues(): Issue[] {
@@ -387,9 +584,10 @@ export class Project {
   issue(id: string) {
     return this.parseIssue(this.issueFile(id)) ?? fail(404, 'No existe la issue ' + id + '.')
   }
-  nextId() {
+  nextId(skip = 0) {
     const key = this.config().key
-    let max = 0
+    if (this.index) return key + '-' + (this.index.maxNum() + 1 + skip)
+    let max = skip
     const dir = this.p('issues')
     if (fs.existsSync(dir))
       for (const f of fs.readdirSync(dir)) {
@@ -486,6 +684,7 @@ export class Project {
     fs.writeFileSync(tmp, writeFrontmatter(meta, issue.body))
     fs.renameSync(tmp, file)
     this.issueCache.delete(file)
+    this.index?.refresh(issue.id)
     return this.issue(issue.id)
   }
 
@@ -513,6 +712,13 @@ export class Project {
   }
   /** Actividad reciente de todo el proyecto (issues y sprints). */
   activity(limit = 200): HistoryEntry[] {
+    if (this.index) {
+      const sprints = this.sprintHistory().map((e, n) => ({ ...e, n }))
+      return [...this.index.activity(limit).map((e, n) => ({ ...e, n: -n })), ...sprints]
+        .sort((a, b) => b.at.localeCompare(a.at) || b.n - a.n)
+        .slice(0, limit)
+        .map(({ n: _, ...e }) => e)
+    }
     const out: (HistoryEntry & { n: number })[] = []
     const dir = this.p('issues')
     if (fs.existsSync(dir))
@@ -542,9 +748,9 @@ export class Project {
     }
     if (type?.kind === 'subtask' && !draft.parent) fail(400, 'Una subtarea necesita una issue padre.')
     this.validate(draft)
-    const ranks = this.issues().map((i) => i.rank)
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const id = this.nextId()
+    const maxRank = this.index ? this.index.maxRank() : this.issues().reduce((m, i) => Math.max(m, i.rank), 0)
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const id = this.nextId(attempt)
       const file = this.issueFile(id)
       try {
         fs.writeFileSync(file, '', { flag: 'wx' }) // reserva el id
@@ -568,7 +774,7 @@ export class Project {
         start: draft.start,
         due: draft.due,
         links: draft.links ?? [],
-        rank: input.rank ?? (ranks.length ? Math.max(...ranks) + 1000 : 1000),
+        rank: input.rank ?? maxRank + 1000,
         created: at,
         updated: at,
         resolved: status.category === 'done' ? at : undefined,
@@ -638,39 +844,48 @@ export class Project {
   remove(id: string) {
     this.issue(id)
     // Las hijas y vínculos que apuntan a esta issue se limpian.
-    for (const i of this.issues()) {
+    const related = this.index
+      ? [...this.index.children(id), ...this.index.linkingTo(id).map((l) => l.issue)]
+      : this.issues().filter((i) => i.parent === id || i.links.some((l) => l.id === id))
+    for (const r of new Map(related.map((i) => [i.id, i])).values()) {
+      const i = this.issue(r.id)
       if (i.parent === id) this.update(i.id, { parent: undefined })
-      if (i.links.some((l) => l.id === id)) this.update(i.id, { links: i.links.filter((l) => l.id !== id) })
+      if (i.links.some((l) => l.id === id)) this.update(i.id, { links: this.issue(i.id).links.filter((l) => l.id !== id) })
     }
     fs.rmSync(this.issueFile(id), { force: true })
     fs.rmSync(this.issueDir(id), { recursive: true, force: true })
     this.issueCache.delete(this.issueFile(id))
+    this.index?.remove(id)
     return { id }
   }
 
   detail(id: string): IssueDetail {
     const issue = this.issue(id)
-    const all = this.issues()
-    const byId = new Map(all.map((i) => [i.id, i]))
+    const inverse = (t: string) => (t === 'blocks' ? 'blocked-by' : t === 'duplicates' ? 'duplicated-by' : 'relates')
     const linked: IssueDetail['linked'] = []
-    for (const l of issue.links) {
-      const t = byId.get(l.id)
-      if (t) linked.push({ type: l.type, issue: t })
+    let children: Issue[]
+    if (this.index) {
+      const targets = new Map(this.index.lookup(issue.links.map((l) => l.id)).map((i) => [i.id, i]))
+      for (const l of issue.links) if (targets.has(l.id)) linked.push({ type: l.type, issue: targets.get(l.id) as Issue })
+      for (const r of this.index.linkingTo(id)) linked.push({ type: inverse(r.type), issue: r.issue as Issue })
+      children = this.index.children(id) as Issue[]
+    } else {
+      const all = this.issues()
+      const byId = new Map(all.map((i) => [i.id, i]))
+      for (const l of issue.links) {
+        const t = byId.get(l.id)
+        if (t) linked.push({ type: l.type, issue: t })
+      }
+      // Vínculos inversos: «bloqueada por», «relacionada», «duplicada por».
+      for (const o of all) for (const l of o.links) if (l.id === id) linked.push({ type: inverse(l.type), issue: o })
+      children = all.filter((i) => i.parent === id)
     }
-    // Vínculos inversos: «bloqueada por», «relacionada», «duplicada por».
-    for (const o of all)
-      for (const l of o.links)
-        if (l.id === id)
-          linked.push({
-            type: l.type === 'blocks' ? 'blocked-by' : l.type === 'duplicates' ? 'duplicated-by' : 'relates',
-            issue: o,
-          })
     return {
       issue,
       comments: this.comments(id),
       attachments: this.attachments(id),
       history: this.history(id),
-      children: all.filter((i) => i.parent === id),
+      children,
       linked,
     }
   }
@@ -911,7 +1126,7 @@ export class Project {
     const start = o.start || s.start || today
     const end = o.end || s.end || new Date(Date.parse(start) + 13 * 86400e3).toISOString().slice(0, 10)
     if (end < start) fail(400, 'La fecha de fin es anterior a la de inicio.')
-    const scope = this.issues().filter((i) => i.sprint === id)
+    const scope = this.where('sprint', id)
     this.log(this.p('sprints', 'history.jsonl'), [
       {
         at: now(),
@@ -933,7 +1148,7 @@ export class Project {
     }
     const c = this.config()
     const done = (i: Issue) => c.statuses.find((x) => x.id === i.status)?.category === 'done'
-    const scope = this.issues().filter((i) => i.sprint === id)
+    const scope = this.where('sprint', id)
     const pending = scope.filter((i) => !done(i))
     for (const i of pending) this.update(i.id, { sprint: moveTo })
     this.log(this.p('sprints', 'history.jsonl'), [
@@ -955,7 +1170,7 @@ export class Project {
   deleteSprint(id: string) {
     const s = this.sprint(id)
     if (s.state === 'active') fail(409, 'Completa el sprint activo antes de borrarlo.')
-    for (const i of this.issues().filter((i) => i.sprint === id)) this.update(i.id, { sprint: undefined })
+    for (const i of this.where('sprint', id)) this.update(i.id, { sprint: undefined })
     fs.rmSync(this.p('sprints', id + '.md'))
     this.log(this.p('sprints', 'history.jsonl'), [{ at: now(), by: this.me(), sprint: id, field: 'deleted', from: s.name }])
     return { id }
