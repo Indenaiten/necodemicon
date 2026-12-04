@@ -114,6 +114,12 @@ export const I = {
       <path d="M3 10h18M8 3v4M16 3v4" />
     </>,
   ),
+  repo: mk(
+    <>
+      <path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5v-15z" />
+      <path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19M9 7h6" />
+    </>,
+  ),
   lock: mk(
     <>
       <rect x="5" y="11" width="14" height="10" rx="2" />

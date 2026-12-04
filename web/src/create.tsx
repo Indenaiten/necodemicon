@@ -1,3 +1,4 @@
+import { RepoChip } from './repos'
 import { useEffect, useState } from 'react'
 import { useIssueOptions } from './data'
 import { I } from './icons'
@@ -20,6 +21,7 @@ export function CreateIssue({ defaults, onClose }: { defaults: CreateDefaults; o
     status: config.statuses.find((s) => s.category === 'todo')?.id ?? config.statuses[0].id,
     priority: config.priorities[Math.floor(config.priorities.length / 2)].id,
     labels: [],
+    repos: [],
     body: '',
     ...defaults,
   })
@@ -175,6 +177,27 @@ export function CreateIssue({ defaults, onClose }: { defaults: CreateDefaults; o
           >
             {d.labels!.length ? d.labels!.map((l) => <LabelChip key={l} id={l} />) : 'Etiquetas'}
           </PickerButton>
+          {config.repos?.length > 0 && (
+            <PickerButton
+              label="Repositorios"
+              className="field-button boxed"
+              multi
+              options={config.repos.map((r) => ({ value: r.id, label: r.name, icon: <span className="dot" style={{ background: r.color }} /> }))}
+              value={d.repos ?? []}
+              onChange={(v) => {
+                const cur = d.repos ?? []
+                set({ repos: cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v] })
+              }}
+            >
+              {d.repos?.length ? (
+                d.repos.map((r) => <RepoChip key={r} id={r} link={false} />)
+              ) : (
+                <>
+                  <I.repo size={15} /> Repositorios
+                </>
+              )}
+            </PickerButton>
+          )}
         </div>
       </div>
     </Modal>

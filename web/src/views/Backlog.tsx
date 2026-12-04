@@ -1,3 +1,4 @@
+import { RepoChip } from '../repos'
 import { useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import { rankBetween, useBlocked } from '../card'
@@ -311,6 +312,9 @@ function Row({
       <span className={'issue-key' + (done ? ' done' : '')}>{issue.id}</span>
       <span className="bl-row-title">{issue.title}</span>
       {blocked && <span className="badge danger">bloqueada</span>}
+      {(issue.repos ?? []).slice(0, 2).map((r) => (
+        <RepoChip key={'@' + r} id={r} link={false} />
+      ))}
       {issue.labels.slice(0, 2).map((l) => (
         <LabelChip key={l} id={l} />
       ))}

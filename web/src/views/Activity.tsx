@@ -18,6 +18,7 @@ const verbs: Record<string, string> = {
   sprint: 'cambió el sprint de',
   title: 'renombró',
   labels: 'cambió las etiquetas de',
+  repos: 'cambió los repositorios de',
   parent: 'cambió el padre de',
   points: 'estimó',
   due: 'cambió el vencimiento de',

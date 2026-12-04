@@ -1,3 +1,4 @@
+import { RepoChip } from '../repos'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import { useCounts, useIssues, useWindowed } from '../data'
@@ -17,6 +18,7 @@ const COLUMNS = [
   ['sprint', 'Sprint'],
   ['parent', 'Épica / padre'],
   ['labels', 'Etiquetas'],
+  ['repos', 'Repositorios'],
   ['points', 'Puntos'],
   ['due', 'Vence'],
   ['updated', 'Actualizada'],
@@ -130,6 +132,7 @@ export function Issues() {
       'Sprint',
       'Padre',
       'Etiquetas',
+      'Repositorios',
       'Puntos',
       'Inicio',
       'Vence',
@@ -147,6 +150,7 @@ export function Issues() {
       sprints.find((s) => s.id === i.sprint)?.name ?? '',
       i.parent ?? '',
       i.labels.join(' '),
+      (i.repos ?? []).map((r) => config.repos?.find((x) => x.id === r)?.name ?? r).join(' '),
       i.points ?? '',
       i.start ?? '',
       i.due ?? '',
@@ -226,6 +230,8 @@ export function Issues() {
         return i.parent ? <span className="ellipsis">{byId.get(i.parent)?.title ?? i.parent}</span> : <span className="muted">—</span>
       case 'labels':
         return i.labels.map((l) => <LabelChip key={l} id={l} />)
+      case 'repos':
+        return (i.repos ?? []).map((r) => <RepoChip key={r} id={r} link={false} />)
       case 'points':
         return i.points ?? <span className="muted">—</span>
       case 'due':

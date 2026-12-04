@@ -43,6 +43,7 @@ export function defaultConfig(name: string, key: string): Config {
       { id: 'lowest', name: 'Mínima', color: '#6b7a99', icon: 'lowest' },
     ],
     labels: [],
+    repos: [],
     members: [],
     fields: [],
     views: [
@@ -88,6 +89,7 @@ export function normalizeConfig(raw: unknown, fallbackName: string): Config {
     types: list(r.types, base.types),
     priorities: list(r.priorities, base.priorities),
     labels: Array.isArray(r.labels) ? (r.labels as Config['labels']) : [],
+    repos: Array.isArray(r.repos) ? (r.repos as Config['repos']).filter((x) => x && typeof x.id === 'string').map((x) => ({ ...x, name: x.name || x.id, color: x.color || '#5e7ba8' })) : [],
     members: Array.isArray(r.members) ? (r.members as Config['members']) : [],
     fields: Array.isArray(r.fields) ? (r.fields as Config['fields']) : [],
     views: Array.isArray(r.views) ? (r.views as Config['views']) : base.views,
@@ -134,6 +136,15 @@ export function validateConfig(c: Config): Config {
   )
   for (const l of c.labels ?? []) if (!COLOR.test(l.color ?? '')) fail(400, `Color inválido en la etiqueta ${l.id}.`)
   unique(
+    'repositorios',
+    (c.repos ?? []).map((r) => r.id),
+  )
+  for (const r of c.repos ?? []) {
+    if (!r.name?.trim()) fail(400, `El repositorio ${r.id} necesita nombre.`)
+    if (!COLOR.test(r.color ?? '')) fail(400, `Color inválido en el repositorio ${r.name}.`)
+    if (r.url && !/^(https?:\/\/|git@|ssh:\/\/)\S+$/.test(r.url.trim())) fail(400, `URL inválida en el repositorio ${r.name}.`)
+  }
+  unique(
     'miembros',
     (c.members ?? []).map((m) => m.id),
   )
@@ -149,6 +160,7 @@ export function validateConfig(c: Config): Config {
   return {
     ...c,
     labels: c.labels ?? [],
+    repos: (c.repos ?? []).map((r) => ({ id: r.id, name: r.name.trim(), color: r.color, url: r.url?.trim() || undefined, description: r.description?.trim() || undefined })),
     members: c.members ?? [],
     fields: c.fields ?? [],
     views: c.views ?? [],

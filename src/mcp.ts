@@ -28,6 +28,7 @@ const fieldProps = {
   assignee: S('Persona: id, nombre, «me» (la persona que usa la IA) o «none»'),
   sprint: S('Sprint: S-3, nombre, «actual» o «none» (backlog)'),
   labels: { type: 'array', items: str, description: 'Etiquetas (sustituye las que haya)' },
+  repos: { type: 'array', items: str, description: 'Repositorios afectados: id o nombre de los de project_overview.repos (sustituye los que haya)' },
   parent: S('Épica o issue padre'),
   points: { type: ['number', 'null'], description: 'Puntos de historia' },
   due: S('Vencimiento AAAA-MM-DD (vacío para quitarlo)'),
@@ -99,11 +100,12 @@ export async function serveMcp(o: { dir?: string; version: string; agent?: strin
           priorities: c.priorities.map((x) => ({ id: x.id, name: x.name })),
           members: c.members.map((m) => ({ id: m.id, name: m.name })),
           labels: c.labels.map((l) => l.id),
+          repos: c.repos.map((r) => ({ id: r.id, name: r.name, url: r.url, description: r.description })),
           sprints: p.sprints().filter((s) => s.state !== 'closed').map((s) => ({ id: s.id, name: s.name, state: s.state, start: s.start, end: s.end, goal: s.goal })),
           counts: { total, open: openN, byStatus: Object.fromEntries(Object.entries(byStatus).map(([k, v]) => [k, v.count])) },
           yourOpenIssues: p.search('assignee:me is:open', { sort: 'status', limit: 50 }).items.map((i) => R.brief(p, i)),
           searchSyntax:
-            'texto libre, status:progress, assignee:me|none, type:bug, priority:high, label:x, sprint:active|none|S-3, epic:KEY-2, is:open|done|overdue|blocked|unassigned, due:<+7d, updated:>-7d, -label:x (negación)',
+            'texto libre, status:progress, assignee:me|none, type:bug, priority:high, label:x, repo:api|none, sprint:active|none|S-3, epic:KEY-2, is:open|done|overdue|blocked|unassigned, due:<+7d, updated:>-7d, -label:x (negación)',
         }
       },
       needsProject: true,

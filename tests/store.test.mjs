@@ -226,3 +226,39 @@ test('servidor: API, seguridad y adjuntos con rangos', async (t) => {
   const browse = await j('/api/browse?path=' + encodeURIComponent(path.dirname(p.root)))
   assert.ok(browse.body.dirs.some((d) => d.name === 'proj' && d.project))
 })
+
+test('repositorios: una issue puede afectar a varios y se filtra por ellos (en memoria y con índice)', (t) => {
+  const p = project(t)
+  p.saveConfig({
+    ...p.config(),
+    repos: [
+      { id: 'api', name: 'API', color: '#2f6fed', url: 'git@github.com:org/api.git', description: 'Backend' },
+      { id: 'web', name: 'Web', color: '#14a37f' },
+    ],
+  })
+  assert.throws(() => p.saveConfig({ ...p.config(), repos: [{ id: 'x', name: 'X', color: '#000000', url: 'ftp://no' }] }), /URL/)
+  const a = p.create({ title: 'Login', repos: ['api', 'web'] })
+  const b = p.create({ title: 'Endpoint', repos: ['api'] })
+  p.create({ title: 'Docs' })
+  assert.throws(() => p.create({ title: 'X', repos: ['movil'] }), /desconocido/)
+  assert.match(fs.readFileSync(path.join(p.root, 'issues', a.id + '.md'), 'utf8'), /repos:\n {2}- api\n {2}- web/)
+  p.update(b.id, { repos: ['web'] })
+  assert.deepEqual(p.history(b.id).at(-1).field, 'repos')
+  const ids = (q, x = p) => x.search(q, { limit: 50 }).items.map((i) => i.id).sort()
+  const check = (x) => {
+    assert.deepEqual(ids('repo:web', x), [a.id, b.id].sort())
+    assert.deepEqual(ids('repo:api', x), [a.id])
+    assert.deepEqual(ids('repo:API', x), [a.id])
+    assert.equal(ids('repo:none', x).length, 1)
+    assert.equal(ids('-repo:web', x).length, 1)
+  }
+  check(p)
+  const q = new Project(p.root, 'Ana')
+  if (q.useIndex()) {
+    return q.ready().then(() => {
+      check(q)
+      assert.deepEqual(q.issue(a.id).repos, ['api', 'web'])
+      q.index?.close?.()
+    })
+  }
+})

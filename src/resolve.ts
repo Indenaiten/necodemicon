@@ -91,6 +91,7 @@ export type FieldInput = {
   assignee?: string
   sprint?: string
   labels?: string | string[]
+  repos?: string | string[]
   points?: number | string | null
   parent?: string
   due?: string | null
@@ -107,6 +108,7 @@ export function fieldsFrom(p: Project, f: FieldInput) {
   if (f.assignee !== undefined) out.assignee = memberOf(p, f.assignee)
   if (f.sprint !== undefined) out.sprint = sprintOf(p, f.sprint)
   if (f.labels !== undefined) out.labels = list(f.labels)
+  if (f.repos !== undefined) out.repos = list(f.repos).map((r) => pick(c.repos, r, 'Repositorio').id)
   if (f.points !== undefined) out.points = f.points === null || f.points === '' ? undefined : Number(f.points)
   if (f.parent !== undefined) out.parent = f.parent ? issueId(p, f.parent) : undefined
   if (f.due !== undefined) out.due = f.due || undefined
@@ -127,6 +129,7 @@ export function brief(p: Project, i: Issue) {
     sprint: i.sprint ?? null,
     parent: i.parent ?? null,
     labels: i.labels,
+    repos: i.repos?.length ? i.repos : undefined,
     points: i.points ?? null,
     due: i.due ?? null,
     updated: i.updated,

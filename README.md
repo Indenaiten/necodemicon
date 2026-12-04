@@ -11,6 +11,7 @@ Gestor de proyectos estilo **Jira** que guarda todo en **archivos Markdown** den
 - **Editor estilo Notion**: modo visual con «/» para insertar bloques (títulos, tareas, tablas, citas, avisos, código, imágenes, vídeos, archivos…), «@» para mencionar y «#» para enlazar issues, barra flotante de formato y pegar o arrastrar archivos; o modo Markdown para escribir el texto tal cual. El .md sigue siendo la fuente de verdad.
 - **Archivos**: biblioteca con todas las imágenes, vídeos, audios y documentos del proyecto, con búsqueda, visor, descarga y borrado, y para insertarlos en cualquier texto.
 - **Búsqueda** con sintaxis tipo JQL (`assignee:me type:bug is:open due:<+7d`), vistas guardadas y paleta de comandos (`Ctrl K`).
+- **Varios repositorios**: un tablero puede gestionar varios proyectos de código (Ajustes → Repositorios, o «Editar proyecto» en el panel general: nombre, enlace al repo y descripción). Cada issue indica a qué repositorios afecta, se ve en tarjetas y listas y se filtra con `repo:api`.
 - **Configurable**: estados y flujo, tipos de issue (con iconos), prioridades, etiquetas, personas, campos personalizados y plantillas.
 - **Git integrado**: botón Sync en la cabecera (commit + pull + push de la rama actual) con aviso de novedades, cambio de rama, historial de commits del proyecto y de cada issue con sus diferencias.
 - **Personalizable**: piel Arcana (la de Necodemi, con el mago y el emblema) o Clásica, modo claro/oscuro, color de acento, icono (iniciales, emblema, emoji o imagen) y portada por proyecto, en Ajustes → Apariencia.
@@ -98,6 +99,7 @@ Puedes editar los archivos a mano: los campos que no conoce la aplicación se co
 | Tipo, prioridad, etiqueta | `type:bug priority:high label:ux` |
 | Sprint | `sprint:active`, `sprint:S-3`, `sprint:none` |
 | Épica o padre | `epic:APP-2` |
+| Repositorio | `repo:api`, `repo:api,web`, `repo:none` |
 | Estados especiales | `is:open is:overdue is:blocked is:unassigned` |
 | Fechas | `due:<+7d`, `updated:>-3d`, `created:>2026-11-01` |
 | Puntos | `points:>=5` |

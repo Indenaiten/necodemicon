@@ -20,6 +20,15 @@ export type IssueType = {
 }
 export type Priority = { id: string; name: string; color: string; icon: string }
 export type Label = { id: string; color: string }
+/** Un repositorio (proyecto de código) que se gestiona desde este tablero. Una issue puede afectar a varios. */
+export type Repo = {
+  id: string
+  name: string
+  /** URL del repositorio (https://github.com/…, git@…). */
+  url?: string
+  description?: string
+  color: string
+}
 export type Member = { id: string; name: string; email?: string; color?: string; /** Archivo dentro de avatars/ */ avatar?: string }
 export type FieldDef = {
   id: string
@@ -53,6 +62,8 @@ export type Config = {
   types: IssueType[]
   priorities: Priority[]
   labels: Label[]
+  /** Repositorios que gestiona este tablero. */
+  repos: Repo[]
   members: Member[]
   fields: FieldDef[]
   views: SavedView[]
@@ -73,6 +84,8 @@ export type Issue = {
   assignee?: string
   reporter?: string
   labels: string[]
+  /** Repositorios afectados (ids de Config.repos). */
+  repos: string[]
   sprint?: string
   parent?: string
   points?: number

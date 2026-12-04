@@ -335,7 +335,7 @@ function statsFromIndex(p: Project, sprintId?: string) {
     byType: group('type', true),
     byPriority: group('priority', true),
     byAssignee: group('assignee', true),
-    byLabel: all<{ k: string; n: number }>(`select l.label k, count(*) n from labels l join issues i on i.rid = l.rid where i.${inOpen} group by l.label order by n desc limit 50`, ...open).map((r) => ({
+    byLabel: all<{ k: string; n: number }>(`select l.label k, count(*) n from labels l join issues i on i.rid = l.rid where l.label not like '@%' and i.${inOpen} group by l.label order by n desc limit 50`, ...open).map((r) => ({
       id: r.k,
       n: Number(r.n),
     })),

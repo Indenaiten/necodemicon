@@ -36,7 +36,7 @@ const SOURCE = `github:${REPO}#${CHANNEL}`
 
 // ───────────── Argumentos ─────────────
 /** Letras cortas → nombre largo. */
-const SHORT: Record<string, string> = { t: 'type', p: 'priority', a: 'assignee', s: 'sprint', l: 'labels', m: 'message', e: 'edit', n: 'limit', h: 'help', v: 'version' }
+const SHORT: Record<string, string> = { t: 'type', p: 'priority', a: 'assignee', s: 'sprint', l: 'labels', r: 'repos', m: 'message', e: 'edit', n: 'limit', h: 'help', v: 'version' }
 /** Opciones que nunca llevan valor. */
 const BOOL = new Set(['open', 'no-open', 'json', 'edit', 'help', 'version', 'check', 'all', 'mine', 'force', 'yes', 'config', 'print', 'forget'])
 const flags: Record<string, string | boolean> = {}
@@ -264,6 +264,7 @@ const ISSUE_OPTS = `Opciones:
   -a, --assignee PERSONA nombre, id, «me» o «none»
   -s, --sprint SPRINT    S-3, «actual» o «none»
   -l, --labels a,b       etiquetas separadas por comas
+  -r, --repos a,b        repositorios afectados (neco repo ls)
       --points N         puntos de historia
       --parent ID        épica o issue padre
       --due AAAA-MM-DD   vencimiento
@@ -279,6 +280,7 @@ function fields() {
   if (flag('assignee') !== undefined) patch.assignee = memberOf(flag('assignee')!)
   if (flag('sprint') !== undefined) patch.sprint = sprintOf(flag('sprint')!)
   if (flag('labels') !== undefined) patch.labels = R.fieldsFrom(project(), { labels: flag('labels') }).labels
+  if (flag('repos') !== undefined) patch.repos = R.fieldsFrom(project(), { repos: flag('repos') }).repos
   if (flag('points') !== undefined) patch.points = flag('points') === '' ? undefined : Number(flag('points'))
   if (flag('parent')) patch.parent = issueId(flag('parent'))
   if (flag('due') !== undefined) patch.due = flag('due') || undefined
@@ -487,6 +489,7 @@ const commands: Record<string, Cmd> = {
           .join(c.dim(' · ')),
       )
       if (i.labels.length) console.log(c.dim('Etiquetas: ') + i.labels.join(', '))
+      if (i.repos?.length) console.log(c.dim('Repositorios: ') + i.repos.map((r) => p.config().repos.find((x) => x.id === r)?.name ?? r).join(', '))
       if (i.parent) console.log(c.dim('Padre: ') + i.parent + ' ' + (p.exists(i.parent) ? p.issue(i.parent).title : ''))
       for (const l of i.links) console.log(c.dim(`${l.type}: `) + l.id)
       if (i.body.trim()) console.log('\n' + i.body.trim())
@@ -571,6 +574,51 @@ const commands: Record<string, Cmd> = {
       if (!body.trim()) die('Falta el texto del comentario.')
       project().addComment(id, body)
       ok('Comentario añadido a ' + c.bold(id))
+    },
+  },
+  repo: {
+    group: 'Proyecto',
+    usage: 'neco repo [ls] | repo add ID [URL] [--name N] [--desc D] | repo edit ID ... | repo rm ID',
+    help: 'Repositorios (proyectos de código) que gestiona este tablero. Las issues pueden afectar a varios: --repos api,web.',
+    aliases: ['repos'],
+    more: 'neco repo                                   lista\nneco repo add api git@github.com:org/api.git --name "API" --desc "Backend"\nneco repo edit api --url https://github.com/org/api\nneco repo rm api\nneco ls repo:api is:open                     issues que afectan a un repositorio',
+    run: () => {
+      const p = project()
+      const cfg = p.config()
+      const [sub = 'ls', id, url] = args
+      const palette = ['#2f6fed', '#14a37f', '#d9822b', '#9b51e0', '#e0457b', '#0ea5b7', '#7a8a1f', '#c2410c']
+      if (sub === 'ls' || sub === 'list') {
+        if (flags.json) return console.log(JSON.stringify(cfg.repos, null, 2))
+        if (!cfg.repos.length) return console.log(c.dim('Sin repositorios. Añade uno: neco repo add api git@github.com:org/api.git --name "API"'))
+        for (const r of cfg.repos) {
+          const open = p.search(`repo:${r.id} is:open`, { limit: 0 })
+          console.log(`${hex(r.color, '●')} ${c.bold(r.name)} ${c.dim(r.id)}  ${open.total}${open.capped ? '+' : ''} abiertas${r.url ? '  ' + c.cyan(r.url) : ''}${r.description ? '\n    ' + c.dim(r.description) : ''}`)
+        }
+        return
+      }
+      if (!id) die('Indica el id del repositorio.')
+      const rid = id.toLowerCase()
+      const repos = [...cfg.repos]
+      const at = repos.findIndex((r) => r.id === rid || r.name.toLowerCase() === rid)
+      if (sub === 'add') {
+        if (at >= 0) die(`Ya existe ${repos[at].name}. Usa neco repo edit.`)
+        repos.push({ id: rid, name: flag('name') ?? id, url: flag('url') ?? url, description: flag('desc') ?? flag('description'), color: flag('color') ?? palette[repos.length % palette.length] })
+      } else if (sub === 'edit') {
+        if (at < 0) die('No existe el repositorio ' + id)
+        const r = { ...repos[at] }
+        if (flag('name') !== undefined) r.name = flag('name')!
+        if (flag('url') !== undefined || url) r.url = flag('url') ?? url
+        if (flag('desc') !== undefined || flag('description') !== undefined) r.description = flag('desc') ?? flag('description')
+        if (flag('color')) r.color = flag('color')!
+        repos[at] = r
+      } else if (sub === 'rm' || sub === 'remove') {
+        if (at < 0) die('No existe el repositorio ' + id)
+        const used = p.search(`repo:${repos[at].id}`, { limit: 0 }).total
+        if (used && !flags.yes) die(`${used} issues lo usan. Añade --yes para quitarlo igualmente (las issues conservan la referencia).`)
+        repos.splice(at, 1)
+      } else die('Subcomando desconocido: ' + sub)
+      p.saveConfig({ ...cfg, repos })
+      ok(sub === 'rm' || sub === 'remove' ? 'Repositorio quitado.' : 'Repositorio guardado.')
     },
   },
   sprint: {

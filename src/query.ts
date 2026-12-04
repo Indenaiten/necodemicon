@@ -75,7 +75,7 @@ export function matcher(q: string, ctx: Ctx) {
     switch (t.key) {
       case 'text': {
         const n = norm(v)
-        return norm(i.id).includes(n) || norm(i.title).includes(n) || norm(i.body).includes(n) || i.labels.some((l) => norm(l).includes(n))
+        return norm(i.id).includes(n) || norm(i.title).includes(n) || norm(i.body).includes(n) || i.labels.some((l) => norm(l).includes(n)) || (i.repos ?? []).some((r) => norm(r).includes(n))
       }
       case 'status':
       case 'estado':
@@ -94,6 +94,14 @@ export function matcher(q: string, ctx: Ctx) {
       case 'label':
       case 'etiqueta':
         return multi(v).some((x) => i.labels.some((l) => norm(l) === norm(x)))
+      case 'repo':
+      case 'repos':
+      case 'repositorio':
+        return multi(v).some((x) =>
+          x === 'none' || x === 'ninguno'
+            ? !i.repos?.length
+            : (i.repos ?? []).some((r) => norm(r) === norm(x) || norm(config.repos?.find((c) => c.id === r)?.name ?? '') === norm(x)),
+        )
       case 'sprint':
         return multi(v).some((x) =>
           x === 'none' || x === 'backlog'

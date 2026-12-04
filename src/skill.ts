@@ -52,7 +52,7 @@ Mismo lenguaje que la web: texto libre y filtros combinables.
 neco status                          # resumen: sprint, tu trabajo, vencidas, Git
 neco ls [consulta] [--all] [--json]  # lista (abiertas por defecto)
 neco show 12                         # detalle (los ID se pueden abreviar)
-neco new "Título" -t bug -p alta -a me -s actual -l a,b --parent 3 --body "…"
+neco new "Título" -t bug -p alta -a me -s actual -l a,b -r api,web --parent 3 --body "…"
 neco edit 12 --status "en revisión" -p baja --points 3
 neco start 12 · neco done 12 · neco move 12 "en curso" · neco assign 12 marta
 neco comment 12 "Texto en **Markdown**"
@@ -66,7 +66,7 @@ neco log 12 · neco sync -m "mensaje" · neco activity
 
 - \`necodemicon.yaml\`: configuración (estados, tipos, prioridades, personas, etiquetas…).
 - \`issues/CLAVE-n.md\`: una issue = frontmatter YAML (\`title\`, \`type\`, \`status\`, \`priority\`, \`assignee\`, \`sprint\`,
-  \`labels\`, \`parent\`, \`points\`, \`due\`, \`links\`…) + descripción en Markdown.
+  \`labels\`, \`repos\` (repositorios afectados), \`parent\`, \`points\`, \`due\`, \`links\`…) + descripción en Markdown.
 - \`issues/CLAVE-n/comments/*.md\`, \`issues/CLAVE-n/attachments/*\`, \`issues/CLAVE-n/history.jsonl\` (solo lo escribe Necodemicon).
 - \`sprints/S-n.md\`: sprints. \`templates/*.md\`: plantillas.
 - Enlaza adjuntos con rutas relativas: \`![captura](CLAVE-n/attachments/captura.png)\`.

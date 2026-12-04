@@ -4771,3 +4771,74 @@ body.is-dragging * {
 .sync-locked {
   color: var(--warn, #c80);
 }
+
+/* Repositorios */
+.repo-chip a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: inherit;
+  text-decoration: none;
+}
+.repo-chip a:hover {
+  text-decoration: underline;
+}
+.repo-chip > svg {
+  margin-right: 1px;
+}
+.repo-chip.missing {
+  opacity: 0.6;
+  text-decoration: line-through;
+}
+.row-edit input.repo-url {
+  flex: 1.3;
+  min-width: 0;
+  font-family: var(--mono, monospace);
+  font-size: 12px;
+}
+.row-edit input.repo-desc {
+  flex: 1.5;
+  min-width: 0;
+}
+.nowrap {
+  white-space: nowrap;
+}
+
+.hub-repos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: -2px 0 8px;
+}
+a.label-chip.repo-chip {
+  text-decoration: none;
+}
+.hub-edit {
+  display: grid;
+  gap: 12px;
+}
+.hub-edit label {
+  display: grid;
+  gap: 4px;
+}
+.hub-edit .row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hub-edit-repos p {
+  margin: 4px 0 8px;
+}
+.hub-repo-row {
+  display: grid;
+  grid-template-columns: 34px 1fr 1.4fr 1.4fr 32px;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.hub-repo-row input {
+  min-width: 0;
+}
+.hub-repo-row input.mono {
+  font-size: 12px;
+}

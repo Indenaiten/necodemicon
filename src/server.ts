@@ -184,7 +184,8 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
           return sendImage(file)
         }
         if (a === 'hub' && !b && m === 'POST') {
-          const { action, path: dir, pinned, depth } = await body()
+          const input = await body()
+          const { action, path: dir, pinned, depth } = input
           if (action === 'scan') return send(200, scan(typeof dir === 'string' && dir ? dir : os.homedir(), Math.min(Number(depth) || 4, 6)))
           if (typeof dir !== 'string' || !dir) fail(400, 'Indica una carpeta.')
           if (action === 'add') {
@@ -199,6 +200,22 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
           }
           if (action === 'pin') {
             pin(dir, !!pinned)
+            return send(200, { ok: true })
+          }
+          if (action === 'edit') {
+            // Nombre, descripción y repositorios de un proyecto, desde el panel general.
+            if (!isProject(dir)) fail(404, 'Esa carpeta no es un proyecto de Necodemicon.')
+            const same = project && path.resolve(project.root).toLowerCase() === path.resolve(dir).toLowerCase()
+            const target = same ? project! : new Project(dir)
+            const cfg = target.config()
+            const next = {
+              ...cfg,
+              ...(typeof input.name === 'string' ? { name: input.name.trim() } : {}),
+              ...(typeof input.description === 'string' ? { description: input.description.trim() || undefined } : {}),
+              ...(Array.isArray(input.repos) ? { repos: input.repos } : {}),
+            }
+            target.saveConfig(next)
+            register(dir, { name: next.name })
             return send(200, { ok: true })
           }
           fail(400, 'Acción desconocida.')

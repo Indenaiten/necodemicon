@@ -27,7 +27,7 @@ export function sqlite(): Sqlite | undefined {
   }
 }
 
-const SCHEMA_VERSION = 3
+const SCHEMA_VERSION = 4
 /** Por encima de este número de coincidencias no se cuentan exactamente (se muestra «10.000+»). */
 const CAP = 10_000
 const now = () => Date.now()
@@ -81,7 +81,7 @@ export class IssueIndex {
         id text not null unique,
         num integer, title text, type text, status text, priority text, assignee text, reporter text,
         sprint text, parent text, points real, start text, due text, created text, updated text, resolved text,
-        rank real, labels text, links text, fields text, ck_done integer, ck_total integer,
+        rank real, labels text, repos text, links text, fields text, ck_done integer, ck_total integer,
         comments integer, attachments integer, mtime real, size integer, dmtime real, file text
       );
       create index if not exists i_status on issues(status, rank);
@@ -122,11 +122,11 @@ export class IssueIndex {
     q('get', 'select * from issues where id = ?')
     q('rid', 'select rid, mtime, size, dmtime from issues where id = ?')
     q('insert', `insert into issues (id, num, title, type, status, priority, assignee, reporter, sprint, parent, points, start, due, created, updated, resolved,
-      rank, labels, links, fields, ck_done, ck_total, comments, attachments, mtime, size, dmtime, file)
-      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+      rank, labels, repos, links, fields, ck_done, ck_total, comments, attachments, mtime, size, dmtime, file)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
       on conflict(id) do update set num=excluded.num, title=excluded.title, type=excluded.type, status=excluded.status, priority=excluded.priority,
       assignee=excluded.assignee, reporter=excluded.reporter, sprint=excluded.sprint, parent=excluded.parent, points=excluded.points, start=excluded.start,
-      due=excluded.due, created=excluded.created, updated=excluded.updated, resolved=excluded.resolved, rank=excluded.rank, labels=excluded.labels,
+      due=excluded.due, created=excluded.created, updated=excluded.updated, resolved=excluded.resolved, rank=excluded.rank, labels=excluded.labels, repos=excluded.repos,
       links=excluded.links, fields=excluded.fields, ck_done=excluded.ck_done, ck_total=excluded.ck_total, comments=excluded.comments,
       attachments=excluded.attachments, mtime=excluded.mtime, size=excluded.size, dmtime=excluded.dmtime, file=excluded.file
       returning rid`)
@@ -191,15 +191,17 @@ export class IssueIndex {
     const { rid } = this.st.insert.get(
       i.id, num, i.title, i.type, i.status, i.priority, i.assignee ?? null, i.reporter ?? null, i.sprint ?? null, i.parent ?? null,
       i.points ?? null, i.start ?? null, i.due ?? null, i.created, i.updated, i.resolved ?? null, i.rank,
-      JSON.stringify(i.labels), JSON.stringify(i.links), JSON.stringify(i.fields ?? {}), i.checklist.done, i.checklist.total,
+      JSON.stringify(i.labels), JSON.stringify(i.repos ?? []), JSON.stringify(i.links), JSON.stringify(i.fields ?? {}), i.checklist.done, i.checklist.total,
       i.comments, i.attachments, mtime, size, dmtime, i.file,
     ) as { rid: number }
     this.st.delLabels.run(rid)
     this.st.delLinks.run(rid)
     this.st.delFts.run(rid)
     for (const l of new Set(i.labels.map(norm))) this.st.addLabel.run(rid, l)
+    // Los repositorios comparten la tabla de etiquetas con el prefijo «@» (no puede aparecer en una etiqueta normal).
+    for (const r of new Set((i.repos ?? []).map(norm))) this.st.addLabel.run(rid, '@' + r)
     for (const l of i.links) this.st.addLink.run(rid, l.type, l.id)
-    this.st.addFts.run(rid, i.id, i.title, i.body, i.labels.join(' '))
+    this.st.addFts.run(rid, i.id, i.title, i.body, [...i.labels, ...(i.repos ?? [])].join(' '))
   }
   private drop(id: string) {
     const r = this.st.rid.get(id) as { rid: number } | undefined
@@ -368,6 +370,7 @@ export class IssueIndex {
       assignee: (r.assignee as string) ?? undefined,
       reporter: (r.reporter as string) ?? undefined,
       labels: JSON.parse((r.labels as string) || '[]'),
+      repos: JSON.parse((r.repos as string) || '[]'),
       sprint: (r.sprint as string) ?? undefined,
       parent: (r.parent as string) ?? undefined,
       points: (r.points as number) ?? undefined,
@@ -515,6 +518,18 @@ export class IssueIndex {
         case 'label':
         case 'etiqueta':
           return `rid in (select rid from labels where ${inList('label', multi(v).map(norm))})`
+        case 'repo':
+        case 'repos':
+        case 'repositorio': {
+          const xs = multi(v).map(norm)
+          const none = xs.includes('none') || xs.includes('ninguno')
+          const ids = xs.filter((x) => x !== 'none' && x !== 'ninguno').map((x) => '@' + norm(c.repos.find((r) => norm(r.id) === x || norm(r.name) === x)?.id ?? x))
+          const parts = [
+            ...(ids.length ? [`rid in (select rid from labels where ${inList('label', ids)})`] : []),
+            ...(none ? ["rid not in (select rid from labels where label >= '@' and label < 'A')"] : []),
+          ]
+          return '(' + (parts.join(' or ') || '0') + ')'
+        }
         case 'sprint': {
           const parts = multi(v).map((x) => {
             if (x === 'none' || x === 'backlog') return 'sprint is null'

@@ -4,7 +4,7 @@ import path from 'node:path'
 import { gitStatus } from './git.js'
 import { normalizeAppearance } from './config.js'
 import { isProject, Project } from './store.js'
-import type { Appearance } from './types.js'
+import type { Appearance, Repo } from './types.js'
 
 /** Registro de los proyectos de Necodemicon de este equipo (~/.necodemicon/projects.json). */
 export const necoHome = () => process.env.NECO_HOME || path.join(os.homedir(), '.necodemicon')
@@ -66,6 +66,7 @@ export type Summary = Entry & {
   missing?: boolean
   key?: string
   description?: string
+  repos?: Repo[]
   appearance?: Appearance
   issues?: number
   open?: number
@@ -105,6 +106,7 @@ export async function summaries(): Promise<Summary[]> {
             name: c.name,
             key: c.key,
             description: c.description,
+            repos: c.repos,
             appearance: c.appearance,
             issues: sum(() => true),
             open: sum((k) => cat(k) !== 'done'),

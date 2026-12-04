@@ -5,7 +5,8 @@ import { AppearanceFields } from '../appearance-editor'
 import { I } from '../icons'
 import { relTime, useToast } from '../state'
 import { Menu, Modal, Popover } from '../ui'
-import type { Appearance } from '../../../src/types'
+import type { Appearance, Repo } from '../../../src/types'
+import { repoWebUrl } from '../repos'
 
 type Summary = {
   path: string
@@ -16,6 +17,7 @@ type Summary = {
   error?: string
   key?: string
   description?: string
+  repos?: Repo[]
   appearance?: Appearance
   issues?: number
   open?: number
@@ -38,6 +40,7 @@ const parent = (p: string) => p.replace(/[\\/][^\\/]+[\\/]?$/, '') || p
 export function Launcher({ embedded }: { embedded?: boolean }) {
   const [data, setData] = useState<Hub | null>(null)
   const [mode, setMode] = useState<Mode | null>(null)
+  const [editing, setEditing] = useState<Summary | null>(null)
   const [q, setQ] = useState('')
   const [scanning, setScanning] = useState(false)
   const { toast } = useToast()
@@ -164,6 +167,7 @@ export function Launcher({ embedded }: { embedded?: boolean }) {
                 onOpen={() => void open(p.path)}
                 onPin={() => void act('pin', p.path, { pinned: !p.pinned })}
                 onRemove={() => void act('remove', p.path)}
+                onEdit={() => setEditing(p)}
               />
             ))}
             <button type="button" className="hub-card hub-new" onClick={() => setMode('demo')}>
@@ -219,6 +223,16 @@ export function Launcher({ embedded }: { embedded?: boolean }) {
           </div>
         </Popover>
       )}
+      {editing && (
+        <ProjectEditDialog
+          p={editing}
+          onClose={() => setEditing(null)}
+          onSaved={async () => {
+            setEditing(null)
+            await load()
+          }}
+        />
+      )}
       {mode && (
         <FolderDialog
           mode={mode}
@@ -237,12 +251,27 @@ export function Launcher({ embedded }: { embedded?: boolean }) {
   )
 }
 
-function ProjectCard({ p, current, onOpen, onPin, onRemove }: { p: Summary; current: boolean; onOpen: () => void; onPin: () => void; onRemove: () => void }) {
+function ProjectCard({
+  p,
+  current,
+  onOpen,
+  onPin,
+  onRemove,
+  onEdit,
+}: {
+  p: Summary
+  current: boolean
+  onOpen: () => void
+  onPin: () => void
+  onRemove: () => void
+  onEdit: () => void
+}) {
   const { toast } = useToast()
   const menu = (
     <span className="hub-card-menu" onClick={(e) => e.stopPropagation()}>
       <Menu
         items={[
+          !p.missing && !p.error ? { label: 'Editar proyecto…', icon: <I.edit size={15} />, run: onEdit } : null,
           !p.missing ? { label: p.pinned ? 'Desfijar' : 'Fijar arriba', icon: <I.pin size={15} />, run: onPin } : null,
           {
             label: 'Copiar ruta',
@@ -299,6 +328,27 @@ function ProjectCard({ p, current, onOpen, onPin, onRemove }: { p: Summary; curr
         {menu}
       </div>
       {p.description && <p className="hub-desc">{p.description}</p>}
+      {!!p.repos?.length && (
+        <div className="hub-repos" onClick={(e) => e.stopPropagation()}>
+          {p.repos.map((r) => {
+            const web = repoWebUrl(r.url)
+            const chip = (
+              <>
+                <I.repo size={11} /> {r.name}
+              </>
+            )
+            return web ? (
+              <a key={r.id} className="label-chip repo-chip" style={{ '--c': r.color } as React.CSSProperties} href={web} target="_blank" rel="noreferrer" title={[r.description, r.url].filter(Boolean).join('\n')}>
+                {chip}
+              </a>
+            ) : (
+              <span key={r.id} className="label-chip repo-chip" style={{ '--c': r.color } as React.CSSProperties} title={r.description}>
+                {chip}
+              </span>
+            )
+          })}
+        </div>
+      )}
       <div className="hub-stats">
         <span>
           <b>{p.open}</b> abiertas
@@ -488,6 +538,97 @@ function FolderDialog({
           )}
         </div>
       )}
+    </Modal>
+  )
+}
+
+const PALETTE = ['#2f6fed', '#14a37f', '#d9822b', '#9b51e0', '#e0457b', '#0ea5b7']
+const slugId = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+
+/** Editar desde el panel: nombre, descripción y repositorios (proyectos de código) del tablero. */
+function ProjectEditDialog({ p, onClose, onSaved }: { p: Summary; onClose: () => void; onSaved: () => void | Promise<void> }) {
+  const { toast } = useToast()
+  const [name, setName] = useState(p.name)
+  const [description, setDescription] = useState(p.description ?? '')
+  const [repos, setRepos] = useState<(Repo & { isNew?: boolean })[]>(p.repos ?? [])
+  const [busy, setBusy] = useState(false)
+  const setRepo = (k: number, patch: Partial<Repo>) => setRepos((rs) => rs.map((r, i) => (i === k ? { ...r, ...patch } : r)))
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    try {
+      await api('hub', 'POST', { action: 'edit', path: p.path, name, description, repos: repos.map(({ isNew: _n, ...r }) => r) })
+      toast('Proyecto guardado.')
+      await onSaved()
+    } catch (err) {
+      toast((err as Error).message, 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal
+      title={'Editar ' + p.name}
+      onClose={onClose}
+      width={720}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            Cancelar
+          </button>
+          <button type="submit" form="hub-edit" className="btn btn-primary" disabled={busy || !name.trim()}>
+            {busy ? 'Guardando…' : 'Guardar'}
+          </button>
+        </>
+      }
+    >
+      <form id="hub-edit" className="hub-edit" onSubmit={(e) => void save(e)}>
+        <label>
+          Nombre
+          <input value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
+        </label>
+        <label>
+          Descripción
+          <textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="De qué va este proyecto" />
+        </label>
+        <div className="hub-edit-repos">
+          <div className="row">
+            <strong className="grow">Repositorios</strong>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setRepos((rs) => [...rs, { id: 'repo-' + (rs.length + 1), name: '', color: PALETTE[rs.length % PALETTE.length], isNew: true }])}
+            >
+              <I.plus size={14} /> Añadir
+            </button>
+          </div>
+          <p className="muted small">Los proyectos de código que se gestionan en este tablero. Cada issue puede afectar a uno o a varios.</p>
+          {!repos.length && <p className="muted small">Sin repositorios todavía.</p>}
+          {repos.map((r, k) => (
+            <div key={k} className="hub-repo-row">
+              <input type="color" value={r.color} onChange={(e) => setRepo(k, { color: e.target.value })} aria-label="Color" />
+              <input
+                value={r.name}
+                placeholder="Nombre (API, Web…)"
+                required
+                onChange={(e) => setRepo(k, { name: e.target.value, ...(r.isNew ? { id: slugId(e.target.value) || r.id } : {}) })}
+                aria-label="Nombre del repositorio"
+              />
+              <input className="mono" value={r.url ?? ''} placeholder="https://github.com/org/repo" onChange={(e) => setRepo(k, { url: e.target.value || undefined })} aria-label="URL" />
+              <input value={r.description ?? ''} placeholder="Descripción" onChange={(e) => setRepo(k, { description: e.target.value || undefined })} aria-label="Descripción" />
+              <button type="button" className="icon-button" onClick={() => setRepos((rs) => rs.filter((_, i) => i !== k))} aria-label={'Quitar ' + (r.name || 'repositorio')}>
+                <I.trash size={15} />
+              </button>
+            </div>
+          ))}
+        </div>
+      </form>
     </Modal>
   )
 }

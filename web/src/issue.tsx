@@ -1,3 +1,4 @@
+import { RepoChip } from './repos'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, attachmentUrl, upload } from './api'
 import { rankBetween } from './card'
@@ -37,6 +38,7 @@ const fieldNames: Record<string, string> = {
   assignee: 'la persona asignada',
   reporter: 'el informador',
   labels: 'las etiquetas',
+  repos: 'los repositorios',
   sprint: 'el sprint',
   parent: 'la issue padre',
   points: 'los puntos',
@@ -462,6 +464,31 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
                   <I.plus size={14} />
                 </PickerButton>
               </dd>
+              {(config.repos?.length > 0 || (issue.repos?.length ?? 0) > 0) && (
+                <>
+                  <dt>Repositorios</dt>
+                  <dd className="labels-dd">
+                    {(issue.repos ?? []).map((r) => (
+                      <RepoChip key={r} id={r} onRemove={() => set({ repos: (issue.repos ?? []).filter((x) => x !== r) })} />
+                    ))}
+                    {config.repos?.length > 0 && (
+                      <PickerButton
+                        label="Añadir repositorio"
+                        className="icon-button tiny"
+                        multi
+                        options={config.repos.map((r) => ({ value: r.id, label: r.name, icon: <span className="dot" style={{ background: r.color }} /> }))}
+                        value={issue.repos ?? []}
+                        onChange={(v) => {
+                          const cur = issue.repos ?? []
+                          set({ repos: cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v] })
+                        }}
+                      >
+                        <I.plus size={14} />
+                      </PickerButton>
+                    )}
+                  </dd>
+                </>
+              )}
               <dt>Puntos</dt>
               <dd>
                 <PickerButton
@@ -1093,6 +1120,14 @@ export function HistoryValue({ field, v }: { field: string; v: unknown }) {
         <span className="inline">
           {(v as string[]).map((l) => (
             <LabelChip key={l} id={l} />
+          ))}
+        </span>
+      )
+    case 'repos':
+      return (
+        <span className="inline">
+          {((v as string[]) ?? []).map((r) => (
+            <RepoChip key={r} id={r} link={false} />
           ))}
         </span>
       )

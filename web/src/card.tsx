@@ -1,3 +1,4 @@
+import { RepoChip } from './repos'
 import { memo } from 'react'
 import { I } from './icons'
 import { fmtDate, today, useLookups, useProject } from './state'
@@ -39,13 +40,16 @@ export const Card = memo(function Card({
       data-id={issue.id}
     >
       <div className="card-title">{issue.title}</div>
-      {(issue.labels.length > 0 || epic) && (
+      {(issue.labels.length > 0 || (issue.repos?.length ?? 0) > 0 || epic) && (
         <div className="card-tags">
           {epic && (
             <span className="epic-chip" style={{ '--c': L.type.get(epic.type)?.color ?? '#8b5cf6' } as React.CSSProperties} title={'Épica: ' + epic.title}>
               {epic.title}
             </span>
           )}
+          {(issue.repos ?? []).slice(0, 3).map((r) => (
+            <RepoChip key={'@' + r} id={r} link={false} />
+          ))}
           {issue.labels.slice(0, 3).map((l) => (
             <LabelChip key={l} id={l} />
           ))}

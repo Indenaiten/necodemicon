@@ -543,6 +543,7 @@ export class Project {
       assignee: str(meta.assignee),
       reporter: str(meta.reporter),
       labels: Array.isArray(meta.labels) ? meta.labels.map(String) : [],
+      repos: Array.isArray(meta.repos) ? meta.repos.map(String) : typeof meta.repos === 'string' ? [meta.repos] : [],
       sprint: str(meta.sprint),
       parent: str(meta.parent),
       points: typeof meta.points === 'number' ? meta.points : undefined,
@@ -607,6 +608,11 @@ export class Project {
     if (patch.points !== undefined && patch.points !== null && !(typeof patch.points === 'number' && patch.points >= 0))
       fail(400, 'Los puntos deben ser un número positivo.')
     if (patch.sprint && !this.sprints().some((s) => s.id === patch.sprint)) fail(400, 'Sprint desconocido: ' + patch.sprint)
+    if (patch.repos) {
+      if (!Array.isArray(patch.repos)) fail(400, 'Los repositorios van en una lista.')
+      for (const r of patch.repos) if (!c.repos.some((x) => x.id === r)) fail(400, 'Repositorio desconocido: ' + r + '. Añádelo en Ajustes → Repositorios.')
+      patch.repos = [...new Set(patch.repos)]
+    }
     if (patch.parent) {
       if (patch.parent === current?.id) fail(400, 'Una issue no puede ser su propio padre.')
       this.issue(patch.parent)
@@ -643,6 +649,7 @@ export class Project {
       'assignee',
       'reporter',
       'labels',
+      'repos',
       'sprint',
       'parent',
       'points',
@@ -664,6 +671,7 @@ export class Project {
       assignee: issue.assignee,
       reporter: issue.reporter,
       labels: issue.labels,
+      repos: issue.repos?.length ? issue.repos : undefined,
       sprint: issue.sprint,
       parent: issue.parent,
       points: issue.points,
@@ -768,6 +776,7 @@ export class Project {
         assignee: draft.assignee || undefined,
         reporter: draft.reporter ?? this.me(),
         labels: draft.labels ?? [],
+        repos: draft.repos ?? [],
         sprint: draft.sprint || undefined,
         parent: draft.parent || undefined,
         points: draft.points ?? undefined,
@@ -803,6 +812,7 @@ export class Project {
       'assignee',
       'reporter',
       'labels',
+      'repos',
       'sprint',
       'parent',
       'points',

@@ -1,4 +1,5 @@
 import { GitAccess } from '../gitauth'
+import { RepoUse } from '../repos'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import { applyAppearance, modeKey, storedMode } from '../appearance'
@@ -8,7 +9,7 @@ import { AppearanceFields, fitImage, pickFile } from '../appearance-editor'
 import { I, PriorityGlyph, priorityIcons, TypeGlyph, typeIcons } from '../icons'
 import { useProject, useRouter, useToast } from '../state'
 import { Avatar, MarkdownEditor, PickerButton, useConfirm, useOptions } from '../ui'
-import type { Config, GitStatus, Template } from '../../../src/types'
+import type { Config, GitStatus, Repo, Template } from '../../../src/types'
 
 const TABS = [
   ['general', 'General'],
@@ -17,6 +18,7 @@ const TABS = [
   ['types', 'Tipos de issue'],
   ['priorities', 'Prioridades'],
   ['labels', 'Etiquetas'],
+  ['repos', 'Repositorios'],
   ['members', 'Personas'],
   ['fields', 'Campos'],
   ['templates', 'Plantillas'],
@@ -314,6 +316,42 @@ export function Settings({ tab }: { tab: string }) {
                   </p>
                 ) : null
               })()}
+            </>
+          )}
+
+          {current === 'repos' && (
+            <>
+              <p className="muted">
+                Los proyectos de código que se gestionan desde este tablero. Una issue puede afectar a varios (campo «Repositorios»), y se filtra con{' '}
+                <code>repo:api</code> o <code>repo:none</code>.
+              </p>
+              <Rows
+                items={draft.repos ?? []}
+                onChange={(repos) => setDraft({ ...draft, repos })}
+                make={(): Repo => ({
+                  id: 'repo-' + ((draft.repos ?? []).length + 1),
+                  name: 'Nuevo repositorio',
+                  color: ['#2f6fed', '#14a37f', '#d9822b', '#9b51e0', '#e0457b', '#0ea5b7'][(draft.repos ?? []).length % 6],
+                })}
+                render={(r, set) => {
+                  const saved = P.config.repos?.some((x) => x.id === r.id)
+                  return (
+                    <>
+                      <input type="color" value={r.color} onChange={(e) => set({ color: e.target.value })} aria-label="Color" />
+                      <input
+                        className="grow"
+                        value={r.name}
+                        onChange={(e) => set({ name: e.target.value, ...(saved ? {} : { id: slugify(e.target.value) || r.id }) })}
+                        aria-label="Nombre"
+                        placeholder="Nombre"
+                      />
+                      <input className="repo-url" value={r.url ?? ''} placeholder="https://github.com/org/repo" onChange={(e) => set({ url: e.target.value || undefined })} aria-label="URL del repositorio" />
+                      <input className="repo-desc" value={r.description ?? ''} placeholder="Descripción (opcional)" onChange={(e) => set({ description: e.target.value || undefined })} aria-label="Descripción" />
+                      {saved ? <RepoUse id={r.id} /> : <span className="muted small">nuevo · id {r.id}</span>}
+                    </>
+                  )
+                }}
+              />
             </>
           )}
 
