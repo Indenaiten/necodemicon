@@ -6,25 +6,19 @@ import { fileURLToPath } from 'node:url'
 import { fail, Problem } from './config.js'
 import { createDemo } from './demo.js'
 import { gitAction, gitBranches, gitLog, gitShow, gitStatus } from './git.js'
+import { pin, register, registry, scan, summaries, unregister } from './registry.js'
 import { stats } from './stats.js'
 import { initProject, isProject, mimeOf, Project, whoami } from './store.js'
 
-const home = () => process.env.NECO_HOME || path.join(os.homedir(), '.necodemicon')
-const recentFile = () => path.join(home(), 'recent.json')
+/** Proyectos recientes (los abiertos alguna vez), del registro del equipo. */
 export function recentProjects(): { path: string; name: string; opened: string }[] {
-  try {
-    const list = JSON.parse(fs.readFileSync(recentFile(), 'utf8'))
-    return Array.isArray(list) ? list.filter((r) => r && typeof r.path === 'string' && isProject(r.path)) : []
-  } catch {
-    return []
-  }
+  return registry()
+    .filter((r) => r.opened && isProject(r.path))
+    .sort((x, y) => (y.opened ?? '').localeCompare(x.opened ?? ''))
+    .slice(0, 15)
+    .map((r) => ({ path: r.path, name: r.name, opened: r.opened! }))
 }
-function remember(p: Project) {
-  const list = recentProjects().filter((r) => path.resolve(r.path) !== p.root)
-  list.unshift({ path: p.root, name: p.config().name, opened: new Date().toISOString() })
-  fs.mkdirSync(home(), { recursive: true })
-  fs.writeFileSync(recentFile(), JSON.stringify(list.slice(0, 15), null, 2))
-}
+const remember = (p: Project) => register(p.root, { opened: true, name: p.config().name })
 
 /** Servidor local: API JSON, eventos de cambios (SSE) y la interfaz web. */
 export function createServer(o: { root?: string; assets?: string } = {}) {
@@ -120,6 +114,28 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
         }
         // Selector de proyectos (estilo «abrir bóveda»)
         if (a === 'launcher' && m === 'GET') return send(200, { current: project?.root ?? null, recent: recentProjects(), home: os.homedir(), user: whoami() })
+        // Panel de todos los proyectos del equipo
+        if (a === 'hub' && m === 'GET') return send(200, { current: project?.root ?? null, home: os.homedir(), user: whoami(), projects: await summaries() })
+        if (a === 'hub' && m === 'POST') {
+          const { action, path: dir, pinned, depth } = await body()
+          if (action === 'scan') return send(200, scan(typeof dir === 'string' && dir ? dir : os.homedir(), Math.min(Number(depth) || 4, 6)))
+          if (typeof dir !== 'string' || !dir) fail(400, 'Indica una carpeta.')
+          if (action === 'add') {
+            if (!isProject(dir)) fail(404, 'Esa carpeta no es un proyecto de Necodemicon.')
+            register(dir, { name: new Project(dir).config().name })
+            return send(200, { ok: true })
+          }
+          if (action === 'remove') {
+            if (project && path.resolve(project.root) === path.resolve(dir)) fail(409, 'Es el proyecto abierto: abre otro antes de quitarlo de la lista.')
+            unregister(dir)
+            return send(200, { ok: true })
+          }
+          if (action === 'pin') {
+            pin(dir, !!pinned)
+            return send(200, { ok: true })
+          }
+          fail(400, 'Acción desconocida.')
+        }
         if (a === 'browse' && m === 'GET') {
           const dir = path.resolve(url.searchParams.get('path') || os.homedir())
           let entries: fs.Dirent[] = []

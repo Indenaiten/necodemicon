@@ -1,0 +1,149 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { gitStatus } from './git.js'
+import { isProject, Project } from './store.js'
+
+/** Registro de los proyectos de Necodemicon de este equipo (~/.necodemicon/projects.json). */
+export const necoHome = () => process.env.NECO_HOME || path.join(os.homedir(), '.necodemicon')
+const file = () => path.join(necoHome(), 'projects.json')
+
+export type Entry = { path: string; name: string; opened?: string; added: string; pinned?: boolean }
+
+const same = (a: string, b: string) => {
+  const r = (p: string) => path.resolve(p)
+  return process.platform === 'win32' ? r(a).toLowerCase() === r(b).toLowerCase() : r(a) === r(b)
+}
+
+export function registry(): Entry[] {
+  let list: Entry[] = []
+  try {
+    const raw = JSON.parse(fs.readFileSync(file(), 'utf8'))
+    if (Array.isArray(raw)) list = raw.filter((r) => r && typeof r.path === 'string')
+  } catch {
+    // Primera vez: se importan los «recientes» de versiones anteriores.
+    try {
+      const old = JSON.parse(fs.readFileSync(path.join(necoHome(), 'recent.json'), 'utf8'))
+      if (Array.isArray(old)) list = old.filter((r) => r && typeof r.path === 'string').map((r) => ({ path: r.path, name: r.name, opened: r.opened, added: r.opened }))
+    } catch {}
+  }
+  return list
+}
+function save(list: Entry[]) {
+  fs.mkdirSync(necoHome(), { recursive: true })
+  const tmp = file() + '.tmp'
+  fs.writeFileSync(tmp, JSON.stringify(list, null, 2))
+  fs.renameSync(tmp, file())
+}
+
+/** Añade (o refresca) un proyecto. `opened` marca que se acaba de abrir. */
+export function register(root: string, o: { opened?: boolean; name?: string } = {}) {
+  try {
+    const list = registry()
+    const at = new Date().toISOString()
+    let e = list.find((x) => same(x.path, root))
+    if (!e) list.push((e = { path: path.resolve(root), name: o.name ?? path.basename(root), added: at }))
+    if (o.name) e.name = o.name
+    if (o.opened) e.opened = at
+    save(list)
+  } catch {
+    // El registro es una comodidad: nunca debe impedir trabajar.
+  }
+}
+export function unregister(root: string) {
+  save(registry().filter((x) => !same(x.path, root)))
+}
+export function pin(root: string, pinned: boolean) {
+  const list = registry()
+  const e = list.find((x) => same(x.path, root))
+  if (e) e.pinned = pinned || undefined
+  save(list)
+}
+
+export type Summary = Entry & {
+  missing?: boolean
+  key?: string
+  description?: string
+  issues?: number
+  open?: number
+  mine?: number
+  overdue?: number
+  inProgress?: number
+  sprint?: { name: string; done: number; total: number; end?: string }
+  updated?: string
+  git?: { branch?: string; changes: number; ahead: number; behind: number; remote: boolean } | null
+  error?: string
+}
+
+/** Resumen de cada proyecto registrado, para el panel de proyectos. */
+export async function summaries(): Promise<Summary[]> {
+  const list = registry()
+  const out = await Promise.all(
+    list.map(async (e): Promise<Summary> => {
+      if (!isProject(e.path)) return { ...e, missing: true }
+      try {
+        const p = new Project(e.path)
+        const c = p.config()
+        const cat = (s: string) => c.statuses.find((x) => x.id === s)?.category
+        const all = p.issues()
+        const open = all.filter((i) => cat(i.status) !== 'done')
+        const today = new Date().toISOString().slice(0, 10)
+        const sp = p.sprints().find((s) => s.state === 'active')
+        const si = sp ? all.filter((i) => i.sprint === sp.id) : []
+        const g = await gitStatus(p.root).catch(() => null)
+        if (c.name !== e.name) register(e.path, { name: c.name })
+        return {
+          ...e,
+          name: c.name,
+          key: c.key,
+          description: c.description,
+          issues: all.length,
+          open: open.length,
+          mine: open.filter((i) => i.assignee === p.me()).length,
+          overdue: open.filter((i) => i.due && i.due < today).length,
+          inProgress: all.filter((i) => cat(i.status) === 'doing').length,
+          sprint: sp ? { name: sp.name, done: si.filter((i) => cat(i.status) === 'done').length, total: si.length, end: sp.end } : undefined,
+          updated: all.reduce((m, i) => (i.updated > m ? i.updated : m), ''),
+          git: g?.repo ? { branch: g.branch, changes: g.changes.length, ahead: g.ahead, behind: g.behind, remote: !!g.remote } : null,
+        }
+      } catch (err) {
+        return { ...e, error: (err as Error).message }
+      }
+    }),
+  )
+  return out
+}
+
+const SKIP = new Set(['node_modules', '.git', 'AppData', 'Library', 'Application Data', '$Recycle.Bin', 'Windows', 'Program Files', 'Program Files (x86)', 'ProgramData', 'dist', 'build', 'target', 'vendor'])
+
+/** Busca proyectos (carpetas con necodemicon.yaml) bajo `root`, hasta `depth` niveles, y los registra. */
+export function scan(root = os.homedir(), depth = 4, ms = 8000) {
+  const found: string[] = []
+  const end = Date.now() + ms
+  const walk = (dir: string, d: number) => {
+    if (Date.now() > end) return
+    if (isProject(dir)) {
+      found.push(dir)
+      return // no se buscan proyectos dentro de otro proyecto
+    }
+    if (d >= depth) return
+    let entries: fs.Dirent[] = []
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const e of entries) if (e.isDirectory() && !e.name.startsWith('.') && !SKIP.has(e.name)) walk(path.join(dir, e.name), d + 1)
+  }
+  walk(path.resolve(root), 0)
+  const known = registry()
+  const fresh = found.filter((f) => !known.some((k) => same(k.path, f)))
+  for (const f of fresh) {
+    let name = path.basename(f)
+    try {
+      name = new Project(f).config().name
+    } catch {}
+    register(f, { name })
+  }
+  return { found: found.length, added: fresh, timedOut: Date.now() > end }
+}

@@ -1,12 +1,17 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import http from 'node:http'
 import os from 'node:os'
-import { fileURLToPath } from 'node:url'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createDemo } from './demo.js'
+import { gitAction, gitLog, gitStatus } from './git.js'
+import { matcher } from './query.js'
+import { register, scan, summaries, unregister } from './registry.js'
 import { createServer } from './server.js'
 import { initProject, isProject, Project } from './store.js'
+import type { Issue } from './types.js'
 
 const HOME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const VERSION: string = (() => {
@@ -20,42 +25,62 @@ const VERSION: string = (() => {
 const REPO = process.env.NECO_REPO ?? 'Indenaiten/necodemicon'
 const CHANNEL = 'release'
 const SOURCE = `github:${REPO}#${CHANNEL}`
-const help = `Necodemicon ${VERSION} · gestor de proyectos estilo Jira sobre Markdown
 
-Uso:
-  neco [carpeta]                     Abre el proyecto en el navegador (o el selector)
-  neco open [carpeta] [--port 4646] [--no-open]
-  neco update [--check]              Actualiza Necodemicon a la última versión publicada
-  neco install | uninstall           Añade o quita el comando «neco» de una copia de desarrollo
-  neco summon NOMBRE|. [--key CLAVE] Crea el proyecto en NOMBRE (o en la carpeta actual con «.»), con package.json (pnpm start) y git
-  neco init [carpeta] [--name "Nombre"] [--key CLAVE]
-  neco demo [carpeta]                Crea un proyecto de ejemplo y lo abre
-  neco new "Título" [--type bug] [--priority high] [--assignee ana] [--sprint S-2]
-  neco list [--status todo] [--assignee ana] [--open]
-  neco show ID
-  neco move ID ESTADO
-  neco comment ID "Texto"
-
-Los datos viven en archivos Markdown dentro de la carpeta: versiónalos con Git.`
-
-const argv = process.argv.slice(2)
+// ───────────── Argumentos ─────────────
+/** Letras cortas → nombre largo. */
+const SHORT: Record<string, string> = { t: 'type', p: 'priority', a: 'assignee', s: 'sprint', l: 'labels', m: 'message', e: 'edit', n: 'limit', h: 'help', v: 'version' }
+/** Opciones que nunca llevan valor. */
+const BOOL = new Set(['open', 'no-open', 'json', 'edit', 'help', 'version', 'check', 'all', 'mine', 'force'])
 const flags: Record<string, string | boolean> = {}
 const args: string[] = []
-for (let i = 0; i < argv.length; i++) {
-  const a = argv[i]
-  if (a.startsWith('--')) {
-    const [k, v] = a.slice(2).split('=')
+{
+  const argv = process.argv.slice(2)
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]
+    const long = a.startsWith('--') ? a.slice(2) : /^-[a-z]$/i.test(a) ? SHORT[a[1]] ?? a[1] : undefined
+    if (long === undefined) {
+      args.push(a)
+      continue
+    }
+    const [k, v] = long.split('=')
     if (v !== undefined) flags[k] = v
-    else if (argv[i + 1] && !argv[i + 1].startsWith('--') && !['open', 'no-open', 'json'].includes(k)) flags[k] = argv[++i]
+    else if (!BOOL.has(k) && argv[i + 1] !== undefined && !argv[i + 1].startsWith('-')) flags[k] = argv[++i]
     else flags[k] = true
-  } else if (a === '-h') flags.help = true
-  else if (a === '-v') flags.version = true
-  else args.push(a)
+  }
 }
-const commands = ['open', 'init', 'summon', 'install', 'uninstall', 'update', 'demo', 'new', 'list', 'show', 'move', 'comment', 'help', 'version']
-const cmd = commands.includes(args[0]) ? args.shift()! : 'open'
 const flag = (k: string) => (typeof flags[k] === 'string' ? (flags[k] as string) : undefined)
 
+// ───────────── Salida ─────────────
+// «neco ls | head» cierra la tubería antes de tiempo: no es un error.
+process.stdout.on('error', (e: NodeJS.ErrnoException) => (e.code === 'EPIPE' ? process.exit(0) : undefined))
+const tty = process.stdout.isTTY && !process.env.NO_COLOR
+const sgr = (code: string) => (s: string | number) => (tty ? `\x1b[${code}m${s}\x1b[0m` : String(s))
+const c = { bold: sgr('1'), dim: sgr('2'), red: sgr('31'), green: sgr('32'), yellow: sgr('33'), blue: sgr('34'), cyan: sgr('36') }
+const hex = (color: string | undefined, s: string) => {
+  const m = /^#?([0-9a-f]{6})$/i.exec(color ?? '')
+  if (!tty || !m) return s
+  const n = parseInt(m[1], 16)
+  return `\x1b[38;2;${n >> 16};${(n >> 8) & 255};${n & 255}m${s}\x1b[0m`
+}
+const width = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, '').length
+const pad = (s: string, n: number) => s + ' '.repeat(Math.max(0, n - width(s)))
+const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
+const die = (msg: string): never => {
+  console.error(c.red('✖ ') + msg)
+  process.exit(1)
+}
+const ok = (msg: string) => console.log(c.green('✔ ') + msg)
+const ago = (iso?: string) => {
+  if (!iso) return ''
+  const d = (Date.now() - new Date(iso).getTime()) / 1000
+  if (d < 60) return 'ahora'
+  if (d < 3600) return `hace ${Math.floor(d / 60)} min`
+  if (d < 86400) return `hace ${Math.floor(d / 3600)} h`
+  if (d < 86400 * 30) return `hace ${Math.floor(d / 86400)} d`
+  return iso.slice(0, 10)
+}
+
+// ───────────── Proyecto ─────────────
 /** Busca necodemicon.yaml hacia arriba desde el directorio actual. */
 function findRoot(start = process.cwd()) {
   let d = path.resolve(start)
@@ -66,192 +91,634 @@ function findRoot(start = process.cwd()) {
     d = up
   }
 }
-const project = () => {
+let cached: Project | undefined
+function project() {
+  if (cached) return cached
   const root = flag('dir') ? path.resolve(flag('dir')!) : findRoot()
-  if (!root) {
-    console.error('No estás dentro de un proyecto de Necodemicon. Crea uno con: neco init')
-    process.exit(1)
+  if (!root || !isProject(root)) die('No estás dentro de un proyecto de Necodemicon. Crea uno con: ' + c.bold('neco summon .'))
+  cached = new Project(root!)
+  register(cached.root)
+  return cached
+}
+const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
+
+/** «14», «ludo-14» o «LUDO-14» → «LUDO-14». */
+function issueId(raw: string | undefined) {
+  if (!raw) die('Falta el identificador de la issue (por ejemplo ' + project().config().key + '-12, o solo 12).')
+  const p = project()
+  const id = /^\d+$/.test(raw!) ? `${p.config().key}-${raw}` : raw!.toUpperCase()
+  if (!p.issues().some((i) => i.id === id)) die(`No existe la issue ${id}.`)
+  return id
+}
+/** Resuelve un valor por id o por nombre (sin tildes ni mayúsculas). */
+function pick<T extends { id: string; name?: string }>(list: T[], raw: string, what: string): T {
+  const v = norm(raw)
+  return (
+    list.find((x) => norm(x.id) === v) ??
+    list.find((x) => norm(x.name ?? '') === v) ??
+    (list.filter((x) => norm(x.name ?? '').startsWith(v) || norm(x.id).startsWith(v)).length === 1
+      ? list.find((x) => norm(x.name ?? '').startsWith(v) || norm(x.id).startsWith(v))!
+      : die(`${what} desconocido: «${raw}». Opciones: ${list.map((x) => x.name ?? x.id).join(', ')}`))
+  )
+}
+function statusOf(raw: string) {
+  const cfg = project().config()
+  const alias: Record<string, string> = { doing: 'doing', curso: 'doing', progreso: 'doing', done: 'done', hecho: 'done', hecha: 'done', terminada: 'done', todo: 'todo', pendiente: 'todo' }
+  const byCat = alias[norm(raw)]
+  if (byCat && !cfg.statuses.some((s) => norm(s.id) === norm(raw))) return cfg.statuses.find((s) => s.category === byCat)!.id
+  return pick(cfg.statuses, raw, 'Estado').id
+}
+function memberOf(raw: string) {
+  const p = project()
+  const v = norm(raw)
+  if (['me', 'yo', 'mi'].includes(v)) return p.me()
+  if (['none', 'nadie', '-', ''].includes(v)) return ''
+  const members = p.config().members
+  return members.length ? pick(members, raw, 'Persona').id : raw
+}
+function sprintOf(raw: string) {
+  const p = project()
+  const v = norm(raw)
+  if (['none', 'ninguno', 'backlog', '-'].includes(v)) return ''
+  if (['active', 'activo', 'actual', 'current'].includes(v)) return p.sprints().find((s) => s.state === 'active')?.id ?? die('No hay ningún sprint activo.')
+  return pick(p.sprints(), raw, 'Sprint').id
+}
+const labelsOf = (raw?: string) =>
+  raw
+    ?.split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+
+// ───────────── Presentación de issues ─────────────
+function row(i: Issue) {
+  const cfg = project().config()
+  const st = cfg.statuses.find((s) => s.id === i.status)
+  const ty = cfg.types.find((t) => t.id === i.type)
+  const pr = cfg.priorities.find((x) => x.id === i.priority)
+  const member = cfg.members.find((m) => m.id === i.assignee)
+  return {
+    id: c.bold(i.id),
+    tipo: hex(ty?.color, ty?.name ?? i.type),
+    estado: hex(st?.color, st?.name ?? i.status),
+    prio: hex(pr?.color, pr?.name ?? i.priority),
+    persona: i.assignee ? (member?.name ?? i.assignee) : c.dim('—'),
+    título: cut(i.title, 60) + (i.due && st?.category !== 'done' && i.due < new Date().toISOString().slice(0, 10) ? ' ' + c.red('vencida') : ''),
   }
-  return new Project(root)
+}
+function table(rows: Record<string, string>[], empty = 'Sin resultados.') {
+  if (!rows.length) return console.log(c.dim(empty))
+  const keys = Object.keys(rows[0])
+  const w = keys.map((k) => Math.max(width(k), ...rows.map((r) => width(r[k]))))
+  console.log(c.dim(keys.map((k, n) => pad(k, w[n])).join('  ')))
+  for (const r of rows) console.log(keys.map((k, n) => pad(r[k], w[n])).join('  ').trimEnd())
+}
+function query(q: string) {
+  const p = project()
+  const all = p.issues()
+  const m = matcher(q, { config: p.config(), me: p.me(), sprints: p.sprints(), issues: all })
+  const cat = new Map(p.config().statuses.map((s, n) => [s.id, n]))
+  return all.filter(m).sort((a, b) => (cat.get(a.status) ?? 0) - (cat.get(b.status) ?? 0) || a.rank - b.rank)
+}
+function list(q: string, empty?: string) {
+  const rows = query(q)
+  if (flags.json) return console.log(JSON.stringify(rows, null, 2))
+  const n = Number(flag('limit') ?? 0)
+  table((n ? rows.slice(0, n) : rows).map(row), empty)
+  if (n && rows.length > n) console.log(c.dim(`… y ${rows.length - n} más (usa --limit)`))
 }
 
+// ───────────── Servidor ─────────────
 function browse(url: string) {
   const [cmd, a] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '""', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]]
   try {
     spawn(cmd, a as string[], { detached: true, stdio: 'ignore', windowsHide: true }).unref()
   } catch {}
 }
-
-function serve(root: string | undefined) {
-  const port = Number(flag('port') ?? process.env.PORT ?? 4646)
-  const server = createServer({ root })
-  server.on('error', (e: NodeJS.ErrnoException) => {
-    if (e.code === 'EADDRINUSE') {
-      console.error(`El puerto ${port} está ocupado. ¿Ya está abierto Necodemicon? Prueba con --port ${port + 1}.`)
-      process.exit(1)
-    }
-    throw e
-  })
-  server.listen(port, '127.0.0.1', () => {
-    const url = `http://127.0.0.1:${port}/`
-    console.log(`Necodemicon · ${url}` + (root ? `\nProyecto: ${root}` : '\nSin proyecto: elige o crea uno en el navegador.'))
-    console.log('Pulsa Ctrl+C para cerrar.')
-    if (flags.open !== false && !flags['no-open']) browse(url)
-  })
-}
-
-function table(rows: Record<string, unknown>[]) {
-  if (!rows.length) return console.log('(sin resultados)')
-  const keys = Object.keys(rows[0])
-  const w = keys.map((k) => Math.min(60, Math.max(k.length, ...rows.map((r) => String(r[k] ?? '').length))))
-  const line = (vals: unknown[]) =>
-    vals
-      .map((v, i) =>
-        String(v ?? '')
-          .slice(0, w[i])
-          .padEnd(w[i]),
-      )
-      .join('  ')
-  console.log(line(keys))
-  console.log(w.map((n) => '─'.repeat(n)).join('  '))
-  for (const r of rows) console.log(line(keys.map((k) => r[k])))
-}
-
-try {
-  if (flags.version || cmd === 'version') console.log(VERSION)
-  else if (flags.help || cmd === 'help') console.log(help)
-  else if (cmd === 'open') {
-    const dir = args[0] ? path.resolve(args[0]) : findRoot()
-    if (args[0] && !isProject(dir!)) {
-      console.error(`${dir} no es un proyecto. Créalo con: neco init "${args[0]}"`)
-      process.exit(1)
-    }
-    serve(dir)
-  } else if (cmd === 'update') {
-    await update()
-  } else if (cmd === 'uninstall') {
-    if (process.platform === 'win32') {
-      const bin = path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), 'AppData', 'Local'), 'Necodemicon', 'bin')
-      for (const n of ['neco', 'necodemicon']) fs.rmSync(path.join(bin, n + '.cmd'), { force: true })
-      const q = bin.replace(/'/g, "''")
-      spawnSync('powershell', ['-NoProfile', '-Command', `$b='${q}';$p=[Environment]::GetEnvironmentVariable('Path','User');[Environment]::SetEnvironmentVariable('Path',((($p+'') -split ';') | Where-Object { $_ -and $_ -ne $b }) -join ';','User')`])
-      console.log('Quitado el atajo de ' + bin + ' y su entrada del PATH.')
-    } else {
-      const bin = path.join(os.homedir(), '.local', 'bin')
-      for (const n of ['neco', 'necodemicon']) {
-        const f = path.join(bin, n)
-        if (fs.existsSync(f) && fs.readFileSync(f, 'utf8').includes('cli.js')) fs.rmSync(f)
-      }
-      console.log('Quitado el atajo de ' + bin + '.')
-    }
-  } else if (cmd === 'install') {
-    const cli = fileURLToPath(import.meta.url)
-    if (process.platform === 'win32') {
-      const bin = path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), 'AppData', 'Local'), 'Necodemicon', 'bin')
-      fs.mkdirSync(bin, { recursive: true })
-      for (const n of ['neco', 'necodemicon']) fs.writeFileSync(path.join(bin, n + '.cmd'), `@echo off\r\n"${process.execPath}" "${cli}" %*\r\n`)
-      const q = bin.replace(/'/g, "''")
-      const ps = `$b='${q}';$p=[Environment]::GetEnvironmentVariable('Path','User');if(-not(($p -split ';') -contains $b)){[Environment]::SetEnvironmentVariable('Path',(($p+'').TrimEnd(';')+';'+$b),'User');'nuevo'}`
-      const r = spawnSync('powershell', ['-NoProfile', '-Command', ps], { encoding: 'utf8' })
-      if (r.error || r.status !== 0) console.error('No se pudo modificar el PATH: ' + (r.stderr || r.error?.message))
-      console.log(`Comando «neco» instalado en ${bin}`)
-      console.log(r.stdout.includes('nuevo') ? 'Añadido al PATH. Abre una terminal NUEVA para usarlo.' : 'Ya estaba en el PATH.')
-    } else {
-      const bin = path.join(os.homedir(), '.local', 'bin')
-      fs.mkdirSync(bin, { recursive: true })
-      for (const n of ['neco', 'necodemicon']) {
-        const f = path.join(bin, n)
-        fs.writeFileSync(f, `#!/bin/sh\nexec "${process.execPath}" "${cli}" "$@"\n`, { mode: 0o755 })
-      }
-      console.log(`Comando «neco» instalado en ${bin}`)
-      if (!(process.env.PATH ?? '').split(path.delimiter).includes(bin)) console.log(`Añade ${bin} a tu PATH (por ejemplo en ~/.bashrc: export PATH="$HOME/.local/bin:$PATH").`)
-    }
-    console.log('Prueba: neco summon mi-proyecto-wiki')
-  } else if (cmd === 'summon') {
-    const name = args[0]
-    if (!name) {
-      console.error('Falta el nombre. Uso: neco summon mi-proyecto-wiki')
-      process.exit(1)
-    }
-    const dir = path.resolve(name)
-    const root = initProject(dir, { name: flag('name') ?? path.basename(dir), key: flag('key')?.toUpperCase() })
-    const pkg = path.join(root, 'package.json')
-    if (!fs.existsSync(pkg))
-      fs.writeFileSync(
-        pkg,
-        JSON.stringify({ name: path.basename(root).toLowerCase().replace(/[^a-z0-9-_.]+/g, '-'), private: true, scripts: { start: 'neco open' } }, null, 2) + '\n',
-      )
-    else {
-      const j = JSON.parse(fs.readFileSync(pkg, 'utf8'))
-      j.scripts = j.scripts ?? {}
-      if (!j.scripts.start) {
-        j.scripts.start = 'neco open'
-        fs.writeFileSync(pkg, JSON.stringify(j, null, 2) + '\n')
-      } else if (j.scripts.start !== 'neco open') console.log('Aviso: package.json ya tiene un script «start»; no se ha tocado. Usa «neco open» para abrir el dashboard.')
-    }
-    const ign = path.join(root, '.gitignore')
-    if (!fs.existsSync(ign)) fs.writeFileSync(ign, 'node_modules/\n.DS_Store\n')
-    if (!fs.existsSync(path.join(root, '.git')) && spawnSync('git', ['init', '-q'], { cwd: root }).status === 0) console.log('Repositorio git iniciado.')
-    const p = new Project(root)
-    console.log(`Proyecto «${p.config().name}» (${p.config().key}) creado en ${root}\n\n  cd ${path.basename(root)}\n  pnpm start     # abre el dashboard`)
-  } else if (cmd === 'init') {
-    const root = initProject(args[0] ?? '.', { name: flag('name'), key: flag('key')?.toUpperCase() })
-    const p = new Project(root)
-    console.log(`Proyecto «${p.config().name}» (${p.config().key}) listo en ${root}\nÁbrelo con: neco open "${root}"`)
-  } else if (cmd === 'demo') {
-    const root = createDemo(args[0] ?? 'ludocon-demo')
-    console.log('Proyecto de ejemplo creado en ' + root)
-    serve(root)
-  } else if (cmd === 'new') {
-    const p = project()
-    const i = p.create({
-      title: args.join(' '),
-      type: flag('type'),
-      priority: flag('priority'),
-      assignee: flag('assignee'),
-      sprint: flag('sprint'),
-      parent: flag('parent'),
-      status: flag('status'),
-      template: flag('template'),
-      labels: flag('labels')
-        ?.split(',')
-        .map((s) => s.trim())
-        .filter(Boolean),
-      points: flag('points') ? Number(flag('points')) : undefined,
-      body: flag('body'),
+/** ¿Qué proyecto sirve un Necodemicon ya abierto en ese puerto? (undefined si no hay ninguno) */
+function running(port: number) {
+  return new Promise<{ current: string | null } | undefined>((resolve) => {
+    const req = http.get({ host: '127.0.0.1', port, path: '/api/launcher', timeout: 800 }, (res) => {
+      let t = ''
+      res.on('data', (d) => (t += d))
+      res.on('end', () => {
+        try {
+          resolve(JSON.parse(t))
+        } catch {
+          resolve(undefined)
+        }
+      })
     })
-    console.log(flags.json ? JSON.stringify(i, null, 2) : `${i.id} creada: ${i.title}`)
-  } else if (cmd === 'list') {
-    const p = project()
-    const c = p.config()
-    const cat = (s: string) => c.statuses.find((x) => x.id === s)?.category
-    const rows = p
-      .issues()
-      .filter((i) => !flag('status') || i.status === flag('status'))
-      .filter((i) => !flag('assignee') || i.assignee === flag('assignee'))
-      .filter((i) => !flag('sprint') || i.sprint === flag('sprint'))
-      .filter((i) => !flags.open || cat(i.status) !== 'done')
-    if (flags.json) console.log(JSON.stringify(rows, null, 2))
-    else table(rows.map((i) => ({ id: i.id, tipo: i.type, estado: i.status, prioridad: i.priority, asignada: i.assignee ?? '', título: i.title })))
-  } else if (cmd === 'show') {
-    const d = project().detail(args[0])
-    if (flags.json) console.log(JSON.stringify(d, null, 2))
-    else {
-      const i = d.issue
-      console.log(`${i.id} · ${i.title}\n${i.type} · ${i.status} · ${i.priority}${i.assignee ? ' · @' + i.assignee : ''}${i.sprint ? ' · ' + i.sprint : ''}\n`)
-      if (i.body.trim()) console.log(i.body.trim() + '\n')
-      for (const c of d.comments) console.log(`— ${c.author} (${c.created.slice(0, 16).replace('T', ' ')}): ${c.body}`)
+    req.on('error', () => resolve(undefined))
+    req.on('timeout', () => (req.destroy(), resolve(undefined)))
+  })
+}
+/** Abre el dashboard. Si ya hay uno abierto con este proyecto, reutiliza esa pestaña; si el puerto está ocupado, busca otro. */
+async function serve(root: string | undefined, page = '') {
+  const first = Number(flag('port') ?? process.env.PORT ?? 4646)
+  const show = (port: number) => flags.open !== false && !flags['no-open'] && browse(`http://127.0.0.1:${port}/${page}`)
+  for (let port = first; port < first + 20; port++) {
+    const other = await running(port)
+    if (other) {
+      if (!root && page === 'launcher') {
+        console.log(`Abriendo el panel de proyectos en ${c.cyan(`http://127.0.0.1:${port}/launcher`)} (Necodemicon ya estaba abierto)`)
+        show(port)
+        return
+      }
+      if (root && other.current && path.resolve(other.current) === path.resolve(root)) {
+        console.log(`Necodemicon ya está abierto con este proyecto en ${c.cyan(`http://127.0.0.1:${port}/`)}`)
+        show(port)
+        return
+      }
+      continue
     }
-  } else if (cmd === 'move') {
-    const i = project().update(args[0], { status: args[1] })
-    console.log(`${i.id} → ${i.status}`)
-  } else if (cmd === 'comment') {
-    project().addComment(args[0], args.slice(1).join(' '))
-    console.log('Comentario añadido a ' + args[0])
+    const server = createServer({ root })
+    const ok = await new Promise<boolean>((resolve) => {
+      server.once('error', (e: NodeJS.ErrnoException) => (e.code === 'EADDRINUSE' ? resolve(false) : die(e.message)))
+      server.listen(port, '127.0.0.1', () => resolve(true))
+    })
+    if (!ok) continue
+    const url = `http://127.0.0.1:${port}/`
+    console.log(`${c.bold('Necodemicon')} · ${c.cyan(url)}` + (root ? c.dim(`\nProyecto: ${root}`) : c.dim('\nPanel de proyectos: elige, crea o busca proyectos en el navegador.')))
+    console.log(c.dim('Ctrl+C para cerrar.'))
+    show(port)
+    return
+  }
+  die(`No hay ningún puerto libre entre ${first} y ${first + 19}.`)
+}
+
+// ───────────── Comandos ─────────────
+type Cmd = { usage: string; help: string; group: string; run: () => unknown | Promise<unknown>; aliases?: string[]; more?: string }
+const ISSUE_OPTS = `Opciones:
+  -t, --type TIPO        bug, historia, tarea… (id o nombre)
+  -p, --priority PRIO    alta, media… (id o nombre)
+  -a, --assignee PERSONA nombre, id, «me» o «none»
+  -s, --sprint SPRINT    S-3, «actual» o «none»
+  -l, --labels a,b       etiquetas separadas por comas
+      --points N         puntos de historia
+      --parent ID        épica o issue padre
+      --due AAAA-MM-DD   vencimiento
+      --template NOMBRE  plantilla de templates/
+      --body TEXTO       descripción en Markdown
+  -e, --edit             abre el archivo en tu editor al terminar`
+
+function fields() {
+  const patch: Partial<Issue> = {}
+  const cfg = project().config()
+  if (flag('type')) patch.type = pick(cfg.types, flag('type')!, 'Tipo').id
+  if (flag('priority')) patch.priority = pick(cfg.priorities, flag('priority')!, 'Prioridad').id
+  if (flag('assignee') !== undefined) patch.assignee = memberOf(flag('assignee')!)
+  if (flag('sprint') !== undefined) patch.sprint = sprintOf(flag('sprint')!)
+  if (flag('labels') !== undefined) patch.labels = labelsOf(flag('labels'))
+  if (flag('points') !== undefined) patch.points = flag('points') === '' ? undefined : Number(flag('points'))
+  if (flag('parent')) patch.parent = issueId(flag('parent'))
+  if (flag('due') !== undefined) patch.due = flag('due') || undefined
+  if (flag('status')) patch.status = statusOf(flag('status')!)
+  if (flag('title')) patch.title = flag('title')
+  if (flag('body') !== undefined) patch.body = flag('body')
+  return patch
+}
+
+function edit(file: string) {
+  const ed = process.env.VISUAL || process.env.EDITOR
+  if (ed) {
+    const r = spawnSync(ed, [file], { stdio: 'inherit', shell: true })
+    if (r.status === 0) return
+  }
+  // Sin $EDITOR: el programa asociado a .md en el sistema.
+  browse(file)
+}
+
+function summon(target: string) {
+  const dir = path.resolve(target)
+  const root = initProject(dir, { name: flag('name') ?? path.basename(dir), key: flag('key')?.toUpperCase() })
+  const pkg = path.join(root, 'package.json')
+  if (!fs.existsSync(pkg))
+    fs.writeFileSync(pkg, JSON.stringify({ name: path.basename(root).toLowerCase().replace(/[^a-z0-9-_.]+/g, '-'), private: true, scripts: { start: 'neco' } }, null, 2) + '\n')
+  else {
+    const j = JSON.parse(fs.readFileSync(pkg, 'utf8'))
+    j.scripts = j.scripts ?? {}
+    if (!j.scripts.start) {
+      j.scripts.start = 'neco'
+      fs.writeFileSync(pkg, JSON.stringify(j, null, 2) + '\n')
+    } else if (!/^neco( open)?$/.test(j.scripts.start)) console.log(c.yellow('Aviso: ') + 'package.json ya tiene un script «start»; no se ha tocado.')
+  }
+  const ign = path.join(root, '.gitignore')
+  if (!fs.existsSync(ign)) fs.writeFileSync(ign, 'node_modules/\n.DS_Store\n')
+  if (!fs.existsSync(path.join(root, '.git')) && spawnSync('git', ['init', '-q'], { cwd: root }).status === 0) console.log(c.dim('Repositorio Git iniciado.'))
+  const p = new Project(root)
+  register(root, { name: p.config().name })
+  ok(`Proyecto «${p.config().name}» (${p.config().key}) listo en ${root}`)
+  const here = path.resolve(root) === process.cwd()
+  console.log(`\n${here ? '' : `  cd "${path.relative(process.cwd(), root) || '.'}"\n`}  neco              ${c.dim('abre el tablero (o pnpm start)')}\n  neco new "Algo"   ${c.dim('crea la primera issue')}`)
+}
+
+const commands: Record<string, Cmd> = {
+  open: {
+    group: 'Proyecto',
+    usage: 'neco [open] [carpeta|ID] [--port 4646] [--no-open]',
+    help: 'Abre el tablero en el navegador (es lo que hace «neco» sin más). Con un ID abre esa issue.',
+    more: 'Si ya está abierto con este proyecto, solo abre la pestaña. Si el puerto está ocupado, usa el siguiente libre.',
+    run: async () => {
+      const a = args[0]
+      if (a && (/^\d+$/.test(a) || /^[a-z][a-z0-9]*-\d+$/i.test(a)) && findRoot()) return serve(findRoot(), 'issue/' + issueId(a))
+      const dir = a ? path.resolve(a) : findRoot()
+      if (a && !isProject(dir!)) die(`${dir} no es un proyecto. Créalo con: neco summon "${a}"`)
+      return dir ? serve(dir) : serve(undefined, 'launcher')
+    },
+  },
+  hub: {
+    group: 'Proyecto',
+    usage: 'neco hub   (o «neco start» sin nada más)',
+    help: 'Panel con todos los proyectos de este equipo: su estado, y abrirlos, crearlos o buscarlos.',
+    aliases: ['dashboard'],
+    run: () => serve(undefined, 'launcher'),
+  },
+  projects: {
+    group: 'Proyecto',
+    usage: 'neco projects [--scan [carpeta]] [--forget carpeta] [--json]',
+    help: 'Lista en la terminal los proyectos de este equipo. --scan busca más en disco.',
+    aliases: ['ps'],
+    more: 'Cada proyecto que abres o creas queda apuntado en ~/.necodemicon/projects.json.\n  --scan          busca carpetas con necodemicon.yaml en tu carpeta personal (o en la que indiques)\n  --forget RUTA   quita un proyecto de la lista (no borra nada del disco)',
+    run: async () => {
+      if (flags.scan) {
+        const dir = typeof flags.scan === 'string' ? flags.scan : args[0] ?? os.homedir()
+        process.stdout.write(c.dim(`Buscando en ${dir}… `))
+        const r = scan(path.resolve(dir))
+        console.log(r.added.length ? c.green(`${r.added.length} nuevos`) : c.dim(r.found ? 'ninguno nuevo' : 'ninguno') + (r.timedOut ? c.yellow(' (cortado por tiempo)') : ''))
+      }
+      if (flag('forget')) {
+        unregister(path.resolve(flag('forget')!))
+        ok('Quitado de la lista.')
+      }
+      const list = await summaries()
+      if (flags.json) return console.log(JSON.stringify(list, null, 2))
+      if (!list.length) return console.log(c.dim('Todavía no hay proyectos apuntados. Prueba «neco projects --scan» o «neco summon mi-app».'))
+      list.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || (b.opened ?? '').localeCompare(a.opened ?? ''))
+      table(
+        list.map((x) => ({
+          proyecto: x.missing ? c.dim(x.name) : c.bold(x.name) + (x.key ? c.dim(` ${x.key}`) : ''),
+          abiertas: x.missing ? '' : String(x.open ?? ''),
+          tuyas: x.mine ? c.cyan(String(x.mine)) : x.missing ? '' : '0',
+          vencidas: x.overdue ? c.red(String(x.overdue)) : '',
+          sprint: x.sprint ? `${cut(x.sprint.name, 22)} ${c.dim(`${x.sprint.done}/${x.sprint.total}`)}` : '',
+          git: x.missing ? c.red('no existe') : x.git ? x.git.branch + (x.git.changes ? c.yellow(` ●${x.git.changes}`) : '') + (x.git.ahead ? ` ↑${x.git.ahead}` : '') + (x.git.behind ? c.cyan(` ↓${x.git.behind}`) : '') : c.dim('sin git'),
+          ruta: c.dim(x.path),
+        })),
+      )
+      console.log(c.dim('\nÁbrelos todos desde el navegador con: neco hub'))
+    },
+  },
+  summon: {
+    group: 'Proyecto',
+    usage: 'neco summon [carpeta] [--key CLAVE] [--name "Nombre"]',
+    help: 'Crea un proyecto (en la carpeta actual si no indicas otra), con Git y «pnpm start».',
+    aliases: ['init'],
+    run: () => summon(args[0] ?? '.'),
+  },
+  status: {
+    group: 'Proyecto',
+    usage: 'neco status',
+    help: 'Resumen: sprint activo, tu trabajo, lo vencido y el estado de Git.',
+    aliases: ['st'],
+    run: async () => {
+      const p = project()
+      const cfg = p.config()
+      const all = p.issues()
+      const cat = (s: string) => cfg.statuses.find((x) => x.id === s)?.category
+      const open = all.filter((i) => cat(i.status) !== 'done')
+      console.log(`${c.bold(cfg.name)} ${c.dim(`(${cfg.key}) · ${all.length} issues, ${open.length} abiertas`)}`)
+      const sp = p.sprints().find((s) => s.state === 'active')
+      if (sp) {
+        const si = all.filter((i) => i.sprint === sp.id)
+        const done = si.filter((i) => cat(i.status) === 'done').length
+        const bar = 20
+        const fill = si.length ? Math.round((done / si.length) * bar) : 0
+        const left = sp.end ? Math.ceil((new Date(sp.end).getTime() - Date.now()) / 86400000) : undefined
+        console.log(
+          `\n${c.bold(/sprint/i.test(sp.name) ? sp.name : 'Sprint ' + sp.name)}${sp.end ? c.dim(` · hasta ${sp.end}` + (left !== undefined ? (left >= 0 ? `, quedan ${left} d` : c.red(`, terminó hace ${-left} d`)) : '')) : ''}`,
+        )
+        console.log(`  ${c.green('█'.repeat(fill))}${c.dim('░'.repeat(bar - fill))} ${done}/${si.length} hechas`)
+        for (const s of cfg.statuses) {
+          const n = si.filter((i) => i.status === s.id).length
+          if (n) process.stdout.write('  ' + hex(s.color, `${s.name} ${n}`))
+        }
+        console.log()
+      } else console.log(c.dim('\nSin sprint activo.'))
+      const mine = open.filter((i) => i.assignee === p.me())
+      console.log(`\n${c.bold('Tu trabajo')} ${c.dim(`(${p.me()})`)}`)
+      table(mine.slice(0, 10).map(row), 'No tienes nada asignado. Coge algo con: neco start ID')
+      if (mine.length > 10) console.log(c.dim(`… y ${mine.length - 10} más: neco mine`))
+      const today = new Date().toISOString().slice(0, 10)
+      const late = open.filter((i) => i.due && i.due < today)
+      if (late.length) {
+        console.log(`\n${c.red(c.bold('Vencidas'))}`)
+        table(late.map(row))
+      }
+      const g = await gitStatus(p.root)
+      if (g.repo) {
+        const bits = [g.changes.length && c.yellow(`${g.changes.length} cambios sin guardar`), g.ahead && `${g.ahead} por enviar`, g.behind && c.cyan(`${g.behind} por recibir`)].filter(Boolean)
+        console.log(`\n${c.bold('Git')} ${g.branch}${g.remote ? '' : c.dim(' (sin remoto)')} · ${bits.length ? bits.join(' · ') + c.dim(' → neco sync') : c.green('al día')}`)
+      } else console.log(c.dim('\nSin Git. Usa «neco sync» para crear el repositorio.'))
+    },
+  },
+  new: {
+    group: 'Issues',
+    usage: 'neco new "Título" [opciones]',
+    help: 'Crea una issue.',
+    more: ISSUE_OPTS + '\n\nEjemplo: neco new "Falla el login" -t bug -p alta -a me -s actual',
+    aliases: ['add', 'create'],
+    run: () => {
+      const title = args.join(' ').trim()
+      if (!title) die('Falta el título. Ejemplo: neco new "Falla el login" -t bug')
+      const i = project().create({ ...fields(), title, template: flag('template') })
+      if (flags.json) return console.log(JSON.stringify(i, null, 2))
+      ok(`${c.bold(i.id)} creada: ${i.title}`)
+      if (flags.edit) edit(i.file)
+    },
+  },
+  ls: {
+    group: 'Issues',
+    usage: 'neco ls [búsqueda] [--all] [-n 20] [--json]',
+    help: 'Lista issues. Sin búsqueda, las abiertas. Usa el mismo lenguaje que la barra de búsqueda de la web.',
+    more: 'Ejemplos:\n  neco ls type:bug priority:high\n  neco ls assignee:me sprint:active\n  neco ls due:<+7d          vencen en la próxima semana\n  neco ls login             texto libre\n  neco ls --all             incluye las hechas',
+    aliases: ['list'],
+    run: () => {
+      const q = args.join(' ')
+      // Compatibilidad con las opciones antiguas (--status, --assignee…).
+      const extra = [flag('status') && `status:${statusOf(flag('status')!)}`, flag('assignee') && `assignee:${memberOf(flag('assignee')!) || 'none'}`, flag('sprint') && `sprint:${sprintOf(flag('sprint')!) || 'none'}`, flag('type') && `type:${flag('type')}`]
+        .filter(Boolean)
+        .join(' ')
+      const full = [q, extra].filter(Boolean).join(' ')
+      list(flags.all || /\bis:(done|open)\b|status:/.test(full) ? full : `is:open ${full}`)
+    },
+  },
+  mine: {
+    group: 'Issues',
+    usage: 'neco mine [--all]',
+    help: 'Tus issues abiertas (las del sprint activo primero).',
+    run: () => list(`assignee:me ${flags.all ? '' : 'is:open'}`, 'No tienes nada asignado.'),
+  },
+  show: {
+    group: 'Issues',
+    usage: 'neco show ID',
+    help: 'Muestra una issue con su descripción y comentarios.',
+    aliases: ['view', 'cat'],
+    run: () => {
+      const p = project()
+      const d = p.detail(issueId(args[0]))
+      if (flags.json) return console.log(JSON.stringify(d, null, 2))
+      const i = d.issue
+      const r = row(i)
+      console.log(`${c.bold(i.id)} ${c.bold(i.title)}`)
+      console.log(
+        [r.tipo, r.estado, r.prio, i.assignee ? '@' + r.persona : c.dim('sin asignar'), i.sprint && c.dim(i.sprint), i.points != null && c.dim(`${i.points} pts`), i.due && c.dim('vence ' + i.due)]
+          .filter(Boolean)
+          .join(c.dim(' · ')),
+      )
+      if (i.labels.length) console.log(c.dim('Etiquetas: ') + i.labels.join(', '))
+      if (i.parent) console.log(c.dim('Padre: ') + i.parent + ' ' + (p.issues().find((x) => x.id === i.parent)?.title ?? ''))
+      for (const l of i.links) console.log(c.dim(`${l.type}: `) + l.id)
+      if (i.body.trim()) console.log('\n' + i.body.trim())
+      if (d.attachments.length) console.log('\n' + c.dim('Adjuntos: ') + d.attachments.map((a) => a.name).join(', '))
+      for (const cm of d.comments) console.log(`\n${c.bold(cm.author)} ${c.dim(ago(cm.created))}\n${cm.body.trim()}`)
+      console.log(c.dim(`\n${path.relative(process.cwd(), i.file)}`))
+    },
+  },
+  edit: {
+    group: 'Issues',
+    usage: 'neco edit ID [opciones]',
+    help: 'Cambia campos de una issue; sin opciones, abre su archivo en tu editor ($EDITOR).',
+    more: ISSUE_OPTS.replace(/\n.*--template.*/, '').replace(/\n.*--edit.*/, '') + '\n      --title TEXTO       nuevo título\n      --status ESTADO     nuevo estado',
+    aliases: ['set'],
+    run: () => {
+      const id = issueId(args[0])
+      const patch = fields()
+      if (!Object.keys(patch).length) return edit(project().issue(id).file)
+      const i = project().update(id, patch)
+      ok(`${c.bold(i.id)} actualizada`)
+    },
+  },
+  move: {
+    group: 'Flujo',
+    usage: 'neco move ID ESTADO',
+    help: 'Cambia el estado (por id, nombre o «hecho», «en curso»…).',
+    aliases: ['mv'],
+    run: () => {
+      const id = issueId(args[0])
+      if (!args[1]) die('Falta el estado. Opciones: ' + project().config().statuses.map((s) => s.name).join(', '))
+      const i = project().update(id, { status: statusOf(args.slice(1).join(' ')) })
+      ok(`${c.bold(i.id)} → ${row(i).estado}`)
+    },
+  },
+  start: {
+    group: 'Flujo',
+    usage: 'neco start ID',
+    help: 'Empiezas a trabajar en una issue: te la asigna y la pasa a «en curso». Sin ID, abre el panel de proyectos.',
+    run: () => {
+      if (!args[0]) return serve(undefined, 'launcher')
+      const p = project()
+      const id = issueId(args[0])
+      const doing = p.config().statuses.find((s) => s.category === 'doing') ?? die('No hay ningún estado de categoría «en curso».')
+      const cur = p.issue(id)
+      const i = p.update(id, { status: doing!.id, ...(cur.assignee && cur.assignee !== p.me() && !flags.force ? {} : { assignee: p.me() }) })
+      ok(`${c.bold(i.id)} → ${row(i).estado}${i.assignee === p.me() ? c.dim(' · asignada a ti') : c.yellow(` · sigue asignada a ${i.assignee} (usa --force para quedártela)`)}`)
+    },
+  },
+  done: {
+    group: 'Flujo',
+    usage: 'neco done ID [ID…]',
+    help: 'Marca una o varias issues como hechas.',
+    aliases: ['close'],
+    run: () => {
+      const p = project()
+      const done = p.config().statuses.find((s) => s.category === 'done')!
+      if (!args.length) die('Falta el identificador.')
+      for (const a of args) {
+        const i = p.update(issueId(a), { status: done.id })
+        ok(`${c.bold(i.id)} → ${row(i).estado}  ${c.dim(cut(i.title, 50))}`)
+      }
+    },
+  },
+  assign: {
+    group: 'Flujo',
+    usage: 'neco assign ID PERSONA',
+    help: 'Asigna a alguien («me» para ti, «none» para quitarla).',
+    run: () => {
+      const id = issueId(args[0])
+      const i = project().update(id, { assignee: memberOf(args.slice(1).join(' ') || 'me') })
+      ok(`${c.bold(i.id)} → ${i.assignee ? '@' + row(i).persona : 'sin asignar'}`)
+    },
+  },
+  comment: {
+    group: 'Flujo',
+    usage: 'neco comment ID "Texto"',
+    help: 'Añade un comentario (en Markdown). Sin texto, lo lee de la entrada estándar.',
+    run: () => {
+      const id = issueId(args[0])
+      let body = args.slice(1).join(' ')
+      if (!body && !process.stdin.isTTY) body = fs.readFileSync(0, 'utf8')
+      if (!body.trim()) die('Falta el texto del comentario.')
+      project().addComment(id, body)
+      ok('Comentario añadido a ' + c.bold(id))
+    },
+  },
+  sprint: {
+    group: 'Flujo',
+    usage: 'neco sprint [S-n]',
+    help: 'El sprint activo (u otro) como tablero en la terminal.',
+    run: () => {
+      const p = project()
+      const cfg = p.config()
+      const sp = args[0] ? p.sprint(sprintOf(args[0])) : (p.sprints().find((s) => s.state === 'active') ?? die('No hay sprint activo. Planifícalo en el Backlog de la web.'))
+      console.log(`${c.bold(sp.name)} ${c.dim([sp.start && sp.end && `${sp.start} → ${sp.end}`, sp.goal].filter(Boolean).join(' · '))}`)
+      const si = p.issues().filter((i) => i.sprint === sp.id)
+      for (const s of cfg.statuses) {
+        const items = si.filter((i) => i.status === s.id).sort((a, b) => a.rank - b.rank)
+        if (!items.length) continue
+        console.log('\n' + hex(s.color, c.bold(`${s.name.toUpperCase()} (${items.length})`)))
+        for (const i of items) {
+          const r = row(i)
+          console.log(`  ${pad(r.id, 10)} ${cut(i.title, 56)} ${c.dim(i.assignee ? '@' + r.persona : '')}${i.points != null ? c.dim(` · ${i.points}`) : ''}`)
+        }
+      }
+    },
+  },
+  sync: {
+    group: 'Git',
+    usage: 'neco sync [-m "mensaje"]',
+    help: 'Guarda, trae y envía los cambios de la rama actual (commit + pull + push), como el botón Sync.',
+    run: async () => {
+      const p = project()
+      const g = await gitStatus(p.root)
+      const r = await gitAction(p.root, g.repo ? 'sync' : 'init', { message: flag('message') })
+      ok(r.output || 'Hecho.')
+    },
+  },
+  log: {
+    group: 'Git',
+    usage: 'neco log [ID] [-n 20]',
+    help: 'Historial de commits del proyecto, o de una issue.',
+    run: async () => {
+      const p = project()
+      const n = Number(flag('limit') ?? 20)
+      let paths: string[] | undefined
+      if (args[0]) {
+        const i = p.issue(issueId(args[0]))
+        paths = [path.relative(p.root, i.file).split(path.sep).join('/'), `issues/${i.id}/`]
+      }
+      const list = await gitLog(p.root, { paths, limit: n })
+      if (flags.json) return console.log(JSON.stringify(list, null, 2))
+      if (!list.length) return console.log(c.dim('Sin commits todavía.'))
+      for (const k of list)
+        console.log(`${c.yellow(k.short)} ${k.subject} ${c.dim(`· ${k.author}, ${ago(k.at)}`)}${!args[0] && k.issues.length ? ' ' + c.cyan(k.issues.slice(0, 4).join(' ') + (k.issues.length > 4 ? '…' : '')) : ''}`)
+    },
+  },
+  demo: {
+    group: 'Necodemicon',
+    usage: 'neco demo [carpeta]',
+    help: 'Crea un proyecto de ejemplo y lo abre.',
+    run: () => {
+      const root = createDemo(args[0] ?? 'ludocon-demo')
+      register(root, { name: 'Ludocon' })
+      ok('Proyecto de ejemplo creado en ' + root)
+      return serve(root)
+    },
+  },
+  update: {
+    group: 'Necodemicon',
+    usage: 'neco update [--check]',
+    help: 'Actualiza Necodemicon a la última versión publicada.',
+    aliases: ['upgrade'],
+    run: () => update(),
+  },
+  install: {
+    group: 'Necodemicon',
+    usage: 'neco install | neco uninstall',
+    help: 'Solo para una copia de desarrollo: añade o quita el comando «neco» del PATH.',
+    run: () => devShim(true),
+  },
+  uninstall: { group: '', usage: '', help: '', run: () => devShim(false) },
+  version: { group: '', usage: '', help: '', run: () => console.log(VERSION) },
+  help: {
+    group: '',
+    usage: 'neco help [comando]',
+    help: '',
+    run: () => usage(args[0]),
+  },
+}
+
+function usage(name?: string) {
+  const cmd = name ? resolve(name) : undefined
+  if (name && !cmd) die(`Comando desconocido: ${name}`)
+  if (cmd) {
+    const x = commands[cmd]
+    console.log(`${c.bold(x.usage)}\n\n${x.help}${x.aliases ? c.dim(`\nTambién: ${x.aliases.join(', ')}`) : ''}${x.more ? '\n\n' + x.more : ''}`)
+    return
+  }
+  console.log(`${c.bold('Necodemicon')} ${VERSION} ${c.dim('· gestor de proyectos estilo Jira sobre Markdown')}\n`)
+  const groups = [...new Set(Object.values(commands).map((x) => x.group))].filter(Boolean)
+  for (const g of groups) {
+    console.log(c.bold(g))
+    for (const [k, x] of Object.entries(commands)) if (x.group === g) console.log('  ' + pad(c.cyan(k), 14) + x.help)
+    console.log()
+  }
+  console.log(c.dim('Los ID se pueden abreviar: «neco show 12» = «neco show ' + (findRoot() ? project().config().key : 'CLAVE') + '-12».'))
+  console.log(c.dim('Más detalle: neco help COMANDO   ·   Salida para scripts: --json'))
+}
+function resolve(name: string) {
+  return Object.keys(commands).find((k) => k === name || commands[k].aliases?.includes(name))
+}
+
+function devShim(add: boolean) {
+  const cli = fileURLToPath(import.meta.url)
+  if (process.platform === 'win32') {
+    const bin = path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), 'AppData', 'Local'), 'Necodemicon', 'bin')
+    const q = bin.replace(/'/g, "''")
+    if (!add) {
+      for (const n of ['neco', 'necodemicon']) fs.rmSync(path.join(bin, n + '.cmd'), { force: true })
+      spawnSync('powershell', ['-NoProfile', '-Command', `$b='${q}';$p=[Environment]::GetEnvironmentVariable('Path','User');[Environment]::SetEnvironmentVariable('Path',((($p+'') -split ';') | Where-Object { $_ -and $_ -ne $b }) -join ';','User')`])
+      return ok('Quitado el atajo de ' + bin + ' y su entrada del PATH.')
+    }
+    fs.mkdirSync(bin, { recursive: true })
+    for (const n of ['neco', 'necodemicon']) fs.writeFileSync(path.join(bin, n + '.cmd'), `@echo off\r\n"${process.execPath}" "${cli}" %*\r\n`)
+    const ps = `$b='${q}';$p=[Environment]::GetEnvironmentVariable('Path','User');if(-not(($p -split ';') -contains $b)){[Environment]::SetEnvironmentVariable('Path',(($p+'').TrimEnd(';')+';'+$b),'User');'nuevo'}`
+    const r = spawnSync('powershell', ['-NoProfile', '-Command', ps], { encoding: 'utf8' })
+    if (r.error || r.status !== 0) console.error('No se pudo modificar el PATH: ' + (r.stderr || r.error?.message))
+    ok(`Comando «neco» instalado en ${bin}`)
+    console.log(String(r.stdout).includes('nuevo') ? 'Añadido al PATH. Abre una terminal NUEVA para usarlo.' : 'Ya estaba en el PATH.')
+  } else {
+    const bin = path.join(os.homedir(), '.local', 'bin')
+    for (const n of ['neco', 'necodemicon']) {
+      const f = path.join(bin, n)
+      if (!add) {
+        if (fs.existsSync(f) && fs.readFileSync(f, 'utf8').includes('cli.js')) fs.rmSync(f)
+        continue
+      }
+      fs.mkdirSync(bin, { recursive: true })
+      fs.writeFileSync(f, `#!/bin/sh\nexec "${process.execPath}" "${cli}" "$@"\n`, { mode: 0o755 })
+    }
+    if (!add) return ok('Quitado el atajo de ' + bin + '.')
+    ok(`Comando «neco» instalado en ${bin}`)
+    if (!(process.env.PATH ?? '').split(path.delimiter).includes(bin)) console.log(`Añade ${bin} a tu PATH (por ejemplo en ~/.bashrc: export PATH="$HOME/.local/bin:$PATH").`)
+  }
+}
+
+// ───────────── Entrada ─────────────
+try {
+  if (flags.version && !args.length) console.log(VERSION)
+  else {
+    const name = args[0] && resolve(args[0])
+    if (name) args.shift()
+    else if (args[0] && !fs.existsSync(args[0]) && !/^\d+$/.test(args[0]) && !/^[a-z][a-z0-9]*-\d+$/i.test(args[0])) {
+      const near = Object.keys(commands).filter((k) => commands[k].group && (k.startsWith(args[0].slice(0, 2)) || args[0].startsWith(k.slice(0, 2))))
+      die(`Comando desconocido: «${args[0]}».${near.length ? ' ¿Querías decir ' + near.map((k) => c.bold(k)).join(' o ') + '?' : ''} Mira «neco help».`)
+    }
+    const cmd = name || 'open'
+    if (flags.help) usage(cmd === 'open' && !name ? undefined : cmd)
+    else await commands[cmd].run()
   }
 } catch (e) {
-  console.error((e as Error).message)
-  process.exit(1)
+  die((e as Error).message)
 }
 
 type Build = { version: string; commit: string; date: string }

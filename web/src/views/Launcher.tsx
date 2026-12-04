@@ -1,23 +1,46 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
 import { I } from '../icons'
 import { relTime, useToast } from '../state'
-import { Modal } from '../ui'
+import { Menu, Modal } from '../ui'
 
-type Launch = { current: string | null; recent: { path: string; name: string; opened: string }[]; home: string; user: string }
+type Summary = {
+  path: string
+  name: string
+  opened?: string
+  pinned?: boolean
+  missing?: boolean
+  error?: string
+  key?: string
+  description?: string
+  issues?: number
+  open?: number
+  mine?: number
+  overdue?: number
+  inProgress?: number
+  sprint?: { name: string; done: number; total: number; end?: string }
+  updated?: string
+  git?: { branch?: string; changes: number; ahead: number; behind: number; remote: boolean } | null
+}
+type Hub = { current: string | null; home: string; user: string; projects: Summary[] }
 type Browse = { path: string; parent: string | null; isProject: boolean; roots: string[]; dirs: { name: string; project: boolean }[] }
+type Mode = 'open' | 'create' | 'demo' | 'scan'
 
 const sep = (p: string) => (p.includes('\\') ? '\\' : '/')
 const join = (a: string, b: string) => (a.endsWith(sep(a)) ? a + b : a + sep(a) + b)
+const parent = (p: string) => p.replace(/[\\/][^\\/]+[\\/]?$/, '') || p
 
-/** Pantalla de inicio: abrir una carpeta de proyecto o crear una nueva, al estilo Obsidian. */
+/** Panel de proyectos: todos los proyectos de Necodemicon del equipo, con su estado, para abrirlos o gestionarlos. */
 export function Launcher({ embedded }: { embedded?: boolean }) {
-  const [data, setData] = useState<Launch | null>(null)
-  const [mode, setMode] = useState<'open' | 'create' | 'demo' | null>(null)
+  const [data, setData] = useState<Hub | null>(null)
+  const [mode, setMode] = useState<Mode | null>(null)
+  const [q, setQ] = useState('')
+  const [scanning, setScanning] = useState(false)
   const { toast } = useToast()
+  const load = useCallback(() => api<Hub>('hub').then(setData), [])
   useEffect(() => {
-    void api<Launch>('launcher').then(setData)
-  }, [])
+    void load()
+  }, [load])
   const open = async (path: string, extra: Record<string, unknown> = {}) => {
     try {
       await api('open', 'POST', { path, ...extra })
@@ -26,28 +49,121 @@ export function Launcher({ embedded }: { embedded?: boolean }) {
       toast((e as Error).message, 'error')
     }
   }
+  const act = async (action: string, path: string, extra: Record<string, unknown> = {}) => {
+    try {
+      await api('hub', 'POST', { action, path, ...extra })
+      await load()
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    }
+  }
+  const scan = async (path?: string) => {
+    setScanning(true)
+    try {
+      const r = await api<{ found: number; added: string[]; timedOut: boolean }>('hub', 'POST', { action: 'scan', path })
+      toast(
+        r.added.length
+          ? `${r.added.length} ${r.added.length === 1 ? 'proyecto nuevo' : 'proyectos nuevos'} añadidos.`
+          : r.found
+            ? 'No hay proyectos nuevos: ya estaban todos.'
+            : 'No se ha encontrado ningún proyecto ahí.',
+      )
+      if (r.timedOut) toast('La búsqueda se ha cortado por tiempo: prueba en una carpeta más concreta.', 'error')
+      await load()
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    } finally {
+      setScanning(false)
+    }
+  }
   if (!data)
     return (
       <div className="splash">
         <div className="spinner" />
       </div>
     )
+  const n = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  const shown = data.projects
+    .filter((p) => !q || n(`${p.name} ${p.key ?? ''} ${p.path} ${p.description ?? ''}`).includes(n(q)))
+    .sort(
+      (a, b) =>
+        Number(!!b.pinned) - Number(!!a.pinned) ||
+        Number(!!a.missing) - Number(!!b.missing) ||
+        (b.opened ?? b.updated ?? '').localeCompare(a.opened ?? a.updated ?? '') ||
+        a.name.localeCompare(b.name),
+    )
+  const totals = data.projects.reduce((t, p) => ({ mine: t.mine + (p.mine ?? 0), overdue: t.overdue + (p.overdue ?? 0), pending: t.pending + (p.git && (p.git.changes || p.git.ahead || p.git.behind) ? 1 : 0) }), { mine: 0, overdue: 0, pending: 0 })
+  const start = data.projects.find((p) => !p.missing)?.path
   return (
-    <div className={'launcher' + (embedded ? ' embedded' : '')}>
-      <div className="launcher-card">
-        <div className="launcher-brand">
-          <I.logo size={56} />
+    <div className={'hub' + (embedded ? ' embedded' : '')}>
+      <header className="hub-head">
+        <div className="hub-brand">
+          <I.logo size={40} />
           <div>
-            <h1>Necodemicon</h1>
-            <p>Gestión de proyectos estilo Jira sobre archivos Markdown. Local, ligero y listo para Git.</p>
+            <h1>Tus proyectos</h1>
+            <p>
+              {data.projects.length
+                ? `${data.projects.length} ${data.projects.length === 1 ? 'proyecto' : 'proyectos'} en este equipo` +
+                  (totals.mine ? ` · ${totals.mine} issues tuyas abiertas` : '') +
+                  (totals.overdue ? ` · ${totals.overdue} vencidas` : '') +
+                  (totals.pending ? ` · ${totals.pending} con cambios por sincronizar` : '')
+                : 'Gestión de proyectos estilo Jira sobre archivos Markdown. Local, ligero y listo para Git.'}
+            </p>
           </div>
         </div>
-        <div className="launcher-actions">
-          <button type="button" className="launch-option" onClick={() => setMode('open')}>
-            <I.folderOpen size={22} />
+        <div className="hub-actions">
+          <button type="button" className="btn" onClick={() => void scan()} disabled={scanning} title={'Busca proyectos dentro de ' + data.home}>
+            <I.search size={15} /> {scanning ? 'Buscando…' : 'Buscar en el equipo'}
+          </button>
+          <button type="button" className="btn" onClick={() => setMode('open')}>
+            <I.folderOpen size={15} /> Abrir carpeta
+          </button>
+          <button type="button" className="btn btn-primary" onClick={() => setMode('create')}>
+            <I.plus size={15} /> Nuevo proyecto
+          </button>
+        </div>
+      </header>
+
+      {data.projects.length > 0 ? (
+        <>
+          {data.projects.length > 6 && (
+            <div className="hub-filter">
+              <I.search size={15} />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filtrar proyectos…" aria-label="Filtrar proyectos" />
+            </div>
+          )}
+          <div className="hub-grid">
+            {shown.map((p) => (
+              <ProjectCard
+                key={p.path}
+                p={p}
+                current={!!data.current && p.path.toLowerCase() === data.current.toLowerCase()}
+                onOpen={() => void open(p.path)}
+                onPin={() => void act('pin', p.path, { pinned: !p.pinned })}
+                onRemove={() => void act('remove', p.path)}
+              />
+            ))}
+            <button type="button" className="hub-card hub-new" onClick={() => setMode('demo')}>
+              <I.bolt size={22} />
+              <strong>Proyecto de ejemplo</strong>
+              <small>Con sprints, épicas e historial, para curiosear</small>
+            </button>
+          </div>
+          <p className="hub-foot muted small">
+            ¿Falta alguno?{' '}
+            <button type="button" className="link" onClick={() => setMode('scan')}>
+              Búscalo en otra carpeta
+            </button>{' '}
+            o ábrelo desde la terminal con <code>neco</code> dentro de su carpeta.
+          </p>
+        </>
+      ) : (
+        <div className="hub-empty">
+          <button type="button" className="launch-option" onClick={() => void scan()} disabled={scanning}>
+            <I.search size={22} />
             <span>
-              <strong>Abrir carpeta</strong>
-              <small>Un proyecto existente (con necodemicon.yaml)</small>
+              <strong>{scanning ? 'Buscando…' : 'Buscar proyectos en este equipo'}</strong>
+              <small>Encuentra las carpetas con necodemicon.yaml dentro de {data.home}</small>
             </span>
           </button>
           <button type="button" className="launch-option" onClick={() => setMode('create')}>
@@ -55,6 +171,13 @@ export function Launcher({ embedded }: { embedded?: boolean }) {
             <span>
               <strong>Crear proyecto</strong>
               <small>En una carpeta nueva o en un repositorio que ya tengas</small>
+            </span>
+          </button>
+          <button type="button" className="launch-option" onClick={() => setMode('open')}>
+            <I.folderOpen size={22} />
+            <span>
+              <strong>Abrir carpeta</strong>
+              <small>Un proyecto existente (con necodemicon.yaml)</small>
             </span>
           </button>
           <button type="button" className="launch-option" onClick={() => setMode('demo')}>
@@ -65,34 +188,125 @@ export function Launcher({ embedded }: { embedded?: boolean }) {
             </span>
           </button>
         </div>
-        {data.recent.length > 0 && (
-          <section className="recent">
-            <h2>Recientes</h2>
-            <ul>
-              {data.recent.map((r) => (
-                <li key={r.path}>
-                  <button type="button" className={'recent-item' + (r.path === data.current ? ' current' : '')} onClick={() => void open(r.path)}>
-                    <I.folder size={18} />
-                    <span className="grow">
-                      <strong>{r.name}</strong>
-                      <small className="mono">{r.path}</small>
-                    </span>
-                    <small className="muted">{r.path === data.current ? 'abierto' : relTime(r.opened)}</small>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-      </div>
+      )}
       {mode && (
         <FolderDialog
           mode={mode}
-          start={data.recent[0]?.path ? data.recent[0].path.replace(/[\\/][^\\/]+$/, '') : data.home}
+          start={start ? parent(start) : data.home}
           onClose={() => setMode(null)}
-          onPick={(path, name, key) => void open(path, mode === 'create' ? { create: true, name, key } : mode === 'demo' ? { demo: true } : {})}
+          onPick={(path, name, key) => {
+            if (mode === 'scan') {
+              setMode(null)
+              return void scan(path)
+            }
+            void open(path, mode === 'create' ? { create: true, name, key } : mode === 'demo' ? { demo: true } : {})
+          }}
         />
       )}
+    </div>
+  )
+}
+
+function ProjectCard({ p, current, onOpen, onPin, onRemove }: { p: Summary; current: boolean; onOpen: () => void; onPin: () => void; onRemove: () => void }) {
+  const { toast } = useToast()
+  const menu = (
+    <span className="hub-card-menu" onClick={(e) => e.stopPropagation()}>
+      <Menu
+        items={[
+          !p.missing ? { label: p.pinned ? 'Desfijar' : 'Fijar arriba', icon: <I.pin size={15} />, run: onPin } : null,
+          {
+            label: 'Copiar ruta',
+            icon: <I.copy size={15} />,
+            run: () => void navigator.clipboard?.writeText(p.path).then(() => toast('Ruta copiada.')),
+          },
+          { label: 'Quitar de la lista', icon: <I.trash size={15} />, danger: true, run: onRemove },
+        ]}
+      />
+    </span>
+  )
+  if (p.missing || p.error)
+    return (
+      <div className="hub-card missing">
+        <div className="hub-card-top">
+          <span className="project-icon muted-icon">?</span>
+          <span className="grow">
+            <strong>{p.name}</strong>
+            <small className="mono ellipsis">{p.path}</small>
+          </span>
+          {menu}
+        </div>
+        <p className="small muted">{p.missing ? 'No se encuentra la carpeta: puede que la hayas movido o borrado.' : p.error}</p>
+      </div>
+    )
+  const g = p.git
+  const sp = p.sprint
+  const pct = sp?.total ? Math.round((sp.done / sp.total) * 100) : 0
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      className={'hub-card' + (current ? ' current' : '')}
+      onClick={onOpen}
+      onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && onOpen()}
+      title={'Abrir ' + p.name}
+    >
+      <div className="hub-card-top">
+        <span className="project-icon">{(p.key ?? p.name).slice(0, 2).toUpperCase()}</span>
+        <span className="grow">
+          <strong>
+            {p.name} {p.pinned && <I.pin size={13} className="pinned" />}
+          </strong>
+          <small className="mono ellipsis" title={p.path}>
+            {p.path}
+          </small>
+        </span>
+        {current && <span className="pill-soft ok">abierto</span>}
+        {menu}
+      </div>
+      {p.description && <p className="hub-desc">{p.description}</p>}
+      <div className="hub-stats">
+        <span>
+          <b>{p.open}</b> abiertas
+        </span>
+        <span className={p.mine ? 'accent' : ''}>
+          <b>{p.mine}</b> tuyas
+        </span>
+        <span>
+          <b>{p.inProgress}</b> en curso
+        </span>
+        {!!p.overdue && (
+          <span className="danger">
+            <b>{p.overdue}</b> vencidas
+          </span>
+        )}
+      </div>
+      {sp ? (
+        <div className="hub-sprint">
+          <span className="ellipsis">{sp.name}</span>
+          <span className="hub-bar">
+            <span style={{ width: pct + '%' }} />
+          </span>
+          <span className="muted small">
+            {sp.done}/{sp.total}
+          </span>
+        </div>
+      ) : (
+        <div className="hub-sprint muted small">Sin sprint activo</div>
+      )}
+      <div className="hub-card-foot">
+        {g ? (
+          <span className={'hub-git' + (g.behind ? ' behind' : '')} title={g.remote ? 'Rama de Git' : 'Rama de Git (sin remoto)'}>
+            <I.git size={13} /> <span className="mono">{g.branch}</span>
+            {g.changes > 0 && <span className="warn">●{g.changes}</span>}
+            {g.ahead > 0 && <span>↑{g.ahead}</span>}
+            {g.behind > 0 && <span className="accent">↓{g.behind}</span>}
+          </span>
+        ) : (
+          <span className="muted small">Sin Git</span>
+        )}
+        <span className="grow" />
+        <span className="muted small">{p.updated ? 'Actividad ' + relTime(p.updated) : 'Sin issues todavía'}</span>
+      </div>
     </div>
   )
 }
@@ -103,7 +317,7 @@ function FolderDialog({
   onClose,
   onPick,
 }: {
-  mode: 'open' | 'create' | 'demo'
+  mode: Mode
   start: string
   onClose: () => void
   onPick: (path: string, name?: string, key?: string) => void
@@ -124,8 +338,8 @@ function FolderDialog({
   useEffect(() => {
     void go(start)
   }, [start])
-  const target = b ? (folder.trim() ? join(b.path, folder.trim()) : b.path) : ''
-  const title = { open: 'Abrir proyecto', create: 'Crear proyecto', demo: 'Crear proyecto de ejemplo' }[mode]
+  const target = b ? (mode !== 'scan' && folder.trim() ? join(b.path, folder.trim()) : b.path) : ''
+  const title = { open: 'Abrir proyecto', create: 'Crear proyecto', demo: 'Crear proyecto de ejemplo', scan: 'Buscar proyectos en una carpeta' }[mode]
   const autoKey = (n: string) => {
     const w = n
       .normalize('NFD')
@@ -156,7 +370,7 @@ function FolderDialog({
             disabled={!b || (mode === 'open' && !b.isProject)}
             onClick={() => onPick(target, name || undefined, key || undefined)}
           >
-            {mode === 'open' ? 'Abrir' : 'Crear'}
+            {mode === 'open' ? 'Abrir' : mode === 'scan' ? 'Buscar aquí' : 'Crear'}
           </button>
         </>
       }
@@ -204,7 +418,7 @@ function FolderDialog({
             ))}
             {!b.dirs.length && <li className="muted small">Carpeta vacía</li>}
           </ul>
-          {mode !== 'open' && (
+          {(mode === 'create' || mode === 'demo') && (
             <div className="form-grid">
               <label>
                 Carpeta nueva (opcional)

@@ -106,15 +106,36 @@ Puedes editar los archivos a mano: los campos que no conoce la aplicación se co
 
 ## Línea de comandos
 
+El día a día en cuatro comandos:
+
 ```sh
-neco new "Arreglar login" --type bug --priority high --assignee marta
-neco list --open --assignee marta
-neco show APP-12
-neco move APP-12 done
-neco comment APP-12 "Listo para revisar"
+neco summon mi-app && cd mi-app   # crea el proyecto (o «neco summon .» en la carpeta actual)
+neco                              # abre el tablero (si ya está abierto, solo enfoca la pestaña)
+neco status                       # sprint activo, tu trabajo, lo vencido y el estado de Git
+neco hub                          # panel con todos tus proyectos (también «neco start»)
+neco projects --scan              # busca proyectos en disco y los lista en la terminal
+neco sync                         # commit + pull + push, como el botón Sync
 ```
 
-Útil también para agentes de IA, que pueden leer y escribir los mismos archivos.
+Issues, con ID abreviados (`12` = `CLAVE-12`) y valores por nombre o id:
+
+```sh
+neco new "Falla el login" -t bug -p alta -a me -s actual -l auth
+neco ls                           # abiertas
+neco ls type:bug assignee:me      # mismo lenguaje de búsqueda que la web
+neco mine                         # lo tuyo
+neco show 12                      # detalle con comentarios
+neco start 12                     # te la asignas y pasa a «en curso»
+neco done 12 13                   # hechas
+neco move 12 "en revisión"
+neco assign 12 marta
+neco comment 12 "Listo para revisar"
+neco edit 12                      # abre el .md en tu $EDITOR (o cambia campos: neco edit 12 -p baja)
+neco sprint                       # el sprint activo como tablero en la terminal
+neco log 12                       # commits que tocaron la issue
+```
+
+`neco help` lista todo y `neco help COMANDO` explica cada uno. Con `--json` la salida sirve para scripts y agentes de IA, que además pueden leer y escribir los mismos archivos.
 
 ## Desarrollo
 
