@@ -4,6 +4,24 @@ import { I } from './icons'
 import { fmtDateTime, relTime, useParam, useProject } from './state'
 import { Avatar, Empty } from './ui'
 
+const TYPE_COLOR: Record<string, string> = { feat: '#14a37f', fix: '#e0457b', docs: '#2f6fed', chore: '#8a93a6', refactor: '#9b51e0', revert: '#d9822b' }
+
+/** Muestra «tipo(ámbito): resumen» con el tipo como etiqueta de color (Conventional Commits). */
+export function CommitSubject({ text }: { text: string }) {
+  const m = /^(\w+)(?:\(([^)]+)\))?(!)?: (.+)$/.exec(text)
+  if (!m) return <>{text}</>
+  return (
+    <>
+      <span className="commit-type" style={{ '--c': TYPE_COLOR[m[1]] ?? '#8a93a6' } as React.CSSProperties}>
+        {m[1]}
+        {m[3]}
+      </span>
+      {m[2] && <b className="commit-scope">{m[2]} </b>}
+      {m[4]}
+    </>
+  )
+}
+
 export type Commit = { hash: string; short: string; author: string; email: string; at: string; subject: string; files: string[]; issues: string[] }
 
 /** Busca el miembro del proyecto que corresponde al autor de un commit (por email o nombre). */
@@ -51,9 +69,9 @@ export function CommitList({ issue, compact = false }: { issue?: string; compact
   if (!P.git?.repo) return <Empty icon={<I.git size={28} />} title="Sin Git">Esta carpeta no está en un repositorio Git: pulsa Sync para crearlo.</Empty>
   if (!list.length)
     return issue ? (
-      <p className="muted">Ningún commit ha tocado esta issue todavía. Aparecerán aquí al pulsar Sync.</p>
+      <p className="muted">Ningún commit ha tocado esta issue todavía. Cada cambio que hagas aparecerá aquí.</p>
     ) : (
-      <Empty icon={<I.git size={28} />} title="Sin commits todavía">Pulsa Sync para guardar el primer cambio.</Empty>
+      <Empty icon={<I.git size={28} />} title="Sin commits todavía">Cada cambio que hagas se guardará como un commit.</Empty>
     )
   return (
     <div className={'commits' + (compact ? ' compact' : '')}>
@@ -65,7 +83,9 @@ export function CommitList({ issue, compact = false }: { issue?: string; compact
               <button type="button" className="commit-row" onClick={() => setOpen(isOpen ? null : c.hash)} aria-expanded={isOpen}>
                 <Avatar id={author(c)} size={compact ? 22 : 26} />
                 <span className="grow commit-main">
-                  <span className="commit-subject">{c.subject}</span>
+                  <span className="commit-subject">
+                    <CommitSubject text={c.subject} />
+                  </span>
                   <span className="muted small">
                     {c.author} · <span title={fmtDateTime(c.at)}>{relTime(c.at)}</span>
                     {!issue && ` · ${c.files.length} ${c.files.length === 1 ? 'archivo' : 'archivos'}`}

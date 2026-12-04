@@ -35,7 +35,7 @@ const remember = (p: Project) => register(p.root, { opened: true, name: p.config
 export const LARGE = Number(process.env.NECO_LARGE ?? 3000)
 
 export function createServer(o: { root?: string; assets?: string } = {}) {
-  let project: Project | undefined = o.root && isProject(o.root) ? new Project(o.root) : undefined
+  let project: Project | undefined = o.root && isProject(o.root) ? new Project(o.root).enableCommits() : undefined
   if (project) remember(project)
   /** Abre el índice del proyecto y lo pone al día en segundo plano (avisando del progreso). */
   const index = (p: Project) => {
@@ -96,7 +96,7 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
     const root = path.resolve(dir)
     if (create) initProject(root, create)
     project?.index?.close()
-    project = new Project(root)
+    project = new Project(root).enableCommits()
     remember(project)
     index(project)
     watch()
@@ -206,7 +206,7 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
             // Nombre, descripción y repositorios de un proyecto, desde el panel general.
             if (!isProject(dir)) fail(404, 'Esa carpeta no es un proyecto de Necodemicon.')
             const same = project && path.resolve(project.root).toLowerCase() === path.resolve(dir).toLowerCase()
-            const target = same ? project! : new Project(dir)
+            const target = same ? project! : new Project(dir).enableCommits()
             const cfg = target.config()
             const next = {
               ...cfg,
@@ -420,7 +420,7 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
           if (!b && m === 'GET') return send(200, await gitStatus(p.root))
           if (!b && m === 'POST') {
             const { action, message, remote, branch } = await body()
-            return send(200, await gitAction(p.root, action, { message, remote, branch }))
+            return send(200, await gitAction(p.root, action, { message, remote, branch, commitPending: p.config().git?.autoCommit === false }))
           }
         }
         if (a === 'assets' && b && (m === 'GET' || m === 'HEAD')) return sendImage(p.assetPath(b))

@@ -4842,3 +4842,24 @@ a.label-chip.repo-chip {
 .hub-repo-row input.mono {
   font-size: 12px;
 }
+
+.commit-toggle {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 14px 0 0;
+}
+.commit-toggle small {
+  display: block;
+  margin-top: 2px;
+}
+.commit-type {
+  display: inline-block;
+  padding: 0 6px;
+  margin-right: 6px;
+  border-radius: 999px;
+  font: 600 10.5px/17px var(--mono, monospace);
+  background: color-mix(in srgb, var(--c, #888) 22%, transparent);
+  color: var(--c, #888);
+  vertical-align: 1px;
+}

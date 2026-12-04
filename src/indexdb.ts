@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import { journalFor } from './commits.js'
 import os from 'node:os'
 import path from 'node:path'
 import { parseQuery, type Term } from './query.js'
@@ -718,6 +719,10 @@ export function ensureIgnored(root: string) {
   const f = path.join(root, '.gitignore')
   try {
     const cur = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : ''
-    if (!/^\/?\.neco\/?$/m.test(cur)) fs.writeFileSync(f, cur + (cur && !cur.endsWith('\n') ? '\n' : '') + '.neco/\n')
+    if (!/^\/?\.neco\/?$/m.test(cur)) {
+      fs.writeFileSync(f, cur + (cur && !cur.endsWith('\n') ? '\n' : '') + '.neco/\n')
+      // Es un cambio que hace la app: se guarda también como commit (si la carpeta es un repositorio).
+      journalFor(root).add(['.gitignore'], { type: 'chore', scope: 'config', subject: 'ignorar .neco/ (índice y credenciales locales)' })
+    }
   } catch {}
 }

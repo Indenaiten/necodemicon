@@ -302,7 +302,7 @@ function SyncButton() {
   const n = g.changes.length
   const pending = g.repo && (n > 0 || g.ahead > 0 || g.behind > 0)
   const detail = [
-    n > 0 && n + (n === 1 ? ' cambio local' : ' cambios locales'),
+    n > 0 && n + (n === 1 ? ' archivo sin commit' : ' archivos sin commit'),
     g.ahead > 0 && g.ahead + ' por enviar',
     g.behind > 0 && g.behind + ' por recibir',
   ]
@@ -310,7 +310,7 @@ function SyncButton() {
     .join(' · ')
   const tip = !g.repo
     ? 'Esta carpeta no es un repositorio Git: pulsa para crearlo'
-    : `Sincronizar la rama «${g.branch}» (commit + pull + push)\n${detail || 'Todo sincronizado'}${g.remote ? '' : '\nSin remoto «origin»: solo se guardará en local'}${locked ? '\nEl remoto pide acceso: pulsa para introducirlo' : ''}`
+    : `Sincronizar la rama «${g.branch}» (pull + push)\n${detail || 'Todo sincronizado'}${g.remote ? '' : '\nSin remoto «origin»: solo se guardará en local'}${locked ? '\nEl remoto pide acceso: pulsa para introducirlo' : ''}`
   const click = async () => {
     setBusy(true)
     try {

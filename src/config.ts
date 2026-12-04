@@ -95,6 +95,7 @@ export function normalizeConfig(raw: unknown, fallbackName: string): Config {
     views: Array.isArray(r.views) ? (r.views as Config['views']) : base.views,
     points: Array.isArray(r.points) && r.points.length ? (r.points as number[]) : base.points,
     appearance: normalizeAppearance(r.appearance),
+    ...(r.git && typeof r.git === 'object' && (r.git as { autoCommit?: unknown }).autoCommit === false ? { git: { autoCommit: false } } : {}),
   }
   return c
 }
@@ -166,6 +167,7 @@ export function validateConfig(c: Config): Config {
     views: c.views ?? [],
     points: (c.points ?? []).filter((n) => Number.isFinite(n) && n >= 0),
     appearance: normalizeAppearance(c.appearance),
+    ...(c.git?.autoCommit === false ? { git: { autoCommit: false } } : { git: undefined }),
   }
 }
 

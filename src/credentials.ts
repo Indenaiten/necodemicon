@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { journalFor } from './commits.js'
 
 /**
  * Credenciales de Git de un proyecto, al estilo de IntelliJ: se piden una vez y se recuerdan.
@@ -98,7 +99,10 @@ function ensureIgnored(root: string) {
   try {
     s = fs.readFileSync(g, 'utf8')
   } catch {}
-  if (!/^\/?\.neco\/?\s*$/m.test(s)) fs.writeFileSync(g, s + (s && !s.endsWith('\n') ? '\n' : '') + '.neco/\n')
+  if (!/^\/?\.neco\/?\s*$/m.test(s)) {
+    fs.writeFileSync(g, s + (s && !s.endsWith('\n') ? '\n' : '') + '.neco/\n')
+    journalFor(root).add(['.gitignore'], { type: 'chore', scope: 'config', subject: 'ignorar .neco/ (índice y credenciales locales)' })
+  }
 }
 
 /** Programa que Git y SSH ejecutan para pedir usuario, token o contraseña: responde con lo guardado. */

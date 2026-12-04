@@ -1,20 +1,10 @@
-import { execFile } from 'node:child_process'
 import { fail } from './config.js'
+import { flushCommits } from './commits.js'
 import { authProblem, gitAuth } from './credentials.js'
+import { git } from './gitexec.js'
 import type { GitStatus } from './types.js'
 
-/** Integración ligera con Git: estado, commit, pull y push de la carpeta del proyecto. */
-function git(cwd: string, args: string[], timeout = 60_000, extraEnv: Record<string, string> = {}) {
-  return new Promise<string>((resolve, reject) =>
-    execFile(
-      'git',
-      args,
-      { cwd, timeout, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C', ...extraEnv }, windowsHide: true },
-      (err, stdout, stderr) =>
-        err ? reject(Object.assign(new Error((stderr || err.message).trim()), { code: (err as { code?: unknown }).code })) : resolve(stdout),
-    ),
-  )
-}
+/** Integración ligera con Git: estado, pull y push de la carpeta del proyecto (los commits los hace cada acción de escritura: ver commits.ts). */
 
 const sshBase = new Map<string, string>()
 /** El ssh que usaría Git (respeta GIT_SSH_COMMAND y core.sshCommand, p. ej. el OpenSSH de Windows). */
@@ -92,7 +82,9 @@ async function fetchRemote(root: string, remote?: string) {
   return f.run
 }
 
-export async function gitAction(root: string, action: string, o: { message?: string; remote?: string; branch?: string } = {}) {
+export async function gitAction(root: string, action: string, o: { message?: string; remote?: string; branch?: string; commitPending?: boolean } = {}) {
+  // Los commits de las acciones de la app van en cola: que terminen antes de mirar el estado, hacer pull o cambiar de rama.
+  await flushCommits(root)
   const s = await gitStatus(root)
   switch (action) {
     case 'init': {
@@ -102,7 +94,8 @@ export async function gitAction(root: string, action: string, o: { message?: str
     }
     case 'commit': {
       if (!s.repo) fail(409, 'La carpeta no está en un repositorio Git.')
-      const msg = o.message?.trim() || 'Actualiza el proyecto'
+      // Para lo editado fuera de la app (a mano o con otra herramienta); lo que hace la app ya se guarda solo, acción a acción.
+      const msg = o.message?.trim() || 'chore: guardar cambios hechos fuera de la app'
       await git(root, ['add', '-A', '--', '.'])
       try {
         const out = await git(root, ['commit', '-m', msg])
@@ -134,7 +127,8 @@ export async function gitAction(root: string, action: string, o: { message?: str
     }
     case 'sync': {
       const steps: string[] = []
-      if (s.changes.length) steps.push((await gitAction(root, 'commit', o)).output)
+      // Sync solo sincroniza: los commits los hace cada acción. Salvo que se haya desactivado el guardado automático.
+      if (s.changes.length && o.commitPending) steps.push((await gitAction(root, 'commit', o)).output)
       if (s.remote)
         await fetchRemote(root, s.remote).catch((e) => {
           // Si falla por autenticación, mejor pedirla ya que intentar pull/push y fallar igual.

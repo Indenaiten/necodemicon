@@ -13,7 +13,7 @@ Gestor de proyectos estilo **Jira** que guarda todo en **archivos Markdown** den
 - **Búsqueda** con sintaxis tipo JQL (`assignee:me type:bug is:open due:<+7d`), vistas guardadas y paleta de comandos (`Ctrl K`).
 - **Varios repositorios**: un tablero puede gestionar varios proyectos de código (Ajustes → Repositorios, o «Editar proyecto» en el panel general: nombre, enlace al repo y descripción). Cada issue indica a qué repositorios afecta, se ve en tarjetas y listas y se filtra con `repo:api`.
 - **Configurable**: estados y flujo, tipos de issue (con iconos), prioridades, etiquetas, personas, campos personalizados y plantillas.
-- **Git integrado**: botón Sync en la cabecera (commit + pull + push de la rama actual) con aviso de novedades, cambio de rama, historial de commits del proyecto y de cada issue con sus diferencias.
+- **Git integrado**: cada cambio hecho en la app se guarda como su propio commit con mensaje Conventional Commits (`feat(KEY-1): crear «…»`, `docs(KEY-1): comentar`, `chore(KEY-1): mover a En curso`…, con trailers `Neco-By`/`Neco-Agent`; se desactiva en Ajustes con `git.autoCommit: false`), y el botón Sync en la cabecera (solo pull + push de la rama actual) con aviso de novedades, cambio de rama, historial de commits del proyecto y de cada issue con sus diferencias.
 - **Personalizable**: piel Arcana (la de Necodemi, con el mago y el emblema) o Clásica, modo claro/oscuro, color de acento, icono (iniciales, emblema, emoji o imagen) y portada por proyecto, en Ajustes → Apariencia.
 - **Fotos de perfil** para las personas del proyecto (se guardan en `avatars/`).
 - **En vivo**: si editas un archivo con otro editor o haces `git pull`, la interfaz se actualiza sola.
@@ -146,7 +146,7 @@ neco                              # abre el tablero (si ya está abierto, solo e
 neco status                       # sprint activo, tu trabajo, lo vencido y el estado de Git
 neco hub                          # panel con todos tus proyectos (también «neco start»)
 neco projects --scan              # busca proyectos en disco y los lista en la terminal
-neco sync                         # commit + pull + push, como el botón Sync
+neco sync                         # pull + push, como el botón Sync (los commits ya los hace cada acción)
 ```
 
 Issues, con ID abreviados (`12` = `CLAVE-12`) y valores por nombre o id:

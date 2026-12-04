@@ -1,3 +1,4 @@
+import { clip, flushCommits, journalFor, type Commit } from './commits.js'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -288,11 +289,175 @@ const safeName = (n: string) => {
   return base.slice(0, 120)
 }
 
+// ───────────── Mensajes de commit (Conventional Commits) ─────────────
+const nameIn = <T extends { id: string; name: string }>(xs: T[] | undefined, id: unknown) => xs?.find((x) => x.id === id)?.name ?? (id == null || id === '' ? '' : String(id))
+const FIELD_ES: Record<string, string> = {
+  title: 'Título',
+  body: 'Descripción',
+  status: 'Estado',
+  type: 'Tipo',
+  priority: 'Prioridad',
+  assignee: 'Asignada a',
+  reporter: 'Informador',
+  labels: 'Etiquetas',
+  repos: 'Repositorios',
+  sprint: 'Sprint',
+  parent: 'Padre',
+  points: 'Puntos',
+  start: 'Inicio',
+  due: 'Vence',
+  links: 'Vínculos',
+  fields: 'Campos',
+}
+const CONFIG_ES: Record<string, string> = {
+  name: 'el nombre',
+  key: 'la clave',
+  description: 'la descripción',
+  statuses: 'los estados',
+  types: 'los tipos',
+  priorities: 'las prioridades',
+  labels: 'las etiquetas',
+  repos: 'los repositorios',
+  members: 'las personas',
+  fields: 'los campos',
+  views: 'las vistas',
+  points: 'los puntos',
+  appearance: 'la apariencia',
+  git: 'los ajustes de Git',
+}
+const joinEs = (xs: string[]) => (xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' y ' + xs[xs.length - 1])
+
+function fieldValue(c: Config, field: string, v: unknown): string {
+  if (v == null || v === '' || (Array.isArray(v) && !v.length)) return '—'
+  if (field === 'status') return nameIn(c.statuses, v)
+  if (field === 'type') return nameIn(c.types, v)
+  if (field === 'priority') return nameIn(c.priorities, v)
+  if (field === 'assignee' || field === 'reporter') return nameIn(c.members, v)
+  if (field === 'repos') return (v as string[]).map((r) => nameIn(c.repos, r)).join(', ')
+  if (field === 'links') return (v as { type: string; id: string }[]).map((l) => `${l.type} ${l.id}`).join(', ')
+  if (Array.isArray(v)) return v.join(', ')
+  if (typeof v === 'object') return clip(JSON.stringify(v), 60)
+  return clip(String(v), 80)
+}
+
+/** Resumen de una edición de issue: qué campos cambian y, en el cuerpo, de qué a qué. */
+function describeUpdate(c: Config, u: { issue: Issue; before: Issue; entries: HistoryEntry[]; rank: boolean }): Commit {
+  const { issue, entries } = u
+  if (!entries.length) return { type: 'chore', scope: issue.id, subject: 'reordenar' }
+  const phrases: { text: string; doc: boolean }[] = []
+  const add = (text: string, doc = false) => phrases.push({ text, doc })
+  for (const e of entries) {
+    const to = e.to
+    switch (e.field) {
+      case 'title':
+        add(`renombrar a «${clip(String(to), 40)}»`, true)
+        break
+      case 'body':
+        add('editar la descripción', true)
+        break
+      case 'status':
+        add(`mover a «${nameIn(c.statuses, to)}»`)
+        break
+      case 'assignee':
+        add(to ? `asignar a ${nameIn(c.members, to)}` : 'quitar la asignación')
+        break
+      case 'priority':
+        add(`cambiar la prioridad a «${nameIn(c.priorities, to)}»`)
+        break
+      case 'type':
+        add(`cambiar el tipo a «${nameIn(c.types, to)}»`)
+        break
+      case 'sprint':
+        add(to ? `mover al sprint ${to}` : 'sacar del sprint')
+        break
+      case 'parent':
+        add(to ? `colgar de ${to}` : 'quitar el padre')
+        break
+      case 'points':
+        add(to == null ? 'quitar la estimación' : `estimar en ${to} pts`)
+        break
+      case 'start':
+      case 'due':
+        add(e.field === 'start' ? 'cambiar la fecha de inicio' : 'cambiar la fecha de vencimiento')
+        break
+      case 'labels':
+        add('actualizar las etiquetas')
+        break
+      case 'repos':
+        add('actualizar los repositorios')
+        break
+      case 'links':
+        add('actualizar los vínculos')
+        break
+      case 'fields':
+        add('actualizar los campos')
+        break
+      case 'reporter':
+        add('cambiar el informador')
+        break
+    }
+  }
+  const uniq = [...new Set(phrases.map((p) => p.text))]
+  const subject = uniq.length > 3 ? `actualizar ${uniq.length} campos` : joinEs(uniq)
+  const lines = entries
+    .filter((e) => e.field !== 'body')
+    .map((e) => `- ${FIELD_ES[e.field] ?? e.field}: ${fieldValue(c, e.field, e.from)} → ${fieldValue(c, e.field, e.to)}`)
+  return {
+    type: phrases.every((p) => p.doc) ? 'docs' : 'chore',
+    scope: issue.id,
+    subject,
+    body: [`«${clip(issue.title, 80)}»`, ...(lines.length ? ['', ...lines] : [])].join('\n'),
+  }
+}
+
 export class Project {
   readonly root: string
   user: string
   private configCache?: { mtime: number; config: Config }
   private issueCache = new Map<string, { mtime: number; issue: Issue }>()
+  /** Si está activo, cada acción de escritura se guarda como su propio commit (ver commits.ts). */
+  private commitsOn = false
+  private txDepth = 0
+  private touched = new Set<string>()
+  /** Activa los commits automáticos (la app, la CLI y el MCP lo hacen; se puede desactivar en Ajustes → Git). */
+  enableCommits(on = true) {
+    this.commitsOn = on
+    return this
+  }
+  /** Espera a que terminen los commits pendientes y devuelve los errores (p. ej. «git no sabe quién eres»). */
+  flushCommits() {
+    return flushCommits(this.root)
+  }
+  private mark(...paths: string[]) {
+    if (this.commitsOn) for (const p of paths) this.touched.add(p)
+  }
+  /**
+   * Una acción de escritura: lo que toque (marcado con `mark`) se guarda en un solo commit al terminar. Si una acción
+   * llama a otras (borrar una issue limpia sus hijas), el commit es el de la más externa.
+   */
+  private tx<T>(fn: () => T, describe: (r: T) => Commit | undefined): T {
+    this.txDepth++
+    let r: T
+    try {
+      r = fn()
+    } catch (e) {
+      if (--this.txDepth === 0) this.touched.clear()
+      throw e
+    }
+    if (--this.txDepth === 0) {
+      const paths = [...this.touched]
+      this.touched.clear()
+      if (paths.length && this.commitsOn && this.config().git?.autoCommit !== false) {
+        const c = describe(r)
+        if (c) {
+          const me = this.config().members.find((m) => m.id === this.human())?.name ?? this.user
+          journalFor(this.root).add(paths, { by: me, agent: this.agent?.name, ...c })
+        }
+      }
+    }
+    return r
+  }
+
   /** Índice SQLite (proyectos grandes): si está, las búsquedas y recuentos no leen todos los archivos. */
   index?: IssueIndex
   /** Abre (o crea) el índice local si este Node tiene SQLite. Devuelve undefined si no. */
@@ -401,6 +566,16 @@ export class Project {
     return config
   }
   saveConfig(next: Config, renames: { statuses?: Record<string, string> } = {}) {
+    const before = this.config()
+    return this.tx(
+      () => this.writeConfig(next, renames),
+      (c) => {
+        const keys = Object.keys(CONFIG_ES).filter((k) => JSON.stringify((before as Record<string, unknown>)[k] ?? null) !== JSON.stringify((c as Record<string, unknown>)[k] ?? null))
+        return { type: 'chore', scope: 'config', subject: keys.length ? 'actualizar ' + joinEs(keys.map((k) => CONFIG_ES[k])) : 'actualizar la configuración' }
+      },
+    )
+  }
+  private writeConfig(next: Config, renames: { statuses?: Record<string, string> } = {}) {
     const c = validateConfig(next)
     const prev = this.config()
     // La foto de perfil se gestiona aparte (setAvatar): un borrador antiguo de Ajustes no debe perderla.
@@ -414,7 +589,10 @@ export class Project {
       const was = prev.appearance[k]
       const now = c.appearance[k]
       if (now?.startsWith('img:') && !fs.existsSync(this.p('assets', path.basename(now.slice(4))))) delete c.appearance[k]
-      if (was?.startsWith('img:') && was !== now) fs.rmSync(this.p('assets', path.basename(was.slice(4))), { force: true })
+      if (was?.startsWith('img:') && was !== now) {
+        this.mark(this.p('assets', path.basename(was.slice(4))))
+        fs.rmSync(this.p('assets', path.basename(was.slice(4))), { force: true })
+      }
     }
     // Estados eliminados: las issues que los usen se mueven al que se indique.
     const removed = prev.statuses.filter((s) => !c.statuses.some((n) => n.id === s.id))
@@ -425,6 +603,7 @@ export class Project {
       if (!target || !c.statuses.some((n) => n.id === target)) fail(409, `El estado «${s.name}» tiene ${using.length} issues: elige a qué estado moverlas.`)
       for (const i of using) this.update(i.id, { status: target })
     }
+    this.mark(this.p(CONFIG_FILE))
     fs.writeFileSync(this.p(CONFIG_FILE), configText(c))
     this.configCache = undefined
     return this.config()
@@ -438,6 +617,13 @@ export class Project {
   }
   /** Guarda (o quita, con null) la foto de un miembro en avatars/ y la enlaza en necodemicon.yaml. */
   setAvatar(memberId: string, data: Buffer | null) {
+    return this.tx(
+      () => this.writeAvatar(memberId, data),
+      (c) => ({ type: 'chore', scope: 'config', subject: `${data ? 'cambiar' : 'quitar'} la foto de ${nameIn(c.members, memberId) || memberId}` }),
+    )
+  }
+  private writeAvatar(memberId: string, data: Buffer | null) {
+    this.mark(this.p('avatars'), this.p(CONFIG_FILE))
     const c = this.config()
     let m = c.members.find((x) => x.id === memberId)
     if (!m) {
@@ -467,6 +653,13 @@ export class Project {
   }
   /** Guarda (o quita, con null) el icono o la portada del proyecto en assets/ y lo enlaza en la apariencia. */
   setAppearanceImage(kind: 'icon' | 'cover', data: Buffer | null) {
+    return this.tx(
+      () => this.writeAppearanceImage(kind, data),
+      () => ({ type: 'chore', scope: 'config', subject: `${data ? 'cambiar' : 'quitar'} ${kind === 'icon' ? 'el icono' : 'la portada'} del proyecto` }),
+    )
+  }
+  private writeAppearanceImage(kind: 'icon' | 'cover', data: Buffer | null) {
+    this.mark(this.p('assets'), this.p(CONFIG_FILE))
     const c = this.config()
     const dir = this.p('assets')
     const prev = c.appearance[kind]
@@ -691,6 +884,7 @@ export class Project {
     const tmp = file + '.' + process.pid + '.tmp'
     fs.writeFileSync(tmp, writeFrontmatter(meta, issue.body))
     fs.renameSync(tmp, file)
+    this.mark(file)
     this.issueCache.delete(file)
     this.index?.refresh(issue.id)
     return this.issue(issue.id)
@@ -701,6 +895,7 @@ export class Project {
     if (this.agent) entries = entries.map((e) => ({ ...e, agent: this.agent!.name, for: this.human() }))
     fs.mkdirSync(path.dirname(file), { recursive: true })
     fs.appendFileSync(file, entries.map((e) => JSON.stringify(e)).join('\n') + '\n')
+    this.mark(file)
   }
   history(id: string): HistoryEntry[] {
     const file = path.join(this.issueDir(id), 'history.jsonl')
@@ -741,6 +936,22 @@ export class Project {
   }
 
   create(input: Partial<Issue> & { title: string; template?: string }) {
+    return this.tx(
+      () => this.createIssue(input),
+      (i) => {
+        const c = this.config()
+        return {
+          type: 'feat',
+          scope: i.id,
+          subject: `crear «${clip(i.title, 50)}»`,
+          body: [`- Tipo: ${nameIn(c.types, i.type)}`, `- Estado: ${nameIn(c.statuses, i.status)}`, `- Prioridad: ${nameIn(c.priorities, i.priority)}`, i.assignee && `- Asignada a: ${nameIn(c.members, i.assignee)}`, i.sprint && `- Sprint: ${i.sprint}`, i.repos?.length && `- Repositorios: ${fieldValue(c, 'repos', i.repos)}`]
+            .filter(Boolean)
+            .join('\n'),
+        }
+      },
+    )
+  }
+  private createIssue(input: Partial<Issue> & { title: string; template?: string }) {
     const c = this.config()
     let tpl: Template | undefined
     if (input.template) tpl = this.templates().find((t) => t.slug === input.template) ?? fail(404, 'Plantilla desconocida.')
@@ -801,6 +1012,12 @@ export class Project {
   }
 
   update(id: string, patch: Partial<Issue> & { expected?: string }) {
+    return this.tx(
+      () => this.applyUpdate(id, patch),
+      (u) => describeUpdate(this.config(), u),
+    ).issue
+  }
+  private applyUpdate(id: string, patch: Partial<Issue> & { expected?: string }): { issue: Issue; before: Issue; entries: HistoryEntry[]; rank: boolean } {
     const current = this.issue(id)
     if (patch.expected && patch.expected !== current.updated)
       fail(409, `La issue ${id} cambió mientras la editabas (quizá en otro editor o tras un git pull). Recarga para ver la última versión.`)
@@ -845,13 +1062,20 @@ export class Project {
       if (JSON.stringify(a ?? null) === JSON.stringify(b ?? null)) continue
       entries.push(k === 'body' ? { at, by: this.me(), field: 'body' } : { at, by: this.me(), field: k, from: a, to: b })
     }
-    if (!entries.length && clean.rank === undefined) return current
+    if (!entries.length && clean.rank === undefined) return { issue: current, before: current, entries, rank: false }
     if (entries.length) next.updated = at
     this.log(path.join(this.issueDir(id), 'history.jsonl'), entries)
-    return this.writeIssue(next)
+    return { issue: this.writeIssue(next), before: current, entries, rank: clean.rank !== undefined }
   }
 
   remove(id: string) {
+    const title = this.issue(id).title
+    return this.tx(
+      () => this.removeIssue(id),
+      () => ({ type: 'chore', scope: id, subject: `eliminar «${clip(title, 50)}»` }),
+    )
+  }
+  private removeIssue(id: string) {
     this.issue(id)
     // Las hijas y vínculos que apuntan a esta issue se limpian.
     const related = this.index
@@ -862,6 +1086,7 @@ export class Project {
       if (i.parent === id) this.update(i.id, { parent: undefined })
       if (i.links.some((l) => l.id === id)) this.update(i.id, { links: this.issue(i.id).links.filter((l) => l.id !== id) })
     }
+    this.mark(this.issueFile(id), this.issueDir(id))
     fs.rmSync(this.issueFile(id), { force: true })
     fs.rmSync(this.issueDir(id), { recursive: true, force: true })
     this.issueCache.delete(this.issueFile(id))
@@ -921,19 +1146,33 @@ export class Project {
       .sort((a, b) => a.created.localeCompare(b.created) || a.id.localeCompare(b.id))
   }
   addComment(id: string, body: string) {
+    return this.tx(
+      () => this.commentOn(id, body),
+      (c) => ({ type: 'docs', scope: id, subject: 'comentar', body: '> ' + clip(c.body, 200) }),
+    )
+  }
+  private commentOn(id: string, body: string) {
     this.issue(id)
     if (!body?.trim()) fail(400, 'El comentario está vacío.')
     const at = now()
     const dir = path.join(this.issueDir(id), 'comments')
     fs.mkdirSync(dir, { recursive: true })
     const cid = at.replace(/[-:]/g, '').replace('Z', '') + '-' + slug(this.me()).slice(0, 20) + '-' + Math.random().toString(36).slice(2, 6)
+    this.mark(path.join(dir, cid + '.md'))
     fs.writeFileSync(path.join(dir, cid + '.md'), writeFrontmatter({ author: this.me(), created: at, ...(this.agent ? { agent: this.agent.name, for: this.human() } : {}) }, body))
     this.log(path.join(this.issueDir(id), 'history.jsonl'), [{ at, by: this.me(), field: 'comment', to: cid }])
     this.touch(id)
     return this.comments(id).find((c) => c.id === cid)!
   }
   editComment(id: string, cid: string, body: string) {
+    return this.tx(
+      () => this.rewriteComment(id, cid, body),
+      () => ({ type: 'docs', scope: id, subject: 'editar un comentario' }),
+    )
+  }
+  private rewriteComment(id: string, cid: string, body: string) {
     const file = this.commentFile(id, cid)
+    this.mark(file)
     const { meta } = readFrontmatter(fs.readFileSync(file, 'utf8'))
     if (String(meta.author) !== this.me()) fail(403, 'Solo puedes editar tus comentarios.')
     if (!body?.trim()) fail(400, 'El comentario está vacío.')
@@ -941,7 +1180,14 @@ export class Project {
     return this.comments(id).find((c) => c.id === cid)!
   }
   deleteComment(id: string, cid: string) {
+    return this.tx(
+      () => this.dropComment(id, cid),
+      () => ({ type: 'docs', scope: id, subject: 'borrar un comentario' }),
+    )
+  }
+  private dropComment(id: string, cid: string) {
     const file = this.commentFile(id, cid)
+    this.mark(file)
     const { meta } = readFrontmatter(fs.readFileSync(file, 'utf8'))
     if (String(meta.author) !== this.me()) fail(403, 'Solo puedes borrar tus comentarios.')
     fs.rmSync(file)
@@ -991,6 +1237,13 @@ export class Project {
     return { file: path.join(dir, n), name: n }
   }
   attached(id: string, name: string) {
+    return this.tx(
+      () => this.registerAttachment(id, name),
+      () => ({ type: 'feat', scope: id, subject: `adjuntar «${clip(name, 50)}»` }),
+    )
+  }
+  private registerAttachment(id: string, name: string) {
+    this.mark(path.join(this.issueDir(id), 'attachments', name))
     this.log(path.join(this.issueDir(id), 'history.jsonl'), [{ at: now(), by: this.me(), field: 'attachment', to: name }])
     this.touch(id)
     return this.attachments(id).find((a) => a.name === name)!
@@ -1029,7 +1282,15 @@ export class Project {
     return { total: out.length, size: out.reduce((n, f) => n + f.size, 0), files: out.slice(offset, offset + limit) }
   }
   deleteAttachment(id: string, name: string) {
-    fs.rmSync(this.attachmentPath(id, name))
+    return this.tx(
+      () => this.dropAttachment(id, name),
+      () => ({ type: 'chore', scope: id, subject: `quitar el adjunto «${clip(name, 50)}»` }),
+    )
+  }
+  private dropAttachment(id: string, name: string) {
+    const f = this.attachmentPath(id, name)
+    this.mark(f)
+    fs.rmSync(f)
     this.log(path.join(this.issueDir(id), 'history.jsonl'), [{ at: now(), by: this.me(), field: 'attachment', from: name }])
     this.touch(id)
     return { name }
@@ -1088,6 +1349,7 @@ export class Project {
   }
   private writeSprint(s: Sprint) {
     fs.mkdirSync(this.p('sprints'), { recursive: true })
+    this.mark(this.p('sprints', s.id + '.md'))
     fs.writeFileSync(
       this.p('sprints', s.id + '.md'),
       writeFrontmatter({ name: s.name, goal: s.goal, state: s.state, start: s.start, end: s.end, closed: s.closed }, s.body),
@@ -1095,6 +1357,12 @@ export class Project {
     return this.sprint(s.id)
   }
   createSprint(input: Partial<Sprint> = {}) {
+    return this.tx(
+      () => this.newSprint(input),
+      (s) => ({ type: 'feat', scope: s.id, subject: `crear el sprint «${clip(s.name, 50)}»` }),
+    )
+  }
+  private newSprint(input: Partial<Sprint> = {}) {
     let max = 0
     for (const s of this.sprints()) max = Math.max(max, Number(s.id.split('-')[1]) || 0)
     const id = 'S-' + (max + 1)
@@ -1112,6 +1380,20 @@ export class Project {
     return this.writeSprint(s)
   }
   updateSprint(id: string, patch: Partial<Sprint>) {
+    const before = this.sprint(id)
+    return this.tx(
+      () => this.editSprint(id, patch),
+      (s) => {
+        const ph: string[] = []
+        if (s.name !== before.name) ph.push(`renombrar a «${clip(s.name, 40)}»`)
+        if ((s.goal ?? '') !== (before.goal ?? '')) ph.push('cambiar el objetivo')
+        if (s.start !== before.start || s.end !== before.end) ph.push('cambiar las fechas')
+        if (s.body !== before.body) ph.push('editar las notas')
+        return { type: ph.length && ph.every((x) => x === 'editar las notas') ? 'docs' : 'chore', scope: id, subject: ph.length ? joinEs(ph) + ' del sprint' : 'actualizar el sprint' }
+      },
+    )
+  }
+  private editSprint(id: string, patch: Partial<Sprint>) {
     const cur = this.sprint(id)
     const next = { ...cur }
     for (const k of ['name', 'goal', 'start', 'end', 'body'] as const) if (k in patch) next[k] = (patch[k] || undefined) as never
@@ -1128,6 +1410,12 @@ export class Project {
     return this.writeSprint(next)
   }
   startSprint(id: string, o: { start?: string; end?: string; goal?: string } = {}) {
+    return this.tx(
+      () => this.beginSprint(id, o),
+      (s) => ({ type: 'chore', scope: id, subject: `iniciar el sprint «${clip(s.name, 50)}»`, body: s.start && s.end ? `- Del ${s.start} al ${s.end}` : undefined }),
+    )
+  }
+  private beginSprint(id: string, o: { start?: string; end?: string; goal?: string } = {}) {
     const s = this.sprint(id)
     if (s.state !== 'planned') fail(409, 'Solo se puede iniciar un sprint planificado.')
     const active = this.sprints().find((x) => x.state === 'active')
@@ -1150,6 +1438,20 @@ export class Project {
   }
   /** Completa el sprint; lo no terminado pasa a otro sprint o al backlog. */
   completeSprint(id: string, moveTo?: string) {
+    const c = this.config()
+    const before = this.where('sprint', id)
+    const done = before.filter((i) => c.statuses.find((x) => x.id === i.status)?.category === 'done').length
+    return this.tx(
+      () => this.finishSprint(id, moveTo),
+      (s) => ({
+        type: 'chore',
+        scope: id,
+        subject: `completar el sprint «${clip(s.name, 50)}»`,
+        body: [`- Terminadas: ${done}`, `- Pendientes: ${before.length - done} → ${moveTo ?? 'backlog'}`].join('\n'),
+      }),
+    )
+  }
+  private finishSprint(id: string, moveTo?: string) {
     const s = this.sprint(id)
     if (s.state !== 'active') fail(409, 'Solo se puede completar el sprint activo.')
     if (moveTo) {
@@ -1178,9 +1480,17 @@ export class Project {
     return this.writeSprint({ ...s, state: 'closed', closed: now() })
   }
   deleteSprint(id: string) {
+    const name = this.sprint(id).name
+    return this.tx(
+      () => this.removeSprint(id),
+      () => ({ type: 'chore', scope: id, subject: `eliminar el sprint «${clip(name, 50)}»` }),
+    )
+  }
+  private removeSprint(id: string) {
     const s = this.sprint(id)
     if (s.state === 'active') fail(409, 'Completa el sprint activo antes de borrarlo.')
     for (const i of this.where('sprint', id)) this.update(i.id, { sprint: undefined })
+    this.mark(this.p('sprints', id + '.md'))
     fs.rmSync(this.p('sprints', id + '.md'))
     this.log(this.p('sprints', 'history.jsonl'), [{ at: now(), by: this.me(), sprint: id, field: 'deleted', from: s.name }])
     return { id }
@@ -1208,11 +1518,18 @@ export class Project {
       .sort((a, b) => a.name.localeCompare(b.name))
   }
   saveTemplate(t: Template, previous?: string) {
+    return this.tx(
+      () => this.writeTemplate(t, previous),
+      (r) => ({ type: previous ? 'chore' : 'feat', scope: 'templates', subject: `${previous ? 'actualizar' : 'crear'} la plantilla «${clip(r.name, 50)}»` }),
+    )
+  }
+  private writeTemplate(t: Template, previous?: string) {
     if (!t.name?.trim()) fail(400, 'La plantilla necesita un nombre.')
     const s = previous ?? (t.slug || slug(t.name))
     if (!/^[a-z0-9][a-z0-9-]*$/.test(s)) fail(400, 'Identificador de plantilla inválido.')
     if (!previous && fs.existsSync(this.p('templates', s + '.md'))) fail(409, 'Ya existe una plantilla con ese nombre.')
     fs.mkdirSync(this.p('templates'), { recursive: true })
+    this.mark(this.p('templates', s + '.md'))
     fs.writeFileSync(
       this.p('templates', s + '.md'),
       writeFrontmatter({ name: t.name, type: t.type, priority: t.priority, labels: t.labels, title: t.title }, t.body ?? ''),
@@ -1220,7 +1537,14 @@ export class Project {
     return this.templates().find((x) => x.slug === s)!
   }
   deleteTemplate(s: string) {
+    return this.tx(
+      () => this.dropTemplate(s),
+      () => ({ type: 'chore', scope: 'templates', subject: `eliminar la plantilla «${s}»` }),
+    )
+  }
+  private dropTemplate(s: string) {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(s)) fail(400, 'Identificador de plantilla inválido.')
+    this.mark(this.p('templates', s + '.md'))
     fs.rmSync(this.p('templates', s + '.md'), { force: true })
     return { slug: s }
   }

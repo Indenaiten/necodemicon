@@ -38,7 +38,8 @@ Para conectar el MCP: \`claude mcp add necodemicon -- neco mcp\` (Claude Code) o
 5. **Al terminar**: comenta qué se hizo y muévela a «hecho» (\`neco done ID\`). Si quedó trabajo, crea issues nuevas
    enlazadas (\`link_issues\` / \`neco link\`) en lugar de dejar la actual a medias.
 6. **Commits de código**: empieza el mensaje con la clave, p. ej. \`LUDO-12: valida el email\`.
-7. **Sincronizar**: \`git\` con action \`sync\` (o \`neco sync\`) solo si la persona lo pide. Si falla por autenticación, no pidas tokens ni contraseñas en el chat: dile que pulse Sync en el tablero o ejecute \`neco auth\` en su terminal, que lo guarda cifrado una sola vez.
+7. **Commits**: cada cambio que haces con \`neco\`/MCP ya se guarda como su propio commit (Conventional Commits, con trailer \`Neco-Agent\`); no hagas \`git commit\` a mano de las issues.
+8. **Sincronizar**: \`git\` con action \`sync\` (o \`neco sync\`) solo si la persona lo pide. Si falla por autenticación, no pidas tokens ni contraseñas en el chat: dile que pulse Sync en el tablero o ejecute \`neco auth\` en su terminal, que lo guarda cifrado una sola vez.
 
 ## Buscar
 
@@ -59,7 +60,7 @@ neco comment 12 "Texto en **Markdown**"
 neco link 12 bloquea 15 · neco unlink 12 15
 neco attach 12 ./captura.png
 neco sprint · neco sprint new "Sprint 5" --goal "…" --end 2026-12-20 · neco sprint start S-5 · neco sprint close S-4
-neco log 12 · neco sync -m "mensaje" · neco activity
+neco log 12 · neco sync · neco activity
 \`\`\`
 
 ## Formato en disco

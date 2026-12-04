@@ -140,6 +140,7 @@ test('flujo completo en el navegador', { skip: !chrome && 'Sin Chrome' }, async 
   await page.locator('.issue-table').waitFor()
   await page.keyboard.press('Control+k')
   await page.locator('.palette-input').fill('LUDO-9')
+  await page.locator('.palette-list [role=option]').filter({ hasText: 'LUDO-9' }).first().waitFor()
   await page.keyboard.press('Enter')
   await page.locator('.side-panel .iv-title').waitFor()
   assert.equal(await page.locator('.side-panel .iv-title').inputValue(), 'Crear quedada (fecha, lugar, juego, plazas)')

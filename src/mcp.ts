@@ -41,7 +41,7 @@ export async function serveMcp(o: { dir?: string; version: string; agent?: strin
   const open = (dir: string) => {
     if (!isProject(dir)) throw new Error(`${dir} no es un proyecto de Necodemicon.`)
     project?.index?.close()
-    project = new Project(dir)
+    project = new Project(dir).enableCommits()
     if (agent) project.asAgent(agent)
     register(project.root)
     return project
@@ -263,10 +263,10 @@ export async function serveMcp(o: { dir?: string; version: string; agent?: strin
     },
     {
       name: 'git',
-      description: 'Git del proyecto: status (cambios, rama, por enviar/recibir), log (commits; con issue, solo los que la tocan) o sync (commit + pull + push de la rama actual).',
+      description: 'Git del proyecto: status (cambios, rama, por enviar/recibir), log (commits; con issue, solo los que la tocan) o sync (pull + push de la rama actual; cada cambio que haces ya se guarda como su propio commit, en formato Conventional Commits).',
       inputSchema: {
         type: 'object',
-        properties: { action: { type: 'string', enum: ['status', 'log', 'sync'] }, issue: S('Para log: limitar a una issue'), message: S('Para sync: mensaje del commit'), limit: { type: 'number' } },
+        properties: { action: { type: 'string', enum: ['status', 'log', 'sync'] }, issue: S('Para log: limitar a una issue'), limit: { type: 'number' } },
         required: ['action'],
       },
       run: async (a) => {
@@ -274,8 +274,7 @@ export async function serveMcp(o: { dir?: string; version: string; agent?: strin
         if (a.action === 'status') return gitStatus(p.root)
         if (a.action === 'sync') {
           const s = await gitStatus(p.root)
-          const msg = a.message ? String(a.message) : `Cambios de ${p.agent?.name ?? 'Necodemicon'}`
-          return gitAction(p.root, s.repo ? 'sync' : 'init', { message: msg })
+          return gitAction(p.root, s.repo ? 'sync' : 'init', { commitPending: p.config().git?.autoCommit === false })
         }
         let paths: string[] | undefined
         if (a.issue) {

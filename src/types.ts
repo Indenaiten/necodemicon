@@ -70,6 +70,8 @@ export type Config = {
   /** Puntos de historia admitidos al estimar. */
   points: number[]
   appearance: Appearance
+  /** Ajustes de Git. `autoCommit` (por defecto sí): cada cambio hecho desde la app se guarda como un commit. */
+  git?: { autoCommit?: boolean }
 }
 
 export type LinkType = 'blocks' | 'relates' | 'duplicates'

@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createDemo } from './demo.js'
+import { flushCommits } from './commits.js'
 import { gitAction, gitCheckAccess, gitLog, gitStatus } from './git.js'
 import { credentialsInfo, forgetCredentials, loadCredentials, saveCredentials, type Credentials } from './credentials.js'
 import { serveMcp } from './mcp.js'
@@ -155,7 +156,7 @@ function project() {
   if (cached) return cached
   const root = flag('dir') ? path.resolve(flag('dir')!) : findRoot()
   if (!root || !isProject(root)) die('No estás dentro de un proyecto de Necodemicon. Crea uno con: ' + c.bold('neco summon .'))
-  cached = new Project(root!)
+  cached = new Project(root!).enableCommits()
   if (process.env.NECO_AGENT) cached.asAgent(process.env.NECO_AGENT)
   register(cached.root)
   return cached
@@ -672,12 +673,12 @@ const commands: Record<string, Cmd> = {
   },
   sync: {
     group: 'Git',
-    usage: 'neco sync [-m "mensaje"]',
-    help: 'Guarda, trae y envía los cambios de la rama actual (commit + pull + push), como el botón Sync.',
+    usage: 'neco sync',
+    help: 'Trae y envía los commits de la rama actual (pull + push), como el botón Sync. Cada cambio que haces con neco o con la app ya se guarda como su propio commit (Conventional Commits).',
     run: async () => {
       const p = project()
       const g = await gitStatus(p.root)
-      const r = await withAuth(p.root, () => gitAction(p.root, g.repo ? 'sync' : 'init', { message: flag('message') }))
+      const r = await withAuth(p.root, () => gitAction(p.root, g.repo ? 'sync' : 'init', { commitPending: p.config().git?.autoCommit === false }))
       ok(r.output || 'Hecho.')
     },
   },
@@ -997,8 +998,12 @@ try {
     }
     if (flags.help) usage(cmd === 'open' && !name ? undefined : cmd)
     else await commands[cmd].run()
+    // Cada escritura se guarda como su propio commit (en segundo plano): hay que esperar a que terminen antes de salir.
+    const errs = await flushCommits()
+    if (errs.length) console.error(c.yellow('⚠ ') + 'Guardado en disco, pero no se pudo hacer commit: ' + errs[0])
   }
 } catch (e) {
+  await flushCommits().catch(() => [])
   die((e as Error).message)
 }
 

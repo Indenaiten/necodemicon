@@ -721,7 +721,7 @@ function GitSettings() {
             <dt>Sincronización</dt>
             <dd>{s.upstream ? `${s.ahead} por enviar · ${s.behind} por recibir` : 'Sin rama remota'}</dd>
             <dt>Cambios locales</dt>
-            <dd>{s.changes.length} archivos</dd>
+            <dd>{s.changes.length ? `${s.changes.length} archivos sin commit (editados fuera de la app)` : 'Todo guardado en commits'}</dd>
           </dl>
           <div className="form-grid">
             <label className="span2">
@@ -735,6 +735,20 @@ function GitSettings() {
               <small className="muted">Crea el repositorio vacío en GitHub y pega aquí su URL. Si es privado, Necodemicon pedirá el acceso la primera vez.</small>
             </label>
           </div>
+          <label className="check commit-toggle">
+            <input
+              type="checkbox"
+              checked={P.config.git?.autoCommit !== false}
+              onChange={(e) => void P.run(() => api<Config>('config', 'PUT', { config: { ...P.config, git: e.target.checked ? undefined : { autoCommit: false } }, renames: {} }), 'Ajuste guardado.')}
+            />
+            <span>
+              Guardar cada cambio como un commit
+              <small className="muted block">
+                Crear, mover, comentar, editar ajustes… cada acción hace su propio commit con formato Conventional Commits (<code>feat(APP-3): crear «…»</code>). Sync solo trae y envía. Si lo desactivas, Sync guardará
+                todo junto en un commit.
+              </small>
+            </span>
+          </label>
           <GitAccess remote={s.remote} />
         </>
       )}
