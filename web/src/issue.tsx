@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, attachmentUrl, upload } from './api'
+import { rankBetween } from './card'
+import { beginDrag, indexAt } from './dnd'
 import { CommitList } from './gitlog'
 import { I } from './icons'
 import { fmtDate, fmtDateTime, relTime, today, useLookups, useProject, useRouter, useToast } from './state'
@@ -257,11 +259,7 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
                     <Progress done={detail.children.filter((c) => L.category(c.status) === 'done').length} total={detail.children.length} />
                   )}
                 </h3>
-                <ul className="mini-list">
-                  {detail?.children.map((c) => (
-                    <MiniRow key={c.id} issue={c} />
-                  ))}
-                </ul>
+                <SortableChildren list={detail?.children ?? []} reload={load} />
                 {childTitle !== null && (
                   <form
                     className="inline-create"
@@ -600,11 +598,79 @@ function Description({ issue, onSave, onUpload }: { issue: Issue; onSave: (b: st
   )
 }
 
-function MiniRow({ issue, onRemove }: { issue: Issue; onRemove?: () => void }) {
+/** Hijas de una issue, reordenables arrastrando (el orden es su rango, como en el backlog). */
+function SortableChildren({ list, reload }: { list: Issue[]; reload: () => void }) {
+  const P = useProject()
+  const sorted = useMemo(() => [...list].sort((a, b) => a.rank - b.rank), [list])
+  const [drag, setDrag] = useState<string | null>(null)
+  const [at, setAt] = useState<number | null>(null)
+  const st = useRef({ drag, at, sorted })
+  st.current = { drag, at, sorted }
+  const box = useRef<HTMLUListElement>(null)
+  const start = (e: React.PointerEvent<HTMLElement>, id: string) =>
+    beginDrag(
+      e,
+      id,
+      {
+        onStart: setDrag,
+        onMove: (_x, y) => box.current && setAt(indexAt(box.current, '.mini-row:not(.dragging)', y)),
+        onDrop: async () => {
+          const { drag: id, at: index, sorted: all } = st.current
+          setDrag(null)
+          setAt(null)
+          if (!id || index === null) return
+          const rest = all.filter((x) => x.id !== id)
+          const rank = rankBetween(rest[index - 1]?.rank, rest[index]?.rank)
+          if (all.find((x) => x.id === id)?.rank === rank) return
+          await P.patch(id, { rank })
+          reload()
+        },
+        onCancel: () => (setDrag(null), setAt(null)),
+      },
+      { axis: 'y' },
+    )
+  const rest = sorted.filter((x) => x.id !== drag)
+  return (
+    <ul className="mini-list" ref={box}>
+      {sorted.map((c) => {
+        const k = rest.findIndex((x) => x.id === c.id)
+        return (
+          <MiniRow
+            key={c.id}
+            issue={c}
+            dragging={drag === c.id}
+            dropBefore={drag !== null && drag !== c.id && at === k}
+            onPointerDown={sorted.length > 1 ? (e) => start(e, c.id) : undefined}
+          />
+        )
+      })}
+      {drag !== null && at === rest.length && <li className="drop-line" />}
+    </ul>
+  )
+}
+
+function MiniRow({
+  issue,
+  onRemove,
+  onPointerDown,
+  dragging,
+  dropBefore,
+}: {
+  issue: Issue
+  onRemove?: () => void
+  onPointerDown?: (e: React.PointerEvent<HTMLElement>) => void
+  dragging?: boolean
+  dropBefore?: boolean
+}) {
   const { go } = useRouter()
   const L = useLookups()
   return (
-    <li className="mini-row">
+    <li className={'mini-row' + (dragging ? ' dragging' : '') + (dropBefore ? ' drop-before' : '')}>
+      {onPointerDown && (
+        <span className="row-grip" onPointerDown={onPointerDown} title="Arrastra para reordenar" aria-hidden>
+          <I.grip size={13} />
+        </span>
+      )}
       <button type="button" className="mini-main" onClick={() => go('/issue/' + issue.id)}>
         <TypeIcon id={issue.type} size={14} />
         <span className={'issue-key' + (L.category(issue.status) === 'done' ? ' done' : '')}>{issue.id}</span>

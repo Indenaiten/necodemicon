@@ -486,6 +486,8 @@ function Shortcuts({ onClose }: { onClose: () => void }) {
     ['G S', 'Ir a ajustes'],
     ['Esc', 'Cerrar el panel o el diálogo'],
     ['Ctrl Enter', 'Guardar descripción o comentario'],
+    ['Alt Mayús ← →', 'Mover la tarjeta enfocada de columna'],
+    ['Alt Mayús ↑ ↓', 'Subir o bajar la tarjeta o fila enfocada'],
     ['?', 'Mostrar esta ayuda'],
   ]
   return (

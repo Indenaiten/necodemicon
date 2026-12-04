@@ -10,14 +10,16 @@ export const Card = memo(function Card({
   selected,
   blocked,
   onOpen,
-  onDragStart,
+  onPointerDown,
+  onKeyDown,
   dragging,
 }: {
   issue: Issue
   selected?: boolean
   blocked?: boolean
   onOpen: (id: string) => void
-  onDragStart?: (e: React.DragEvent, id: string) => void
+  onPointerDown?: (e: React.PointerEvent<HTMLElement>, id: string) => void
+  onKeyDown?: (e: React.KeyboardEvent) => void
   dragging?: boolean
 }) {
   const L = useLookups()
@@ -28,10 +30,10 @@ export const Card = memo(function Card({
   return (
     <article
       className={'card' + (selected ? ' selected' : '') + (dragging ? ' dragging' : '') + (done ? ' is-done' : '')}
-      draggable={!!onDragStart}
-      onDragStart={(e) => onDragStart?.(e, issue.id)}
+      onPointerDown={onPointerDown && ((e) => onPointerDown(e, issue.id))}
       onClick={() => onOpen(issue.id)}
-      onKeyDown={(e) => e.key === 'Enter' && onOpen(issue.id)}
+      onKeyDown={(e) => (e.key === 'Enter' ? onOpen(issue.id) : onKeyDown?.(e))}
+      aria-keyshortcuts={onPointerDown ? 'Alt+Shift+ArrowLeft Alt+Shift+ArrowRight Alt+Shift+ArrowUp Alt+Shift+ArrowDown' : undefined}
       tabIndex={0}
       aria-label={issue.id + ' ' + issue.title}
       data-id={issue.id}

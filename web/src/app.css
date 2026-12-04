@@ -1571,6 +1571,15 @@ button.status-pill:hover {
   border-radius: 2px;
   background: var(--accent);
   margin: -2px 0 6px;
+  box-shadow: 0 0 8px var(--accent);
+  list-style: none;
+  animation: drop-in 0.12s ease-out;
+}
+@keyframes drop-in {
+  from {
+    transform: scaleX(0.6);
+    opacity: 0;
+  }
 }
 .col-add {
   display: flex;
@@ -1615,8 +1624,9 @@ button.status-pill:hover {
     var(--shadow);
 }
 .card.dragging {
-  opacity: 0.45;
-  transform: rotate(1deg);
+  opacity: 0.35;
+  border-style: dashed;
+  box-shadow: none;
 }
 .card.is-done .card-title {
   color: var(--text-3);
@@ -4005,4 +4015,70 @@ button.kpi:hover {
   padding: 16px;
   max-height: 70vh;
   overflow: auto;
+}
+
+/* ───────── Arrastrar y soltar ───────── */
+.card,
+.bl-row,
+.row-grip {
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.card {
+  cursor: grab;
+}
+.drag-ghost {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+  margin: 0;
+  opacity: 0.96;
+  box-shadow: var(--shadow-lg), 0 0 0 2px var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface) !important;
+  will-change: transform;
+  transition: none;
+}
+body.is-dragging,
+body.is-dragging * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+.board-scroll.dragging-board .card:not(.dragging):hover {
+  transform: none;
+}
+.row-grip {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  align-self: stretch;
+  color: var(--text-3);
+  cursor: grab;
+  opacity: 0.55;
+}
+.row-grip:hover {
+  opacity: 1;
+  color: var(--text);
+}
+.row-edit.dragging,
+.mini-row.dragging {
+  opacity: 0.35;
+}
+.row-edit.drop-before,
+.mini-row.drop-before {
+  box-shadow: 0 -3px 0 var(--accent);
+}
+.row-edit.drop-after {
+  box-shadow: 0 3px 0 var(--accent);
+}
+.epic-item.drop {
+  background: var(--active);
+  box-shadow: inset 0 0 0 2px var(--accent);
+  border-radius: var(--radius-sm);
+}
+.mini-row {
+  display: flex;
+  align-items: center;
 }

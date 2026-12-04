@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import { rankBetween, useBlocked } from '../card'
+import { beginDrag, indexAt } from '../dnd'
 import { FilterBar, useFilter } from '../filters'
 import { I } from '../icons'
 import { hasTerm, toggleTerm } from '../query'
@@ -36,32 +37,59 @@ export function Backlog({ onCreate }: { onCreate: (d: Partial<Issue>) => void })
   sections[sections.length - 1].list = sections[sections.length - 1].list.filter((i) => L.category(i.status) !== 'done' || !!q)
   const epics = issues.filter((i) => L.isEpic(i) && L.category(i.status) !== 'done')
 
+  // Arrastrar y soltar: entre sprints y backlog (orden = prioridad) o sobre una épica (la asigna como padre).
   const [drag, setDrag] = useState<string | null>(null)
   const [over, setOver] = useState<{ key: string; index: number } | null>(null)
-  const onDragOver = (e: React.DragEvent, key: string) => {
-    if (!drag) return
-    e.preventDefault()
-    const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('.bl-row:not(.dragging)')]
-    let index = rows.length
-    for (let k = 0; k < rows.length; k++) {
-      const r = rows[k].getBoundingClientRect()
-      if (e.clientY < r.top + r.height / 2) {
-        index = k
-        break
-      }
-    }
-    if (over?.key !== key || over.index !== index) setOver({ key, index })
-  }
-  const onDrop = (key: string) => {
-    if (!drag || !over) return
+  const [overEpic, setOverEpic] = useState<string | null>(null)
+  const st = useRef({ drag, over, overEpic })
+  st.current = { drag, over, overEpic }
+  const startDrag = (e: React.PointerEvent<HTMLElement>, id: string) =>
+    beginDrag(
+      e,
+      id,
+      {
+        onStart: setDrag,
+        onMove: (_x, y, under) => {
+          const epic = under?.closest<HTMLElement>('[data-epic]')?.dataset.epic ?? null
+          if (epic !== st.current.overEpic) setOverEpic(epic)
+          const sec = epic ? null : under?.closest<HTMLElement>('[data-section]')
+          if (!sec) return st.current.over && setOver(null)
+          const key = sec.dataset.section!
+          const list = sec.querySelector('.bl-list')
+          const index = list ? indexAt(list, '.bl-row:not(.dragging)', y) : 0
+          if (st.current.over?.key !== key || st.current.over.index !== index) setOver({ key, index })
+        },
+        onDrop: () => {
+          const { drag, over, overEpic } = st.current
+          if (drag && overEpic) {
+            const cur = byId.get(drag)!
+            if (cur.parent !== overEpic) void patch(drag, { parent: overEpic })
+          } else if (drag && over) drop(drag, over.key, over.index)
+          setDrag(null)
+          setOver(null)
+          setOverEpic(null)
+        },
+        onCancel: () => (setDrag(null), setOver(null), setOverEpic(null)),
+      },
+    )
+  const drop = (id: string, key: string, index: number) => {
     const sec = sections.find((s) => s.key === key)!
-    const list = sec.list.filter((i) => i.id !== drag)
-    const rank = rankBetween(list[over.index - 1]?.rank, list[over.index]?.rank)
+    const list = sec.list.filter((i) => i.id !== id)
+    const rank = rankBetween(list[index - 1]?.rank, list[index]?.rank)
     const sprint = key === 'backlog' ? undefined : key
-    const cur = byId.get(drag)!
-    void patch(drag, { rank, ...(cur.sprint !== sprint ? { sprint } : {}) })
-    setDrag(null)
-    setOver(null)
+    const cur = byId.get(id)!
+    if (cur.rank === rank && cur.sprint === sprint) return
+    void patch(id, { rank, ...(cur.sprint !== sprint ? { sprint } : {}) })
+  }
+  /** Teclado: Alt+Mayús+↑ ↓ cambia el orden. */
+  const keyMove = (e: React.KeyboardEvent, i: Issue, key: string, list: Issue[]) => {
+    if (!e.altKey || !e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
+    e.preventDefault()
+    const k = list.findIndex((x) => x.id === i.id)
+    const target = k + (e.key === 'ArrowUp' ? -1 : 2)
+    if (target < 0 || target > list.length) return
+    drop(i.id, key, target > k ? target - 1 : target)
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`.bl-row[data-id="${i.id}"]`)?.focus())
   }
   const sum = (list: Issue[]) => {
     const by = { todo: 0, doing: 0, done: 0 }
@@ -102,7 +130,7 @@ export function Backlog({ onCreate }: { onCreate: (d: Partial<Issue>) => void })
               const done = kids.filter((i) => L.category(i.status) === 'done').length
               const on = hasTerm(q, 'epic', e.id)
               return (
-                <div key={e.id} className={'epic-item' + (on ? ' on' : '')} style={{ '--c': L.type.get(e.type)?.color } as React.CSSProperties}>
+                <div key={e.id} data-epic={e.id} className={'epic-item' + (on ? ' on' : '') + (overEpic === e.id ? ' drop' : '')} style={{ '--c': L.type.get(e.type)?.color } as React.CSSProperties}>
                   <button
                     type="button"
                     className="epic-main"
@@ -123,12 +151,12 @@ export function Backlog({ onCreate }: { onCreate: (d: Partial<Issue>) => void })
             </button>
           </aside>
         )}
-        <div className="sections" onDragEnd={() => (setDrag(null), setOver(null))}>
+        <div className="sections">
           {sections.map(({ key, sprint, list }) => {
             const closed = collapsed.includes(key)
             const pts = sum(list)
             return (
-              <section key={key} className={'bl-section' + (sprint?.state === 'active' ? ' active' : '') + (over?.key === key ? ' drop' : '')}>
+              <section key={key} data-section={key} className={'bl-section' + (sprint?.state === 'active' ? ' active' : '') + (over?.key === key ? ' drop' : '')}>
                 <header className="bl-head">
                   <button
                     type="button"
@@ -191,12 +219,7 @@ export function Backlog({ onCreate }: { onCreate: (d: Partial<Issue>) => void })
                   )}
                 </header>
                 {!closed && (
-                  <div
-                    className="bl-list"
-                    onDragOver={(e) => onDragOver(e, key)}
-                    onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setOver(null)}
-                    onDrop={(e) => (e.preventDefault(), onDrop(key))}
-                  >
+                  <div className="bl-list">
                     {!list.length && (
                       <div className="bl-empty">
                         {sprint ? 'Arrastra issues aquí para planificar el sprint.' : q ? 'Ninguna issue coincide con el filtro.' : 'El backlog está vacío.'}
@@ -211,7 +234,8 @@ export function Backlog({ onCreate }: { onCreate: (d: Partial<Issue>) => void })
                           blocked={blocked.has(i.id)}
                           dragging={drag === i.id}
                           onOpen={() => setSelected(i.id, false)}
-                          onDragStart={(e) => (e.dataTransfer.setData('text/plain', i.id), (e.dataTransfer.effectAllowed = 'move'), setDrag(i.id))}
+                          onPointerDown={(e) => startDrag(e, i.id)}
+                          onKeyDown={(e) => keyMove(e, i, key, list)}
                         />
                       </div>
                     ))}
@@ -238,14 +262,16 @@ function Row({
   blocked,
   dragging,
   onOpen,
-  onDragStart,
+  onPointerDown,
+  onKeyDown,
 }: {
   issue: Issue
   selected: boolean
   blocked: boolean
   dragging: boolean
   onOpen: () => void
-  onDragStart: (e: React.DragEvent) => void
+  onPointerDown: (e: React.PointerEvent<HTMLElement>) => void
+  onKeyDown: (e: React.KeyboardEvent) => void
 }) {
   const L = useLookups()
   const { byId } = useProject()
@@ -254,10 +280,10 @@ function Row({
   return (
     <div
       className={'bl-row' + (selected ? ' selected' : '') + (dragging ? ' dragging' : '')}
-      draggable
-      onDragStart={onDragStart}
+      data-id={issue.id}
+      onPointerDown={onPointerDown}
       onClick={onOpen}
-      onKeyDown={(e) => e.key === 'Enter' && onOpen()}
+      onKeyDown={(e) => (e.key === 'Enter' ? onOpen() : onKeyDown(e))}
       tabIndex={0}
       role="button"
       aria-label={issue.id + ' ' + issue.title}

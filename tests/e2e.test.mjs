@@ -38,6 +38,31 @@ test('flujo completo en el navegador', { skip: !chrome && 'Sin Chrome' }, async 
     assert.equal(meta('LUDO-14').status, 'progress')
   })
 
+  // Arrastre lento con el ratón (pasos intermedios, como una persona) y teclado
+  {
+    const card = page.locator('.card[data-id="LUDO-14"]')
+    const box = await card.boundingBox()
+    const target = await page.locator('.col[aria-label="En revisión"]').first().boundingBox()
+    await page.mouse.move(box.x + 20, box.y + 15)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 60, box.y + 40, { steps: 5 })
+    await page.waitForSelector('.drag-ghost')
+    await page.mouse.move(target.x + 40, target.y + 60, { steps: 10 })
+    await page.mouse.up()
+    await page.waitForFunction(() => document.querySelector('.col[aria-label="En revisión"] .card[data-id="LUDO-14"]'))
+    await t.test('el arrastre con pasos mueve la tarjeta y quita el fantasma', async () => {
+      for (let i = 0; i < 20 && meta('LUDO-14').status !== 'review'; i++) await page.waitForTimeout(100)
+      assert.equal(meta('LUDO-14').status, 'review')
+      assert.equal(await page.locator('.drag-ghost').count(), 0)
+    })
+    await page.locator('.card[data-id="LUDO-14"]').focus()
+    await page.keyboard.press('Alt+Shift+ArrowLeft')
+    await t.test('Alt+Mayús+← mueve la tarjeta de columna', async () => {
+      for (let i = 0; i < 20 && meta('LUDO-14').status !== 'progress'; i++) await page.waitForTimeout(100)
+      assert.equal(meta('LUDO-14').status, 'progress')
+    })
+  }
+
   // Filtro con sintaxis
   await page.getByLabel('Buscar o filtrar issues').fill('type:bug')
   await page.waitForFunction(() => document.querySelectorAll('.card').length === 2)

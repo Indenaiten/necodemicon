@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import { Card, rankBetween, useBlocked } from '../card'
 import { FilterBar, useFilter } from '../filters'
+import { beginDrag, indexAt } from '../dnd'
 import { I } from '../icons'
 import { fmtDate, today, useLocalStorage, useLookups, useParam, useProject, useRouter } from '../state'
 import { Avatar, Empty, MemberName, Modal, PriorityIcon, TypeIcon } from '../ui'
@@ -69,29 +70,55 @@ export function Board({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
       }))
   }, [lanesBy, visible, config, byId, L])
 
-  // Arrastrar y soltar
+  // Arrastrar y soltar (puntero: ratón, táctil y lápiz)
   const [drag, setDrag] = useState<string | null>(null)
   const [over, setOver] = useState<{ lane: string; status: string; index: number } | null>(null)
+  const overRef = useRef(over)
+  overRef.current = over
+  const dragRef = useRef(drag)
+  dragRef.current = drag
   const colRefs = useRef(new Map<string, HTMLDivElement>())
-  const onDragOver = (e: React.DragEvent, lane: string, status: string) => {
-    if (!drag) return
+  const startDrag = (e: React.PointerEvent<HTMLElement>, id: string) =>
+    beginDrag(e, id, {
+      onStart: (i) => setDrag(i),
+      onMove: (_x, y, under) => {
+        const col = under?.closest<HTMLElement>('[data-col]')
+        if (!col) return setOver(null)
+        const [lane, status] = col.dataset.col!.split('|')
+        const index = indexAt(col, '.card:not(.dragging)', y)
+        const o = overRef.current
+        if (!o || o.lane !== lane || o.status !== status || o.index !== index) setOver({ lane, status, index })
+      },
+      onDrop: () => {
+        const o = overRef.current
+        const lane = o && lanes.find((l) => l.key === o.lane)
+        if (o && lane) onDrop(lane, o.status, dragRef.current, o.index)
+        setDrag(null)
+        setOver(null)
+      },
+      onCancel: () => (setDrag(null), setOver(null)),
+    })
+  /** Teclado: Alt+Mayús+← → cambia de columna; Alt+Mayús+↑ ↓ cambia el orden. */
+  const keyMove = (e: React.KeyboardEvent, i: Issue, lane: Lane) => {
+    if (!e.altKey || !e.shiftKey || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return
     e.preventDefault()
-    const el = colRefs.current.get(lane + '|' + status)
-    const cards = [...(el?.querySelectorAll<HTMLElement>('.card:not(.dragging)') ?? [])]
-    let index = cards.length
-    for (let k = 0; k < cards.length; k++) {
-      const r = cards[k].getBoundingClientRect()
-      if (e.clientY < r.top + r.height / 2) {
-        index = k
-        break
-      }
+    const sts = config.statuses
+    const si = sts.findIndex((s) => s.id === i.status)
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      const to = sts[si + (e.key === 'ArrowLeft' ? -1 : 1)]
+      if (to) onDrop(lane, to.id, i.id, lane.issues.filter((x) => x.status === to.id).length)
+    } else {
+      const col = lane.issues.filter((x) => x.status === i.status)
+      const k = col.findIndex((x) => x.id === i.id)
+      const target = k + (e.key === 'ArrowUp' ? -1 : 2)
+      if (target >= 0 && target <= col.length && target !== k && target !== k + 1) onDrop(lane, i.status, i.id, target)
     }
-    if (!over || over.lane !== lane || over.status !== status || over.index !== index) setOver({ lane, status, index })
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`.card[data-id="${i.id}"]`)?.focus())
   }
-  const onDrop = (lane: Lane, status: string) => {
-    if (!drag || !over) return
+  const onDrop = (lane: Lane, status: string, drag: string | null, index: number) => {
+    if (!drag) return
     const list = lane.issues.filter((i) => i.status === status && i.id !== drag)
-    const rank = rankBetween(list[over.index - 1]?.rank, list[over.index]?.rank)
+    const rank = rankBetween(list[index - 1]?.rank, list[index]?.rank)
     const p: Partial<Issue> = { status, rank }
     if (lane.field && lane.field !== undefined) {
       const cur = byId.get(drag)!
@@ -102,9 +129,8 @@ export function Board({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
     }
     const cur = byId.get(drag)!
     if (cur.status === status) delete p.status
+    if (cur.status === (p.status ?? cur.status) && Object.keys(p).length === 1 && cur.rank === rank) return
     void patch(drag, p)
-    setDrag(null)
-    setOver(null)
   }
 
   const days = active?.end ? Math.ceil((Date.parse(active.end) - Date.parse(today())) / 86400e3) : null
@@ -177,7 +203,7 @@ export function Board({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
           </a>
         </Empty>
       ) : (
-        <div className="board-scroll" onDragEnd={() => (setDrag(null), setOver(null))}>
+        <div className={'board-scroll' + (drag ? ' dragging-board' : '')}>
           <div className="board" style={{ '--cols': config.statuses.length } as React.CSSProperties}>
             <div className="board-head">
               {config.statuses.map((s) => {
@@ -224,9 +250,7 @@ export function Board({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
                               if (el) colRefs.current.set(lane.key + '|' + s.id, el)
                             }}
                             className={'col' + (isOver ? ' drop' : '')}
-                            onDragOver={(e) => onDragOver(e, lane.key, s.id)}
-                            onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setOver(null)}
-                            onDrop={(e) => (e.preventDefault(), onDrop(lane, s.id))}
+                            data-col={lane.key + '|' + s.id}
                             aria-label={s.name}
                           >
                             {list.map((i, k) => (
@@ -238,11 +262,8 @@ export function Board({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
                                   blocked={blocked.has(i.id)}
                                   dragging={drag === i.id}
                                   onOpen={(id) => setSelected(id, false)}
-                                  onDragStart={(e, id) => {
-                                    e.dataTransfer.effectAllowed = 'move'
-                                    e.dataTransfer.setData('text/plain', id)
-                                    setDrag(id)
-                                  }}
+                                  onPointerDown={startDrag}
+                                  onKeyDown={(e) => keyMove(e, i, lane)}
                                 />
                               </div>
                             ))}

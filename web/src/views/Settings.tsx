@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import { applyAppearance, modeKey, storedMode } from '../appearance'
+import { beginDrag, indexAt } from '../dnd'
 import { AppearanceFields, fitImage, pickFile } from '../appearance-editor'
 import { I, PriorityGlyph, priorityIcons, TypeGlyph, typeIcons } from '../icons'
 import { useProject, useRouter, useToast } from '../state'
@@ -457,10 +458,40 @@ function Rows<T extends { id: string }>({
     ;[n[i], n[i + d]] = [n[i + d], n[i]]
     onChange(n)
   }
+  const [drag, setDrag] = useState<number | null>(null)
+  const [at, setAt] = useState<number | null>(null)
+  const st = useRef({ drag, at, items })
+  st.current = { drag, at, items }
+  const box = useRef<HTMLDivElement>(null)
+  const start = (e: React.PointerEvent<HTMLElement>, i: number) =>
+    beginDrag(
+      e,
+      i,
+      {
+        onStart: setDrag,
+        onMove: (_x, y) => box.current && setAt(indexAt(box.current, '.row-edit', y)),
+        onDrop: () => {
+          const { drag: from, at: to, items: list } = st.current
+          if (from !== null && to !== null && to !== from && to !== from + 1) {
+            const n = [...list]
+            const [it] = n.splice(from, 1)
+            n.splice(to > from ? to - 1 : to, 0, it)
+            onChange(n)
+          }
+          setDrag(null)
+          setAt(null)
+        },
+        onCancel: () => (setDrag(null), setAt(null)),
+      },
+      { axis: 'y', ghost: (e.currentTarget.closest('.row-edit') as HTMLElement) ?? undefined },
+    )
   return (
-    <div className="rows">
+    <div className="rows" ref={box}>
       {items.map((it, i) => (
-        <div key={i} className="row-edit">
+        <div key={i} className={'row-edit' + (drag === i ? ' dragging' : '') + (at === i && drag !== null && drag !== i && drag !== i - 1 ? ' drop-before' : '') + (at === items.length && i === items.length - 1 && drag !== null && drag !== i ? ' drop-after' : '')}>
+          <span className="row-grip" onPointerDown={(e) => start(e, i)} title="Arrastra para reordenar" aria-hidden>
+            <I.grip size={14} />
+          </span>
           <span className="row-order">
             <button type="button" className="icon-button tiny" disabled={!i} onClick={() => move(i, -1)} aria-label="Subir">
               <I.arrowUp size={12} />
