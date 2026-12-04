@@ -668,6 +668,7 @@ export function MarkdownEditor({
 export function Empty({ icon, title, children }: { icon?: ReactNode; title: string; children?: ReactNode }) {
   return (
     <div className="empty">
+      <img className="mascot" src="/brand/mago.png" alt="" width={104} draggable={false} />
       {icon && <div className="empty-icon">{icon}</div>}
       <h3>{title}</h3>
       {children && <div className="empty-body">{children}</div>}

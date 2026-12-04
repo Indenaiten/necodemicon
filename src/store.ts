@@ -150,6 +150,16 @@ export function initProject(dir: string, o: { name?: string; key?: string; user?
   return root
 }
 
+/** Extensión de una imagen según su cabecera (no se fía del nombre). */
+export function imageExt(data: Buffer) {
+  const h = data.subarray(0, 12)
+  if (h[0] === 0x89 && h.toString('latin1', 1, 4) === 'PNG') return 'png'
+  if (h[0] === 0xff && h[1] === 0xd8) return 'jpg'
+  if (h.toString('latin1', 0, 4) === 'RIFF' && h.toString('latin1', 8, 12) === 'WEBP') return 'webp'
+  if (h.toString('latin1', 0, 3) === 'GIF') return 'gif'
+  return fail(415, 'Formato no admitido: usa PNG, JPG, WebP o GIF.')
+}
+
 function configText(c: Config) {
   return '# Proyecto de Necodemicon. Edítalo aquí o desde Ajustes en la aplicación.\n' + stringify(c, { lineWidth: 0 })
 }
@@ -210,6 +220,13 @@ export class Project {
       if (!m.avatar && old) m.avatar = old
       if (m.avatar && !fs.existsSync(this.p('avatars', path.basename(m.avatar)))) delete m.avatar
     }
+    // Imágenes de apariencia que dejan de usarse: fuera del repositorio.
+    for (const k of ['icon', 'cover'] as const) {
+      const was = prev.appearance[k]
+      const now = c.appearance[k]
+      if (now?.startsWith('img:') && !fs.existsSync(this.p('assets', path.basename(now.slice(4))))) delete c.appearance[k]
+      if (was?.startsWith('img:') && was !== now) fs.rmSync(this.p('assets', path.basename(was.slice(4))), { force: true })
+    }
     // Estados eliminados: las issues que los usen se mueven al que se indique.
     const removed = prev.statuses.filter((s) => !c.statuses.some((n) => n.id === s.id))
     for (const s of removed) {
@@ -240,15 +257,7 @@ export class Project {
       c.members.push(m)
     }
     const dir = this.p('avatars')
-    let ext: string | undefined
-    if (data) {
-      const h = data.subarray(0, 12)
-      if (h[0] === 0x89 && h.toString('latin1', 1, 4) === 'PNG') ext = 'png'
-      else if (h[0] === 0xff && h[1] === 0xd8) ext = 'jpg'
-      else if (h.toString('latin1', 0, 4) === 'RIFF' && h.toString('latin1', 8, 12) === 'WEBP') ext = 'webp'
-      else if (h.toString('latin1', 0, 3) === 'GIF') ext = 'gif'
-      else fail(415, 'Formato no admitido: usa PNG, JPG, WebP o GIF.')
-    }
+    const ext = data ? imageExt(data) : undefined
     const safe = slug(memberId) || 'persona'
     if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) if (f.startsWith(safe + '-')) fs.rmSync(path.join(dir, f), { force: true })
     if (data) {
@@ -256,6 +265,29 @@ export class Project {
       m.avatar = `${safe}-${Date.now().toString(36)}.${ext}`
       fs.writeFileSync(path.join(dir, m.avatar), data)
     } else delete m.avatar
+    fs.writeFileSync(this.p(CONFIG_FILE), configText(validateConfig(c)))
+    this.configCache = undefined
+    return this.config()
+  }
+  // ───────────── Apariencia ─────────────
+  assetPath(file: string) {
+    if (!/^[\w.-]+\.(png|jpe?g|webp|gif)$/i.test(file)) fail(400, 'Nombre de imagen inválido.')
+    const f = this.p('assets', file)
+    if (!fs.existsSync(f)) fail(404, 'No existe la imagen.')
+    return f
+  }
+  /** Guarda (o quita, con null) el icono o la portada del proyecto en assets/ y lo enlaza en la apariencia. */
+  setAppearanceImage(kind: 'icon' | 'cover', data: Buffer | null) {
+    const c = this.config()
+    const dir = this.p('assets')
+    const prev = c.appearance[kind]
+    if (prev?.startsWith('img:')) fs.rmSync(path.join(dir, path.basename(prev.slice(4))), { force: true })
+    if (data) {
+      const name = `${kind}-${Date.now().toString(36)}.${imageExt(data)}`
+      fs.mkdirSync(dir, { recursive: true })
+      fs.writeFileSync(path.join(dir, name), data)
+      c.appearance[kind] = 'img:' + name
+    } else c.appearance[kind] = kind === 'icon' ? 'initials' : 'none'
     fs.writeFileSync(this.p(CONFIG_FILE), configText(validateConfig(c)))
     this.configCache = undefined
     return this.config()

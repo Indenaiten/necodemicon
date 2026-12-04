@@ -29,6 +29,22 @@ export type FieldDef = {
 }
 export type SavedView = { id: string; name: string; query: string }
 
+/** Aspecto de un proyecto (o del panel de proyectos). */
+export type Appearance = {
+  /** Piel: «arcane» (por defecto, la de Necodemi) o «classic». */
+  skin?: 'arcane' | 'classic'
+  /** Claro, oscuro o según el sistema. */
+  mode?: 'auto' | 'light' | 'dark'
+  /** Color de acento (#rrggbb); vacío = el de la piel. */
+  accent?: string
+  /** «initials», «emblem», «emoji:🐙» o «img:archivo» (dentro de assets/). */
+  icon?: string
+  /** «none», «runes», «stars», «grad:#a,#b» o «img:archivo». */
+  cover?: string
+  /** Muestra al mago en estados vacíos y cabeceras. */
+  mascot?: boolean
+}
+
 export type Config = {
   name: string
   key: string
@@ -42,6 +58,7 @@ export type Config = {
   views: SavedView[]
   /** Puntos de historia admitidos al estimar. */
   points: number[]
+  appearance: Appearance
 }
 
 export type LinkType = 'blocks' | 'relates' | 'duplicates'

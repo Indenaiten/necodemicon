@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
+import { applyAppearance, coverClass, coverStyle, Mascot, modeKey, ProjectIcon, storedMode } from '../appearance'
+import { AppearanceFields } from '../appearance-editor'
 import { I } from '../icons'
 import { relTime, useToast } from '../state'
-import { Menu, Modal } from '../ui'
+import { Menu, Modal, Popover } from '../ui'
+import type { Appearance } from '../../../src/types'
 
 type Summary = {
   path: string
@@ -13,6 +16,7 @@ type Summary = {
   error?: string
   key?: string
   description?: string
+  appearance?: Appearance
   issues?: number
   open?: number
   mine?: number
@@ -22,7 +26,7 @@ type Summary = {
   updated?: string
   git?: { branch?: string; changes: number; ahead: number; behind: number; remote: boolean } | null
 }
-type Hub = { current: string | null; home: string; user: string; projects: Summary[] }
+type Hub = { current: string | null; home: string; user: string; settings: { appearance: Appearance }; projects: Summary[] }
 type Browse = { path: string; parent: string | null; isProject: boolean; roots: string[]; dirs: { name: string; project: boolean }[] }
 type Mode = 'open' | 'create' | 'demo' | 'scan'
 
@@ -41,6 +45,19 @@ export function Launcher({ embedded }: { embedded?: boolean }) {
   useEffect(() => {
     void load()
   }, [load])
+  const [lookEl, setLookEl] = useState<HTMLElement | null>(null)
+  // El panel tiene su propia apariencia (la arcana por defecto). Dentro de un proyecto manda la del proyecto.
+  const look = data?.settings.appearance
+  useEffect(() => {
+    if (look && !embedded) applyAppearance(look, storedMode('hub'))
+  }, [look, embedded])
+  const saveLook = async (appearance: Appearance) => {
+    setData((d) => (d ? { ...d, settings: { ...d.settings, appearance } } : d))
+    try {
+      localStorage.removeItem(modeKey('hub'))
+    } catch {}
+    await api('hub/settings', 'PUT', { appearance }).catch((e) => toast((e as Error).message, 'error'))
+  }
   const open = async (path: string, extra: Record<string, unknown> = {}) => {
     try {
       await api('open', 'POST', { path, ...extra })
@@ -98,8 +115,9 @@ export function Launcher({ embedded }: { embedded?: boolean }) {
     <div className={'hub' + (embedded ? ' embedded' : '')}>
       <header className="hub-head">
         <div className="hub-brand">
-          <I.logo size={40} />
+          {data.settings.appearance.mascot !== false ? <Mascot variant="vortex" size={92} className="hub-mascot" /> : <I.logo size={40} />}
           <div>
+            <span className="hub-kicker">Necodemicon · invoca orden en el caos</span>
             <h1>Tus proyectos</h1>
             <p>
               {data.projects.length
@@ -112,6 +130,11 @@ export function Launcher({ embedded }: { embedded?: boolean }) {
           </div>
         </div>
         <div className="hub-actions">
+          {!embedded && (
+            <button type="button" className="btn" onClick={(e) => setLookEl(e.currentTarget)} title="Apariencia del panel">
+              <I.eye size={15} /> Apariencia
+            </button>
+          )}
           <button type="button" className="btn" onClick={() => void scan()} disabled={scanning} title={'Busca proyectos dentro de ' + data.home}>
             <I.search size={15} /> {scanning ? 'Buscando…' : 'Buscar en el equipo'}
           </button>
@@ -189,6 +212,13 @@ export function Launcher({ embedded }: { embedded?: boolean }) {
           </button>
         </div>
       )}
+      {lookEl && (
+        <Popover anchor={lookEl} onClose={() => setLookEl(null)} width={420} align="end">
+          <div className="hub-look">
+            <AppearanceFields value={data.settings.appearance} onChange={(a) => void saveLook(a)} />
+          </div>
+        </Popover>
+      )}
       {mode && (
         <FolderDialog
           mode={mode}
@@ -240,18 +270,23 @@ function ProjectCard({ p, current, onOpen, onPin, onRemove }: { p: Summary; curr
     )
   const g = p.git
   const sp = p.sprint
+  const asset = (f: string) => `/api/hub/asset?project=${encodeURIComponent(p.path)}&file=${encodeURIComponent(f)}`
+  const look = p.appearance ?? {}
+  const cover = look.cover && look.cover !== 'none' ? look.cover : undefined
   const pct = sp?.total ? Math.round((sp.done / sp.total) * 100) : 0
   return (
     <div
       role="button"
       tabIndex={0}
-      className={'hub-card' + (current ? ' current' : '')}
+      className={'hub-card' + (current ? ' current' : '') + (cover ? ' with-cover' : '')}
+      style={look.accent ? ({ '--card-accent': look.accent } as React.CSSProperties) : undefined}
       onClick={onOpen}
       onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && onOpen()}
       title={'Abrir ' + p.name}
     >
+      {cover && <div className={'hub-cover' + coverClass(cover)} style={coverStyle(cover, asset)} />}
       <div className="hub-card-top">
-        <span className="project-icon">{(p.key ?? p.name).slice(0, 2).toUpperCase()}</span>
+        <ProjectIcon a={look} name={p.name} code={p.key} size={36} asset={asset} />
         <span className="grow">
           <strong>
             {p.name} {p.pinned && <I.pin size={13} className="pinned" />}

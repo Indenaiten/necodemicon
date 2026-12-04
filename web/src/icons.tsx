@@ -243,10 +243,14 @@ export const I = {
       <path d="M5 5h14l2 8v6H3v-6l2-8z" />
     </>,
   ),
+  // Emblema de Necodemi: el pulpo pixelado sobre su sello.
   logo: (p: P) => (
-    <svg {...base(p)} viewBox="0 0 32 32" stroke="none">
-      <rect width="32" height="32" rx="8" fill="var(--logo-bg)" />
-      <path d="M20 7a10 10 0 1 0 5 17A8 8 0 0 1 20 7z" fill="var(--logo-fg)" />
+    <svg {...base(p)} viewBox="-3.5 -5 26 26" stroke="none" shapeRendering="crispEdges">
+      <rect x="-3.5" y="-5" width="26" height="26" rx="6" fill="var(--logo-bg)" />
+      <path
+        fill="var(--logo-fg, #5ee87a)"
+        d="M6 0h7v1h-7zM5 1h2v1h-2zM12 1h2v1h-2zM5 2h1v1h-1zM13 2h1v1h-1zM5 3h1v1h-1zM13 3h1v1h-1zM5 4h2v1h-2zM12 4h2v1h-2zM6 5h7v1h-7zM1 6h3v1h-3zM7 6h5v1h-5zM15 6h3v1h-3zM0 7h2v1h-2zM3 7h1v1h-1zM7 7h5v1h-5zM15 7h1v1h-1zM17 7h2v1h-2zM0 8h2v1h-2zM7 8h5v1h-5zM17 8h2v1h-2zM0 9h2v1h-2zM6 9h7v1h-7zM17 9h2v1h-2zM1 10h17v1h-17zM2 11h4v1h-4zM7 11h5v1h-5zM13 11h4v1h-4zM6 12h2v1h-2zM9 12h1v1h-1zM11 12h2v1h-2zM5 13h2v1h-2zM9 13h1v1h-1zM12 13h2v1h-2zM5 14h1v1h-1zM9 14h1v1h-1zM13 14h1v1h-1zM5 15h1v1h-1zM13 15h1v1h-1z"
+      />
     </svg>
   ),
 }

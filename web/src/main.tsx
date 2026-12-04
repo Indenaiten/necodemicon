@@ -2,6 +2,7 @@ import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from 'r
 import { createRoot } from 'react-dom/client'
 import './app.css'
 import { api } from './api'
+import { applyAppearance, coverClass, coverStyle, modeKey, ProjectIcon, restoreAppearance, storedMode } from './appearance'
 import { CreateIssue } from './create'
 import { I } from './icons'
 import { IssueView } from './issue'
@@ -17,11 +18,10 @@ import { Roadmap } from './views/Roadmap'
 import { Settings } from './views/Settings'
 import type { Issue } from '../../src/types'
 
-// Tema antes del primer render
-try {
-  const t = localStorage.getItem('neco-theme')
-  if (t === 'dark' || (!t && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.theme = 'dark'
-} catch {}
+// Última apariencia usada, antes del primer render (sin parpadeos)
+restoreAppearance()
+
+const assetUrl = (f: string) => '/api/assets/' + encodeURIComponent(f)
 
 const NAV = [
   ['/board', 'Tablero', I.board, 'b'],
@@ -40,13 +40,31 @@ function Shell() {
   const [palette, setPalette] = useState(false)
   const [help, setHelp] = useState(false)
   const [collapsed, setCollapsed] = useLocalStorage('neco-sidebar', false)
-  const [theme, setTheme] = useState(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
+  // Apariencia del proyecto; el botón de la luna solo cambia el modo en este navegador.
+  const look = P.config.appearance
+  const [override, setOverride] = useState(() => storedMode(P.root))
+  const [theme, setTheme] = useState<'light' | 'dark'>('dark')
+  useEffect(() => {
+    setTheme(applyAppearance(look, override))
+    if (look.mode === 'auto' && !override) {
+      const mq = matchMedia('(prefers-color-scheme: dark)')
+      const on = () => setTheme(applyAppearance(look, null))
+      mq.addEventListener('change', on)
+      return () => mq.removeEventListener('change', on)
+    }
+  }, [look, override])
+  useEffect(() => {
+    const reset = () => setOverride(null)
+    addEventListener('neco:mode-reset', reset)
+    return () => removeEventListener('neco:mode-reset', reset)
+  }, [])
   const toggleTheme = useCallback(() => {
     const t = theme === 'dark' ? 'light' : 'dark'
-    document.documentElement.dataset.theme = t
-    localStorage.setItem('neco-theme', t)
-    setTheme(t)
-  }, [theme])
+    try {
+      localStorage.setItem(modeKey(P.root), t)
+    } catch {}
+    setOverride(t)
+  }, [theme, P.root])
   const path = route.path === '/' ? '/board' : route.path
   useEffect(() => {
     if (route.path === '/') go('/board', true)
@@ -122,8 +140,14 @@ function Shell() {
   return (
     <div className={'app' + (collapsed ? ' collapsed' : '') + (selected && !path.startsWith('/issue/') ? ' with-panel' : '')}>
       <aside className="sidebar">
-        <button type="button" className="project-switch" onClick={() => go('/projects')} title="Cambiar de proyecto">
-          <span className="project-icon">{P.config.key.slice(0, 2)}</span>
+        <button
+          type="button"
+          className={'project-switch' + (look.cover && look.cover !== 'none' ? ' with-cover' + coverClass(look.cover) : '')}
+          style={coverStyle(look.cover, assetUrl)}
+          onClick={() => go('/projects')}
+          title="Todos los proyectos"
+        >
+          <ProjectIcon a={look} name={P.config.name} code={P.config.key} asset={assetUrl} />
           {!collapsed && (
             <span className="grow">
               <strong>{P.config.name}</strong>

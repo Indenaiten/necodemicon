@@ -1,4 +1,4 @@
-import type { Config, Status } from './types.js'
+import type { Appearance, Config, Status } from './types.js'
 
 export class Problem extends Error {
   constructor(
@@ -49,6 +49,7 @@ export function defaultConfig(name: string, key: string): Config {
       { id: 'recientes', name: 'Actualizadas esta semana', query: 'updated:>-7d' },
     ],
     points: [0, 1, 2, 3, 5, 8, 13, 21],
+    appearance: {},
   }
 }
 
@@ -89,6 +90,7 @@ export function normalizeConfig(raw: unknown, fallbackName: string): Config {
     fields: Array.isArray(r.fields) ? (r.fields as Config['fields']) : [],
     views: Array.isArray(r.views) ? (r.views as Config['views']) : base.views,
     points: Array.isArray(r.points) && r.points.length ? (r.points as number[]) : base.points,
+    appearance: normalizeAppearance(r.appearance),
   }
   return c
 }
@@ -149,6 +151,7 @@ export function validateConfig(c: Config): Config {
     fields: c.fields ?? [],
     views: c.views ?? [],
     points: (c.points ?? []).filter((n) => Number.isFinite(n) && n >= 0),
+    appearance: normalizeAppearance(c.appearance),
   }
 }
 
@@ -160,3 +163,16 @@ export const slug = (s: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 40) || 'item'
+
+/** Deja solo valores válidos de apariencia (lo que no se entiende se ignora). */
+export function normalizeAppearance(raw: unknown): Appearance {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const a: Appearance = {}
+  if (r.skin === 'arcane' || r.skin === 'classic') a.skin = r.skin
+  if (r.mode === 'auto' || r.mode === 'light' || r.mode === 'dark') a.mode = r.mode
+  if (typeof r.accent === 'string' && /^#[0-9a-f]{6}$/i.test(r.accent)) a.accent = r.accent.toLowerCase()
+  if (typeof r.icon === 'string' && /^(initials|emblem|emoji:.{1,16}|img:[\w.-]+)$/u.test(r.icon)) a.icon = r.icon
+  if (typeof r.cover === 'string' && /^(none|runes|stars|grad:#[0-9a-f]{6},#[0-9a-f]{6}|img:[\w.-]+)$/i.test(r.cover)) a.cover = r.cover
+  if (typeof r.mascot === 'boolean') a.mascot = r.mascot
+  return a
+}

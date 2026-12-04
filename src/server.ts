@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { fail, Problem } from './config.js'
 import { createDemo } from './demo.js'
 import { gitAction, gitBranches, gitLog, gitShow, gitStatus } from './git.js'
-import { pin, register, registry, scan, summaries, unregister } from './registry.js'
+import { hubSettings, pin, projectAsset, register, registry, saveHubSettings, scan, summaries, unregister } from './registry.js'
 import { stats } from './stats.js'
 import { initProject, isProject, mimeOf, Project, whoami } from './store.js'
 
@@ -80,6 +80,28 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
         fail(403, 'Origen no permitido.')
       const url = new URL(req.url ?? '/', 'http://localhost')
       const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent)
+      /** Imagen guardada con nombre único: se puede cachear para siempre. */
+      const sendImage = (file: string) => {
+        res.writeHead(200, {
+          'Content-Type': mimeOf(file),
+          'Content-Length': fs.statSync(file).size,
+          'Cache-Control': 'public, max-age=31536000, immutable',
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Security-Policy': "default-src 'none'; sandbox",
+        })
+        if (req.method === 'HEAD') return res.end()
+        return fs.createReadStream(file).pipe(res)
+      }
+      const raw = async (limit: number) => {
+        const chunks: Buffer[] = []
+        let size = 0
+        for await (const ch of req) {
+          size += (ch as Buffer).length
+          if (size > limit) fail(413, `La imagen supera ${Math.round(limit / 1048576)} MB.`)
+          chunks.push(ch as Buffer)
+        }
+        return Buffer.concat(chunks)
+      }
       const body = async () => {
         const chunks: Buffer[] = []
         let size = 0
@@ -115,8 +137,14 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
         // Selector de proyectos (estilo «abrir bóveda»)
         if (a === 'launcher' && m === 'GET') return send(200, { current: project?.root ?? null, recent: recentProjects(), home: os.homedir(), user: whoami() })
         // Panel de todos los proyectos del equipo
-        if (a === 'hub' && m === 'GET') return send(200, { current: project?.root ?? null, home: os.homedir(), user: whoami(), projects: await summaries() })
-        if (a === 'hub' && m === 'POST') {
+        if (a === 'hub' && !b && m === 'GET')
+          return send(200, { current: project?.root ?? null, home: os.homedir(), user: whoami(), settings: hubSettings(), projects: await summaries() })
+        if (a === 'hub' && b === 'settings' && m === 'PUT') return send(200, saveHubSettings(await body()))
+        if (a === 'hub' && b === 'asset' && m === 'GET') {
+          const file = projectAsset(url.searchParams.get('project') ?? '', url.searchParams.get('file') ?? '') ?? fail(404, 'Proyecto desconocido.')
+          return sendImage(file)
+        }
+        if (a === 'hub' && !b && m === 'POST') {
           const { action, path: dir, pinned, depth } = await body()
           if (action === 'scan') return send(200, scan(typeof dir === 'string' && dir ? dir : os.homedir(), Math.min(Number(depth) || 4, 6)))
           if (typeof dir !== 'string' || !dir) fail(400, 'Indica una carpeta.')
@@ -283,29 +311,14 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
             return send(200, await gitAction(p.root, action, { message, remote, branch }))
           }
         }
+        if (a === 'assets' && b && (m === 'GET' || m === 'HEAD')) return sendImage(p.assetPath(b))
+        if (a === 'appearance' && (b === 'icon' || b === 'cover')) {
+          if (m === 'PUT') return send(200, p.setAppearanceImage(b, await raw(4 * 1024 * 1024)))
+          if (m === 'DELETE') return send(200, p.setAppearanceImage(b, null))
+        }
         if (a === 'avatars') {
-          if (b && (m === 'GET' || m === 'HEAD')) {
-            const file = p.avatarPath(b)
-            res.writeHead(200, {
-              'Content-Type': mimeOf(file),
-              'Content-Length': fs.statSync(file).size,
-              'Cache-Control': 'public, max-age=31536000, immutable',
-              'X-Content-Type-Options': 'nosniff',
-              'Content-Security-Policy': "default-src 'none'; sandbox",
-            })
-            if (m === 'HEAD') return res.end()
-            return fs.createReadStream(file).pipe(res)
-          }
-          if (b && m === 'PUT') {
-            const chunks: Buffer[] = []
-            let size = 0
-            for await (const ch of req) {
-              size += (ch as Buffer).length
-              if (size > 2 * 1024 * 1024) fail(413, 'La imagen supera 2 MB.')
-              chunks.push(ch as Buffer)
-            }
-            return send(200, p.setAvatar(b, Buffer.concat(chunks)))
-          }
+          if (b && (m === 'GET' || m === 'HEAD')) return sendImage(p.avatarPath(b))
+          if (b && m === 'PUT') return send(200, p.setAvatar(b, await raw(2 * 1024 * 1024)))
           if (b && m === 'DELETE') return send(200, p.setAvatar(b, null))
         }
         return fail(404, 'Ruta desconocida.')

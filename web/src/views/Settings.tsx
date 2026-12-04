@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../api'
+import { applyAppearance, modeKey, storedMode } from '../appearance'
+import { AppearanceFields, fitImage, pickFile } from '../appearance-editor'
 import { I, PriorityGlyph, priorityIcons, TypeGlyph, typeIcons } from '../icons'
 import { useProject, useRouter, useToast } from '../state'
 import { Avatar, MarkdownEditor, PickerButton, useConfirm, useOptions } from '../ui'
@@ -7,6 +9,7 @@ import type { Config, GitStatus, Template } from '../../../src/types'
 
 const TABS = [
   ['general', 'General'],
+  ['appearance', 'Apariencia'],
   ['workflow', 'Flujo de trabajo'],
   ['types', 'Tipos de issue'],
   ['priorities', 'Prioridades'],
@@ -29,6 +32,7 @@ const slugify = (s: string) =>
 export function Settings({ tab }: { tab: string }) {
   const P = useProject()
   const { go } = useRouter()
+  const { toast } = useToast()
   const current = TABS.some(([k]) => k === tab) ? tab : 'general'
   const [draft, setDraft] = useState<Config>(P.config)
   const [renames, setRenames] = useState<Record<string, string>>({})
@@ -36,7 +40,36 @@ export function Settings({ tab }: { tab: string }) {
   useEffect(() => {
     if (!dirty) setDraft(P.config)
   }, [P.config]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Vista previa en vivo de la apariencia mientras se edita; al salir, vuelve la guardada.
+  useEffect(() => {
+    if (current !== 'appearance') return
+    applyAppearance(draft.appearance, null)
+  }, [current, draft.appearance])
+  useEffect(() => {
+    if (current !== 'appearance') return
+    return () => void applyAppearance(P.config.appearance, storedMode(P.root))
+  }, [current, P.config.appearance, P.root])
+  const uploadLook = async (kind: 'icon' | 'cover') => {
+    const f = await pickFile()
+    if (!f) return
+    try {
+      const blob = await fitImage(f, kind === 'icon' ? 256 : 1500, kind === 'icon' ? 256 : 500)
+      const r = await fetch('/api/appearance/' + kind, { method: 'PUT', body: blob })
+      const data = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(data.error ?? 'No se pudo subir la imagen.')
+      setDraft((d) => ({ ...d, appearance: { ...d.appearance, [kind]: (data as Config).appearance[kind] } }))
+      await P.reload()
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    }
+  }
   const save = async () => {
+    const lookChanged = JSON.stringify(draft.appearance) !== JSON.stringify(P.config.appearance)
+    if (lookChanged)
+      try {
+        localStorage.removeItem(modeKey(P.root))
+        dispatchEvent(new Event('neco:mode-reset'))
+      } catch {}
     const r = await P.run(() => api<Config>('config', 'PUT', { config: draft, renames: { statuses: renames } }), 'Ajustes guardados.')
     if (r) {
       setDraft(r)
@@ -64,6 +97,17 @@ export function Settings({ tab }: { tab: string }) {
           ))}
         </nav>
         <div className="settings-body">
+          {current === 'appearance' && (
+            <AppearanceFields
+              full
+              value={draft.appearance}
+              onChange={(appearance) => setDraft({ ...draft, appearance })}
+              name={draft.name}
+              code={draft.key}
+              asset={(f) => '/api/assets/' + encodeURIComponent(f)}
+              onUpload={uploadLook}
+            />
+          )}
           {current === 'general' && (
             <div className="form-grid">
               <label>

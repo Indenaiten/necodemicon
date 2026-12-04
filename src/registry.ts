@@ -2,7 +2,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { gitStatus } from './git.js'
+import { normalizeAppearance } from './config.js'
 import { isProject, Project } from './store.js'
+import type { Appearance } from './types.js'
 
 /** Registro de los proyectos de Necodemicon de este equipo (~/.necodemicon/projects.json). */
 export const necoHome = () => process.env.NECO_HOME || path.join(os.homedir(), '.necodemicon')
@@ -64,6 +66,7 @@ export type Summary = Entry & {
   missing?: boolean
   key?: string
   description?: string
+  appearance?: Appearance
   issues?: number
   open?: number
   mine?: number
@@ -97,6 +100,7 @@ export async function summaries(): Promise<Summary[]> {
           name: c.name,
           key: c.key,
           description: c.description,
+          appearance: c.appearance,
           issues: all.length,
           open: open.length,
           mine: open.filter((i) => i.assignee === p.me()).length,
@@ -146,4 +150,27 @@ export function scan(root = os.homedir(), depth = 4, ms = 8000) {
     register(f, { name })
   }
   return { found: found.length, added: fresh, timedOut: Date.now() > end }
+}
+
+/** Preferencias del panel de proyectos (~/.necodemicon/settings.json). */
+export type HubSettings = { appearance: Appearance }
+const settingsFile = () => path.join(necoHome(), 'settings.json')
+export function hubSettings(): HubSettings {
+  try {
+    const raw = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'))
+    return { appearance: normalizeAppearance(raw?.appearance) }
+  } catch {
+    return { appearance: {} }
+  }
+}
+export function saveHubSettings(next: Partial<HubSettings>) {
+  const s = { ...hubSettings(), ...next, appearance: normalizeAppearance(next.appearance ?? hubSettings().appearance) }
+  fs.mkdirSync(necoHome(), { recursive: true })
+  fs.writeFileSync(settingsFile(), JSON.stringify(s, null, 2))
+  return s
+}
+/** Ruta de una imagen de apariencia de un proyecto registrado (para el panel). */
+export function projectAsset(root: string, file: string) {
+  if (!registry().some((e) => same(e.path, root))) return undefined
+  return new Project(root).assetPath(file)
 }

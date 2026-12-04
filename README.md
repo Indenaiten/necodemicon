@@ -11,6 +11,7 @@ Gestor de proyectos estilo **Jira** que guarda todo en **archivos Markdown** den
 - **Búsqueda** con sintaxis tipo JQL (`assignee:me type:bug is:open due:<+7d`), vistas guardadas y paleta de comandos (`Ctrl K`).
 - **Configurable**: estados y flujo, tipos de issue (con iconos), prioridades, etiquetas, personas, campos personalizados y plantillas.
 - **Git integrado**: botón Sync en la cabecera (commit + pull + push de la rama actual) con aviso de novedades, cambio de rama, historial de commits del proyecto y de cada issue con sus diferencias.
+- **Personalizable**: piel Arcana (la de Necodemi, con el mago y el emblema) o Clásica, modo claro/oscuro, color de acento, icono (iniciales, emblema, emoji o imagen) y portada por proyecto, en Ajustes → Apariencia.
 - **Fotos de perfil** para las personas del proyecto (se guardan en `avatars/`).
 - **En vivo**: si editas un archivo con otro editor o haces `git pull`, la interfaz se actualiza sola.
 - Tema claro y oscuro, atajos de teclado y diseño accesible.
