@@ -7,8 +7,17 @@ import { fail, Problem } from './config.js'
 import { createDemo } from './demo.js'
 import { gitAction, gitBranches, gitLog, gitShow, gitStatus } from './git.js'
 import { hubSettings, pin, projectAsset, register, registry, saveHubSettings, scan, summaries, unregister } from './registry.js'
+import { mcpConfig, skillMarkdown, skillZip } from './skill.js'
 import { stats } from './stats.js'
 import { initProject, isProject, mimeOf, Project, whoami } from './store.js'
+
+const VERSION: string = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')).version
+  } catch {
+    return '?'
+  }
+})()
 
 /** Proyectos recientes (los abiertos alguna vez), del registro del equipo. */
 export function recentProjects(): { path: string; name: string; opened: string }[] {
@@ -312,6 +321,31 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
           }
         }
         if (a === 'assets' && b && (m === 'GET' || m === 'HEAD')) return sendImage(p.assetPath(b))
+        // IA: skill descargable y configuración del MCP
+        if (a === 'ai' && !b && m === 'GET') {
+          const installed = fs.existsSync(path.join(p.root, '.claude', 'skills', 'necodemicon', 'SKILL.md'))
+          const win = process.platform === 'win32'
+          const cfg = mcpConfig()
+          return send(200, {
+            installed,
+            skill: skillMarkdown(VERSION),
+            claudeCode: cfg.claudeCode,
+            codex: cfg.codex,
+            json: win ? { mcpServers: { necodemicon: { command: 'cmd', args: ['/c', 'neco', 'mcp', '--dir', p.root] } } } : { mcpServers: { necodemicon: { command: 'neco', args: ['mcp', '--dir', p.root] } } },
+          })
+        }
+        if (a === 'ai' && b === 'skill.zip' && m === 'GET') {
+          const zipped = skillZip(VERSION)
+          res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': zipped.length, 'Content-Disposition': 'attachment; filename="necodemicon-skill.zip"', 'Cache-Control': 'no-store' })
+          return res.end(zipped)
+        }
+        if (a === 'ai' && b === 'install' && m === 'POST') {
+          const { scope } = await body()
+          const dir = path.join(scope === 'user' ? path.join(os.homedir(), '.claude', 'skills') : path.join(p.root, '.claude', 'skills'), 'necodemicon')
+          fs.mkdirSync(dir, { recursive: true })
+          fs.writeFileSync(path.join(dir, 'SKILL.md'), skillMarkdown(VERSION))
+          return send(200, { ok: true, dir })
+        }
         if (a === 'files' && m === 'GET')
           return send(
             200,

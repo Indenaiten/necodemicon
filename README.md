@@ -136,9 +136,28 @@ neco comment 12 "Listo para revisar"
 neco edit 12                      # abre el .md en tu $EDITOR (o cambia campos: neco edit 12 -p baja)
 neco sprint                       # el sprint activo como tablero en la terminal
 neco log 12                       # commits que tocaron la issue
+neco link 12 bloquea 15           # vínculos (bloquea, relacionada, duplica) · neco unlink 12 15
+neco attach 12 captura.png        # adjuntar archivos
+neco sprint new "Sprint 5" --end 2026-12-20 · neco sprint start S-5 · neco sprint close
+neco activity · neco files · neco rm 12
 ```
 
 `neco help` lista todo y `neco help COMANDO` explica cada uno. Con `--json` la salida sirve para scripts y agentes de IA, que además pueden leer y escribir los mismos archivos.
+
+## IA y agentes
+
+Necodemicon incluye un **servidor MCP** y una **skill** para que una IA (Claude, Codex, Cursor…) gestione los tickets contigo.
+Todo lo que hace queda en el historial firmado como suyo y en tu nombre, con el distintivo «IA».
+
+```sh
+claude mcp add necodemicon -- neco mcp     # Claude Code (en la carpeta del proyecto)
+neco mcp --config                          # configuración para otros clientes
+neco skill --install                       # skill en .claude/skills del proyecto
+neco skill --zip necodemicon.zip           # paquete para subirla donde haga falta
+```
+
+También desde la web: **Ajustes → IA y agentes** (descargar la skill, instalarla y copiar la configuración del MCP).
+Sin MCP, la IA puede usar el CLI: con `NECO_AGENT="Nombre"` sus cambios quedan firmados como suyos.
 
 ## Desarrollo
 

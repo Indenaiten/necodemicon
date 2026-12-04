@@ -293,7 +293,20 @@ export class Project {
     return this.config()
   }
   /** Miembro que corresponde al usuario actual (por id, nombre o email). */
+  /** Agente de IA que actúa sobre el proyecto (sus cambios quedan firmados como suyos, no de la persona). */
+  agent?: { id: string; name: string }
+  /** Hace que las acciones se registren como del agente `name` (por ejemplo «Claude Code»). */
+  asAgent(name: string) {
+    const id = 'ia-' + (slug(name) || 'agente')
+    this.agent = { id, name }
+    return this
+  }
   me() {
+    if (this.agent) return this.agent.id
+    return this.human()
+  }
+  /** La persona del equipo (aunque actúe un agente en su nombre). */
+  human() {
     const u = this.user.toLowerCase()
     const m = this.config().members.find((m) => m.id === slug(this.user) || m.name.toLowerCase() === u || m.email?.toLowerCase() === u)
     return m?.id ?? slug(this.user)
@@ -478,6 +491,7 @@ export class Project {
 
   private log(file: string, entries: HistoryEntry[]) {
     if (!entries.length) return
+    if (this.agent) entries = entries.map((e) => ({ ...e, agent: this.agent!.name, for: this.human() }))
     fs.mkdirSync(path.dirname(file), { recursive: true })
     fs.appendFileSync(file, entries.map((e) => JSON.stringify(e)).join('\n') + '\n')
   }
@@ -499,13 +513,17 @@ export class Project {
   }
   /** Actividad reciente de todo el proyecto (issues y sprints). */
   activity(limit = 200): HistoryEntry[] {
-    const out: HistoryEntry[] = []
+    const out: (HistoryEntry & { n: number })[] = []
     const dir = this.p('issues')
     if (fs.existsSync(dir))
       for (const d of fs.readdirSync(dir, { withFileTypes: true }))
-        if (d.isDirectory() && /^[A-Z][A-Z0-9]*-\d+$/.test(d.name)) for (const e of this.history(d.name)) out.push({ ...e, issue: d.name })
-    out.push(...this.sprintHistory())
-    return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit)
+        if (d.isDirectory() && /^[A-Z][A-Z0-9]*-\d+$/.test(d.name)) this.history(d.name).forEach((e, n) => out.push({ ...e, issue: d.name, n }))
+    this.sprintHistory().forEach((e, n) => out.push({ ...e, n }))
+    // Mismo segundo: lo escrito después va antes.
+    return out
+      .sort((a, b) => b.at.localeCompare(a.at) || b.n - a.n)
+      .slice(0, limit)
+      .map(({ n: _, ...e }) => e)
   }
 
   create(input: Partial<Issue> & { title: string; template?: string }) {
@@ -671,6 +689,7 @@ export class Project {
           author: str(meta.author) ?? '?',
           created: iso(meta.created) ?? '',
           ...(meta.edited ? { edited: iso(meta.edited) } : {}),
+          ...(meta.agent ? { agent: str(meta.agent), for: str(meta.for) } : {}),
           body: body.trim(),
         }
       })
@@ -683,7 +702,7 @@ export class Project {
     const dir = path.join(this.issueDir(id), 'comments')
     fs.mkdirSync(dir, { recursive: true })
     const cid = at.replace(/[-:]/g, '').replace('Z', '') + '-' + slug(this.me()).slice(0, 20) + '-' + Math.random().toString(36).slice(2, 6)
-    fs.writeFileSync(path.join(dir, cid + '.md'), writeFrontmatter({ author: this.me(), created: at }, body))
+    fs.writeFileSync(path.join(dir, cid + '.md'), writeFrontmatter({ author: this.me(), created: at, ...(this.agent ? { agent: this.agent.name, for: this.human() } : {}) }, body))
     this.log(path.join(this.issueDir(id), 'history.jsonl'), [{ at, by: this.me(), field: 'comment', to: cid }])
     this.touch(id)
     return this.comments(id).find((c) => c.id === cid)!

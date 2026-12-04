@@ -7,6 +7,7 @@ import { fileMarkdown } from './views/Files'
 import { I } from './icons'
 import { fmtDate, fmtDateTime, relTime, today, useLookups, useProject, useRouter, useToast } from './state'
 import {
+  AgentBadge,
   Avatar,
   Empty,
   LabelChip,
@@ -1005,6 +1006,7 @@ function Activity({
                 <strong>
                   <MemberName id={it.c.author} />
                 </strong>
+                <AgentBadge agent={it.c.agent} forId={it.c.for} />
                 <span className="muted small" title={fmtDateTime(it.c.created)}>
                   {relTime(it.c.created)}
                   {it.c.edited && ' · editado'}
@@ -1119,7 +1121,7 @@ function HistoryRow({ e }: { e: HistoryEntry }) {
           <strong>
             <MemberName id={e.by} />
           </strong>{' '}
-          {verb}
+          <AgentBadge agent={e.agent} forId={e.for} /> {verb}
           {e.field === 'attachment' && <span className="mono"> {String(e.to ?? e.from)}</span>}
         </span>
         <span className="muted small" title={fmtDateTime(e.at)}>

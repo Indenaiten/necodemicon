@@ -20,6 +20,7 @@ const TABS = [
   ['templates', 'Plantillas'],
   ['views', 'Vistas'],
   ['git', 'Git y GitHub'],
+  ['ai', 'IA y agentes'],
 ] as const
 const slugify = (s: string) =>
   s
@@ -78,7 +79,7 @@ export function Settings({ tab }: { tab: string }) {
     }
   }
   const usedBy = (field: 'status' | 'type' | 'priority', id: string) => P.issues.filter((i) => i[field] === id).length
-  const listEditor = current !== 'templates' && current !== 'git'
+  const listEditor = current !== 'templates' && current !== 'git' && current !== 'ai'
   return (
     <div className="view settings-view">
       <div className="view-head">
@@ -98,6 +99,7 @@ export function Settings({ tab }: { tab: string }) {
           ))}
         </nav>
         <div className="settings-body">
+          {current === 'ai' && <AiSettings />}
           {current === 'appearance' && (
             <AppearanceFields
               full
@@ -764,4 +766,96 @@ async function squareImage(file: File, size: number): Promise<Blob> {
   c.getContext('2d')!.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, out, out)
   const webp = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/webp', 0.86))
   return webp && webp.type === 'image/webp' ? webp : await new Promise<Blob>((r, j) => c.toBlob((b) => (b ? r(b) : j(new Error('No se pudo convertir la imagen.'))), 'image/png'))
+}
+
+type AiInfo = { installed: boolean; skill: string; claudeCode: string; codex: string; json: unknown }
+/** IA y agentes: conectar el MCP, descargar o instalar la skill. */
+function AiSettings() {
+  const { toast } = useToast()
+  const [info, setInfo] = useState<AiInfo | null>(null)
+  const [show, setShow] = useState(false)
+  const load = () => void api<AiInfo>('ai').then(setInfo)
+  useEffect(load, [])
+  const copy = (t: string) => void navigator.clipboard?.writeText(t).then(() => toast('Copiado.'))
+  const install = async (scope: 'project' | 'user') => {
+    try {
+      const r = await api<{ dir: string }>('ai/install', 'POST', { scope })
+      toast('Skill instalada en ' + r.dir)
+      load()
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    }
+  }
+  if (!info) return <div className="spinner small" />
+  const json = JSON.stringify(info.json, null, 2)
+  return (
+    <div className="ai-settings">
+      <p className="muted">
+        Deja que una IA (Claude, Codex, Cursor…) gestione los tickets contigo. Todo lo que haga queda en el historial <strong>firmado como suyo</strong> y{' '}
+        <strong>en tu nombre</strong>, con el distintivo <span className="ai-badge">IA</span>.
+      </p>
+
+      <section className="ai-card">
+        <header>
+          <h3>1 · Conecta el servidor MCP</h3>
+          <span className="pill-soft ok">recomendado</span>
+        </header>
+        <p className="muted small">Herramientas tipadas para buscar, crear, actualizar, comentar, mover y sincronizar. Elige tu cliente:</p>
+        {(
+          [
+            ['Claude Code', info.claudeCode],
+            ['Codex', info.codex],
+          ] as const
+        ).map(([n, cmd]) => (
+          <div key={n} className="ai-snippet">
+            <span className="ai-snippet-label">{n}</span>
+            <code className="grow">{cmd}</code>
+            <button type="button" className="btn btn-sm" onClick={() => copy(cmd)}>
+              <I.copy size={13} /> Copiar
+            </button>
+          </div>
+        ))}
+        <div className="ai-snippet block">
+          <span className="ai-snippet-label">Claude Desktop, Cursor y otros (JSON)</span>
+          <pre>{json}</pre>
+          <button type="button" className="btn btn-sm" onClick={() => copy(json)}>
+            <I.copy size={13} /> Copiar
+          </button>
+        </div>
+      </section>
+
+      <section className="ai-card">
+        <header>
+          <h3>2 · Añade la skill</h3>
+          {info.installed && <span className="pill-soft ok">instalada en este proyecto</span>}
+        </header>
+        <p className="muted small">Explica a la IA cómo trabajar con Necodemicon: flujo, búsquedas, comandos y formato. Sirve con MCP o solo con el CLI.</p>
+        <div className="ai-actions">
+          <a className="btn btn-primary" href="/api/ai/skill.zip" download>
+            <I.download size={14} /> Descargar skill (.zip)
+          </a>
+          <button type="button" className="btn" onClick={() => void install('project')}>
+            Instalar en este proyecto
+          </button>
+          <button type="button" className="btn" onClick={() => void install('user')}>
+            Instalar para todos mis proyectos
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={() => setShow(!show)}>
+            {show ? 'Ocultar' : 'Ver'} SKILL.md
+          </button>
+        </div>
+        {show && <pre className="ai-skill">{info.skill}</pre>}
+      </section>
+
+      <section className="ai-card">
+        <header>
+          <h3>Sin MCP: la terminal</h3>
+        </header>
+        <p className="muted small">
+          Todo se puede hacer con <code>neco</code> (<code>neco help</code>). Para que lo que haga un agente quede firmado como suyo, que exporte{' '}
+          <code>NECO_AGENT="Nombre"</code>.
+        </p>
+      </section>
+    </div>
+  )
 }

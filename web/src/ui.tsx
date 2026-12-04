@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { createPortal } from 'react-dom'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
+import { Emblem } from './appearance'
 import { I, PriorityGlyph, TypeGlyph } from './icons'
 import { useLookups, useProject, useToast } from './state'
 import type { Issue, Member } from '../../src/types'
@@ -23,6 +24,12 @@ export function Avatar({ id, size = 24, title }: { id?: string; size?: number; t
     return (
       <span className="avatar avatar-empty" style={{ width: size, height: size }} title={title ? 'Sin asignar' : undefined}>
         <I.user size={size * 0.6} />
+      </span>
+    )
+  if (id.startsWith('ia-') && !member.has(id))
+    return (
+      <span className="avatar avatar-ai" style={{ width: size, height: size }} title={title ? agentName(id) + ' (IA)' : undefined}>
+        <Emblem size={size * 0.78} />
       </span>
     )
   const m: Member = member.get(id) ?? { id, name: id }
@@ -49,9 +56,27 @@ export function Avatar({ id, size = 24, title }: { id?: string; size?: number; t
     </span>
   )
 }
+/** «ia-claude-code» → «Claude Code». */
+export const agentName = (id: string) =>
+  id
+    .replace(/^ia-/, '')
+    .split('-')
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ')
 export function MemberName({ id }: { id?: string }) {
   const { member } = useLookups()
+  if (id?.startsWith('ia-') && !member.has(id)) return <>{agentName(id)}</>
   return <>{id ? (member.get(id)?.name ?? id) : 'Sin asignar'}</>
+}
+/** Distintivo de lo hecho por una IA, con la persona para la que trabajaba. */
+export function AgentBadge({ agent, forId }: { agent?: string; forId?: string }) {
+  const { member } = useLookups()
+  if (!agent) return null
+  return (
+    <span className="ai-badge" title={`Hecho por ${agent} (IA)${forId ? ' para ' + (member.get(forId)?.name ?? forId) : ''}`}>
+      IA{forId ? <> · para {member.get(forId)?.name ?? forId}</> : null}
+    </span>
+  )
 }
 
 // ───────────── Chips ─────────────

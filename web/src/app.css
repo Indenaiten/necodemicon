@@ -4560,3 +4560,107 @@ body.is-dragging * {
   background: transparent !important;
   box-shadow: none !important;
 }
+
+/* ───────── IA ───────── */
+.avatar-ai {
+  background: var(--logo-bg);
+  color: var(--logo-fg, #5ee87a);
+}
+.ai-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: linear-gradient(120deg, rgba(124, 58, 237, 0.16), rgba(94, 232, 122, 0.16));
+  border: 1px solid rgba(124, 58, 237, 0.35);
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 700;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+.ai-settings {
+  display: grid;
+  gap: 16px;
+}
+.ai-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  background: var(--surface);
+  display: grid;
+  gap: 10px;
+}
+.ai-card header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ai-card h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.ai-card p {
+  margin: 0;
+}
+.ai-snippet {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.ai-snippet code {
+  font-size: 12.5px;
+  overflow: auto;
+  white-space: nowrap;
+}
+.ai-snippet.block {
+  display: grid;
+  grid-template-columns: 1fr auto;
+}
+.ai-snippet.block pre {
+  grid-column: 1;
+  margin: 0;
+  font-size: 12px;
+  overflow: auto;
+}
+.ai-snippet.block .btn {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: start;
+}
+.ai-snippet-label {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text-2);
+  min-width: 90px;
+}
+.ai-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ai-actions .btn {
+  gap: 6px;
+}
+.ai-skill {
+  max-height: 360px;
+  overflow: auto;
+  font-size: 12px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  white-space: pre-wrap;
+}
+.feed-item .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  text-align: left;
+}

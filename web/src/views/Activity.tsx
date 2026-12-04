@@ -4,7 +4,7 @@ import { HistoryValue } from '../issue'
 import { CommitList } from '../gitlog'
 import { I } from '../icons'
 import { fmtDate, relTime, useParam, useProject } from '../state'
-import { Avatar, Empty, MemberName, TypeIcon } from '../ui'
+import { AgentBadge, Avatar, Empty, MemberName, TypeIcon } from '../ui'
 import type { HistoryEntry } from '../../../src/types'
 
 const verbs: Record<string, string> = {
@@ -77,7 +77,7 @@ export function Activity() {
         <div className="spinner" />
       </div>
     )
-  const shown = list.filter((e) => !who || e.by === who)
+  const shown = list.filter((e) => !who || (who === '@ia' ? !!e.agent : e.by === who))
   const days = new Map<string, HistoryEntry[]>()
   for (const e of shown) days.set(e.at.slice(0, 10), [...(days.get(e.at.slice(0, 10)) ?? []), e])
   return (
@@ -93,9 +93,10 @@ export function Activity() {
             <span>Persona</span>
             <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Filtrar por persona">
               <option value="">Todas</option>
+              {list.some((e) => e.agent) && <option value="@ia">Solo IA</option>}
               {[...new Set(list.map((e) => e.by))].map((b) => (
                 <option key={b} value={b}>
-                  {P.config.members.find((m) => m.id === b)?.name ?? b}
+                  {P.config.members.find((m) => m.id === b)?.name ?? (b.startsWith('ia-') ? b.slice(3) + ' (IA)' : b)}
                 </option>
               ))}
             </select>
@@ -118,6 +119,7 @@ export function Activity() {
                       <strong>
                         <MemberName id={e.by} />
                       </strong>{' '}
+                      <AgentBadge agent={e.agent} forId={e.for} />{' '}
                       {e.sprint ? (sprintVerbs[e.field] ?? 'cambió') : (verbs[e.field] ?? 'cambió')}{' '}
                       {issue ? (
                         <button type="button" className="link" onClick={() => setSelected(issue.id, false)}>

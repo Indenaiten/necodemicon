@@ -7,7 +7,10 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createDemo } from './demo.js'
 import { gitAction, gitLog, gitStatus } from './git.js'
+import { serveMcp } from './mcp.js'
+import { mcpConfig, skillMarkdown, skillZip } from './skill.js'
 import { matcher } from './query.js'
+import * as R from './resolve.js'
 import { register, scan, summaries, unregister } from './registry.js'
 import { createServer } from './server.js'
 import { initProject, isProject, Project } from './store.js'
@@ -30,7 +33,7 @@ const SOURCE = `github:${REPO}#${CHANNEL}`
 /** Letras cortas → nombre largo. */
 const SHORT: Record<string, string> = { t: 'type', p: 'priority', a: 'assignee', s: 'sprint', l: 'labels', m: 'message', e: 'edit', n: 'limit', h: 'help', v: 'version' }
 /** Opciones que nunca llevan valor. */
-const BOOL = new Set(['open', 'no-open', 'json', 'edit', 'help', 'version', 'check', 'all', 'mine', 'force'])
+const BOOL = new Set(['open', 'no-open', 'json', 'edit', 'help', 'version', 'check', 'all', 'mine', 'force', 'yes', 'config', 'print'])
 const flags: Record<string, string | boolean> = {}
 const args: string[] = []
 {
@@ -97,57 +100,15 @@ function project() {
   const root = flag('dir') ? path.resolve(flag('dir')!) : findRoot()
   if (!root || !isProject(root)) die('No estás dentro de un proyecto de Necodemicon. Crea uno con: ' + c.bold('neco summon .'))
   cached = new Project(root!)
+  if (process.env.NECO_AGENT) cached.asAgent(process.env.NECO_AGENT)
   register(cached.root)
   return cached
 }
-const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
-
-/** «14», «ludo-14» o «LUDO-14» → «LUDO-14». */
-function issueId(raw: string | undefined) {
-  if (!raw) die('Falta el identificador de la issue (por ejemplo ' + project().config().key + '-12, o solo 12).')
-  const p = project()
-  const id = /^\d+$/.test(raw!) ? `${p.config().key}-${raw}` : raw!.toUpperCase()
-  if (!p.issues().some((i) => i.id === id)) die(`No existe la issue ${id}.`)
-  return id
-}
-/** Resuelve un valor por id o por nombre (sin tildes ni mayúsculas). */
-function pick<T extends { id: string; name?: string }>(list: T[], raw: string, what: string): T {
-  const v = norm(raw)
-  return (
-    list.find((x) => norm(x.id) === v) ??
-    list.find((x) => norm(x.name ?? '') === v) ??
-    (list.filter((x) => norm(x.name ?? '').startsWith(v) || norm(x.id).startsWith(v)).length === 1
-      ? list.find((x) => norm(x.name ?? '').startsWith(v) || norm(x.id).startsWith(v))!
-      : die(`${what} desconocido: «${raw}». Opciones: ${list.map((x) => x.name ?? x.id).join(', ')}`))
-  )
-}
-function statusOf(raw: string) {
-  const cfg = project().config()
-  const alias: Record<string, string> = { doing: 'doing', curso: 'doing', progreso: 'doing', done: 'done', hecho: 'done', hecha: 'done', terminada: 'done', todo: 'todo', pendiente: 'todo' }
-  const byCat = alias[norm(raw)]
-  if (byCat && !cfg.statuses.some((s) => norm(s.id) === norm(raw))) return cfg.statuses.find((s) => s.category === byCat)!.id
-  return pick(cfg.statuses, raw, 'Estado').id
-}
-function memberOf(raw: string) {
-  const p = project()
-  const v = norm(raw)
-  if (['me', 'yo', 'mi'].includes(v)) return p.me()
-  if (['none', 'nadie', '-', ''].includes(v)) return ''
-  const members = p.config().members
-  return members.length ? pick(members, raw, 'Persona').id : raw
-}
-function sprintOf(raw: string) {
-  const p = project()
-  const v = norm(raw)
-  if (['none', 'ninguno', 'backlog', '-'].includes(v)) return ''
-  if (['active', 'activo', 'actual', 'current'].includes(v)) return p.sprints().find((s) => s.state === 'active')?.id ?? die('No hay ningún sprint activo.')
-  return pick(p.sprints(), raw, 'Sprint').id
-}
-const labelsOf = (raw?: string) =>
-  raw
-    ?.split(',')
-    .map((s) => s.trim())
-    .filter(Boolean)
+const issueId = (raw: string | undefined) => R.issueId(project(), raw)
+const pick = R.pick
+const statusOf = (raw: string) => R.statusOf(project(), raw)
+const memberOf = (raw: string) => R.memberOf(project(), raw)
+const sprintOf = (raw: string) => R.sprintOf(project(), raw)
 
 // ───────────── Presentación de issues ─────────────
 function row(i: Issue) {
@@ -268,7 +229,7 @@ function fields() {
   if (flag('priority')) patch.priority = pick(cfg.priorities, flag('priority')!, 'Prioridad').id
   if (flag('assignee') !== undefined) patch.assignee = memberOf(flag('assignee')!)
   if (flag('sprint') !== undefined) patch.sprint = sprintOf(flag('sprint')!)
-  if (flag('labels') !== undefined) patch.labels = labelsOf(flag('labels'))
+  if (flag('labels') !== undefined) patch.labels = R.fieldsFrom(project(), { labels: flag('labels') }).labels
   if (flag('points') !== undefined) patch.points = flag('points') === '' ? undefined : Number(flag('points'))
   if (flag('parent')) patch.parent = issueId(flag('parent'))
   if (flag('due') !== undefined) patch.due = flag('due') || undefined
@@ -564,11 +525,40 @@ const commands: Record<string, Cmd> = {
   },
   sprint: {
     group: 'Flujo',
-    usage: 'neco sprint [S-n]',
-    help: 'El sprint activo (u otro) como tablero en la terminal.',
+    usage: 'neco sprint [S-n] | sprint new "Nombre" | sprint start S-n | sprint close S-n',
+    help: 'El sprint activo como tablero en la terminal; y crear, iniciar o completar sprints.',
+    more:
+      'neco sprint                       el activo (o: neco sprint S-4)\nneco sprint ls                    todos los sprints\nneco sprint new "Sprint 5" [--goal "…"] [--start AAAA-MM-DD] [--end AAAA-MM-DD]\nneco sprint start S-5 [--end AAAA-MM-DD] [--goal "…"]\nneco sprint close [S-4] [--to S-5|backlog]   lo pendiente pasa al indicado (o al backlog)',
     run: () => {
       const p = project()
       const cfg = p.config()
+      const sub = args[0]
+      if (sub === 'ls' || sub === 'list') {
+        return table(
+          p.sprints().map((x) => ({
+            id: c.bold(x.id),
+            nombre: x.name,
+            estado: x.state === 'active' ? c.green('activo') : x.state === 'planned' ? 'planificado' : c.dim('cerrado'),
+            fechas: x.start && x.end ? `${x.start} → ${x.end}` : '',
+            issues: String(p.issues().filter((i) => i.sprint === x.id).length),
+          })),
+          'Sin sprints. Crea uno con: neco sprint new "Sprint 1"',
+        )
+      }
+      if (sub === 'new' || sub === 'create') {
+        const x = p.createSprint({ name: args.slice(1).join(' ') || undefined, goal: flag('goal'), start: flag('start'), end: flag('end') })
+        return ok(`${c.bold(x.id)} creado: ${x.name}`)
+      }
+      if (sub === 'start') {
+        const x = p.startSprint(sprintOf(args[1] ?? die('Indica qué sprint: neco sprint start S-2')), { start: flag('start'), end: flag('end'), goal: flag('goal') })
+        return ok(`${c.bold(x.id)} iniciado${x.end ? c.dim(' · hasta ' + x.end) : ''}`)
+      }
+      if (sub === 'close' || sub === 'complete') {
+        const id = sprintOf(args[1] ?? 'actual')
+        const to = flag('to') ? sprintOf(flag('to')!) || undefined : undefined
+        p.completeSprint(id, to)
+        return ok(`${c.bold(id)} completado${to ? c.dim(' · lo pendiente pasa a ' + to) : c.dim(' · lo pendiente vuelve al backlog')}`)
+      }
       const sp = args[0] ? p.sprint(sprintOf(args[0])) : (p.sprints().find((s) => s.state === 'active') ?? die('No hay sprint activo. Planifícalo en el Backlog de la web.'))
       console.log(`${c.bold(sp.name)} ${c.dim([sp.start && sp.end && `${sp.start} → ${sp.end}`, sp.goal].filter(Boolean).join(' · '))}`)
       const si = p.issues().filter((i) => i.sprint === sp.id)
@@ -611,6 +601,140 @@ const commands: Record<string, Cmd> = {
       if (!list.length) return console.log(c.dim('Sin commits todavía.'))
       for (const k of list)
         console.log(`${c.yellow(k.short)} ${k.subject} ${c.dim(`· ${k.author}, ${ago(k.at)}`)}${!args[0] && k.issues.length ? ' ' + c.cyan(k.issues.slice(0, 4).join(' ') + (k.issues.length > 4 ? '…' : '')) : ''}`)
+    },
+  },
+  link: {
+    group: 'Flujo',
+    usage: 'neco link ID TIPO ID2',
+    help: 'Vincula dos issues: bloquea, relacionada o duplica.',
+    more: 'Ejemplo: neco link 12 bloquea 15   ·   Quitar: neco unlink 12 15',
+    run: () => {
+      const p = project()
+      const id = issueId(args[0])
+      const [type, target] = args.length >= 3 ? [args[1], args[2]] : ['relacionada', args[1]]
+      const to = issueId(target)
+      const t = R.linkTypeOf(type)
+      p.update(id, { links: [...p.issue(id).links.filter((l) => l.id !== to), { type: t, id: to }] })
+      ok(`${c.bold(id)} ${({ blocks: 'bloquea a', relates: 'relacionada con', duplicates: 'duplica a' } as const)[t]} ${c.bold(to)}`)
+    },
+  },
+  unlink: {
+    group: '',
+    usage: 'neco unlink ID ID2',
+    help: '',
+    run: () => {
+      const p = project()
+      const id = issueId(args[0])
+      const to = issueId(args[1])
+      p.update(id, { links: p.issue(id).links.filter((l) => l.id !== to) })
+      ok(`Vínculo entre ${id} y ${to} quitado`)
+    },
+  },
+  attach: {
+    group: 'Flujo',
+    usage: 'neco attach ID ARCHIVO [ARCHIVO…]',
+    help: 'Adjunta archivos a una issue e imprime el Markdown para enlazarlos.',
+    run: () => {
+      const p = project()
+      const id = issueId(args[0])
+      if (args.length < 2) die('Indica al menos un archivo.')
+      for (const src of args.slice(1)) {
+        if (!fs.statSync(src, { throwIfNoEntry: false })?.isFile()) die('No existe el archivo ' + src)
+        const { file, name } = p.attachmentTarget(id, path.basename(src))
+        fs.copyFileSync(src, file, fs.constants.COPYFILE_EXCL)
+        p.attached(id, name)
+        const rel = `${id}/attachments/${encodeURIComponent(name)}`
+        ok(`${name} → ${c.bold(id)}   ${c.dim(/\.(png|jpe?g|gif|webp|svg|mp4|webm|mov|mp3|wav|ogg|m4a)$/i.test(name) ? `![${name}](${rel})` : `[${name}](${rel})`)}`)
+      }
+    },
+  },
+  rm: {
+    group: 'Flujo',
+    usage: 'neco rm ID [--yes]',
+    help: 'Borra una issue (con sus comentarios y adjuntos). Pide confirmación salvo con --yes.',
+    aliases: ['delete'],
+    run: async () => {
+      const p = project()
+      const id = issueId(args[0])
+      if (!flags.yes) {
+        if (!process.stdin.isTTY) die('Añade --yes para confirmar el borrado.')
+        const rl = (await import('node:readline')).createInterface({ input: process.stdin, output: process.stdout })
+        const a = await new Promise<string>((r) => rl.question(`¿Borrar ${id} «${p.issue(id).title}»? Escribe el ID para confirmar: `, r))
+        rl.close()
+        if (a.trim().toUpperCase() !== id) die('Cancelado.')
+      }
+      p.remove(id)
+      ok(`${id} borrada`)
+    },
+  },
+  activity: {
+    group: 'Proyecto',
+    usage: 'neco activity [-n 30] [--json]',
+    help: 'Últimos cambios del proyecto (marca los hechos por IA).',
+    run: () => {
+      const p = project()
+      const list = p.activity(Number(flag('limit') ?? 30))
+      if (flags.json) return console.log(JSON.stringify(list, null, 2))
+      for (const e of list)
+        console.log(
+          `${c.dim(ago(e.at).padEnd(12))} ${c.bold(e.by)}${e.agent ? c.cyan(` [IA: ${e.agent}${e.for ? ' para ' + e.for : ''}]`) : ''} ${e.field}${e.issue ? ' ' + c.bold(e.issue) : e.sprint ? ' ' + c.bold(e.sprint) : ''}${
+            e.to !== undefined && typeof e.to !== 'object' ? c.dim(' → ' + cut(String(e.to), 40)) : ''
+          }`,
+        )
+    },
+  },
+  files: {
+    group: 'Proyecto',
+    usage: 'neco files [búsqueda] [--kind image|video|audio|doc] [--json]',
+    help: 'Lista los archivos adjuntos del proyecto.',
+    run: () => {
+      const r = project().library({ q: args.join(' ') || undefined, kind: flag('kind'), limit: Number(flag('limit') ?? 200) })
+      if (flags.json) return console.log(JSON.stringify(r, null, 2))
+      table(r.files.map((f) => ({ issue: c.bold(f.issue), archivo: f.name, tipo: f.kind, tamaño: f.size < 1048576 ? Math.round(f.size / 1024) + ' KB' : (f.size / 1048576).toFixed(1) + ' MB', fecha: ago(f.modified) })), 'Sin archivos.')
+      if (r.total > r.files.length) console.log(c.dim(`… ${r.total - r.files.length} más`))
+    },
+  },
+  mcp: {
+    group: 'IA',
+    usage: 'neco mcp [--dir carpeta] [--agent "Nombre"] | neco mcp --config',
+    help: 'Servidor MCP para agentes de IA (stdio). Con --config muestra cómo conectarlo.',
+    more:
+      'Lo que haga la IA queda en el historial como hecho por ella (con su nombre) en nombre de la persona.\nEl nombre se toma del cliente (Claude Code, Codex…) o de --agent / NECO_AGENT.',
+    run: async () => {
+      if (flags.config) {
+        const win = process.platform === 'win32'
+        const m = mcpConfig()
+        console.log(c.bold('Claude Code') + '\n  ' + m.claudeCode + '\n')
+        console.log(c.bold('Codex') + '\n  ' + m.codex + '\n')
+        console.log(c.bold('Claude Desktop, Cursor y otros') + c.dim(' (mcpServers en su JSON de configuración)'))
+        console.log(JSON.stringify(win ? { mcpServers: { necodemicon: { command: 'cmd', args: ['/c', 'neco', 'mcp'] } } } : m.json, null, 2))
+        console.log(c.dim('\nArráncalo dentro de la carpeta del proyecto, o añade "--dir", "RUTA" a args (o la variable NECO_PROJECT).'))
+        return
+      }
+      await serveMcp({ dir: flag('dir') ? path.resolve(flag('dir')!) : undefined, version: VERSION, agent: flag('agent') ?? process.env.NECO_AGENT })
+    },
+  },
+  skill: {
+    group: 'IA',
+    usage: 'neco skill [--install [carpeta]] [--zip archivo.zip] [--print]',
+    help: 'La skill de Necodemicon para agentes de IA: instálala, empaquétala o muéstrala.',
+    more:
+      'neco skill --install            en .claude/skills/necodemicon del proyecto actual\nneco skill --install ~/.claude/skills   para todos tus proyectos\nneco skill --zip necodemicon.zip   paquete para subirlo (Claude.ai, etc.)\nneco skill --print               muestra el SKILL.md',
+    run: () => {
+      if (flags.print || (!flags.install && !flags.zip)) {
+        if (!flags.print) console.log(c.dim('(usa --install, --zip o --print; por defecto se muestra)\n'))
+        return console.log(skillMarkdown(VERSION))
+      }
+      if (flags.zip) {
+        const out = path.resolve(typeof flags.zip === 'string' ? flags.zip : 'necodemicon-skill.zip')
+        fs.writeFileSync(out, skillZip(VERSION))
+        return ok('Skill empaquetada en ' + out)
+      }
+      const base = typeof flags.install === 'string' ? path.resolve(flags.install.replace(/^~(?=$|[\\/])/, os.homedir())) : path.join(findRoot() ?? process.cwd(), '.claude', 'skills')
+      const dir = path.join(base, 'necodemicon')
+      fs.mkdirSync(dir, { recursive: true })
+      fs.writeFileSync(path.join(dir, 'SKILL.md'), skillMarkdown(VERSION))
+      ok('Skill instalada en ' + dir)
     },
   },
   demo: {

@@ -1,0 +1,368 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import readline from 'node:readline'
+import { gitAction, gitLog, gitStatus } from './git.js'
+import { matcher } from './query.js'
+import { register, summaries } from './registry.js'
+import * as R from './resolve.js'
+import { isProject, Project } from './store.js'
+import type { Issue } from './types.js'
+
+/*
+ Servidor MCP de Necodemicon (stdio, JSON-RPC 2.0, sin dependencias).
+ Da a una IA herramientas tipadas para leer y gestionar el proyecto. Todo lo que hace queda registrado en el
+ historial como hecho por el agente (con su nombre) y en nombre de la persona que lo usa.
+ Uso: `neco mcp` (en la carpeta del proyecto, o con --dir / NECO_PROJECT).
+*/
+
+type Json = Record<string, unknown>
+type Tool = { name: string; description: string; inputSchema: Json; run: (a: Json) => unknown | Promise<unknown>; needsProject?: boolean }
+
+const str = { type: 'string' }
+const S = (description: string, extra: Json = {}) => ({ ...str, description, ...extra })
+const fieldProps = {
+  title: S('Título'),
+  body: S('Descripción en Markdown (admite listas de tareas «- [ ]»)'),
+  type: S('Tipo: id o nombre (p. ej. bug, historia, tarea, épica)'),
+  priority: S('Prioridad: id o nombre'),
+  status: S('Estado: id, nombre o categoría («por hacer», «en curso», «hecho»)'),
+  assignee: S('Persona: id, nombre, «me» (la persona que usa la IA) o «none»'),
+  sprint: S('Sprint: S-3, nombre, «actual» o «none» (backlog)'),
+  labels: { type: 'array', items: str, description: 'Etiquetas (sustituye las que haya)' },
+  parent: S('Épica o issue padre'),
+  points: { type: ['number', 'null'], description: 'Puntos de historia' },
+  due: S('Vencimiento AAAA-MM-DD (vacío para quitarlo)'),
+  start: S('Inicio AAAA-MM-DD'),
+}
+
+export async function serveMcp(o: { dir?: string; version: string; agent?: string }) {
+  let project: Project | undefined
+  let agent = o.agent
+  const open = (dir: string) => {
+    if (!isProject(dir)) throw new Error(`${dir} no es un proyecto de Necodemicon.`)
+    project = new Project(dir)
+    if (agent) project.asAgent(agent)
+    register(project.root)
+    return project
+  }
+  const find = (start: string) => {
+    for (let d = path.resolve(start); ; d = path.dirname(d)) {
+      if (isProject(d)) return d
+      if (path.dirname(d) === d) return undefined
+    }
+  }
+  const initial = o.dir ?? process.env.NECO_PROJECT ?? find(process.cwd())
+  if (initial && isProject(initial)) open(initial)
+  const P = () => project ?? (() => {
+    throw new Error('No hay proyecto abierto. Usa list_projects y use_project, o arranca el servidor dentro de la carpeta del proyecto.')
+  })()
+
+  const detail = (id: string) => {
+    const p = P()
+    const d = p.detail(R.issueId(p, id))
+    return {
+      ...R.brief(p, d.issue),
+      body: d.issue.body,
+      links: d.issue.links,
+      file: path.relative(p.root, d.issue.file),
+      children: d.children.map((c) => R.brief(p, c)),
+      comments: d.comments.map((c) => ({ author: c.author, ...(c.agent ? { agent: c.agent } : {}), created: c.created, body: c.body })),
+      attachments: d.attachments.map((a) => ({ name: a.name, kind: a.kind, size: a.size })),
+      history: d.history.slice(-20),
+    }
+  }
+
+  const tools: Tool[] = [
+    {
+      name: 'project_overview',
+      description:
+        'Resumen del proyecto: estados, tipos, prioridades, personas, etiquetas, sprints, recuento de issues y el trabajo abierto de la persona. Llámalo primero para conocer los valores válidos.',
+      inputSchema: { type: 'object', properties: {} },
+      run: () => {
+        const p = P()
+        const c = p.config()
+        const all = p.issues()
+        const cat = (s: string) => c.statuses.find((x) => x.id === s)?.category
+        const open = all.filter((i) => cat(i.status) !== 'done')
+        return {
+          name: c.name,
+          key: c.key,
+          description: c.description,
+          root: p.root,
+          you: { person: p.human(), agent: p.agent?.name ?? null },
+          statuses: c.statuses.map((s) => ({ id: s.id, name: s.name, category: s.category })),
+          types: c.types.map((t) => ({ id: t.id, name: t.name, kind: t.kind ?? 'standard' })),
+          priorities: c.priorities.map((x) => ({ id: x.id, name: x.name })),
+          members: c.members.map((m) => ({ id: m.id, name: m.name })),
+          labels: c.labels.map((l) => l.id),
+          sprints: p.sprints().filter((s) => s.state !== 'closed').map((s) => ({ id: s.id, name: s.name, state: s.state, start: s.start, end: s.end, goal: s.goal })),
+          counts: { total: all.length, open: open.length },
+          yourOpenIssues: open.filter((i) => i.assignee === p.human()).map((i) => R.brief(p, i)),
+          searchSyntax:
+            'texto libre, status:progress, assignee:me|none, type:bug, priority:high, label:x, sprint:active|none|S-3, epic:KEY-2, is:open|done|overdue|blocked|unassigned, due:<+7d, updated:>-7d, -label:x (negación)',
+        }
+      },
+      needsProject: true,
+    },
+    {
+      name: 'search_issues',
+      description: 'Busca issues con el lenguaje de búsqueda del proyecto (el mismo que la web). Sin consulta devuelve las abiertas. Ordenadas por estado y prioridad del backlog.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          query: S('Consulta, p. ej. «assignee:me is:open», «type:bug login», «sprint:active»'),
+          include_done: { type: 'boolean', description: 'Incluir terminadas si la consulta no dice nada de estado' },
+          limit: { type: 'number', description: 'Máximo (50 por defecto, 500 como mucho)' },
+          offset: { type: 'number' },
+        },
+      },
+      run: (a) => {
+        const p = P()
+        let q = String(a.query ?? '')
+        if (!a.include_done && !/\bis:(open|done)\b|status:/.test(q)) q = 'is:open ' + q
+        const all = p.issues()
+        const test = matcher(q, { config: p.config(), me: p.human(), sprints: p.sprints(), issues: all })
+        const order = new Map(p.config().statuses.map((s, n) => [s.id, n]))
+        const found = all.filter(test).sort((x, y) => (order.get(x.status) ?? 0) - (order.get(y.status) ?? 0) || x.rank - y.rank)
+        const limit = Math.min(Number(a.limit) || 50, 500)
+        const offset = Number(a.offset) || 0
+        return { total: found.length, offset, issues: found.slice(offset, offset + limit).map((i) => R.brief(p, i)) }
+      },
+      needsProject: true,
+    },
+    {
+      name: 'get_issue',
+      description: 'Detalle completo de una issue: descripción, vínculos, hijas, comentarios, adjuntos y los últimos cambios.',
+      inputSchema: { type: 'object', properties: { id: S('ID, p. ej. LUDO-12 o solo 12') }, required: ['id'] },
+      run: (a) => detail(String(a.id)),
+      needsProject: true,
+    },
+    {
+      name: 'create_issue',
+      description: 'Crea una issue. Los valores se pueden dar por id o por nombre.',
+      inputSchema: { type: 'object', properties: { ...fieldProps, template: S('Plantilla de templates/') }, required: ['title'] },
+      run: (a) => {
+        const p = P()
+        const i = p.create({ ...R.fieldsFrom(p, a as R.FieldInput), title: String(a.title), template: a.template ? String(a.template) : undefined })
+        return detail(i.id)
+      },
+      needsProject: true,
+    },
+    {
+      name: 'update_issue',
+      description: 'Cambia campos de una issue (solo los que se indiquen).',
+      inputSchema: { type: 'object', properties: { id: S('ID de la issue'), ...fieldProps }, required: ['id'] },
+      run: (a) => {
+        const p = P()
+        const id = R.issueId(p, String(a.id))
+        const { id: _, ...rest } = a
+        const patch = R.fieldsFrom(p, rest as R.FieldInput)
+        if (!Object.keys(patch).length) throw new Error('No has indicado ningún campo que cambiar.')
+        p.update(id, patch)
+        return detail(id)
+      },
+      needsProject: true,
+    },
+    {
+      name: 'move_issue',
+      description: 'Cambia el estado de una issue (por id, nombre o categoría: «por hacer», «en curso», «hecho»).',
+      inputSchema: { type: 'object', properties: { id: S('ID'), status: S('Estado destino') }, required: ['id', 'status'] },
+      run: (a) => {
+        const p = P()
+        const i = p.update(R.issueId(p, String(a.id)), { status: R.statusOf(p, String(a.status)) })
+        return R.brief(p, i)
+      },
+      needsProject: true,
+    },
+    {
+      name: 'add_comment',
+      description: 'Añade un comentario en Markdown a una issue. Úsalo para contar avances, decisiones o dudas.',
+      inputSchema: { type: 'object', properties: { id: S('ID'), body: S('Texto en Markdown') }, required: ['id', 'body'] },
+      run: (a) => {
+        const p = P()
+        const c = p.addComment(R.issueId(p, String(a.id)), String(a.body))
+        return { ok: true, comment: c.id }
+      },
+      needsProject: true,
+    },
+    {
+      name: 'link_issues',
+      description: 'Vincula dos issues: «bloquea» (id bloquea a target), «relacionada» o «duplica». Con remove=true quita el vínculo.',
+      inputSchema: {
+        type: 'object',
+        properties: { id: S('Issue origen'), type: S('bloquea | relacionada | duplica'), target: S('Issue destino'), remove: { type: 'boolean' } },
+        required: ['id', 'target'],
+      },
+      run: (a) => {
+        const p = P()
+        const id = R.issueId(p, String(a.id))
+        const target = R.issueId(p, String(a.target))
+        const cur = p.issue(id)
+        const links = cur.links.filter((l) => l.id !== target)
+        if (!a.remove) links.push({ type: R.linkTypeOf(String(a.type ?? 'relates')), id: target })
+        p.update(id, { links })
+        return { ok: true, links }
+      },
+      needsProject: true,
+    },
+    {
+      name: 'attach_file',
+      description: 'Adjunta a una issue un archivo del disco (ruta absoluta o relativa a la carpeta del proyecto). Devuelve el Markdown para enlazarlo en la descripción.',
+      inputSchema: { type: 'object', properties: { id: S('ID'), path: S('Ruta del archivo'), name: S('Nombre con el que guardarlo (opcional)') }, required: ['id', 'path'] },
+      run: (a) => {
+        const p = P()
+        const id = R.issueId(p, String(a.id))
+        const src = path.resolve(p.root, String(a.path))
+        if (!fs.statSync(src, { throwIfNoEntry: false })?.isFile()) throw new Error('No existe el archivo ' + src)
+        const { file, name } = p.attachmentTarget(id, String(a.name ?? path.basename(src)))
+        fs.copyFileSync(src, file, fs.constants.COPYFILE_EXCL)
+        p.attached(id, name)
+        const rel = `${id}/attachments/${encodeURIComponent(name)}`
+        return { ok: true, name, markdown: /\.(png|jpe?g|gif|webp|svg|mp4|webm|mov|mp3|wav|ogg|m4a)$/i.test(name) ? `![${name}](${rel})` : `[${name}](${rel})` }
+      },
+      needsProject: true,
+    },
+    {
+      name: 'manage_sprint',
+      description: 'Sprints: list (lista), create (nombre, objetivo, fechas), start (inicia uno planificado) o complete (lo cierra; lo pendiente pasa a move_to o al backlog).',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ['list', 'create', 'start', 'complete'] },
+          sprint: S('Sprint al que se refiere (start/complete)'),
+          name: S('Nombre (create)'),
+          goal: S('Objetivo'),
+          start: S('Inicio AAAA-MM-DD'),
+          end: S('Fin AAAA-MM-DD'),
+          move_to: S('Al completar: sprint destino de lo pendiente (o «backlog»)'),
+        },
+        required: ['action'],
+      },
+      run: (a) => {
+        const p = P()
+        const act = String(a.action)
+        if (act === 'list') return p.sprints().map((s) => ({ ...s, issues: p.issues().filter((i) => i.sprint === s.id).length }))
+        if (act === 'create') return p.createSprint({ name: a.name ? String(a.name) : undefined, goal: a.goal ? String(a.goal) : undefined, start: a.start as string, end: a.end as string })
+        const id = R.sprintOf(p, String(a.sprint ?? 'actual'))
+        if (act === 'start') return p.startSprint(id, { start: a.start as string, end: a.end as string, goal: a.goal as string })
+        if (act === 'complete') return p.completeSprint(id, a.move_to ? R.sprintOf(p, String(a.move_to)) || undefined : undefined)
+        throw new Error('Acción desconocida.')
+      },
+      needsProject: true,
+    },
+    {
+      name: 'recent_activity',
+      description: 'Últimos cambios del proyecto (quién, qué y cuándo; marca los hechos por agentes de IA).',
+      inputSchema: { type: 'object', properties: { limit: { type: 'number' } } },
+      run: (a) => P().activity(Math.min(Number(a.limit) || 50, 500)),
+      needsProject: true,
+    },
+    {
+      name: 'git',
+      description: 'Git del proyecto: status (cambios, rama, por enviar/recibir), log (commits; con issue, solo los que la tocan) o sync (commit + pull + push de la rama actual).',
+      inputSchema: {
+        type: 'object',
+        properties: { action: { type: 'string', enum: ['status', 'log', 'sync'] }, issue: S('Para log: limitar a una issue'), message: S('Para sync: mensaje del commit'), limit: { type: 'number' } },
+        required: ['action'],
+      },
+      run: async (a) => {
+        const p = P()
+        if (a.action === 'status') return gitStatus(p.root)
+        if (a.action === 'sync') {
+          const s = await gitStatus(p.root)
+          const msg = a.message ? String(a.message) : `Cambios de ${p.agent?.name ?? 'Necodemicon'}`
+          return gitAction(p.root, s.repo ? 'sync' : 'init', { message: msg })
+        }
+        let paths: string[] | undefined
+        if (a.issue) {
+          const i = p.issue(R.issueId(p, String(a.issue)))
+          paths = [path.relative(p.root, i.file).split(path.sep).join('/'), `issues/${i.id}/`]
+        }
+        return gitLog(p.root, { paths, limit: Math.min(Number(a.limit) || 20, 200) })
+      },
+      needsProject: true,
+    },
+    {
+      name: 'list_projects',
+      description: 'Proyectos de Necodemicon de este equipo, con su estado.',
+      inputSchema: { type: 'object', properties: {} },
+      run: async () => (await summaries()).map((s) => ({ name: s.name, key: s.key, path: s.path, open: s.open, missing: s.missing ?? false, current: project?.root === s.path })),
+    },
+    {
+      name: 'use_project',
+      description: 'Cambia el proyecto con el que trabajan las demás herramientas.',
+      inputSchema: { type: 'object', properties: { path: S('Carpeta del proyecto') }, required: ['path'] },
+      run: (a) => {
+        const p = open(path.resolve(String(a.path)))
+        return { ok: true, name: p.config().name, root: p.root }
+      },
+    },
+  ]
+
+  // ───────────── Protocolo ─────────────
+  const write = (msg: Json): void => void process.stdout.write(JSON.stringify(msg) + "\n")
+  const reply = (id: unknown, result: unknown) => write({ jsonrpc: '2.0', id, result })
+  const error = (id: unknown, code: number, message: string) => write({ jsonrpc: '2.0', id, error: { code, message } })
+  const nice = (s: string) =>
+    ({ 'claude-code': 'Claude Code', 'claude-ai': 'Claude', claude: 'Claude', codex: 'Codex', 'codex-mcp-client': 'Codex', cursor: 'Cursor', 'cursor-vscode': 'Cursor', windsurf: 'Windsurf', vscode: 'VS Code', gemini: 'Gemini' })[s.toLowerCase()] ??
+    s
+  const handle = async (m: Json): Promise<void> => {
+    const { id, method } = m
+    const params = (m.params ?? {}) as Json
+    if (id === undefined) return // notificación
+    try {
+      if (method === 'initialize') {
+        if (!agent) {
+          agent = nice(String((params.clientInfo as Json | undefined)?.name ?? 'IA'))
+          project?.asAgent(agent)
+        }
+        return reply(id, {
+          protocolVersion: String(params.protocolVersion ?? '2025-06-18'),
+          capabilities: { tools: { listChanged: false } },
+          serverInfo: { name: 'necodemicon', title: 'Necodemicon', version: o.version },
+          instructions:
+            'Necodemicon es un gestor de proyectos estilo Jira sobre archivos Markdown. Empieza con project_overview para conocer estados, tipos y personas válidos. ' +
+            'Busca antes de crear para no duplicar. Al trabajar en una issue: muévela a «en curso», comenta los avances y decisiones con add_comment y, al terminar, muévela a «hecho». ' +
+            'Cita la clave (p. ej. LUDO-12) en los mensajes de commit del código. Todo lo que hagas queda firmado como hecho por ti, en nombre de la persona.',
+        })
+      }
+      if (method === 'ping') return reply(id, {})
+      if (method === 'tools/list') return reply(id, { tools: tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) })
+      if (method === 'tools/call') {
+        const t = tools.find((x) => x.name === params.name)
+        if (!t) return error(id, -32602, 'Herramienta desconocida: ' + String(params.name))
+        try {
+          const out = await t.run((params.arguments ?? {}) as Json)
+          return reply(id, { content: [{ type: 'text', text: typeof out === 'string' ? out : JSON.stringify(out, null, 2) }] })
+        } catch (e) {
+          return reply(id, { content: [{ type: 'text', text: (e as Error).message }], isError: true })
+        }
+      }
+      if (method === 'resources/list') return reply(id, { resources: [] })
+      if (method === 'prompts/list') return reply(id, { prompts: [] })
+      return error(id, -32601, 'Método no soportado: ' + String(method))
+    } catch (e) {
+      return error(id, -32603, (e as Error).message)
+    }
+  }
+  const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })
+  let queue: Promise<unknown> = Promise.resolve()
+  rl.on('line', (line) => {
+    if (!line.trim()) return
+    let msg: Json | Json[]
+    try {
+      msg = JSON.parse(line)
+    } catch {
+      return error(null, -32700, 'JSON inválido.')
+    }
+    // En orden, una tras otra (las escrituras en disco no deben cruzarse).
+    queue = queue.then(async () => {
+      if (Array.isArray(msg)) for (const m of msg) await handle(m)
+      else await handle(msg)
+    })
+  })
+  await new Promise<void>((r) => rl.on('close', () => r()))
+  await queue
+}
+
+export type { Issue }

@@ -99,6 +99,9 @@ export type Comment = {
   created: string
   edited?: string
   body: string
+  /** Escrito por un agente de IA. */
+  agent?: string
+  for?: string
 }
 export type Attachment = {
   name: string
@@ -115,6 +118,9 @@ export type HistoryEntry = {
   to?: unknown
   issue?: string
   sprint?: string
+  /** Hecho por un agente de IA (MCP o CLI con NECO_AGENT); `for` es la persona para la que trabajaba. */
+  agent?: string
+  for?: string
 }
 
 export type SprintState = 'planned' | 'active' | 'closed'
