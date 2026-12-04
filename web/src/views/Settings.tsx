@@ -268,7 +268,7 @@ export function Settings({ tab }: { tab: string }) {
             <>
               <p className="muted">
                 Personas a las que se puede asignar trabajo. Tu usuario es <strong>{P.user}</strong> (de <code>git config user.name</code> o la variable{' '}
-                <code>NECO_USER</code>).
+                <code>NECO_USER</code>). Pulsa en un avatar para ponerle foto.
               </p>
               <Rows
                 items={draft.members}
@@ -276,7 +276,11 @@ export function Settings({ tab }: { tab: string }) {
                 make={() => ({ id: 'persona-' + (draft.members.length + 1), name: 'Nueva persona', color: '#2f6fed' })}
                 render={(m, set) => (
                   <>
-                    <Avatar id={m.id} size={26} />
+                    <AvatarEdit
+                      id={m.id}
+                      saved={P.config.members.some((x) => x.id === m.id)}
+                      onChange={(avatar) => set({ avatar })}
+                    />
                     <input type="color" value={m.color ?? '#2f6fed'} onChange={(e) => set({ color: e.target.value })} aria-label="Color" />
                     <input
                       className="grow"
@@ -614,4 +618,75 @@ function GitSettings() {
       )}
     </div>
   )
+}
+
+/** Foto de perfil: se recorta en cuadrado y se reduce a 256 px antes de subirla, para no engordar el repositorio. */
+function AvatarEdit({ id, saved, onChange }: { id: string; saved: boolean; onChange: (avatar?: string) => void }) {
+  const P = useProject()
+  const { toast } = useToast()
+  const [busy, setBusy] = useState(false)
+  const has = !!P.config.members.find((m) => m.id === id)?.avatar
+  const pick = () => {
+    if (!saved) return toast('Guarda los cambios antes de poner la foto a esta persona.', 'error')
+    const inp = document.createElement('input')
+    inp.type = 'file'
+    inp.accept = 'image/png,image/jpeg,image/webp,image/gif'
+    inp.onchange = async () => {
+      const f = inp.files?.[0]
+      if (!f) return
+      setBusy(true)
+      try {
+        const blob = await squareImage(f, 256)
+        const r = await fetch('/api/avatars/' + encodeURIComponent(id), { method: 'PUT', body: blob })
+        const data = await r.json().catch(() => ({}))
+        if (!r.ok) throw new Error(data.error ?? 'No se pudo subir la imagen.')
+        onChange(data.members?.find((m: { id: string; avatar?: string }) => m.id === id)?.avatar)
+        await P.reload()
+      } catch (e) {
+        toast((e as Error).message, 'error')
+      } finally {
+        setBusy(false)
+      }
+    }
+    inp.click()
+  }
+  const remove = async () => {
+    setBusy(true)
+    try {
+      await api('avatars/' + encodeURIComponent(id), 'DELETE')
+      onChange(undefined)
+      await P.reload()
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <span className="avatar-edit">
+      <button type="button" className="avatar-pick" onClick={pick} disabled={busy} title={has ? 'Cambiar foto' : 'Poner foto'} aria-label={has ? 'Cambiar foto' : 'Poner foto'}>
+        <Avatar id={id} size={30} />
+        <span className="avatar-pick-overlay">{busy ? '…' : <I.edit size={12} />}</span>
+      </button>
+      {has && (
+        <button type="button" className="icon-button tiny" onClick={() => void remove()} disabled={busy} title="Quitar foto" aria-label="Quitar foto">
+          <I.close size={12} />
+        </button>
+      )}
+    </span>
+  )
+}
+
+async function squareImage(file: File, size: number): Promise<Blob> {
+  if (file.type === 'image/gif') return file
+  const bmp = await createImageBitmap(file).catch(() => {
+    throw new Error('No se pudo leer la imagen.')
+  })
+  const side = Math.min(bmp.width, bmp.height)
+  const out = Math.min(size, side)
+  const c = document.createElement('canvas')
+  c.width = c.height = out
+  c.getContext('2d')!.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, out, out)
+  const webp = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/webp', 0.86))
+  return webp && webp.type === 'image/webp' ? webp : await new Promise<Blob>((r, j) => c.toBlob((b) => (b ? r(b) : j(new Error('No se pudo convertir la imagen.'))), 'image/png'))
 }

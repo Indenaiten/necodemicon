@@ -204,6 +204,12 @@ export class Project {
   saveConfig(next: Config, renames: { statuses?: Record<string, string> } = {}) {
     const c = validateConfig(next)
     const prev = this.config()
+    // La foto de perfil se gestiona aparte (setAvatar): un borrador antiguo de Ajustes no debe perderla.
+    for (const m of c.members) {
+      const old = prev.members.find((x) => x.id === m.id)?.avatar
+      if (!m.avatar && old) m.avatar = old
+      if (m.avatar && !fs.existsSync(this.p('avatars', path.basename(m.avatar)))) delete m.avatar
+    }
     // Estados eliminados: las issues que los usen se mueven al que se indique.
     const removed = prev.statuses.filter((s) => !c.statuses.some((n) => n.id === s.id))
     for (const s of removed) {
@@ -214,6 +220,43 @@ export class Project {
       for (const i of using) this.update(i.id, { status: target })
     }
     fs.writeFileSync(this.p(CONFIG_FILE), configText(c))
+    this.configCache = undefined
+    return this.config()
+  }
+  // ───────────── Fotos de perfil ─────────────
+  avatarPath(file: string) {
+    if (!/^[\w.-]+\.(png|jpe?g|webp|gif)$/i.test(file)) fail(400, 'Nombre de imagen inválido.')
+    const f = this.p('avatars', file)
+    if (!fs.existsSync(f)) fail(404, 'No existe la imagen.')
+    return f
+  }
+  /** Guarda (o quita, con null) la foto de un miembro en avatars/ y la enlaza en necodemicon.yaml. */
+  setAvatar(memberId: string, data: Buffer | null) {
+    const c = this.config()
+    let m = c.members.find((x) => x.id === memberId)
+    if (!m) {
+      if (memberId !== this.me()) fail(404, 'No existe la persona ' + memberId + '.')
+      m = { id: memberId, name: this.user || memberId }
+      c.members.push(m)
+    }
+    const dir = this.p('avatars')
+    let ext: string | undefined
+    if (data) {
+      const h = data.subarray(0, 12)
+      if (h[0] === 0x89 && h.toString('latin1', 1, 4) === 'PNG') ext = 'png'
+      else if (h[0] === 0xff && h[1] === 0xd8) ext = 'jpg'
+      else if (h.toString('latin1', 0, 4) === 'RIFF' && h.toString('latin1', 8, 12) === 'WEBP') ext = 'webp'
+      else if (h.toString('latin1', 0, 3) === 'GIF') ext = 'gif'
+      else fail(415, 'Formato no admitido: usa PNG, JPG, WebP o GIF.')
+    }
+    const safe = slug(memberId) || 'persona'
+    if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) if (f.startsWith(safe + '-')) fs.rmSync(path.join(dir, f), { force: true })
+    if (data) {
+      fs.mkdirSync(dir, { recursive: true })
+      m.avatar = `${safe}-${Date.now().toString(36)}.${ext}`
+      fs.writeFileSync(path.join(dir, m.avatar), data)
+    } else delete m.avatar
+    fs.writeFileSync(this.p(CONFIG_FILE), configText(validateConfig(c)))
     this.configCache = undefined
     return this.config()
   }

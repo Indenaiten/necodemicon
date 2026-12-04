@@ -8,14 +8,25 @@ import { createDemo } from './demo.js'
 import { createServer } from './server.js'
 import { initProject, isProject, Project } from './store.js'
 
-const VERSION = '0.1.0'
+const HOME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const VERSION: string = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(HOME, 'package.json'), 'utf8')).version
+  } catch {
+    return '?'
+  }
+})()
+/** Repositorio público y rama con la versión compilada (la publica .github/workflows/release.yml). */
+const REPO = process.env.NECO_REPO ?? 'Indenaiten/necodemicon'
+const CHANNEL = 'release'
+const SOURCE = `github:${REPO}#${CHANNEL}`
 const help = `Necodemicon ${VERSION} · gestor de proyectos estilo Jira sobre Markdown
 
 Uso:
   neco [carpeta]                     Abre el proyecto en el navegador (o el selector)
   neco open [carpeta] [--port 4646] [--no-open]
-  neco update [--check]              Actualiza Necodemicon (git pull + dependencias + compilar)
-  neco install                       Instala el comando «neco» en este equipo (PATH)
+  neco update [--check]              Actualiza Necodemicon a la última versión publicada
+  neco install | uninstall           Añade o quita el comando «neco» de una copia de desarrollo
   neco summon NOMBRE|. [--key CLAVE] Crea el proyecto en NOMBRE (o en la carpeta actual con «.»), con package.json (pnpm start) y git
   neco init [carpeta] [--name "Nombre"] [--key CLAVE]
   neco demo [carpeta]                Crea un proyecto de ejemplo y lo abre
@@ -41,7 +52,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (a === '-v') flags.version = true
   else args.push(a)
 }
-const commands = ['open', 'init', 'summon', 'install', 'update', 'demo', 'new', 'list', 'show', 'move', 'comment', 'help', 'version']
+const commands = ['open', 'init', 'summon', 'install', 'uninstall', 'update', 'demo', 'new', 'list', 'show', 'move', 'comment', 'help', 'version']
 const cmd = commands.includes(args[0]) ? args.shift()! : 'open'
 const flag = (k: string) => (typeof flags[k] === 'string' ? (flags[k] as string) : undefined)
 
@@ -117,52 +128,22 @@ try {
     }
     serve(dir)
   } else if (cmd === 'update') {
-    // Se actualiza la instalación de Necodemicon (la carpeta del repositorio de donde sale este comando), no el proyecto actual.
-    const home = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-    const win = process.platform === 'win32'
-    // `net`: comandos que hablan con el remoto; usan tu terminal para que SSH pueda pedir la contraseña de la clave.
-    const sh = (c: string, a: string[], quiet = false, net = false) =>
-      spawnSync(c, a, { cwd: home, encoding: 'utf8', shell: win, stdio: quiet ? 'pipe' : 'inherit', env: { ...process.env, NECO_SKIP_INSTALL: '1', ...(net ? {} : { GIT_TERMINAL_PROMPT: '0' }) } })
-    const gitOut = (...a: string[]) => {
-      const r = sh('git', a, true)
-      return r.status === 0 ? String(r.stdout).trim() : undefined
+    await update()
+  } else if (cmd === 'uninstall') {
+    if (process.platform === 'win32') {
+      const bin = path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), 'AppData', 'Local'), 'Necodemicon', 'bin')
+      for (const n of ['neco', 'necodemicon']) fs.rmSync(path.join(bin, n + '.cmd'), { force: true })
+      const q = bin.replace(/'/g, "''")
+      spawnSync('powershell', ['-NoProfile', '-Command', `$b='${q}';$p=[Environment]::GetEnvironmentVariable('Path','User');[Environment]::SetEnvironmentVariable('Path',((($p+'') -split ';') | Where-Object { $_ -and $_ -ne $b }) -join ';','User')`])
+      console.log('Quitado el atajo de ' + bin + ' y su entrada del PATH.')
+    } else {
+      const bin = path.join(os.homedir(), '.local', 'bin')
+      for (const n of ['neco', 'necodemicon']) {
+        const f = path.join(bin, n)
+        if (fs.existsSync(f) && fs.readFileSync(f, 'utf8').includes('cli.js')) fs.rmSync(f)
+      }
+      console.log('Quitado el atajo de ' + bin + '.')
     }
-    if (!fs.existsSync(path.join(home, '.git')) || gitOut('--version') === undefined) {
-      console.error(`Necodemicon no está instalado desde un repositorio Git (${home}); no se puede actualizar solo.\nDescarga la versión nueva o clona el repositorio y ejecuta «pnpm run install».`)
-      process.exit(1)
-    }
-    const branch = gitOut('rev-parse', '--abbrev-ref', 'HEAD')
-    if (!gitOut('rev-parse', '--abbrev-ref', '@{u}')) {
-      console.error(`La rama «${branch}» de ${home} no tiene remoto configurado.`)
-      process.exit(1)
-    }
-    console.log(`Necodemicon ${VERSION} · ${home} · rama ${branch}`)
-    process.stdout.write('Buscando novedades… ')
-    const f = sh('git', ['fetch', '--quiet'], false, true)
-    if (f.status !== 0) {
-      console.error('\nNo se pudo consultar el remoto. Prueba «git -C "' + home + '" fetch» para ver el motivo (clave SSH sin cargar en el agente, sin red…).')
-      process.exit(1)
-    }
-    const [ahead, behind] = (gitOut('rev-list', '--left-right', '--count', 'HEAD...@{u}') ?? '0\t0').split(/\s+/).map(Number)
-    if (!behind) {
-      console.log('ya tienes la última versión.' + (ahead ? ` (${ahead} commit(s) locales sin enviar)` : ''))
-      process.exit(0)
-    }
-    console.log(`hay ${behind} cambio(s):`)
-    console.log(gitOut('log', '--oneline', '-n', '10', 'HEAD..@{u}') ?? '')
-    if (flags.check) process.exit(0)
-    const before = gitOut('rev-parse', '--short', 'HEAD')
-    console.log('\n» Descargando')
-    if (sh('git', ['pull', '--ff-only'], false, true).status !== 0) {
-      console.error('\nNo se pudo actualizar sin conflictos. Revisa los cambios locales de ' + home + ' (git status).')
-      process.exit(1)
-    }
-    const pm = fs.existsSync(path.join(home, 'pnpm-lock.yaml')) && sh('pnpm', ['--version'], true).status === 0 ? 'pnpm' : 'npm'
-    console.log(`\n» Instalando dependencias (${pm})`)
-    if (sh(pm, ['install']).status !== 0) process.exit(1)
-    console.log('\n» Compilando')
-    if (sh(pm, ['run', 'build']).status !== 0) process.exit(1)
-    console.log(`\nActualizado ${before} → ${gitOut('rev-parse', '--short', 'HEAD')}. Si tienes el dashboard abierto, ciérralo y vuelve a lanzar «neco open» (o «pnpm start»).`)
   } else if (cmd === 'install') {
     const cli = fileURLToPath(import.meta.url)
     if (process.platform === 'win32') {
@@ -271,4 +252,64 @@ try {
 } catch (e) {
   console.error((e as Error).message)
   process.exit(1)
+}
+
+type Build = { version: string; commit: string; date: string }
+/** Actualiza la instalación global con la última versión compilada publicada en GitHub (sin usar git). */
+async function update() {
+  const read = (): Build | undefined => {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(HOME, 'dist', 'build.json'), 'utf8'))
+    } catch {
+      return undefined
+    }
+  }
+  const local = read()
+  if (fs.existsSync(path.join(HOME, '.git')) || !local) {
+    console.log(`Estás usando una copia de desarrollo de Necodemicon (${HOME}).`)
+    console.log(`Para la versión publicada, instálala con:\n  pnpm add -g ${SOURCE}\n(o npm install -g ${SOURCE}); después «neco update» la mantendrá al día.`)
+    process.exit(1)
+  }
+  process.stdout.write(`Necodemicon ${local.version} (${local.commit.slice(0, 7)}) · buscando novedades… `)
+  let remote: Build
+  try {
+    const r = await fetch(`https://raw.githubusercontent.com/${REPO}/${CHANNEL}/dist/build.json?t=${Date.now()}`, { signal: AbortSignal.timeout(15_000) })
+    if (r.status === 404) {
+      console.error(`\nTodavía no hay ninguna versión publicada en la rama «${CHANNEL}» de ${REPO}.`)
+      process.exit(1)
+    }
+    if (!r.ok) throw new Error('HTTP ' + r.status)
+    remote = (await r.json()) as Build
+  } catch (e) {
+    console.error(`\nNo se pudo consultar GitHub (${(e as Error).message}). ¿Hay conexión a internet?`)
+    process.exit(1)
+  }
+  if (remote.commit === local.commit) {
+    console.log('ya tienes la última versión.')
+    return
+  }
+  console.log(`hay una versión nueva: ${remote.version} (${remote.commit.slice(0, 7)}, ${remote.date.slice(0, 10)}).`)
+  try {
+    const r = await fetch(`https://api.github.com/repos/${REPO}/compare/${local.commit}...${remote.commit}`, {
+      headers: { Accept: 'application/vnd.github+json' },
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (r.ok) {
+      const d = (await r.json()) as { commits?: { commit: { message: string } }[] }
+      const msgs = (d.commits ?? []).map((c) => c.commit.message.split('\n')[0]).reverse()
+      if (msgs.length) console.log(msgs.slice(0, 12).map((m) => '  · ' + m).join('\n') + (msgs.length > 12 ? `\n  … y ${msgs.length - 12} más` : ''))
+    }
+  } catch {}
+  if (flags.check) return
+  // Se reinstala con el mismo gestor con el que se instaló (pnpm guarda sus paquetes globales en una carpeta «pnpm»).
+  const pm = /[\\/](\.?pnpm)[\\/]/i.test(HOME) ? 'pnpm' : 'npm'
+  const args = pm === 'pnpm' ? ['add', '-g', SOURCE] : ['install', '-g', SOURCE]
+  console.log(`\n» ${pm} ${args.join(' ')}`)
+  const r = spawnSync(pm, args, { stdio: 'inherit', shell: process.platform === 'win32' })
+  if (r.status !== 0) {
+    console.error(`\nLa actualización ha fallado. Prueba a mano: ${pm} ${args.join(' ')}`)
+    process.exit(1)
+  }
+  const now = read()
+  console.log(`\nActualizado a ${now?.version ?? remote.version} (${(now?.commit ?? remote.commit).slice(0, 7)}). Si tienes el dashboard abierto, vuelve a lanzarlo.`)
 }

@@ -10,27 +10,25 @@ Gestor de proyectos estilo **Jira** que guarda todo en **archivos Markdown** den
 - **Issue completa**: descripción Markdown con checklist, subtareas, vínculos (bloquea, relacionada, duplica), adjuntos (imágenes, vídeo, audio, documentos; pegar, arrastrar o grabar notas de voz), comentarios, historial de cambios y commits de Git que la tocan.
 - **Búsqueda** con sintaxis tipo JQL (`assignee:me type:bug is:open due:<+7d`), vistas guardadas y paleta de comandos (`Ctrl K`).
 - **Configurable**: estados y flujo, tipos de issue (con iconos), prioridades, etiquetas, personas, campos personalizados y plantillas.
-- **Git integrado**: estado, commit, pull, push y sincronizar desde la barra lateral.
+- **Git integrado**: botón Sync en la cabecera (commit + pull + push de la rama actual) con aviso de novedades, cambio de rama, historial de commits del proyecto y de cada issue con sus diferencias.
+- **Fotos de perfil** para las personas del proyecto (se guardan en `avatars/`).
 - **En vivo**: si editas un archivo con otro editor o haces `git pull`, la interfaz se actualiza sola.
 - Tema claro y oscuro, atajos de teclado y diseño accesible.
 
-## Empezar
+## Instalar
 
-Necesitas [Node.js](https://nodejs.org) 20 o posterior y Git.
+Necesitas [Node.js](https://nodejs.org) 20 o posterior. Desde cualquier equipo:
 
 ```sh
-git clone <este repositorio> necodemicon
-cd necodemicon
-npm install
-npm run build
-npm link            # deja los comandos «neco» y «necodemicon» disponibles
+pnpm add -g github:Indenaiten/necodemicon#release
+# o: npm install -g github:Indenaiten/necodemicon#release
 ```
 
-En Windows también puedes ejecutar `install.ps1` (hace lo mismo y crea el comando `neco`):
+Si pnpm dice que no tiene carpeta global, ejecuta antes `pnpm setup` y abre una terminal nueva.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1
-```
+Para actualizar: `neco update` (`neco update --check` solo avisa). Descarga la última versión publicada; no usa Git.
+
+La rama `release` la genera automáticamente GitHub Actions (`.github/workflows/release.yml`) con cada push a `main`: contiene Necodemicon ya compilado.
 
 Después:
 
@@ -143,6 +141,13 @@ pnpm start
 
 `summon` crea la carpeta (o usa la actual con `neco summon .`, sin tocar lo que ya haya) con el proyecto, un `package.json` con el script `start` (`neco open`), `.gitignore` y un repositorio git. Necesita el comando `neco` global (`install.ps1`).
 
-## Actualizar Necodemicon
+## Desarrollar con una copia del repositorio
 
-Desde cualquier carpeta: `neco update` (descarga los cambios del repositorio de Necodemicon, instala dependencias y recompila). `neco update --check` solo avisa de si hay novedades.
+```sh
+git clone git@github.com:Indenaiten/necodemicon.git
+cd necodemicon
+pnpm install
+pnpm run install     # compila y crea el comando «neco» apuntando a esta copia
+```
+
+`neco uninstall` quita ese atajo (por ejemplo, antes de pasarte a la versión instalada con `pnpm add -g`).

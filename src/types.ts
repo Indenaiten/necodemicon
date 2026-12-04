@@ -20,7 +20,7 @@ export type IssueType = {
 }
 export type Priority = { id: string; name: string; color: string; icon: string }
 export type Label = { id: string; color: string }
-export type Member = { id: string; name: string; email?: string; color?: string }
+export type Member = { id: string; name: string; email?: string; color?: string; /** Archivo dentro de avatars/ */ avatar?: string }
 export type FieldDef = {
   id: string
   name: string

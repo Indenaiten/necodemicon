@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { HistoryValue } from '../issue'
+import { CommitList } from '../gitlog'
 import { I } from '../icons'
 import { fmtDate, relTime, useParam, useProject } from '../state'
 import { Avatar, Empty, MemberName, TypeIcon } from '../ui'
@@ -40,9 +41,36 @@ export function Activity() {
   const [list, setList] = useState<HistoryEntry[] | null>(null)
   const [, setSelected] = useParam('selected')
   const [who, setWho] = useState('')
+  const [tab, setTabParam] = useParam('tab')
+  const commits = tab === 'commits'
+  const tabs = (
+    <div className="seg" role="group" aria-label="Tipo de historial">
+      <button type="button" aria-pressed={!commits} onClick={() => setTabParam(null)}>
+        Actividad
+      </button>
+      <button type="button" aria-pressed={commits} onClick={() => setTabParam('commits')}>
+        <I.git size={14} /> Commits
+      </button>
+    </div>
+  )
   useEffect(() => {
     void api<HistoryEntry[]>('activity?limit=300').then(setList)
   }, [P.version])
+  if (commits)
+    return (
+      <div className="view activity-view">
+        <div className="view-head">
+          <div>
+            <h1>Commits</h1>
+            <p className="view-sub">
+              Historial de Git del proyecto{P.git?.branch ? ` en la rama ${P.git.branch}` : ''}. Pulsa un commit para ver sus cambios.
+            </p>
+          </div>
+          <div className="view-actions">{tabs}</div>
+        </div>
+        <CommitList />
+      </div>
+    )
   if (!list)
     return (
       <div className="view">
@@ -60,6 +88,7 @@ export function Activity() {
           <p className="view-sub">Todo lo que ha cambiado en el proyecto, de más reciente a más antiguo.</p>
         </div>
         <div className="view-actions">
+          {tabs}
           <label className="select-inline">
             <span>Persona</span>
             <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Filtrar por persona">

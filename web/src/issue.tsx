@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, attachmentUrl, upload } from './api'
+import { CommitList } from './gitlog'
 import { I } from './icons'
 import { fmtDate, fmtDateTime, relTime, today, useLookups, useProject, useRouter, useToast } from './state'
 import {
@@ -376,7 +377,7 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
               {detail && tab !== 'commits' && (
                 <Activity issue={issue} detail={detail} tab={tab} reload={load} onUpload={async (f) => mdFor(await uploadFiles(f))} confirm={confirm} />
               )}
-              {tab === 'commits' && <Commits id={issue.id} />}
+              {tab === 'commits' && <CommitList issue={issue.id} compact />}
             </section>
           </main>
 
@@ -1062,28 +1063,6 @@ function HistoryRow({ e }: { e: HistoryEntry }) {
         )}
       </div>
     </div>
-  )
-}
-
-function Commits({ id }: { id: string }) {
-  const [list, setList] = useState<{ hash: string; author: string; at: string; subject: string }[] | null>(null)
-  useEffect(() => {
-    void api<typeof list>(`issues/${id}/commits`).then(setList)
-  }, [id])
-  if (!list) return <div className="spinner small" />
-  if (!list.length) return <p className="muted">Ningún commit ha tocado esta issue todavía (o la carpeta no usa Git).</p>
-  return (
-    <ul className="commit-list">
-      {list.map((c) => (
-        <li key={c.hash}>
-          <span className="mono hash">{c.hash}</span> {c.subject}
-          <span className="muted small">
-            {' '}
-            · {c.author} · {relTime(c.at)}
-          </span>
-        </li>
-      ))}
-    </ul>
   )
 }
 

@@ -5,8 +5,8 @@ import { api } from './api'
 import { CreateIssue } from './create'
 import { I } from './icons'
 import { IssueView } from './issue'
-import { ProjectProvider, Router, Toasts, useLocalStorage, useLookups, useParam, useProject, useRouter, useToast } from './state'
-import { Avatar, Kbd, Modal, Progress, ToastRegion, TypeIcon } from './ui'
+import { ProjectProvider, relTime, Router, Toasts, useLocalStorage, useLookups, useParam, useProject, useRouter, useToast } from './state'
+import { Avatar, Kbd, Modal, Popover, Progress, ToastRegion, TypeIcon } from './ui'
 import { Activity } from './views/Activity'
 import { Backlog } from './views/Backlog'
 import { Board } from './views/Board'
@@ -283,6 +283,7 @@ function SyncButton() {
   }
   return (
     <div className={'sync' + (g.behind > 0 ? ' has-updates' : '')}>
+      {g.repo && g.branch && <BranchPicker current={g.branch} dirty={n > 0} />}
       <button type="button" className="btn sync-main" onClick={() => void click()} disabled={busy} title={tip}>
         <I.sync size={16} className={busy ? 'spin' : ''} />
         <span>{busy ? 'Sincronizando…' : 'Sync'}</span>
@@ -295,6 +296,79 @@ function SyncButton() {
         )}
       </button>
     </div>
+  )
+}
+
+function BranchPicker({ current, dirty }: { current: string; dirty: boolean }) {
+  const P = useProject()
+  const { toast } = useToast()
+  const [el, setEl] = useState<HTMLElement | null>(null)
+  const [list, setList] = useState<{ local: { name: string; at: string }[]; remote: { name: string; at: string }[] } | null>(null)
+  const [busy, setBusy] = useState('')
+  const [q, setQ] = useState('')
+  const open = (e: React.MouseEvent<HTMLElement>) => {
+    setEl(e.currentTarget)
+    setQ('')
+    void api<typeof list>('git/branches').then(setList)
+  }
+  const go = async (name: string) => {
+    setBusy(name)
+    try {
+      const r = await api<{ output: string }>('git', 'POST', { action: 'checkout', branch: name })
+      toast(r.output)
+      setEl(null)
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    } finally {
+      setBusy('')
+      void P.reloadGit()
+      void P.reload()
+    }
+  }
+  const match = (b: { name: string }) => !q || b.name.toLowerCase().includes(q.toLowerCase())
+  const row = (b: { name: string; at: string }, remote = false) => (
+    <button
+      key={b.name}
+      type="button"
+      role="menuitem"
+      className={'picker-item' + (b.name === current ? ' active' : '')}
+      disabled={!!busy || b.name === current}
+      onClick={() => void go(b.name)}
+    >
+      <I.git size={14} />
+      <span className="grow ellipsis mono">{remote ? b.name.replace(/^[^/]+\//, '') : b.name}</span>
+      {b.name === current ? <I.check size={14} /> : <span className="muted small">{busy === b.name ? '…' : relTime(b.at)}</span>}
+    </button>
+  )
+  return (
+    <>
+      <button type="button" className="btn sync-branch" onClick={open} title={'Rama actual: ' + current + '. Pulsa para cambiar.'}>
+        <I.git size={15} />
+        <span className="ellipsis mono">{current}</span>
+        <I.chevronDown size={14} />
+      </button>
+      {el && (
+        <Popover anchor={el} onClose={() => setEl(null)} width={300} align="end">
+          <div className="branch-pop" role="menu">
+            {!list ? (
+              <div className="spinner small" />
+            ) : (
+              <>
+                {list.local.length + list.remote.length > 7 && (
+                  <input autoFocus className="branch-search" placeholder="Buscar rama…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar rama" />
+                )}
+                {dirty && <p className="branch-warn small">Tienes cambios sin sincronizar: pulsa Sync antes de cambiar de rama.</p>}
+                <div className="branch-group">Locales</div>
+                {list.local.filter(match).map((b) => row(b))}
+                {list.remote.filter(match).length > 0 && <div className="branch-group">Solo en el remoto</div>}
+                {list.remote.filter(match).map((b) => row(b, true))}
+                {list.local.length + list.remote.length <= 1 && <p className="muted small branch-warn">No hay más ramas. Créalas con Git y aparecerán aquí.</p>}
+              </>
+            )}
+          </div>
+        </Popover>
+      )}
+    </>
   )
 }
 

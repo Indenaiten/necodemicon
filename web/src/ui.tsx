@@ -26,6 +26,19 @@ export function Avatar({ id, size = 24, title }: { id?: string; size?: number; t
       </span>
     )
   const m: Member = member.get(id) ?? { id, name: id }
+  if (m.avatar)
+    return (
+      <img
+        className="avatar avatar-img"
+        src={'/api/avatars/' + encodeURIComponent(m.avatar)}
+        alt={title ? m.name : ''}
+        title={title ? m.name : undefined}
+        width={size}
+        height={size}
+        loading="lazy"
+        draggable={false}
+      />
+    )
   return (
     <span
       className="avatar"

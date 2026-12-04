@@ -5,7 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fail, Problem } from './config.js'
 import { createDemo } from './demo.js'
-import { fileLog, gitAction, gitStatus } from './git.js'
+import { gitAction, gitBranches, gitLog, gitShow, gitStatus } from './git.js'
 import { stats } from './stats.js'
 import { initProject, isProject, mimeOf, Project, whoami } from './store.js'
 
@@ -174,7 +174,13 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
             if (d && m === 'PATCH') return send(200, p.editComment(b, d, (await body()).body))
             if (d && m === 'DELETE') return send(200, p.deleteComment(b, d))
           }
-          if (b && c === 'commits' && m === 'GET') return send(200, await fileLog(p.root, p.issue(b).file))
+          if (b && c === 'commits' && m === 'GET') {
+            const i = p.issue(b)
+            const rel = (f: string) => path.relative(p.root, f).split(path.sep).join('/')
+            const paths = [rel(i.file), 'issues/' + i.id + '/']
+            if (d) return send(200, await gitShow(p.root, d, paths))
+            return send(200, await gitLog(p.root, { paths, limit: 100 }))
+          }
           if (b && c === 'attachments' && d) {
             if (m === 'GET' || m === 'HEAD') {
               const file = p.attachmentPath(b, d)
@@ -251,11 +257,40 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
         if (a === 'activity' && m === 'GET') return send(200, p.activity(Number(url.searchParams.get('limit')) || 200))
         if (a === 'stats' && m === 'GET') return send(200, stats(p, url.searchParams.get('sprint') ?? undefined))
         if (a === 'git') {
-          if (m === 'GET') return send(200, await gitStatus(p.root))
-          if (m === 'POST') {
-            const { action, message, remote } = await body()
-            return send(200, await gitAction(p.root, action, { message, remote }))
+          if (b === 'branches' && m === 'GET') return send(200, await gitBranches(p.root))
+          if (b === 'log' && !c && m === 'GET')
+            return send(200, await gitLog(p.root, { limit: Number(url.searchParams.get('limit')) || 50, skip: Number(url.searchParams.get('skip')) || 0 }))
+          if (b === 'log' && c && m === 'GET') return send(200, await gitShow(p.root, c))
+          if (!b && m === 'GET') return send(200, await gitStatus(p.root))
+          if (!b && m === 'POST') {
+            const { action, message, remote, branch } = await body()
+            return send(200, await gitAction(p.root, action, { message, remote, branch }))
           }
+        }
+        if (a === 'avatars') {
+          if (b && (m === 'GET' || m === 'HEAD')) {
+            const file = p.avatarPath(b)
+            res.writeHead(200, {
+              'Content-Type': mimeOf(file),
+              'Content-Length': fs.statSync(file).size,
+              'Cache-Control': 'public, max-age=31536000, immutable',
+              'X-Content-Type-Options': 'nosniff',
+              'Content-Security-Policy': "default-src 'none'; sandbox",
+            })
+            if (m === 'HEAD') return res.end()
+            return fs.createReadStream(file).pipe(res)
+          }
+          if (b && m === 'PUT') {
+            const chunks: Buffer[] = []
+            let size = 0
+            for await (const ch of req) {
+              size += (ch as Buffer).length
+              if (size > 2 * 1024 * 1024) fail(413, 'La imagen supera 2 MB.')
+              chunks.push(ch as Buffer)
+            }
+            return send(200, p.setAvatar(b, Buffer.concat(chunks)))
+          }
+          if (b && m === 'DELETE') return send(200, p.setAvatar(b, null))
         }
         return fail(404, 'Ruta desconocida.')
       }

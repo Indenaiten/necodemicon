@@ -35,5 +35,10 @@
     "react-dom": "^19.1.0",
     "typescript": "^5.9.2",
     "vite": "^7.1.0"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Indenaiten/necodemicon.git"
+  },
+  "homepage": "https://github.com/Indenaiten/necodemicon"
 }

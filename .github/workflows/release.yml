@@ -1,0 +1,37 @@
+# Compila Necodemicon en cada push a main y publica el resultado en la rama «release».
+# Instalación: pnpm add -g github:Indenaiten/necodemicon#release   ·   Actualización: neco update
+name: release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: true
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+        env:
+          NECO_SKIP_INSTALL: '1'
+      - run: npm run build
+      - run: node --test tests/store.test.mjs
+      - run: node scripts/release.mjs ../out
+      - name: Publicar en la rama release
+        working-directory: ../out
+        run: |
+          git init -q -b release
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "release ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" release
