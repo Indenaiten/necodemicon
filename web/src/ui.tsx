@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
@@ -429,6 +429,19 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
 const ISSUE_REF = /(^|[\s(])([A-Z][A-Z0-9]{0,9}-\d+)\b/g
 
 /** Convierte rutas relativas de adjuntos (LUDO-3/attachments/x.png) en URLs del servidor. */
+/** URL real de un enlace del Markdown (los adjuntos se guardan con rutas relativas a la carpeta de issues). */
+export function resolveUrl(url: string) {
+  let u = url
+  try {
+    u = decodeURI(url)
+  } catch {}
+  const a = /^(?:\.\/)?(?:issues\/)?([A-Z][A-Z0-9]*-\d+)\/attachments\/(.+)$/.exec(u)
+  return a ? `/api/issues/${encodeURIComponent(a[1])}/attachments/${encodeURIComponent(a[2])}` : url
+}
+const RichEditor = lazy(() => import('./editor/RichEditor'))
+const FileLibrary = lazy(() => import('./views/Files').then((m) => ({ default: m.FileLibraryPicker })))
+type EditorMode = 'visual' | 'markdown' | 'preview'
+
 function rewriteSrc(html: string) {
   return html.replace(/(src|href)="([^"]+)"/g, (m, attr, url: string) => {
     const a = /^(?:\.\/)?(?:issues\/)?([A-Z][A-Z0-9]*-\d+)\/attachments\/(.+)$/.exec(decodeURI(url))
@@ -440,7 +453,7 @@ export function Markdown({ text, onToggleTask, empty }: { text: string; onToggle
   const { byId } = useProject()
   const html = useMemo(() => {
     const raw = marked.parse(text ?? '', { async: false }) as string
-    const clean = DOMPurify.sanitize(rewriteSrc(raw), { ADD_ATTR: ['target'] })
+    const clean = DOMPurify.sanitize(embedMedia(rewriteSrc(raw)), { ADD_ATTR: ['target', 'controls', 'preload'], ADD_TAGS: ['video', 'audio'] })
     // Enlaza referencias a issues (LUDO-12) fuera de etiquetas y código.
     return clean.replace(/(<code[\s\S]*?<\/code>|<a [\s\S]*?<\/a>|<[^>]+>)|([^<]+)/g, (m, tag, txt) =>
       tag
@@ -479,6 +492,14 @@ export function Markdown({ text, onToggleTask, empty }: { text: string; onToggle
   )
 }
 
+/** ![nombre](vídeo.mp4) se ve como vídeo y ![nombre](audio.mp3) como audio; los adjuntos enlazados, como ficha de archivo. */
+function embedMedia(html: string) {
+  return html
+    .replace(/<img ([^>]*?)src="([^"]+\.(mp4|webm|mov|m4v|ogv))"([^>]*)>/gi, '<video src="$2" controls preload="metadata" class="md-video"></video>')
+    .replace(/<img ([^>]*?)src="([^"]+\.(mp3|wav|ogg|oga|m4a|aac|flac|opus|weba))"([^>]*)>/gi, '<audio src="$2" controls preload="metadata" class="md-audio"></audio>')
+    .replace(/<a href="(\/api\/issues\/[^"]+\/attachments\/[^"]+)"/g, '<a href="$1" class="md-file" target="_blank"')
+}
+
 /** Cambia la casilla n-ésima de la lista de tareas en el texto Markdown. */
 export function toggleTask(text: string, index: number, checked: boolean) {
   let n = -1
@@ -507,15 +528,43 @@ export function MarkdownEditor({
   saveLabel?: string
 }) {
   const ref = useRef<HTMLTextAreaElement>(null)
-  const [preview, setPreview] = useState(false)
+  const [mode, setModeState] = useState<EditorMode>(() => {
+    try {
+      const m = localStorage.getItem('neco-editor-mode')
+      return m === 'markdown' || m === 'visual' ? m : 'visual'
+    } catch {
+      return 'visual'
+    }
+  })
+  const setMode = (m: EditorMode) => {
+    setModeState(m)
+    if (m !== 'preview')
+      try {
+        localStorage.setItem('neco-editor-mode', m)
+      } catch {}
+  }
+  const preview = mode === 'preview'
   const [drag, setDrag] = useState(false)
+  const [library, setLibrary] = useState<((md: string | undefined) => void) | null>(null)
   const { toast } = useToast()
+  const P = useProject()
+  const pickFile = () => new Promise<string | undefined>((resolve) => setLibrary(() => resolve))
+  const hooks = useMemo(
+    () => ({
+      onUpload: onUpload && (async (f: File[]) => (await onUpload(f).catch((e) => (toast((e as Error).message, 'error'), []))) as string[]),
+      pickFile,
+      people: P.config.members,
+      issues: () => P.issues,
+      resolve: resolveUrl,
+    }),
+    [onUpload, P.config.members, P.issues], // eslint-disable-line react-hooks/exhaustive-deps
+  )
   useLayoutEffect(() => {
     const t = ref.current
     if (!t) return
     t.style.height = 'auto'
     t.style.height = Math.min(640, t.scrollHeight + 2) + 'px'
-  }, [value, preview])
+  }, [value, mode])
   const wrap = (before: string, after = before, placeholderText = '') => {
     const t = ref.current!
     const { selectionStart: s, selectionEnd: e } = t
@@ -564,34 +613,50 @@ export function MarkdownEditor({
   ]
   return (
     <div
-      className={'md-editor' + (drag ? ' drag' : '')}
+      className={'md-editor mode-' + mode + (drag ? ' drag' : '')}
       onDragOver={(e) => {
-        if (onUpload && e.dataTransfer.types.includes('Files')) (e.preventDefault(), setDrag(true))
+        if (mode !== 'visual' && onUpload && e.dataTransfer.types.includes('Files')) (e.preventDefault(), setDrag(true))
       }}
       onDragLeave={() => setDrag(false)}
       onDrop={(e) => {
-        if (!onUpload || !e.dataTransfer.files.length) return
+        if (mode === 'visual' || !onUpload || !e.dataTransfer.files.length) return
         e.preventDefault()
         setDrag(false)
         void doUpload([...e.dataTransfer.files])
       }}
     >
       <div className="md-toolbar">
-        <div className="seg">
-          <button type="button" aria-pressed={!preview} onClick={() => setPreview(false)}>
-            Escribir
+        <div className="seg" role="group" aria-label="Modo del editor">
+          <button type="button" aria-pressed={mode === 'visual'} onClick={() => setMode('visual')} title="Editor visual: «/» para insertar bloques">
+            Visual
           </button>
-          <button type="button" aria-pressed={preview} onClick={() => setPreview(true)}>
+          <button type="button" aria-pressed={mode === 'markdown'} onClick={() => setMode('markdown')} title="Escribir el Markdown directamente">
+            Markdown
+          </button>
+          <button type="button" aria-pressed={preview} onClick={() => setMode('preview')}>
             Vista previa
           </button>
         </div>
-        {!preview && (
+        {mode === 'visual' && (
+          <div className="md-tools">
+            <span className="muted small md-hint">
+              <Kbd>/</Kbd> bloques · <Kbd>@</Kbd> personas · <Kbd>#</Kbd> issues
+            </span>
+            <button type="button" title="Insertar de la biblioteca de archivos" aria-label="Biblioteca de archivos" onClick={() => void pickFile().then((md) => md && onChange(value + (value.endsWith('\n') || !value ? '' : '\n\n') + md))}>
+              <I.folderOpen size={15} />
+            </button>
+          </div>
+        )}
+        {mode === 'markdown' && (
           <div className="md-tools">
             {tools.map(([t, icon, fn]) => (
               <button key={t} type="button" title={t} aria-label={t} onClick={fn}>
                 {icon}
               </button>
             ))}
+            <button type="button" title="Insertar de la biblioteca de archivos" aria-label="Biblioteca de archivos" onClick={() => void pickFile().then((md) => md && insert(md))}>
+              <I.folderOpen size={15} />
+            </button>
             {onUpload && (
               <label className="md-attach" title="Adjuntar archivo (o arrastra / pega)">
                 <I.paperclip size={15} />
@@ -601,7 +666,11 @@ export function MarkdownEditor({
           </div>
         )}
       </div>
-      {preview ? (
+      {mode === 'visual' ? (
+        <Suspense fallback={<div className="ed-loading" style={{ minHeight: minRows * 22 }} />}>
+          <RichEditor value={value} onChange={onChange} onSave={onSave} onCancel={onCancel} placeholder={placeholder} autoFocus={autoFocus} hooks={hooks} minHeight={minRows * 22} />
+        </Suspense>
+      ) : preview ? (
         <div className="md-preview">
           <Markdown text={value} empty={<p className="muted">Nada que previsualizar.</p>} />
         </div>
@@ -646,9 +715,17 @@ export function MarkdownEditor({
           }}
         />
       )}
+      {library && (
+        <Suspense fallback={null}>
+          <FileLibrary
+            onClose={() => (library(undefined), setLibrary(null))}
+            onPick={(md) => (library(md), setLibrary(null))}
+          />
+        </Suspense>
+      )}
       {(onSave || onCancel) && (
         <div className="md-actions">
-          <span className="muted small">Markdown · Ctrl+Enter para guardar{onUpload ? ' · pega o arrastra archivos' : ''}</span>
+          <span className="muted small">Ctrl+Enter para guardar{onUpload ? ' · pega o arrastra archivos' : ''}</span>
           {onCancel && (
             <button type="button" className="btn btn-ghost" onClick={onCancel}>
               Cancelar

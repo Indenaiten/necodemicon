@@ -751,6 +751,39 @@ export class Project {
     this.touch(id)
     return this.attachments(id).find((a) => a.name === name)!
   }
+  /** Todos los adjuntos del proyecto (biblioteca de archivos), los más recientes primero. */
+  library(o: { kind?: string; q?: string; limit?: number; offset?: number } = {}) {
+    const root = this.p('issues')
+    const out: (Attachment & { issue: string })[] = []
+    let dirs: fs.Dirent[] = []
+    try {
+      dirs = fs.readdirSync(root, { withFileTypes: true })
+    } catch {}
+    const q = o.q?.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    for (const d of dirs) {
+      if (!d.isDirectory() || !/^[A-Z][A-Z0-9]*-\d+$/.test(d.name)) continue
+      const dir = path.join(root, d.name, 'attachments')
+      let files: string[] = []
+      try {
+        files = fs.readdirSync(dir)
+      } catch {
+        continue
+      }
+      for (const name of files) {
+        if (name.startsWith('.')) continue
+        const type = mimeOf(name)
+        const kind = kindOf(type)
+        if (o.kind && o.kind !== 'all' && (o.kind === 'doc' ? kind !== 'pdf' && kind !== 'file' : kind !== o.kind)) continue
+        if (q && !(d.name + ' ' + name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(q)) continue
+        const st = fs.statSync(path.join(dir, name), { throwIfNoEntry: false })
+        if (st) out.push({ issue: d.name, name, size: st.size, type, kind, modified: st.mtime.toISOString() })
+      }
+    }
+    out.sort((a, b) => b.modified.localeCompare(a.modified))
+    const offset = Math.max(0, o.offset ?? 0)
+    const limit = Math.min(Math.max(o.limit ?? 200, 1), 1000)
+    return { total: out.length, size: out.reduce((n, f) => n + f.size, 0), files: out.slice(offset, offset + limit) }
+  }
   deleteAttachment(id: string, name: string) {
     fs.rmSync(this.attachmentPath(id, name))
     this.log(path.join(this.issueDir(id), 'history.jsonl'), [{ at: now(), by: this.me(), field: 'attachment', from: name }])

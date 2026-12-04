@@ -312,6 +312,16 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
           }
         }
         if (a === 'assets' && b && (m === 'GET' || m === 'HEAD')) return sendImage(p.assetPath(b))
+        if (a === 'files' && m === 'GET')
+          return send(
+            200,
+            p.library({
+              kind: url.searchParams.get('kind') ?? undefined,
+              q: url.searchParams.get('q') ?? undefined,
+              limit: Number(url.searchParams.get('limit')) || undefined,
+              offset: Number(url.searchParams.get('offset')) || undefined,
+            }),
+          )
         if (a === 'appearance' && (b === 'icon' || b === 'cover')) {
           if (m === 'PUT') return send(200, p.setAppearanceImage(b, await raw(4 * 1024 * 1024)))
           if (m === 'DELETE') return send(200, p.setAppearanceImage(b, null))

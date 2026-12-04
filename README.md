@@ -8,6 +8,8 @@ Gestor de proyectos estilo **Jira** que guarda todo en **archivos Markdown** den
 - **Roadmap** de épicas con barras que se arrastran para cambiar fechas.
 - **Informes**: burndown, velocidad, flujo acumulado, creadas/resueltas, tiempos de ciclo y entrega, distribuciones.
 - **Issue completa**: descripción Markdown con checklist, subtareas, vínculos (bloquea, relacionada, duplica), adjuntos (imágenes, vídeo, audio, documentos; pegar, arrastrar o grabar notas de voz), comentarios, historial de cambios y commits de Git que la tocan.
+- **Editor estilo Notion**: modo visual con «/» para insertar bloques (títulos, tareas, tablas, citas, avisos, código, imágenes, vídeos, archivos…), «@» para mencionar y «#» para enlazar issues, barra flotante de formato y pegar o arrastrar archivos; o modo Markdown para escribir el texto tal cual. El .md sigue siendo la fuente de verdad.
+- **Archivos**: biblioteca con todas las imágenes, vídeos, audios y documentos del proyecto, con búsqueda, visor, descarga y borrado, y para insertarlos en cualquier texto.
 - **Búsqueda** con sintaxis tipo JQL (`assignee:me type:bug is:open due:<+7d`), vistas guardadas y paleta de comandos (`Ctrl K`).
 - **Configurable**: estados y flujo, tipos de issue (con iconos), prioridades, etiquetas, personas, campos personalizados y plantillas.
 - **Git integrado**: botón Sync en la cabecera (commit + pull + push de la rama actual) con aviso de novedades, cambio de rama, historial de commits del proyecto y de cada issue con sus diferencias.

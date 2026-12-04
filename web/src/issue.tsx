@@ -3,6 +3,7 @@ import { api, attachmentUrl, upload } from './api'
 import { rankBetween } from './card'
 import { beginDrag, indexAt } from './dnd'
 import { CommitList } from './gitlog'
+import { fileMarkdown } from './views/Files'
 import { I } from './icons'
 import { fmtDate, fmtDateTime, relTime, today, useLookups, useProject, useRouter, useToast } from './state'
 import {
@@ -111,10 +112,13 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
     return names
   }
   const mdFor = (names: string[]) =>
-    names.map((n) => {
-      const url = issue!.id + '/attachments/' + encodeURIComponent(n).replace(/%2F/g, '/')
-      return /\.(png|jpe?g|gif|webp|avif|svg)$/i.test(n) ? `![${n}](${url})` : `[${n}](${url})`
-    })
+    names.map((n) =>
+      fileMarkdown({
+        issue: issue!.id,
+        name: n,
+        kind: /\.(png|jpe?g|gif|webp|avif|svg)$/i.test(n) ? 'image' : /\.(mp4|webm|mov|m4v|ogv)$/i.test(n) ? 'video' : /\.(mp3|wav|ogg|oga|m4a|aac|flac|opus|weba)$/i.test(n) ? 'audio' : 'file',
+      }),
+    )
 
   if (error)
     return (

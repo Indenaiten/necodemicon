@@ -9,6 +9,7 @@ import { IssueView } from './issue'
 import { ProjectProvider, relTime, Router, Toasts, useLocalStorage, useLookups, useParam, useProject, useRouter, useToast } from './state'
 import { Avatar, Kbd, Modal, Popover, Progress, ToastRegion, TypeIcon } from './ui'
 import { Activity } from './views/Activity'
+import { Files } from './views/Files'
 import { Backlog } from './views/Backlog'
 import { Board } from './views/Board'
 import { Issues } from './views/Issues'
@@ -29,6 +30,7 @@ const NAV = [
   ['/issues', 'Issues', I.list, 'i'],
   ['/roadmap', 'Roadmap', I.roadmap, 'r'],
   ['/reports', 'Informes', I.chart, 'm'],
+  ['/files', 'Archivos', I.paperclip, 'f'],
   ['/activity', 'Actividad', I.activity, 'a'],
 ] as const
 
@@ -131,6 +133,8 @@ function Shell() {
         return <Reports />
       case '/activity':
         return <Activity />
+      case '/files':
+        return <Files />
       case '/projects':
         return <Launcher embedded />
       default:
@@ -482,6 +486,7 @@ function Shortcuts({ onClose }: { onClose: () => void }) {
     ['G I', 'Ir a la lista de issues'],
     ['G R', 'Ir al roadmap'],
     ['G M', 'Ir a informes'],
+    ['G F', 'Ir a archivos'],
     ['G A', 'Ir a actividad'],
     ['G S', 'Ir a ajustes'],
     ['Esc', 'Cerrar el panel o el diálogo'],
