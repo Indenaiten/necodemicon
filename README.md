@@ -103,6 +103,15 @@ Puedes editar los archivos a mano: los campos que no conoce la aplicación se co
 | Puntos | `points:>=5` |
 | Negación | `-label:mobile` |
 
+## Repositorios privados
+
+Si el remoto pide autenticación, Necodemicon la pide **una sola vez** (como IntelliJ) y la recuerda:
+
+- En la web, al pulsar **Sync** aparece un diálogo para el token HTTPS (GitHub, GitLab…) o la contraseña de tu clave SSH; el botón muestra un candado si el remoto ya ha rechazado el acceso. También en Ajustes → Git y GitHub → «Acceso al remoto» (probar, cambiar u olvidar).
+- En la terminal, `neco sync` lo pregunta si hace falta, o `neco auth --token`, `neco auth --passphrase [--key ~/.ssh/id_ed25519]`, `neco auth --check`, `neco auth --forget`.
+
+Antes de guardarlo se comprueba contra el remoto. Se guarda cifrado (AES-256-GCM) en `.neco/credentials.json`, que está en `.gitignore`, con una clave propia de tu usuario y tu equipo (`~/.necodemicon/secret.key`): nunca se sube al repositorio y copiar la carpeta a otro equipo no copia el acceso. Git lo recibe por `GIT_ASKPASS`/`SSH_ASKPASS`, sin escribirlo en la URL ni en la configuración. Si no guardas nada, se usan las credenciales de Git del sistema (agente SSH, gestor de credenciales…).
+
 ## Rendimiento
 
 Con Node 22.5 o posterior, Necodemicon mantiene un índice SQLite con búsqueda de texto completo en `.neco/index.sqlite`. Es local de cada equipo: se añade solo a `.gitignore`, se puede borrar cuando quieras y se reconstruye a partir de los `.md`, que siguen siendo la única fuente de verdad. Se actualiza solo con lo que cambia (al guardar, al editar a mano o tras un `git pull`).

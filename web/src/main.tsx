@@ -1,3 +1,4 @@
+import { authNeedOf, GitAuthDialog, type AuthNeed } from './gitauth'
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './app.css'
@@ -275,6 +276,8 @@ function SyncButton() {
   const P = useProject()
   const { toast } = useToast()
   const [busy, setBusy] = useState(false)
+  const [need, setNeed] = useState<AuthNeed | null>(null)
+  const [locked, setLocked] = useState(false)
   const g = P.git
   const hasRemote = !!g?.remote
   // Novedades del remoto: un `git fetch` ligero (solo con la pestaña visible, al volver a ella y cada 5 min).
@@ -286,8 +289,8 @@ function SyncButton() {
       if (document.visibilityState !== 'visible' || Date.now() - last.current < min) return
       last.current = Date.now()
       api('git', 'POST', { action: 'fetch' })
-        .then(() => reloadGit())
-        .catch(() => {})
+        .then(() => (setLocked(false), reloadGit()))
+        .catch((e) => authNeedOf(e) && setLocked(true))
     }
     tick()
     const t = setInterval(() => tick(240_000), 300_000)
@@ -307,14 +310,17 @@ function SyncButton() {
     .join(' · ')
   const tip = !g.repo
     ? 'Esta carpeta no es un repositorio Git: pulsa para crearlo'
-    : `Sincronizar la rama «${g.branch}» (commit + pull + push)\n${detail || 'Todo sincronizado'}${g.remote ? '' : '\nSin remoto «origin»: solo se guardará en local'}`
+    : `Sincronizar la rama «${g.branch}» (commit + pull + push)\n${detail || 'Todo sincronizado'}${g.remote ? '' : '\nSin remoto «origin»: solo se guardará en local'}${locked ? '\nEl remoto pide acceso: pulsa para introducirlo' : ''}`
   const click = async () => {
     setBusy(true)
     try {
       const r = await api<{ output: string }>('git', 'POST', { action: g.repo ? 'sync' : 'init' })
+      setLocked(false)
       toast(r.output || 'Hecho.')
     } catch (e) {
-      toast((e as Error).message, 'error')
+      const n = authNeedOf(e)
+      if (n) setNeed(n)
+      else toast((e as Error).message, 'error')
     } finally {
       setBusy(false)
       last.current = Date.now()
@@ -325,9 +331,20 @@ function SyncButton() {
   return (
     <div className={'sync' + (g.behind > 0 ? ' has-updates' : '')}>
       {g.repo && g.branch && <BranchPicker current={g.branch} dirty={n > 0} />}
+      {need && (
+        <GitAuthDialog
+          need={need}
+          onClose={() => setNeed(null)}
+          onSaved={() => {
+            setNeed(null)
+            void click()
+          }}
+        />
+      )}
       <button type="button" className="btn sync-main" onClick={() => void click()} disabled={busy} title={tip}>
         <I.sync size={16} className={busy ? 'spin' : ''} />
         <span>{busy ? 'Sincronizando…' : 'Sync'}</span>
+        {locked && !busy && <I.lock size={13} className="sync-locked" aria-label="El remoto pide acceso" />}
         {pending && (
           <span className="git-badge">
             {n > 0 && <span>●{n}</span>}

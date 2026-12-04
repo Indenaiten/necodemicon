@@ -5,7 +5,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fail, Problem } from './config.js'
 import { createDemo } from './demo.js'
-import { gitAction, gitBranches, gitLog, gitShow, gitStatus } from './git.js'
+import { gitAction, gitBranches, gitCheckAccess, gitLog, gitShow, gitStatus } from './git.js'
+import { credentialsInfo, forgetCredentials, loadCredentials, saveCredentials, type Credentials } from './credentials.js'
 import { hubSettings, pin, projectAsset, register, registry, saveHubSettings, scan, summaries, unregister } from './registry.js'
 import { mcpConfig, skillMarkdown, skillZip } from './skill.js'
 import { stats } from './stats.js'
@@ -365,6 +366,37 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
         if (a === 'stats' && m === 'GET') return send(200, stats(p, url.searchParams.get('sprint') ?? undefined))
         if (a === 'git') {
           if (b === 'branches' && m === 'GET') return send(200, await gitBranches(p.root))
+          // Credenciales guardadas (cifradas en .neco/, fuera del repositorio)
+          if (b === 'auth' && m === 'GET') return send(200, credentialsInfo(p.root))
+          if (b === 'auth' && m === 'DELETE') {
+            const k = url.searchParams.get('kind')
+            return send(200, forgetCredentials(p.root, k === 'https' || k === 'ssh' ? k : undefined))
+          }
+          if (b === 'auth' && m === 'PUT') {
+            const x = (await body()) as Credentials & { check?: boolean }
+            const patch: Credentials = {}
+            if (x.https) {
+              const username = String(x.https.username ?? '').trim()
+              const token = String(x.https.token ?? '')
+              if (!token) fail(400, 'Falta el token o la contraseña.')
+              patch.https = { username: username || 'git', token }
+            }
+            if (x.ssh) patch.ssh = { passphrase: x.ssh.passphrase ? String(x.ssh.passphrase) : undefined, key: x.ssh.key ? String(x.ssh.key).trim() : undefined }
+            if (patch.ssh?.key && !fs.existsSync(patch.ssh.key)) fail(400, 'No encuentro la clave ' + patch.ssh.key + '.')
+            const before = loadCredentials(p.root)
+            const info = saveCredentials(p.root, patch)
+            if (x.check) {
+              try {
+                await gitCheckAccess(p.root)
+              } catch (e) {
+                // Como IntelliJ: lo que no funciona no se guarda.
+                forgetCredentials(p.root)
+                if (before) saveCredentials(p.root, before)
+                throw e
+              }
+            }
+            return send(200, info)
+          }
           if (b === 'log' && !c && m === 'GET')
             return send(200, await gitLog(p.root, { limit: Number(url.searchParams.get('limit')) || 50, skip: Number(url.searchParams.get('skip')) || 0 }))
           if (b === 'log' && c && m === 'GET') return send(200, await gitShow(p.root, c))
@@ -448,7 +480,7 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
     } catch (e) {
       const status = e instanceof Problem ? e.status : 500
       if (status === 500) console.error(e)
-      if (!res.headersSent) send(status, { error: (e as Error).message })
+      if (!res.headersSent) send(status, { ...(e instanceof Problem ? e.extra : {}), error: (e as Error).message })
       else res.end()
     }
   })

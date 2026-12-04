@@ -6,7 +6,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createDemo } from './demo.js'
-import { gitAction, gitLog, gitStatus } from './git.js'
+import { gitAction, gitCheckAccess, gitLog, gitStatus } from './git.js'
+import { credentialsInfo, forgetCredentials, loadCredentials, saveCredentials, type Credentials } from './credentials.js'
 import { serveMcp } from './mcp.js'
 import { mcpConfig, skillMarkdown, skillZip } from './skill.js'
 import * as R from './resolve.js'
@@ -37,7 +38,7 @@ const SOURCE = `github:${REPO}#${CHANNEL}`
 /** Letras cortas → nombre largo. */
 const SHORT: Record<string, string> = { t: 'type', p: 'priority', a: 'assignee', s: 'sprint', l: 'labels', m: 'message', e: 'edit', n: 'limit', h: 'help', v: 'version' }
 /** Opciones que nunca llevan valor. */
-const BOOL = new Set(['open', 'no-open', 'json', 'edit', 'help', 'version', 'check', 'all', 'mine', 'force', 'yes', 'config', 'print'])
+const BOOL = new Set(['open', 'no-open', 'json', 'edit', 'help', 'version', 'check', 'all', 'mine', 'force', 'yes', 'config', 'print', 'forget'])
 const flags: Record<string, string | boolean> = {}
 const args: string[] = []
 {
@@ -77,6 +78,57 @@ const die = (msg: string): never => {
   process.exit(1)
 }
 const ok = (msg: string) => console.log(c.green('✔ ') + msg)
+/** Pregunta en la terminal; con `hidden` no muestra lo que se escribe (contraseñas, tokens). */
+async function ask(q: string, hidden = false): Promise<string> {
+  if (!process.stdin.isTTY) die('Hace falta una terminal interactiva para pedir credenciales. Usa neco auth con --token o --passphrase.')
+  const rl = (await import('node:readline')).createInterface({ input: process.stdin, output: process.stdout, terminal: true })
+  if (hidden) {
+    const out = rl as unknown as { _writeToOutput: (s: string) => void; output: NodeJS.WriteStream }
+    out._writeToOutput = (s: string) => {
+      if (s.includes(q)) out.output.write(s)
+      else if (s === '\r\n' || s === '\n') out.output.write(s)
+    }
+  }
+  const a = await new Promise<string>((r) => rl.question(q, r))
+  rl.close()
+  if (hidden) process.stdout.write('\n')
+  return a
+}
+/** Pide el acceso que falta (token HTTPS o contraseña de la clave SSH), lo prueba y lo guarda. */
+async function askCredentials(root: string, need: { auth: 'https' | 'ssh'; host?: string }) {
+  console.log(c.yellow(`\n${need.host ?? 'El remoto'} pide autenticación.`) + c.dim(' Se guardará cifrado en .neco/ de este equipo (nunca se sube).'))
+  const before = loadCredentials(root)
+  let patch: Credentials
+  if (need.auth === 'https') {
+    const username = (await ask(`Usuario${before?.https ? c.dim(` (${before.https.username})`) : ''}: `)).trim() || before?.https?.username || 'git'
+    const token = await ask('Token de acceso: ', true)
+    if (!token) die('Cancelado.')
+    patch = { https: { username, token } }
+  } else {
+    const passphrase = await ask('Contraseña de la clave SSH: ', true)
+    patch = { ssh: { ...before?.ssh, passphrase: passphrase || undefined } }
+  }
+  saveCredentials(root, patch)
+  try {
+    await gitCheckAccess(root)
+  } catch (e) {
+    forgetCredentials(root)
+    if (before) saveCredentials(root, before)
+    die('No ha funcionado: ' + (e as Error).message)
+  }
+  ok('Acceso guardado.')
+}
+/** Ejecuta una acción de Git y, si falla por autenticación, pide el acceso una vez y reintenta. */
+async function withAuth<T>(root: string, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn()
+  } catch (e) {
+    const x = e as { status?: number; extra?: { auth?: 'https' | 'ssh'; host?: string } }
+    if (x.status !== 401 || !x.extra?.auth || !process.stdin.isTTY) throw e
+    await askCredentials(root, { auth: x.extra.auth, host: x.extra.host })
+    return fn()
+  }
+}
 const ago = (iso?: string) => {
   if (!iso) return ''
   const d = (Date.now() - new Date(iso).getTime()) / 1000
@@ -577,8 +629,56 @@ const commands: Record<string, Cmd> = {
     run: async () => {
       const p = project()
       const g = await gitStatus(p.root)
-      const r = await gitAction(p.root, g.repo ? 'sync' : 'init', { message: flag('message') })
+      const r = await withAuth(p.root, () => gitAction(p.root, g.repo ? 'sync' : 'init', { message: flag('message') }))
       ok(r.output || 'Hecho.')
+    },
+  },
+  auth: {
+    group: 'Git',
+    usage: 'neco auth [--token [TOKEN] --user U | --passphrase [P] | --key RUTA | --check | --forget]',
+    help: 'Acceso al remoto si es privado: token HTTPS o contraseña de la clave SSH. Se pide una vez y se guarda cifrado en .neco/ (nunca se sube). Sin opciones, muestra lo guardado.',
+    run: async () => {
+      const p = project()
+      const g = await gitStatus(p.root)
+      if (flags.forget) {
+        forgetCredentials(p.root)
+        return ok('Credenciales olvidadas.')
+      }
+      const tokenFlag = flags.token
+      const passFlag = flags.passphrase
+      if (tokenFlag !== undefined || passFlag !== undefined || flags.key !== undefined) {
+        const patch: Credentials = {}
+        if (tokenFlag !== undefined) {
+          const token = typeof tokenFlag === 'string' ? tokenFlag : await ask('Token de acceso: ', true)
+          const username = flag('user') ?? loadCredentials(p.root)?.https?.username ?? ((await ask('Usuario: ')).trim() || 'git')
+          patch.https = { username, token }
+        }
+        if (passFlag !== undefined || flags.key !== undefined) {
+          const passphrase = typeof passFlag === 'string' ? passFlag : passFlag !== undefined ? await ask('Contraseña de la clave SSH: ', true) : loadCredentials(p.root)?.ssh?.passphrase
+          const key = typeof flags.key === 'string' ? path.resolve(flags.key.replace(/^~(?=$|[\\/])/, os.homedir())) : loadCredentials(p.root)?.ssh?.key
+          if (key && !fs.existsSync(key)) die('No encuentro la clave ' + key)
+          patch.ssh = { passphrase: passphrase || undefined, key }
+        }
+        const before = loadCredentials(p.root)
+        saveCredentials(p.root, patch)
+        if (g.remote) {
+          try {
+            ok((await gitCheckAccess(p.root)).output)
+          } catch (e) {
+            forgetCredentials(p.root)
+            if (before) saveCredentials(p.root, before)
+            die('No se guarda: ' + (e as Error).message)
+          }
+        }
+        return ok('Guardado en .neco/ (cifrado, fuera del repositorio).')
+      }
+      if (flags.check) return ok((await withAuth(p.root, () => gitCheckAccess(p.root))).output)
+      const i = credentialsInfo(p.root)
+      console.log(`${c.bold('Remoto')}  ${g.remote ?? c.dim('sin configurar')}`)
+      if (!i.https && !i.ssh) console.log(c.dim('Sin credenciales guardadas: se usan las de Git del sistema. Si el remoto pide clave, neco sync la pedirá una vez.'))
+      if (i.https) console.log(`${c.bold('HTTPS')}   token de «${i.https.username}»`)
+      if (i.ssh) console.log(`${c.bold('SSH')}     ${[i.ssh.passphrase && 'contraseña de la clave', i.ssh.key && 'clave ' + i.ssh.key].filter(Boolean).join(' · ')}`)
+      if (i.saved) console.log(c.dim('Guardado ' + ago(i.saved)))
     },
   },
   log: {

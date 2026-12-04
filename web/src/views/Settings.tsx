@@ -1,3 +1,4 @@
+import { GitAccess } from '../gitauth'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import { applyAppearance, modeKey, storedMode } from '../appearance'
@@ -693,9 +694,10 @@ function GitSettings() {
                   Guardar
                 </button>
               </span>
-              <small className="muted">Crea el repositorio vacío en GitHub y pega aquí su URL. La autenticación usa tus credenciales de Git.</small>
+              <small className="muted">Crea el repositorio vacío en GitHub y pega aquí su URL. Si es privado, Necodemicon pedirá el acceso la primera vez.</small>
             </label>
           </div>
+          <GitAccess remote={s.remote} />
         </>
       )}
     </div>

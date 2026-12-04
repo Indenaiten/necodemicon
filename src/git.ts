@@ -1,18 +1,52 @@
 import { execFile } from 'node:child_process'
 import { fail } from './config.js'
+import { authProblem, gitAuth } from './credentials.js'
 import type { GitStatus } from './types.js'
 
 /** Integración ligera con Git: estado, commit, pull y push de la carpeta del proyecto. */
-function git(cwd: string, args: string[], timeout = 60_000) {
+function git(cwd: string, args: string[], timeout = 60_000, extraEnv: Record<string, string> = {}) {
   return new Promise<string>((resolve, reject) =>
     execFile(
       'git',
       args,
-      { cwd, timeout, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C', GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? 'ssh -o BatchMode=yes -o ConnectTimeout=10' }, windowsHide: true },
+      { cwd, timeout, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C', ...extraEnv }, windowsHide: true },
       (err, stdout, stderr) =>
         err ? reject(Object.assign(new Error((stderr || err.message).trim()), { code: (err as { code?: unknown }).code })) : resolve(stdout),
     ),
   )
+}
+
+const sshBase = new Map<string, string>()
+/** El ssh que usaría Git (respeta GIT_SSH_COMMAND y core.sshCommand, p. ej. el OpenSSH de Windows). */
+async function sshCommand(root: string) {
+  if (process.env.GIT_SSH_COMMAND) return process.env.GIT_SSH_COMMAND
+  let s = sshBase.get(root)
+  if (s === undefined) {
+    s = (await git(root, ['config', '--get', 'core.sshCommand']).catch(() => '')).trim() || 'ssh'
+    if (/^[A-Za-z]:\\\S*$/.test(s)) s = s.replace(/\\/g, '/')
+    sshBase.set(root, s)
+  }
+  return s
+}
+
+/**
+ * Comando de Git que habla con el remoto: usa las credenciales guardadas y, si falla por autenticación, lanza un
+ * error 401 que indica qué pedir (token o contraseña de la clave SSH).
+ */
+async function gitRemote(root: string, args: string[], timeout: number, remote?: string) {
+  const a = gitAuth(root, await sshCommand(root))
+  try {
+    return await git(root, [...a.config, ...args], timeout, a.env)
+  } catch (e) {
+    const need = authProblem((e as Error).message, remote)
+    if (need)
+      fail(401, (e as Error).message, {
+        auth: need.kind,
+        host: need.host,
+        remote,
+      })
+    throw e
+  }
 }
 
 export async function gitStatus(root: string): Promise<GitStatus> {
@@ -44,12 +78,12 @@ export async function gitStatus(root: string): Promise<GitStatus> {
 
 const lastFetch = new Map<string, { at: number; run?: Promise<void> }>()
 /** Trae las novedades del remoto sin tocar el árbol de trabajo. Como mucho una vez cada 30 s por carpeta. */
-async function fetchRemote(root: string) {
+async function fetchRemote(root: string, remote?: string) {
   const f = lastFetch.get(root) ?? { at: 0 }
   lastFetch.set(root, f)
   if (f.run) return f.run
   if (Date.now() - f.at < 30_000) return
-  f.run = git(root, ['fetch', '--quiet', '--prune'], 30_000)
+  f.run = gitRemote(root, ['fetch', '--quiet', '--prune'], 30_000, remote)
     .then(() => void 0)
     .finally(() => {
       f.at = Date.now()
@@ -83,29 +117,35 @@ export async function gitAction(root: string, action: string, o: { message?: str
     }
     case 'fetch': {
       if (!s.repo || !s.remote) return { ok: true, output: '' }
-      await fetchRemote(root)
+      await fetchRemote(root, s.remote)
       return { ok: true, output: '' }
     }
     case 'pull': {
       if (!s.repo) fail(409, 'La carpeta no está en un repositorio Git.')
       if (!s.upstream) fail(409, 'La rama no tiene remoto configurado.')
-      const out = await git(root, ['pull', '--rebase', '--autostash'], 120_000)
+      const out = await gitRemote(root, ['pull', '--rebase', '--autostash'], 120_000, s.remote)
       return { ok: true, output: out.trim() }
     }
     case 'push': {
       if (!s.repo) fail(409, 'La carpeta no está en un repositorio Git.')
       if (!s.remote) fail(409, 'No hay remoto «origin». Añádelo en Ajustes → Git.')
-      const out = await git(root, s.upstream ? ['push'] : ['push', '-u', 'origin', 'HEAD'], 120_000)
+      const out = await gitRemote(root, s.upstream ? ['push'] : ['push', '-u', 'origin', 'HEAD'], 120_000, s.remote)
       return { ok: true, output: out.trim() || 'Cambios enviados.' }
     }
     case 'sync': {
       const steps: string[] = []
       if (s.changes.length) steps.push((await gitAction(root, 'commit', o)).output)
-      if (s.remote) await fetchRemote(root).catch(() => {})
+      if (s.remote)
+        await fetchRemote(root, s.remote).catch((e) => {
+          // Si falla por autenticación, mejor pedirla ya que intentar pull/push y fallar igual.
+          if ((e as { status?: number }).status === 401) throw e
+        })
       if (s.upstream) steps.push((await gitAction(root, 'pull')).output)
       if (s.remote) steps.push((await gitAction(root, 'push')).output)
       return { ok: true, output: steps.filter(Boolean).join('\n') || 'Todo al día.' }
     }
+    case 'check':
+      return gitCheckAccess(root)
     case 'checkout': {
       if (!s.repo) fail(409, 'La carpeta no está en un repositorio Git.')
       const name = o.branch?.trim() ?? ''
@@ -186,4 +226,12 @@ export async function gitBranches(root: string) {
   } catch {
     return { local: [], remote: [] }
   }
+}
+
+/** Comprueba que las credenciales guardadas sirven, sin traer nada (ls-remote). */
+export async function gitCheckAccess(root: string) {
+  const s = await gitStatus(root)
+  if (!s.remote) fail(409, 'No hay remoto «origin».')
+  await gitRemote(root, ['ls-remote', '--heads', 'origin'], 30_000, s.remote)
+  return { ok: true, output: 'Acceso correcto a ' + s.remote + '.' }
 }

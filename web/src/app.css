@@ -4702,3 +4702,72 @@ body.is-dragging * {
   color: var(--text-2);
   font-size: 13px;
 }
+
+/* Acceso a Git (credenciales guardadas) */
+.git-auth {
+  display: grid;
+  gap: 12px;
+}
+.git-auth label {
+  display: grid;
+  gap: 4px;
+}
+.git-auth p {
+  margin: 0;
+}
+.git-auth .block {
+  display: block;
+  margin-top: 2px;
+}
+.git-auth .notice.error {
+  background: var(--danger-soft, var(--warn-soft));
+  white-space: pre-wrap;
+  max-height: 140px;
+  overflow: auto;
+  font-size: 12px;
+}
+.git-auth .row,
+.git-access .row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.segmented {
+  display: flex;
+  padding: 3px;
+  gap: 3px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2, rgba(127, 127, 127, 0.12));
+}
+.segmented button {
+  flex: 1;
+  border: 0;
+  background: none;
+  padding: 6px 10px;
+  border-radius: calc(var(--radius-sm) - 2px);
+  color: var(--text-2);
+  cursor: pointer;
+  font: inherit;
+}
+.segmented button.active {
+  background: var(--surface, #fff);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+.git-access {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.git-access h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+.sync-locked {
+  color: var(--warn, #c80);
+}

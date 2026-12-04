@@ -4,12 +4,14 @@ export class Problem extends Error {
   constructor(
     public status: number,
     message: string,
+    /** Datos extra que acompañan al error en la respuesta de la API. */
+    public extra?: Record<string, unknown>,
   ) {
     super(message)
   }
 }
-export const fail = (status: number, message: string): never => {
-  throw new Problem(status, message)
+export const fail = (status: number, message: string, extra?: Record<string, unknown>): never => {
+  throw new Problem(status, message, extra)
 }
 
 export const defaultStatuses: Status[] = [

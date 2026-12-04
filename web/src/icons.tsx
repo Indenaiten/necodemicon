@@ -114,6 +114,12 @@ export const I = {
       <path d="M3 10h18M8 3v4M16 3v4" />
     </>,
   ),
+  lock: mk(
+    <>
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </>,
+  ),
   clock: mk(
     <>
       <circle cx="12" cy="12" r="9" />

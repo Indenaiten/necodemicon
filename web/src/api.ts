@@ -2,6 +2,7 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    public data?: Record<string, unknown>,
   ) {
     super(message)
   }
@@ -20,7 +21,7 @@ export async function api<T = unknown>(path: string, method = 'GET', body?: unkn
   } catch {
     data = text
   }
-  if (!r.ok) throw new ApiError(r.status, (data as { error?: string })?.error ?? 'Error ' + r.status)
+  if (!r.ok) throw new ApiError(r.status, (data as { error?: string })?.error ?? 'Error ' + r.status, data && typeof data === 'object' ? (data as Record<string, unknown>) : undefined)
   return data as T
 }
 

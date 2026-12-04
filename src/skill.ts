@@ -38,7 +38,7 @@ Para conectar el MCP: \`claude mcp add necodemicon -- neco mcp\` (Claude Code) o
 5. **Al terminar**: comenta qué se hizo y muévela a «hecho» (\`neco done ID\`). Si quedó trabajo, crea issues nuevas
    enlazadas (\`link_issues\` / \`neco link\`) en lugar de dejar la actual a medias.
 6. **Commits de código**: empieza el mensaje con la clave, p. ej. \`LUDO-12: valida el email\`.
-7. **Sincronizar**: \`git\` con action \`sync\` (o \`neco sync\`) solo si la persona lo pide.
+7. **Sincronizar**: \`git\` con action \`sync\` (o \`neco sync\`) solo si la persona lo pide. Si falla por autenticación, no pidas tokens ni contraseñas en el chat: dile que pulse Sync en el tablero o ejecute \`neco auth\` en su terminal, que lo guarda cifrado una sola vez.
 
 ## Buscar
 
