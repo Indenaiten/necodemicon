@@ -1069,7 +1069,12 @@ async function update() {
   process.stdout.write(`Necodemicon ${local.version} (${local.commit.slice(0, 7)}) · buscando novedades… `)
   let remote: Build
   try {
-    const r = await fetch(`https://raw.githubusercontent.com/${REPO}/${CHANNEL}/dist/build.json?t=${Date.now()}`, { signal: AbortSignal.timeout(15_000) })
+    // Primero la API (sin caché: lo recién publicado se ve al momento); si se agota su límite, el CDN de raw (puede tardar ~5 min).
+    let r = await fetch(`https://api.github.com/repos/${REPO}/contents/dist/build.json?ref=${CHANNEL}`, {
+      headers: { Accept: 'application/vnd.github.raw+json' },
+      signal: AbortSignal.timeout(15_000),
+    }).catch(() => undefined)
+    if (!r || (!r.ok && r.status !== 404)) r = await fetch(`https://raw.githubusercontent.com/${REPO}/${CHANNEL}/dist/build.json?t=${Date.now()}`, { signal: AbortSignal.timeout(15_000) })
     if (r.status === 404) {
       console.error(`\nTodavía no hay ninguna versión publicada en la rama «${CHANNEL}» de ${REPO}.`)
       process.exit(1)
@@ -1081,7 +1086,17 @@ async function update() {
     process.exit(1)
   }
   if (remote.commit === local.commit) {
-    console.log('ya tienes la última versión.')
+    // ¿Hay algo subido a main que todavía se está compilando? (la rama «release» se genera en 1-2 minutos)
+    const building = await fetch(`https://api.github.com/repos/${REPO}/actions/runs?branch=main&per_page=1`, {
+      headers: { Accept: 'application/vnd.github+json' },
+      signal: AbortSignal.timeout(8_000),
+    })
+      .then((x) => (x.ok ? (x.json() as Promise<{ workflow_runs?: { status: string; head_sha: string }[] }>) : undefined))
+      .then((d) => d?.workflow_runs?.[0])
+      .catch(() => undefined)
+    if (building && building.status !== 'completed' && building.head_sha !== local.commit)
+      console.log(`ya tienes la última versión publicada, pero se está publicando una nueva (${building.head_sha.slice(0, 7)}). Prueba otra vez en un par de minutos.`)
+    else console.log('ya tienes la última versión.')
     return
   }
   console.log(`hay una versión nueva: ${remote.version} (${remote.commit.slice(0, 7)}, ${remote.date.slice(0, 10)}).`)
