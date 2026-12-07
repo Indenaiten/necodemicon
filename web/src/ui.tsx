@@ -676,6 +676,24 @@ export function MarkdownEditor({
             <button type="button" title="Insertar de la biblioteca de archivos" aria-label="Biblioteca de archivos" onClick={() => void pickFile().then((md) => md && onChange(value + (value.endsWith('\n') || !value ? '' : '\n\n') + md))}>
               <I.folderOpen size={15} />
             </button>
+            {onUpload && (
+              <label className="md-attach" title="Subir archivos (también puedes pegarlos o arrastrarlos)">
+                <I.upload size={15} />
+                <input
+                  type="file"
+                  multiple
+                  hidden
+                  onChange={(e) => {
+                    const files = [...(e.target.files ?? [])]
+                    e.target.value = ''
+                    if (files.length)
+                      void onUpload(files)
+                        .then((md) => md.length && onChange(value + (value.endsWith('\n') || !value ? '' : '\n\n') + md.join('\n\n')))
+                        .catch((err) => toast((err as Error).message, 'error'))
+                  }}
+                />
+              </label>
+            )}
           </div>
         )}
         {mode === 'markdown' && (

@@ -721,7 +721,7 @@ function GitSettings() {
             <dt>Sincronización</dt>
             <dd>{s.upstream ? `${s.ahead} por enviar · ${s.behind} por recibir` : 'Sin rama remota'}</dd>
             <dt>Cambios locales</dt>
-            <dd>{s.changes.length ? `${s.changes.length} archivos sin commit (editados fuera de la app)` : 'Todo guardado en commits'}</dd>
+            <dd>{s.changes.length ? `${s.changes.length} ${s.changes.length === 1 ? "archivo" : "archivos"} sin commit (editados fuera de la app)` : 'Todo guardado en commits'}</dd>
           </dl>
           <div className="form-grid">
             <label className="span2">
@@ -735,7 +735,7 @@ function GitSettings() {
               <small className="muted">Crea el repositorio vacío en GitHub y pega aquí su URL. Si es privado, Necodemicon pedirá el acceso la primera vez.</small>
             </label>
           </div>
-          <label className="check commit-toggle">
+          <label className="commit-toggle">
             <input
               type="checkbox"
               checked={P.config.git?.autoCommit !== false}

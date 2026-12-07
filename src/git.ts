@@ -136,6 +136,7 @@ export async function gitAction(root: string, action: string, o: { message?: str
         })
       if (s.upstream) steps.push((await gitAction(root, 'pull')).output)
       if (s.remote) steps.push((await gitAction(root, 'push')).output)
+      if (!s.remote) fail(409, 'No hay remoto «origin», así que no hay nada que sincronizar. Añádelo en Ajustes → Git.' + (s.changes.length ? ` (Hay ${s.changes.length} archivos sin commit: guárdalos con «Guardar».)` : ''))
       return { ok: true, output: steps.filter(Boolean).join('\n') || 'Todo al día.' }
     }
     case 'check':
@@ -145,7 +146,7 @@ export async function gitAction(root: string, action: string, o: { message?: str
       const name = o.branch?.trim() ?? ''
       if (!/^[\w./-]+$/.test(name) || name.startsWith('-') || name.includes('..')) fail(400, 'Nombre de rama inválido.')
       if (name === s.branch) return { ok: true, output: 'Ya estás en ' + name + '.' }
-      if (s.changes.length) fail(409, 'Tienes cambios sin sincronizar. Pulsa Sync antes de cambiar de rama.')
+      if (s.changes.length) fail(409, 'Tienes archivos sin commit. Guárdalos antes de cambiar de rama.')
       // `git switch rama` crea la rama local siguiendo a origin/rama si solo existe en el remoto.
       await git(root, ['switch', name.replace(/^origin\//, '')])
       return { ok: true, output: 'Ahora estás en ' + name.replace(/^origin\//, '') + '.' }

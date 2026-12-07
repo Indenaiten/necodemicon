@@ -238,7 +238,7 @@ export function FileLibraryPicker({ onPick, onClose }: { onPick: (md: string) =>
     <Modal title="Insertar desde la biblioteca" onClose={onClose} width={820}>
       <Toolbar {...L} />
       {L.page && !files.length ? (
-        <p className="muted">No hay archivos {L.q ? 'que coincidan' : 'todavía'}. Puedes subirlos pegándolos o arrastrándolos en el editor.</p>
+        <p className="muted">No hay archivos {L.q ? 'que coincidan' : 'todavía'}. Súbelos con el botón de subida del editor, o pégalos o arrástralos en él.</p>
       ) : (
         <div className="files-grid picker">
           {files.map((f) => (

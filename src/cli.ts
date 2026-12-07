@@ -317,7 +317,13 @@ function summon(target: string) {
   }
   const ign = path.join(root, '.gitignore')
   if (!fs.existsSync(ign)) fs.writeFileSync(ign, 'node_modules/\n.DS_Store\n')
-  if (!fs.existsSync(path.join(root, '.git')) && spawnSync('git', ['init', '-q'], { cwd: root }).status === 0) console.log(c.dim('Repositorio Git iniciado.'))
+  if (!fs.existsSync(path.join(root, '.git')) && spawnSync('git', ['init', '-q'], { cwd: root }).status === 0) {
+    console.log(c.dim('Repositorio Git iniciado.'))
+    // Repositorio recién creado: todo lo que hay es el esqueleto del proyecto, y se guarda como primer commit.
+    const env = { ...process.env, GIT_AUTHOR_NAME: process.env.GIT_AUTHOR_NAME ?? 'Necodemicon', GIT_AUTHOR_EMAIL: process.env.GIT_AUTHOR_EMAIL ?? 'neco@localhost', GIT_COMMITTER_NAME: process.env.GIT_COMMITTER_NAME ?? 'Necodemicon', GIT_COMMITTER_EMAIL: process.env.GIT_COMMITTER_EMAIL ?? 'neco@localhost' }
+    const run = (...a: string[]) => spawnSync('git', a, { cwd: root, env, stdio: 'ignore' }).status === 0
+    if (run('add', '-A') && run('commit', '-q', '--no-verify', '-m', 'chore: crear el proyecto ' + path.basename(root))) console.log(c.dim('Primer commit hecho.'))
+  }
   const p = new Project(root)
   register(root, { name: p.config().name })
   ok(`Proyecto «${p.config().name}» (${p.config().key}) listo en ${root}`)

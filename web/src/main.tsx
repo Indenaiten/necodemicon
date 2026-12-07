@@ -310,7 +310,7 @@ function SyncButton() {
     .join(' · ')
   const tip = !g.repo
     ? 'Esta carpeta no es un repositorio Git: pulsa para crearlo'
-    : `Sincronizar la rama «${g.branch}» (pull + push)\n${detail || 'Todo sincronizado'}${g.remote ? '' : '\nSin remoto «origin»: solo se guardará en local'}${locked ? '\nEl remoto pide acceso: pulsa para introducirlo' : ''}`
+    : `Sincronizar la rama «${g.branch}» (pull + push)\n${detail || 'Todo sincronizado'}${g.remote ? '' : '\nSin remoto «origin»: añádelo en Ajustes → Git'}${locked ? '\nEl remoto pide acceso: pulsa para introducirlo' : ''}`
   const click = async () => {
     setBusy(true)
     try {
@@ -328,9 +328,26 @@ function SyncButton() {
       void P.reload()
     }
   }
+  const save = async () => {
+    setBusy(true)
+    try {
+      const r = await api<{ output: string }>('git', 'POST', { action: 'commit' })
+      toast(r.output || 'Hecho.')
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    } finally {
+      setBusy(false)
+      void P.reloadGit()
+    }
+  }
   return (
     <div className={'sync' + (g.behind > 0 ? ' has-updates' : '')}>
       {g.repo && g.branch && <BranchPicker current={g.branch} dirty={n > 0} />}
+      {n > 0 && (
+        <button type="button" className="btn sync-save" disabled={busy} onClick={() => void save()} title={`${n} ${n === 1 ? 'archivo editado' : 'archivos editados'} fuera de la app, sin commit. Guardar como un commit.`}>
+          Guardar {n}
+        </button>
+      )}
       {need && (
         <GitAuthDialog
           need={need}
@@ -345,9 +362,8 @@ function SyncButton() {
         <I.sync size={16} className={busy ? 'spin' : ''} />
         <span>{busy ? 'Sincronizando…' : 'Sync'}</span>
         {locked && !busy && <I.lock size={13} className="sync-locked" aria-label="El remoto pide acceso" />}
-        {pending && (
+        {pending && (n === 0 || g.ahead > 0 || g.behind > 0) && (
           <span className="git-badge">
-            {n > 0 && <span>●{n}</span>}
             {g.ahead > 0 && <span>↑{g.ahead}</span>}
             {g.behind > 0 && <span className="git-behind">↓{g.behind}</span>}
           </span>
@@ -415,7 +431,7 @@ function BranchPicker({ current, dirty }: { current: string; dirty: boolean }) {
                 {list.local.length + list.remote.length > 7 && (
                   <input autoFocus className="branch-search" placeholder="Buscar rama…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar rama" />
                 )}
-                {dirty && <p className="branch-warn small">Tienes cambios sin sincronizar: pulsa Sync antes de cambiar de rama.</p>}
+                {dirty && <p className="branch-warn small">Tienes archivos sin commit: pulsa «Guardar» antes de cambiar de rama.</p>}
                 <div className="branch-group">Locales</div>
                 {list.local.filter(match).map((b) => row(b))}
                 {list.remote.filter(match).length > 0 && <div className="branch-group">Solo en el remoto</div>}
