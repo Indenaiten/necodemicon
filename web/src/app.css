@@ -5427,3 +5427,151 @@ a.label-chip.repo-chip {
 .new-field .span-all {
   flex-basis: 100%;
 }
+
+/* ───────────── Avisos (citas destacadas) ───────────── */
+.markdown blockquote.callout {
+  border-left: 3px solid var(--co, #2f6fed);
+  background: color-mix(in srgb, var(--co, #2f6fed) 10%, transparent);
+  color: var(--text);
+  padding: 8px 12px;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+.markdown blockquote.callout > :last-child {
+  margin-bottom: 0;
+}
+.markdown blockquote.callout strong:first-child {
+  color: color-mix(in srgb, var(--co, #2f6fed) 70%, var(--text));
+}
+.markdown blockquote.callout .callout-title {
+  display: block;
+  margin-bottom: 2px;
+}
+.callout-note { --co: #2f6fed; }
+.callout-tip { --co: #1f9d6b; }
+.callout-important { --co: #8b5cf6; }
+.callout-warning { --co: #d99a0b; }
+.callout-caution { --co: #e2483d; }
+.callout-success { --co: #22a06b; }
+.callout-question { --co: #0ea5b7; }
+
+/* ───────────── Bloques de código con lenguaje y resaltado ───────────── */
+.markdown pre[data-lang] {
+  position: relative;
+  padding-top: 24px;
+}
+.markdown pre[data-lang]::before {
+  content: attr(data-lang);
+  position: absolute;
+  top: 5px;
+  right: 10px;
+  font: 600 10.5px/1 var(--mono, monospace);
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.ed-code-tools select {
+  height: 26px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+.markdown pre code {
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+/* Colores de los tokens (highlight.js / lowlight), en claro y en oscuro. */
+.markdown .hljs-comment,
+.markdown .hljs-quote {
+  color: #6a737d;
+  font-style: italic;
+}
+.markdown .hljs-keyword,
+.markdown .hljs-selector-tag,
+.markdown .hljs-literal,
+.markdown .hljs-doctag,
+.markdown .hljs-meta .hljs-keyword {
+  color: #cf222e;
+}
+.markdown .hljs-string,
+.markdown .hljs-regexp,
+.markdown .hljs-addition,
+.markdown .hljs-meta .hljs-string {
+  color: #0a7f3f;
+}
+.markdown .hljs-number,
+.markdown .hljs-symbol,
+.markdown .hljs-bullet,
+.markdown .hljs-variable,
+.markdown .hljs-template-variable {
+  color: #0550ae;
+}
+.markdown .hljs-title,
+.markdown .hljs-title.function_,
+.markdown .hljs-section {
+  color: #8250df;
+}
+.markdown .hljs-title.class_,
+.markdown .hljs-type,
+.markdown .hljs-built_in,
+.markdown .hljs-attr,
+.markdown .hljs-attribute,
+.markdown .hljs-selector-class,
+.markdown .hljs-selector-id {
+  color: #953800;
+}
+.markdown .hljs-name,
+.markdown .hljs-tag {
+  color: #116329;
+}
+.markdown .hljs-deletion {
+  color: #82071e;
+  background: #ffebe9;
+}
+.markdown .hljs-meta {
+  color: #6e7781;
+}
+[data-theme='dark'] .markdown .hljs-comment,
+[data-theme='dark'] .markdown .hljs-quote {
+  color: #8b949e;
+}
+[data-theme='dark'] .markdown .hljs-keyword,
+[data-theme='dark'] .markdown .hljs-selector-tag,
+[data-theme='dark'] .markdown .hljs-literal,
+[data-theme='dark'] .markdown .hljs-doctag,
+[data-theme='dark'] .markdown .hljs-meta .hljs-keyword {
+  color: #ff7b72;
+}
+[data-theme='dark'] .markdown .hljs-string,
+[data-theme='dark'] .markdown .hljs-regexp,
+[data-theme='dark'] .markdown .hljs-addition,
+[data-theme='dark'] .markdown .hljs-meta .hljs-string {
+  color: #a5d6ff;
+}
+[data-theme='dark'] .markdown .hljs-number,
+[data-theme='dark'] .markdown .hljs-symbol,
+[data-theme='dark'] .markdown .hljs-bullet,
+[data-theme='dark'] .markdown .hljs-variable,
+[data-theme='dark'] .markdown .hljs-template-variable {
+  color: #79c0ff;
+}
+[data-theme='dark'] .markdown .hljs-title,
+[data-theme='dark'] .markdown .hljs-title.function_,
+[data-theme='dark'] .markdown .hljs-section {
+  color: #d2a8ff;
+}
+[data-theme='dark'] .markdown .hljs-title.class_,
+[data-theme='dark'] .markdown .hljs-type,
+[data-theme='dark'] .markdown .hljs-built_in,
+[data-theme='dark'] .markdown .hljs-attr,
+[data-theme='dark'] .markdown .hljs-attribute,
+[data-theme='dark'] .markdown .hljs-selector-class,
+[data-theme='dark'] .markdown .hljs-selector-id {
+  color: #ffa657;
+}
+[data-theme='dark'] .markdown .hljs-name,
+[data-theme='dark'] .markdown .hljs-tag {
+  color: #7ee787;
+}
+[data-theme='dark'] .markdown .hljs-deletion {
+  color: #ffdcd7;
+  background: #67060c;
+}

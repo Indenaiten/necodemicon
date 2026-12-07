@@ -5,6 +5,7 @@ import DOMPurify from 'dompurify'
 import { Emblem } from './appearance'
 import { I, PriorityGlyph, TypeGlyph } from './icons'
 import { useLookups, useProject, useToast } from './state'
+import { calloutOf, langName, normLang } from './callouts'
 import type { Issue, Member } from '../../src/types'
 
 // ───────────── Personas ─────────────
@@ -506,6 +507,45 @@ export function Markdown({ text, onToggleTask, empty }: { text: string; onToggle
       b.closest('li')?.classList.add('task-item')
     })
   }, [html, onToggleTask])
+  // Avisos (citas que empiezan por su emoji o por «[!TIP]») y resaltado de los bloques de código.
+  useEffect(() => {
+    const root = ref.current
+    if (!root) return
+    for (const q of root.querySelectorAll<HTMLElement>('blockquote')) {
+      const c = calloutOf(q.textContent ?? '')
+      if (!c) continue
+      q.classList.add('callout', 'callout-' + c.id)
+      // Alerta al estilo GitHub: «[!TIP]» se sustituye por el emoji y el título.
+      const first = q.querySelector('p')
+      if (first && /^\s*\[!\w+\]/.test(first.textContent ?? '')) {
+        const walker = document.createTreeWalker(first, NodeFilter.SHOW_TEXT)
+        const t = walker.nextNode() as Text | null
+        if (t) t.textContent = (t.textContent ?? '').replace(/^\s*\[!\w+\]\s*/, '')
+        const title = document.createElement('strong')
+        title.textContent = `${c.emoji} ${c.label}`
+        title.className = 'callout-title'
+        first.prepend(title)
+      }
+    }
+    const blocks = [...root.querySelectorAll<HTMLElement>('pre > code')]
+    if (!blocks.length) return
+    let live = true
+    void import('highlight.js/lib/common').then(({ default: hljs }) => {
+      if (!live) return
+      for (const code of blocks) {
+        const lang = normLang(/language-([\w#+-]+)/.exec(code.className)?.[1])
+        if (lang) code.parentElement?.setAttribute('data-lang', langName(lang))
+        if (lang && hljs.getLanguage(lang) && !code.dataset.highlighted) {
+          code.innerHTML = hljs.highlight(code.textContent ?? '', { language: lang, ignoreIllegals: true }).value
+          code.dataset.highlighted = 'yes'
+          code.classList.add('hljs')
+        }
+      }
+    })
+    return () => {
+      live = false
+    }
+  }, [html])
   if (!text?.trim()) return <>{empty}</>
   return (
     <div
@@ -682,10 +722,6 @@ export function MarkdownEditor({
             <span className="muted small md-hint">
               <Kbd>/</Kbd> bloques · <Kbd>@</Kbd> personas · <Kbd>#</Kbd> issues
             </span>
-            <button type="button" title="Insertar de la biblioteca de archivos" aria-label="Biblioteca de archivos" onClick={() => void pickFile().then((md) => md && onChange(value + (value.endsWith('\n') || !value ? '' : '\n\n') + md))}>
-              <I.folderOpen size={15} />
-            </button>
-            {onUpload && <Recorder compact onDone={(f) => void onUpload([f]).then(append).catch((err) => toast((err as Error).message, 'error'))} />}
             {onUpload && (
               <label className="md-attach" title="Subir archivos (también puedes pegarlos o arrastrarlos)">
                 <I.upload size={15} />
@@ -704,6 +740,10 @@ export function MarkdownEditor({
                 />
               </label>
             )}
+            <button type="button" title="Insertar de la biblioteca de archivos" aria-label="Biblioteca de archivos" onClick={() => void pickFile().then((md) => md && onChange(value + (value.endsWith('\n') || !value ? '' : '\n\n') + md))}>
+              <I.folderOpen size={15} />
+            </button>
+            {onUpload && <Recorder compact onDone={(f) => void onUpload([f]).then(append).catch((err) => toast((err as Error).message, 'error'))} />}
           </div>
         )}
         {mode === 'markdown' && (
@@ -713,16 +753,16 @@ export function MarkdownEditor({
                 {icon}
               </button>
             ))}
-            <button type="button" title="Insertar de la biblioteca de archivos" aria-label="Biblioteca de archivos" onClick={() => void pickFile().then((md) => md && insert(md))}>
-              <I.folderOpen size={15} />
-            </button>
-            {onUpload && <Recorder compact onDone={(f) => void doUpload([f])} />}
             {onUpload && (
               <label className="md-attach" title="Adjuntar archivo (o arrastra / pega)">
                 <I.paperclip size={15} />
                 <input type="file" multiple hidden onChange={(e) => (void doUpload([...(e.target.files ?? [])]), (e.target.value = ''))} />
               </label>
             )}
+            <button type="button" title="Insertar de la biblioteca de archivos" aria-label="Biblioteca de archivos" onClick={() => void pickFile().then((md) => md && insert(md))}>
+              <I.folderOpen size={15} />
+            </button>
+            {onUpload && <Recorder compact onDone={(f) => void doUpload([f])} />}
           </div>
         )}
       </div>

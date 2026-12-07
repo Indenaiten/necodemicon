@@ -9,10 +9,47 @@ import { NodeSelection, PluginKey, TextSelection } from '@tiptap/pm/state'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { BubbleMenu } from '@tiptap/react/menus'
 import StarterKit from '@tiptap/starter-kit'
+import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
+import { common, createLowlight } from 'lowlight'
+import { Plugin } from '@tiptap/pm/state'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { CALLOUTS, calloutMarkdown, calloutOf, CODE_LANGUAGES, normLang } from '../callouts'
 import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from '@tiptap/suggestion'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { I } from '../icons'
+
+const lowlight = createLowlight(common)
+
+/** Las alertas de GitHub («> [!TIP]») se pasan a la forma con emoji, que el editor sabe mostrar y conservar. */
+const fromGithubAlerts = (md: string) =>
+  md.replace(/^([ \t]*>[ \t]*)\[!(\w+)\][ \t]*\r?\n(?:[ \t]*>[ \t]*)?/gm, (all, q: string, kind: string) => {
+    const c = CALLOUTS.find((x) => x.gh === kind.toUpperCase())
+    return c ? `${q}${c.emoji} **${c.label}:** ` : all
+  })
+
+/** Pinta como aviso (color e icono) las citas que empiezan por el emoji de un tipo: «> 💡 **Consejo:** …». */
+const CalloutStyle = Extension.create({
+  name: 'calloutStyle',
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        props: {
+          decorations(state) {
+            const out: Decoration[] = []
+            state.doc.descendants((node, pos) => {
+              if (node.type.name !== 'blockquote') return
+              const c = calloutOf(node.textContent)
+              if (c) out.push(Decoration.node(pos, pos + node.nodeSize, { class: 'callout callout-' + c.id }))
+              return false
+            })
+            return DecorationSet.create(state.doc, out)
+          },
+        },
+      }),
+    ]
+  },
+})
 
 /*
  Editor visual (estilo Notion) que lee y escribe Markdown: el archivo .md sigue siendo la fuente de verdad.
@@ -165,14 +202,16 @@ export default function RichEditor({
       { id: 'ol', label: 'Lista numerada', hint: '1.', icon: <b>1.</b>, keywords: 'ordenada numeros', run: (e, r) => e.chain().focus().deleteRange(r).toggleOrderedList().run() },
       { id: 'todo', label: 'Lista de tareas', hint: '[ ]', icon: <I.checklist size={15} />, keywords: 'checklist casillas todo tareas', run: (e, r) => e.chain().focus().deleteRange(r).toggleTaskList().run() },
       { id: 'quote', label: 'Cita', hint: '>', icon: <span>❝</span>, keywords: 'quote', run: (e, r) => e.chain().focus().deleteRange(r).toggleBlockquote().run() },
-      {
-        id: 'callout',
-        label: 'Aviso',
-        hint: 'Nota destacada',
-        icon: <span>💡</span>,
-        keywords: 'callout nota importante info',
-        run: (e, r) => e.chain().focus().deleteRange(r).insertContent('> 💡 **Nota:** ', { contentType: 'markdown' }).run(),
-      },
+      ...CALLOUTS.map(
+        (c): Item => ({
+          id: 'callout-' + c.id,
+          label: c.label,
+          hint: 'Aviso',
+          icon: <span>{c.emoji}</span>,
+          keywords: 'callout aviso destacado ' + c.id + ' ' + c.label.toLowerCase(),
+          run: (e, r) => e.chain().focus().deleteRange(r).insertContent(calloutMarkdown(c), { contentType: 'markdown' }).run(),
+        }),
+      ),
       { id: 'code', label: 'Bloque de código', hint: '```', icon: <span className="mono">{'</>'}</span>, keywords: 'codigo code', run: (e, r) => e.chain().focus().deleteRange(r).toggleCodeBlock().run() },
       { id: 'table', label: 'Tabla', hint: '3 × 3', icon: <I.layers size={15} />, keywords: 'tabla table', run: (e, r) => e.chain().focus().deleteRange(r).insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
       { id: 'hr', label: 'Separador', hint: '---', icon: <span>—</span>, keywords: 'linea divisor hr', run: (e, r) => e.chain().focus().deleteRange(r).setHorizontalRule().run() },
@@ -216,7 +255,9 @@ export default function RichEditor({
 
   const editor = useEditor({
     extensions: [
-      StarterKit.configure({ link: { openOnClick: false, autolink: true } }),
+      StarterKit.configure({ link: { openOnClick: false, autolink: true }, codeBlock: false }),
+      CodeBlockLowlight.configure({ lowlight, defaultLanguage: null, HTMLAttributes: { spellcheck: 'false' } }),
+      CalloutStyle,
       TaskList,
       TaskItem.configure({ nested: true }),
       TableKit.configure({ table: { resizable: false } }),
@@ -256,7 +297,7 @@ export default function RichEditor({
         }),
       }),
     ],
-    content: value,
+    content: fromGithubAlerts(value),
     contentType: 'markdown',
     autofocus: autoFocus ? 'end' : false,
     editorProps: {
@@ -289,7 +330,7 @@ export default function RichEditor({
   useEffect(() => {
     if (editor && value !== last.current) {
       last.current = value
-      editor.commands.setContent(value, { contentType: 'markdown', emitUpdate: false })
+      editor.commands.setContent(fromGithubAlerts(value), { contentType: 'markdown', emitUpdate: false })
     }
   }, [value, editor])
 
@@ -300,6 +341,7 @@ export default function RichEditor({
     </button>
   )
   const inTable = editor.isActive('table')
+  const inCode = editor.isActive('codeBlock')
   return (
     <div
       className={'rich-editor' + (drag ? ' drag' : '')}
@@ -352,6 +394,22 @@ export default function RichEditor({
           <button type="button" className="danger" onClick={() => editor.chain().focus().deleteTable().run()}>
             Quitar tabla
           </button>
+        </div>
+      )}
+      {inCode && (
+        <div className="ed-table-tools ed-code-tools" onMouseDown={(e) => e.target instanceof HTMLSelectElement || e.preventDefault()}>
+          <span className="muted small">Código</span>
+          <select
+            value={normLang(editor.getAttributes('codeBlock').language as string | undefined)}
+            onChange={(e) => editor.chain().focus().updateAttributes('codeBlock', { language: e.target.value || null }).run()}
+            aria-label="Lenguaje del bloque de código"
+          >
+            {CODE_LANGUAGES.map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
         </div>
       )}
       <EditorContent editor={editor} />
