@@ -1058,12 +1058,16 @@ button.status-pill:hover {
   padding: 20px 24px 40px;
 }
 .side-panel {
+  /* Por encima de la vista: abrir una issue no mueve ni encoge el tablero. */
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 20;
   width: min(720px, 52vw);
   border-left: 1px solid var(--border);
   background: var(--surface);
   display: flex;
   min-height: 0;
-  box-shadow: -6px 0 20px rgba(20, 25, 40, 0.05);
+  box-shadow: -16px 0 40px rgba(0, 0, 0, 0.28);
   animation: slide-in 0.16s ease-out;
 }
 @keyframes slide-in {
@@ -3627,11 +3631,7 @@ button.kpi:hover {
 /* ───────── Responsive ───────── */
 @media (max-width: 1100px) {
   .app.with-panel .side-panel {
-    position: absolute;
-    inset: 0 0 0 auto;
     width: min(720px, 100%);
-    z-index: 20;
-    box-shadow: var(--shadow-lg);
   }
 }
 @media (max-width: 860px) {
