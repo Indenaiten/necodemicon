@@ -67,7 +67,7 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
   const opts = useOptions()
   const [detail, setDetail] = useState<IssueDetail | null>(null)
   const [error, setError] = useState('')
-  const [tab, setTab] = useState<'comments' | 'history' | 'all' | 'commits'>('comments')
+  const [tab, setTab] = useState<'comments' | 'history' | 'all' | 'commits'>('all')
   const [confirm, confirmNode] = useConfirm()
   const [uploads, setUploads] = useState<{ name: string; p: number }[]>([])
   const [lightbox, setLightbox] = useState<number | null>(null)
@@ -368,9 +368,9 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
               <div className="tabs" role="tablist">
                 {(
                   [
+                    ['all', 'Todo', undefined],
                     ['comments', 'Comentarios', detail?.comments.length],
                     ['history', 'Historial', detail?.history.length],
-                    ['all', 'Todo', undefined],
                     ['commits', 'Commits', undefined],
                   ] as const
                 ).map(([k, label, n]) => (
