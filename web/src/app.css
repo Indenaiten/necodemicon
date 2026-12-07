@@ -4897,7 +4897,7 @@ a.label-chip.repo-chip {
   gap: 4px;
   min-height: 0;
 }
-.nav-group {
+.nav-views-head {
   margin-top: 12px;
 }
 .nav-title {
@@ -6351,4 +6351,317 @@ body.is-dragging .sortable-props dt {
   color: var(--accent-text);
   font-size: 11px;
   font-weight: 600;
+}
+.ai-agents {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 4px 0 16px;
+}
+.ai-agent {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ai-agent:hover {
+  border-color: var(--border-strong, var(--accent));
+}
+.ai-agent.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.ai-anywhere {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 8px;
+  font-size: 13px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+/* ───────────── Editor del orden de las propiedades ───────────── */
+.po-list {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  max-width: 460px;
+}
+.po-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px 5px 10px;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  color: var(--text);
+}
+.po-row + .po-row {
+  border-top: 1px solid var(--border);
+}
+.po-row > svg:first-child {
+  color: var(--text-3);
+}
+.po-row.dragging {
+  opacity: 0.35;
+}
+.po-row.drop-before {
+  box-shadow: 0 -2px 0 var(--accent);
+}
+.drag-ghost.po-row {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg);
+}
+.settings-sub {
+  margin: 24px 0 4px;
+  font-size: 14px;
+}
+.template-desc {
+  display: block;
+  margin-top: 2px;
+}
+.gallery {
+  margin-top: 24px;
+}
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.gallery-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.gallery-item .btn {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+.tpl-tasks {
+  width: 100%;
+  min-height: 90px;
+  font: inherit;
+}
+.row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.check-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+  font-size: 13px;
+  cursor: pointer;
+}
+.block-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+/* ───────────── Vistas en el menú y en el buscador ───────────── */
+.nav-views {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.nav-views-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 4px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.nav-views-head .icon-button {
+  opacity: 0;
+}
+.nav-views:hover .nav-views-head .icon-button {
+  opacity: 1;
+}
+.nav-views a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  font-size: 13px;
+  text-decoration: none;
+  min-width: 0;
+}
+.nav-views a span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nav-views a:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.nav-views a[aria-current='page'] {
+  background: var(--active);
+  color: var(--accent-text);
+}
+.nav-views a svg {
+  flex: none;
+  color: var(--text-3);
+}
+.pal-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.pal-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.pal-chip:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.pal-chip.ghost {
+  border-style: dashed;
+}
+
+/* ───────────── Perfil ───────────── */
+.profile-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.profile-head h1 {
+  margin: 0;
+}
+.profile-sprint {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.profile-sprint > span:first-child {
+  display: flex;
+  flex-direction: column;
+}
+.profile-sprint:hover {
+  border-color: var(--accent);
+}
+.profile-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 16px;
+  margin: 16px 0;
+}
+@media (max-width: 1000px) {
+  .profile-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.profile-work,
+.profile-activity {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  background: var(--surface);
+  min-width: 0;
+}
+.profile-activity h3 {
+  margin: 2px 0 10px;
+  font-size: 14px;
+}
+.profile-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 420px;
+  overflow: auto;
+}
+.profile-list button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.profile-list button:hover {
+  background: var(--hover);
+}
+.profile-list li + li {
+  border-top: 1px solid var(--border);
+}
+.feed.compact {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 420px;
+  overflow: auto;
+}
+.feed.compact .feed-item {
+  display: flex;
+  gap: 8px;
+  padding: 6px 0;
+  font-size: 13px;
+}
+.danger-text {
+  color: var(--danger) !important;
 }

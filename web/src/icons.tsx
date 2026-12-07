@@ -67,6 +67,7 @@ export const I = {
   close: mk(<path d="M6 6l12 12M18 6 6 18" />),
   check: mk(<path d="m5 12 5 5L20 7" />),
   chevronDown: mk(<path d="m6 9 6 6 6-6" />),
+  chevronUp: mk(<path d="m6 15 6-6 6 6" />),
   chevronRight: mk(<path d="m9 6 6 6-6 6" />),
   chevronLeft: mk(<path d="m15 6-6 6 6 6" />),
   more: mk(

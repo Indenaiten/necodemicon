@@ -350,7 +350,8 @@ test('buscador: tickets, comentarios y personas en pestañas', { skip: !chrome &
   await page.locator('.pal-people').first().waitFor()
   assert.match(await page.locator('.pal-people').first().textContent(), /asignadas?/)
   await page.locator('.pal-people').first().click()
-  await page.waitForURL(new RegExp('assignee%3A' + name.id + '|assignee:' + name.id))
+  await page.waitForURL(new RegExp('/people/' + name.id + '$'))
+  await page.locator('.profile-head h1', { hasText: name.name }).waitFor()
   assert.deepEqual(errors, [])
 })
 

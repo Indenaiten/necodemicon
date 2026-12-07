@@ -1,3 +1,5 @@
+import os from 'node:os'
+import path from 'node:path'
 import { deflateRawSync } from 'node:zlib'
 
 /*
@@ -27,8 +29,10 @@ del proyecto (la que contiene \`necodemicon.yaml\`) y se versiona con Git. Cada 
 3. **Archivos**: solo como último recurso; respeta el formato de abajo y nunca edites \`history.jsonl\`.
 
 Si falta \`neco\`: \`pnpm add -g github:Indenaiten/necodemicon#release\` (o \`npm install -g …\`).
+Esta skill sigue el estándar Agent Skills: va en \`.agents/skills/necodemicon/\` (Codex, Cursor, Gemini CLI, Copilot) o
+\`.claude/skills/necodemicon/\` (Claude Code); \`neco skill --install\` la pone al día.
 Para conectar el MCP: \`claude mcp add necodemicon -- neco mcp\` (Claude Code), \`codex mcp add necodemicon -- neco mcp\`
-(Codex) o el JSON de \`neco mcp --config\`. Desde otro repositorio: añade \`--dir <carpeta del proyecto>\`.
+(Codex), \`gemini mcp add necodemicon neco mcp\` (Gemini CLI) o el JSON de \`neco mcp --config\` (Cursor, VS Code…). Desde otro repositorio: añade \`--dir <carpeta del proyecto>\`.
 
 ## Herramientas MCP
 
@@ -223,6 +227,26 @@ export function zip(files: Record<string, string | Buffer>) {
 
 /** La skill empaquetada: carpeta «necodemicon/» con su SKILL.md. */
 export const skillZip = (version: string) => zip({ 'necodemicon/SKILL.md': skillMarkdown(version) })
+
+/**
+ * Dónde se instala la skill. Es el estándar abierto Agent Skills (SKILL.md): lo mismo sirve para todos;
+ * cambia la carpeta. .agents/skills la leen Codex, Cursor, Gemini CLI y GitHub Copilot; Claude Code usa .claude/skills.
+ */
+export function skillDirs(root: string, home = os.homedir()) {
+  return {
+    'agents-project': { base: path.join(root, '.agents', 'skills'), shown: '.agents/skills' },
+    'claude-project': { base: path.join(root, '.claude', 'skills'), shown: '.claude/skills' },
+    'agents-user': { base: path.join(home, '.agents', 'skills'), shown: '~/.agents/skills' },
+    'claude-user': { base: path.join(home, '.claude', 'skills'), shown: '~/.claude/skills' },
+  } as Record<string, { base: string; shown: string }>
+}
+
+/** Archivos de configuración MCP por proyecto de cada cliente (y la clave donde van los servidores). */
+export const MCP_FILES: Record<string, { file: string; key: string }> = {
+  cursor: { file: '.cursor/mcp.json', key: 'mcpServers' },
+  vscode: { file: '.vscode/mcp.json', key: 'servers' },
+  gemini: { file: '.gemini/settings.json', key: 'mcpServers' },
+}
 
 /** Configuración para conectar el MCP desde distintos clientes. */
 export function mcpConfig(command = 'neco', dir?: string) {

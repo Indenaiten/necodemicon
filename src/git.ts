@@ -67,6 +67,8 @@ export async function gitStatus(root: string): Promise<GitStatus> {
 }
 
 const lastFetch = new Map<string, { at: number; run?: Promise<void> }>()
+/** Olvida cuándo fue el último fetch de una carpeta (pruebas). */
+export const forgetFetch = (root: string) => void lastFetch.delete(root)
 /** Trae las novedades del remoto sin tocar el árbol de trabajo. Como mucho una vez cada 30 s por carpeta. */
 async function fetchRemote(root: string, remote?: string) {
   const f = lastFetch.get(root) ?? { at: 0 }
@@ -112,6 +114,21 @@ export async function gitAction(root: string, action: string, o: { message?: str
       if (!s.repo || !s.remote) return { ok: true, output: '' }
       await fetchRemote(root, s.remote)
       return { ok: true, output: '' }
+    }
+    case 'autopull': {
+      // Recibir solo (al abrir la app y cada pocos minutos): fetch ligero y, si hay novedades, pull --rebase.
+      // No envía nada. Si el rebase choca con algo local, se deshace y se deja para el Sync manual.
+      if (!s.repo || !s.remote || !s.upstream) return { ok: true, output: '', pulled: 0 }
+      await fetchRemote(root, s.remote)
+      const now = await gitStatus(root)
+      if (!now.behind) return { ok: true, output: '', pulled: 0 }
+      try {
+        await gitRemote(root, ['pull', '--rebase', '--autostash'], 120_000, s.remote)
+      } catch {
+        await git(root, ['rebase', '--abort']).catch(() => {})
+        return { ok: true, output: '', pulled: 0, conflict: true }
+      }
+      return { ok: true, output: '', pulled: now.behind }
     }
     case 'pull': {
       if (!s.repo) fail(409, 'La carpeta no está en un repositorio Git.')

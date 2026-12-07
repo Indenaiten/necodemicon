@@ -10,6 +10,7 @@ import { IssueIndex, sqlite } from './indexdb.js'
 import { matcher, parseQuery } from './query.js'
 import { emptyValue, fieldText, normalizeFieldValue } from './fields.js'
 import { snippet } from './snippet.js'
+import { TEMPLATE_GALLERY } from './templates-gallery.js'
 import type { CommentHit, PersonHit, SearchResult, Task, Attachment, Comment, Config, HistoryEntry, Issue, IssueDetail, Link, Sprint, Template } from './types.js'
 
 /*
@@ -247,24 +248,7 @@ export function initProject(dir: string, o: { name?: string; key?: string; user?
   const current = fs.existsSync(attrs) ? fs.readFileSync(attrs, 'utf8') : ''
   if (!current.includes('history.jsonl merge=union')) fs.writeFileSync(attrs, current + (current && !current.endsWith('\n') ? '\n' : '') + gitattributes)
   const tdir = path.join(root, 'templates')
-  if (!fs.readdirSync(tdir).length) {
-    const t = (file: string, meta: Record<string, unknown>, body: string) => fs.writeFileSync(path.join(tdir, file), writeFrontmatter(meta, body))
-    t(
-      'bug.md',
-      { name: 'Bug', type: 'bug', priority: 'high', labels: [] },
-      '## Pasos para reproducir\n\n1. \n\n## Resultado esperado\n\n## Resultado actual\n\n## Entorno\n',
-    )
-    t(
-      'historia.md',
-      { name: 'Historia de usuario', type: 'story', priority: 'medium' },
-      'Como **[rol]** quiero **[objetivo]** para **[beneficio]**.\n\n## Criterios de aceptación\n\n- [ ] \n- [ ] \n',
-    )
-    t(
-      'spike.md',
-      { name: 'Investigación (spike)', type: 'task', priority: 'medium', title: 'Investigar: ' },
-      '## Pregunta a responder\n\n## Opciones\n\n## Conclusión\n',
-    )
-  }
+  if (!fs.readdirSync(tdir).length) for (const t of TEMPLATE_GALLERY) fs.writeFileSync(path.join(tdir, t.slug + '.md'), templateText(t))
   return root
 }
 
@@ -276,6 +260,25 @@ export function imageExt(data: Buffer) {
   if (h.toString('latin1', 0, 4) === 'RIFF' && h.toString('latin1', 8, 12) === 'WEBP') return 'webp'
   if (h.toString('latin1', 0, 3) === 'GIF') return 'gif'
   return fail(415, 'Formato no admitido: usa PNG, JPG, WebP o GIF.')
+}
+
+/** Una plantilla como archivo (frontmatter + descripción). */
+function templateText(t: Template) {
+  return writeFrontmatter(
+    {
+      name: t.name,
+      description: t.description?.trim() || undefined,
+      type: t.type,
+      priority: t.priority,
+      labels: t.labels?.length ? t.labels : undefined,
+      title: t.title,
+      points: typeof t.points === 'number' ? t.points : undefined,
+      tasks: t.tasks?.length ? writeTasks(readTasks(t.tasks)) : undefined,
+      fields: t.fields && Object.keys(t.fields).length ? t.fields : undefined,
+      propOrder: t.propOrder?.length ? t.propOrder : undefined,
+    },
+    t.body ?? '',
+  )
 }
 
 function configText(c: Config) {
@@ -994,6 +997,7 @@ export class Project {
       updated: iso(meta.updated) ?? new Date(stat.mtimeMs).toISOString(),
       resolved: iso(meta.resolved),
       fields: meta.fields && typeof meta.fields === 'object' ? (meta.fields as Record<string, unknown>) : {},
+      ...(str(meta.template) ? { template: str(meta.template) } : {}),
       body: body.replace(/^\s*\n/, ''),
       checklist: {
         done: boxes.filter((b) => b[1] !== ' ').length,
@@ -1102,6 +1106,7 @@ export class Project {
       'resolved',
       'fields',
       'tasks',
+      'template',
     ])
     const meta: Record<string, unknown> = {
       id: issue.id,
@@ -1125,6 +1130,7 @@ export class Project {
       resolved: issue.resolved,
       fields: issue.fields,
       tasks: writeTasks(issue.tasks ?? []),
+      template: issue.template,
       ...Object.fromEntries(Object.entries(keep).filter(([k]) => !known.has(k))),
       ...extra,
     }
@@ -1204,15 +1210,17 @@ export class Project {
     const c = this.config()
     let tpl: Template | undefined
     if (input.template) tpl = this.templates().find((t) => t.slug === input.template) ?? fail(404, 'Plantilla desconocida.')
-    const typeId = input.type ?? tpl?.type ?? c.types.find((t) => !t.kind || t.kind === 'standard')?.id ?? c.types[0].id
+    const typeId = input.type ?? (tpl?.type && c.types.some((x) => x.id === tpl!.type) ? tpl.type : undefined) ?? c.types.find((t) => !t.kind || t.kind === 'standard')?.id ?? c.types[0].id
     const type = c.types.find((t) => t.id === typeId)
     const draft: Partial<Issue> = {
       ...input,
       title: ((tpl?.title && !input.title?.startsWith(tpl.title) ? tpl.title : '') + (input.title ?? '')).trim(),
       type: typeId,
-      priority: input.priority ?? tpl?.priority ?? c.priorities[Math.floor(c.priorities.length / 2)].id,
+      priority: input.priority ?? (tpl?.priority && c.priorities.some((x) => x.id === tpl!.priority) ? tpl.priority : undefined) ?? c.priorities[Math.floor(c.priorities.length / 2)].id,
       status: input.status ?? c.statuses[0].id,
       labels: input.labels ?? tpl?.labels ?? [],
+      ...(tpl ? { template: tpl.slug } : {}),
+      ...(input.points === undefined && tpl?.points !== undefined ? { points: tpl.points } : {}),
     }
     if (type?.kind === 'subtask' && !draft.parent) fail(400, 'Una subtarea necesita una issue padre.')
     this.validate(draft)
@@ -1247,10 +1255,11 @@ export class Project {
         created: at,
         updated: at,
         resolved: status.category === 'done' ? at : undefined,
-        fields: this.cleanFields(draft.fields ?? {}),
+        fields: this.cleanFields({ ...(tpl?.fields ?? {}), ...(draft.fields ?? {}) }),
+        ...(tpl ? { template: tpl.slug } : {}),
         body: input.body ?? tpl?.body ?? '',
         checklist: { done: 0, total: 0 },
-        tasks: input.tasks ? cleanTasks(input.tasks) : [],
+        tasks: input.tasks?.length ? cleanTasks(input.tasks) : tpl?.tasks?.length ? readTasks(tpl.tasks) : [],
         comments: 0,
         attachments: 0,
         file: '',
@@ -1782,6 +1791,11 @@ export class Project {
           priority: str(meta.priority),
           labels: Array.isArray(meta.labels) ? meta.labels.map(String) : [],
           title: str(meta.title),
+          ...(str(meta.description) ? { description: str(meta.description) } : {}),
+          ...(typeof meta.points === 'number' ? { points: meta.points } : {}),
+          ...(Array.isArray(meta.tasks) && meta.tasks.length ? { tasks: writeTasks(readTasks(meta.tasks)) } : {}),
+          ...(meta.fields && typeof meta.fields === 'object' && !Array.isArray(meta.fields) ? { fields: meta.fields as Record<string, unknown> } : {}),
+          ...(Array.isArray(meta.propOrder) && meta.propOrder.length ? { propOrder: meta.propOrder.map(String) } : {}),
           body: body.replace(/^\s*\n/, ''),
         }
       })
@@ -1800,11 +1814,38 @@ export class Project {
     if (!previous && fs.existsSync(this.p('templates', s + '.md'))) fail(409, 'Ya existe una plantilla con ese nombre.')
     fs.mkdirSync(this.p('templates'), { recursive: true })
     this.mark(this.p('templates', s + '.md'))
-    fs.writeFileSync(
-      this.p('templates', s + '.md'),
-      writeFrontmatter({ name: t.name, type: t.type, priority: t.priority, labels: t.labels, title: t.title }, t.body ?? ''),
-    )
+    fs.writeFileSync(this.p('templates', s + '.md'), templateText(t))
     return this.templates().find((x) => x.slug === s)!
+  }
+  /** Plantillas de la galería de Necodemicon y si este proyecto ya las tiene. */
+  templateGallery() {
+    const have = new Set(this.templates().map((t) => t.slug))
+    return TEMPLATE_GALLERY.map((t) => ({ slug: t.slug, name: t.name, description: t.description, type: t.type, installed: have.has(t.slug) }))
+  }
+  /** Añade plantillas de la galería que falten (todas, o las indicadas), en un solo commit. */
+  addGalleryTemplates(slugs?: string[]) {
+    return this.tx(
+      () => {
+        const c = this.config()
+        const have = new Set(this.templates().map((t) => t.slug))
+        const added: string[] = []
+        for (const t of TEMPLATE_GALLERY) {
+          if (have.has(t.slug) || (slugs && !slugs.includes(t.slug))) continue
+          // Tipos y prioridades que este proyecto no tenga se quitan (se usará el de por defecto).
+          const fit: Template = {
+            ...t,
+            type: t.type && c.types.some((x) => x.id === t.type) ? t.type : undefined,
+            priority: t.priority && c.priorities.some((x) => x.id === t.priority) ? t.priority : undefined,
+          }
+          fs.mkdirSync(this.p('templates'), { recursive: true })
+          fs.writeFileSync(this.p('templates', t.slug + '.md'), templateText(fit))
+          this.mark(this.p('templates', t.slug + '.md'))
+          added.push(t.name)
+        }
+        return added
+      },
+      (added) => (added.length ? { type: 'feat', scope: 'templates', subject: added.length === 1 ? `añadir la plantilla «${added[0]}»` : `añadir ${added.length} plantillas de la galería` } : undefined),
+    )
   }
   deleteTemplate(s: string) {
     return this.tx(

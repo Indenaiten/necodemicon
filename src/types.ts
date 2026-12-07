@@ -97,7 +97,7 @@ export type Config = {
   propOrder?: string[]
   appearance: Appearance
   /** Ajustes de Git. `autoCommit` (por defecto sí): cada cambio hecho desde la app se guarda como un commit. */
-  git?: { autoCommit?: boolean }
+  git?: { autoCommit?: boolean; /** Por defecto sí: al abrir la app y cada pocos minutos trae los cambios del remoto (pull). */ autoPull?: boolean }
 }
 
 export type LinkType = 'blocks' | 'relates' | 'duplicates' | 'causes' | 'clones' | 'implements'
@@ -128,6 +128,8 @@ export type Issue = {
   updated: string
   resolved?: string
   fields: Record<string, unknown>
+  /** Plantilla con la que se creó (su orden de propiedades, si tiene, se usa en el detalle). */
+  template?: string
   /** Descripción en Markdown. */
   body: string
   checklist: { done: number; total: number }
@@ -197,10 +199,19 @@ export type Sprint = {
 export type Template = {
   slug: string
   name: string
+  /** Para qué sirve (se ve al elegirla). */
+  description?: string
   type?: string
   priority?: string
   labels?: string[]
   title?: string
+  points?: number
+  /** Checklist inicial («[ ] texto»). */
+  tasks?: string[]
+  /** Valores iniciales de campos personalizados. */
+  fields?: Record<string, unknown>
+  /** Orden propio de las propiedades en las issues creadas con ella (si no, el del proyecto). */
+  propOrder?: string[]
   body: string
 }
 

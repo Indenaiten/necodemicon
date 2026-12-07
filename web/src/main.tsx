@@ -21,6 +21,7 @@ import { Roadmap } from './views/Roadmap'
 import { Settings } from './views/Settings'
 import { SprintsPage } from './views/Project'
 import { Changelog } from './views/Changelog'
+import { Profile } from './views/Profile'
 import { repoWebUrl } from './repos'
 import type { Issue, SearchResult } from '../../src/types'
 
@@ -132,6 +133,8 @@ function Shell() {
   const sprintDone = Object.entries(sprintCounts).reduce((n, [k, x]) => n + (L.category(k) === 'done' ? x.count : 0), 0)
   const view = (() => {
     if (path.startsWith('/issue/')) return <IssueView id={decodeURIComponent(path.slice(7))} mode="page" />
+    if (path === '/profile') return <Profile />
+    if (path.startsWith('/people/')) return <Profile id={decodeURIComponent(path.slice(8))} />
     if (path.startsWith('/settings')) return <Settings tab={path.split('/')[2] ?? 'general'} onCreate={setCreate} />
     switch (path) {
       case '/backlog':
@@ -194,6 +197,35 @@ function Shell() {
             </a>
           ))}
         </nav>
+        {!collapsed && P.config.views.length > 0 && (
+          <div className="nav-views">
+            <div className="nav-views-head">
+              <span>Vistas</span>
+              <button type="button" className="icon-button tiny" title="Gestionar las vistas" aria-label="Gestionar las vistas" onClick={() => go('/settings/views')}>
+                <I.settings size={12} />
+              </button>
+            </div>
+            {P.config.views.map((v) => {
+              const here = path === '/issues' && new URLSearchParams(location.search).get('q') === v.query
+              return (
+                <a
+                  key={v.id}
+                  href={'/issues?q=' + encodeURIComponent(v.query)}
+                  aria-current={here ? 'page' : undefined}
+                  title={v.query}
+                  onClick={(e) => {
+                    if (e.ctrlKey || e.metaKey) return
+                    e.preventDefault()
+                    go('/issues?q=' + encodeURIComponent(v.query))
+                  }}
+                >
+                  <I.eye size={15} />
+                  <span>{v.name}</span>
+                </a>
+              )
+            })}
+          </div>
+        )}
         </div>
         {active && !collapsed && (
           <button type="button" className="sprint-mini" onClick={() => go('/sprints')} title="Ver los sprints">
@@ -276,24 +308,38 @@ function SyncButton() {
   const [locked, setLocked] = useState(false)
   const g = P.git
   const hasRemote = !!g?.remote
-  // Novedades del remoto: un `git fetch` ligero (solo con la pestaña visible, al volver a ella y cada 5 min).
+  // Novedades del remoto: al abrir, al volver a la pestaña y cada 3 min (solo con la pestaña visible). Con «recibir
+  // automáticamente» (por defecto) trae los cambios con un pull si los hay; si no, solo un fetch para avisar.
   const last = useRef(0)
-  const { reloadGit } = P
+  const { reloadGit, reload } = P
+  const autoPull = P.config.git?.autoPull !== false
+  const warned = useRef(false)
   useEffect(() => {
     if (!hasRemote) return
     const tick = (min = 0) => {
       if (document.visibilityState !== 'visible' || Date.now() - last.current < min) return
       last.current = Date.now()
-      api('git', 'POST', { action: 'fetch' })
-        .then(() => (setLocked(false), reloadGit()))
+      api<{ pulled?: number; conflict?: boolean }>('git', 'POST', { action: autoPull ? 'autopull' : 'fetch' })
+        .then((r) => {
+          setLocked(false)
+          if (r.pulled) {
+            toast(r.pulled === 1 ? 'Recibido 1 cambio del equipo.' : `Recibidos ${r.pulled} cambios del equipo.`)
+            void reload()
+          }
+          if (r.conflict && !warned.current) {
+            warned.current = true
+            toast('Hay cambios del equipo que chocan con los tuyos: pulsa Sync para resolverlo.', 'error')
+          }
+          return reloadGit()
+        })
         .catch((e) => authNeedOf(e) && setLocked(true))
     }
     tick()
-    const t = setInterval(() => tick(240_000), 300_000)
-    const v = () => tick(120_000)
+    const t = setInterval(() => tick(150_000), 180_000)
+    const v = () => tick(60_000)
     document.addEventListener('visibilitychange', v)
     return () => (clearInterval(t), document.removeEventListener('visibilitychange', v))
-  }, [hasRemote, reloadGit])
+  }, [hasRemote, reloadGit, reload, autoPull, toast])
   if (!g) return null
   const n = g.changes.length
   const pending = g.repo && (n > 0 || g.ahead > 0 || g.behind > 0)
@@ -480,6 +526,10 @@ function FootMenu({ collapsed, theme, toggleTheme, onHelp }: { collapsed: boolea
                 <small className="muted">{P.config.name}</small>
               </span>
             </div>
+            <button type="button" role="menuitem" className="picker-item" onClick={run(() => go('/profile'))}>
+              <I.user size={16} />
+              <span className="picker-label">Mi perfil</span>
+            </button>
             <div className="foot-menu-group">Apariencia</div>
             <button type="button" role="menuitemcheckbox" aria-checked={theme === 'dark'} className="picker-item" onClick={toggleTheme}>
               {theme === 'dark' ? <I.moon size={16} /> : <I.sun size={16} />}
@@ -596,6 +646,7 @@ function Palette({ onClose, onCreate, toggleTheme }: { onClose: () => void; onCr
       { label: 'Crear issue', hint: 'C', icon: <I.plus size={16} />, run: onCreate },
       ...NAV.map(([href, label, Icon, k]) => ({ label: 'Ir a ' + label, hint: 'G ' + k.toUpperCase(), icon: <Icon size={16} />, run: () => go(href) })),
       { label: 'Ir a Ajustes', hint: 'G S', icon: <I.settings size={16} />, run: () => go('/settings') },
+      { label: 'Mi perfil', hint: '', icon: <I.user size={16} />, run: () => go('/profile') },
       { label: 'Novedades de Necodemicon (changelog)', hint: '', icon: <I.history size={16} />, run: () => go('/changelog') },
       { label: 'Cambiar de proyecto', hint: '', icon: <I.folderOpen size={16} />, run: () => go('/projects') },
       { label: 'Cambiar tema claro/oscuro', hint: '', icon: <I.moon size={16} />, run: toggleTheme },
@@ -653,7 +704,7 @@ function Palette({ onClose, onCreate, toggleTheme }: { onClose: () => void; onCr
     const people: PaletteItem[] = (r?.people ?? []).map((m) => ({
       key: 'p' + m.id,
       group: 'people',
-      run: () => go('/issues?q=' + encodeURIComponent(`assignee:${m.id} is:open`)),
+      run: () => go('/people/' + encodeURIComponent(m.id)),
       node: (
         <>
           <Avatar id={m.id} size={26} />
@@ -757,6 +808,18 @@ function Palette({ onClose, onCreate, toggleTheme }: { onClose: () => void; onCr
         />
         {loading && <span className="spinner small" />}
       </div>
+      {!query && P.config.views.length > 0 && (
+        <div className="pal-views" aria-label="Vistas guardadas">
+          {P.config.views.map((v) => (
+            <button key={v.id} type="button" className="pal-chip" title={v.query} onClick={() => (onClose(), go('/issues?q=' + encodeURIComponent(v.query)))}>
+              <I.eye size={13} /> {v.name}
+            </button>
+          ))}
+          <button type="button" className="pal-chip ghost" onClick={() => (onClose(), go('/settings/views'))}>
+            <I.plus size={13} /> Nueva vista
+          </button>
+        </div>
+      )}
       {query && (
         <div className="tabs palette-tabs" role="tablist">
           {tabs.map(([id, name, n]) => (
@@ -804,6 +867,9 @@ function Palette({ onClose, onCreate, toggleTheme }: { onClose: () => void; onCr
             <Kbd>↑</Kbd>
             <Kbd>↓</Kbd> moverse · <Kbd>Enter</Kbd> abrir · <Kbd>Tab</Kbd> cambiar de pestaña
           </span>
+          <button type="button" className="link small" onClick={() => (onClose(), go('/issues?q=' + encodeURIComponent(query)))}>
+            Ver en la lista
+          </button>
           <span className="pal-scope">Busca en título, descripción, checklist, campos, comentarios y personas</span>
         </div>
       )}

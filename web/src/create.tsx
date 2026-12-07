@@ -38,6 +38,7 @@ export function CreateIssue({ defaults, onClose }: { defaults: CreateDefaults; o
         labels: t.labels?.length ? t.labels : x.labels,
         body: t.body,
         title: x.title || t.title || '',
+        ...(t.points !== undefined && x.points === undefined ? { points: t.points } : {}),
       }))
   }, [d.template, templates])
   const isSub = L.type.get(d.type ?? '')?.kind === 'subtask'
@@ -46,9 +47,7 @@ export function CreateIssue({ defaults, onClose }: { defaults: CreateDefaults; o
     if (!d.title?.trim()) return toast('Escribe un título.', 'error')
     if (isSub && !d.parent) return toast('Una subtarea necesita una issue padre.', 'error')
     setBusy(true)
-    const { template: _t, ...input } = d
-    void _t
-    const created = await P.create({ ...input, title: d.title.trim(), sprint: isEpic ? undefined : d.sprint })
+    const created = await P.create({ ...d, title: d.title.trim(), sprint: isEpic ? undefined : d.sprint })
     setBusy(false)
     if (!created) return
     toast(`${created.id} creada.`, 'ok', { label: 'Abrir', run: () => go('/issue/' + created.id) })

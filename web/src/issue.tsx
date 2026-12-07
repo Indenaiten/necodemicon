@@ -1,4 +1,5 @@
 import { RepoChip } from './repos'
+import { orderProps } from './proporder'
 import { emptyValue, FIELD_TYPES, fieldTypeLabel, hasOptions } from '../../src/fields'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, attachmentUrl, upload } from './api'
@@ -62,6 +63,7 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
   const { go } = useRouter()
   const L = useLookups()
   const opts = useOptions()
+  // Las issues creadas con una plantilla que tiene orden propio de propiedades usan ese orden (y al arrastrar se cambia el de la plantilla).
   // Al bajar y dejar de ver el título, se muestra en la cabecera junto a la clave.
   const scrollRef = useRef<HTMLDivElement>(null)
   const [titleHidden, setTitleHidden] = useState(false)
@@ -99,6 +101,10 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
   }, [load, P.version])
 
   const issue = detail?.issue ?? byId.get(id)
+  const tplOrder = useMemo(() => {
+    const t = issue?.template ? P.templates.find((x) => x.slug === issue.template) : undefined
+    return t?.propOrder?.length ? t : undefined
+  }, [issue?.template, P.templates])
   const set = async (p: Partial<Issue>) => {
     if (!issue) return
     setDetail((d) => (d ? { ...d, issue: { ...d.issue, ...p } } : d))
@@ -443,8 +449,13 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
               {done && issue.resolved && <span className="muted small">Resuelta {relTime(issue.resolved)}</span>}
             </div>
             <SortableProps
-              order={config.propOrder}
-              onReorder={(propOrder) => void P.run(() => api('config', 'PUT', { config: { ...P.config, propOrder }, renames: {} }), 'Orden de las propiedades guardado.')}
+              order={tplOrder?.propOrder ?? config.propOrder}
+              scope={tplOrder ? `de la plantilla «${tplOrder.name}»` : 'del proyecto'}
+              onReorder={(propOrder) =>
+                void (tplOrder
+                  ? P.run(() => api('templates/' + tplOrder.slug, 'PUT', { ...tplOrder, propOrder }), `Orden de la plantilla «${tplOrder.name}» guardado.`)
+                  : P.run(() => api('config', 'PUT', { config: { ...P.config, propOrder }, renames: {} }), 'Orden de las propiedades guardado.'))
+              }
               rows={[
                 {
                   id: 'assignee',
@@ -1117,21 +1128,8 @@ function FieldValue({ f, value, onChange }: { f: FieldDef; value: unknown; onCha
 }
 
 type PropRow = { id: string; label: string; title?: string; className?: string; hidden?: boolean; body: React.ReactNode }
-/** Orden final: el guardado y, lo que no esté en él (p. ej. un campo nuevo), detrás de lo que le precede por defecto. */
-export function orderProps<T extends { id: string }>(rows: T[], order?: string[]) {
-  if (!order?.length) return rows
-  const byId = new Map(rows.map((r) => [r.id, r]))
-  const out = order.filter((id) => byId.has(id)).map((id) => byId.get(id)!)
-  rows.forEach((r, k) => {
-    if (out.includes(r)) return
-    const prev = rows.slice(0, k).reverse().find((x) => out.includes(x))
-    out.splice(prev ? out.indexOf(prev) + 1 : 0, 0, r)
-  })
-  return out
-}
-
 /** Propiedades de la issue, reordenables arrastrando su nombre. El orden es del proyecto (necodemicon.yaml). */
-function SortableProps({ rows, order, onReorder }: { rows: PropRow[]; order?: string[]; onReorder: (order: string[]) => void }) {
+function SortableProps({ rows, order, scope, onReorder }: { rows: PropRow[]; order?: string[]; scope: string; onReorder: (order: string[]) => void }) {
   const all = useMemo(() => orderProps(rows, order), [rows, order])
   const [local, setLocal] = useState<string[] | null>(null)
   useEffect(() => setLocal(null), [order])
@@ -1179,7 +1177,7 @@ function SortableProps({ rows, order, onReorder }: { rows: PropRow[]; order?: st
             className={'prop-row' + (drag === r.id ? ' dragging' : '') + (drag && drag !== r.id && at === k ? ' drop-before' : '')}
             data-prop={r.id}
           >
-            <dt title={r.title ? r.title + ' · arrastra para reordenar' : 'Arrastra para reordenar'} onPointerDown={(e) => start(e, r.id)}>
+            <dt title={(r.title ? r.title + ' · ' : '') + 'Arrastra para cambiar el orden ' + scope} onPointerDown={(e) => start(e, r.id)}>
               <I.grip size={12} className="prop-grip" />
               {r.label}
             </dt>

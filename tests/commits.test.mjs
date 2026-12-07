@@ -6,7 +6,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { initProject, Project } from '../dist/store.js'
 import { flushCommits } from '../dist/commits.js'
-import { gitAction } from '../dist/git.js'
+import { forgetFetch, gitAction } from '../dist/git.js'
 
 const sh = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8' }).trim()
 function repo(t) {
@@ -116,4 +116,44 @@ test('avisos personalizados: se validan y se guardan en la configuración', (t) 
   p.saveConfig({ ...p.config(), callouts: [{ id: 'idea', emoji: '💡', label: 'Idea', color: '#22aa66' }] })
   assert.equal(new Project(root, 'Ana').config().callouts[0].label, 'Idea')
   assert.throws(() => p.saveConfig({ ...p.config(), callouts: [{ id: 'a', emoji: '💡', label: 'A', color: '#111111' }, { id: 'b', emoji: '💡', label: 'B', color: '#222222' }] }), /mismo emoji/)
+})
+
+test('recibir automáticamente: trae lo nuevo del remoto y, si choca, no toca nada', async (t) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'neco-pull-'))
+  t.after(() => fs.rmSync(d, { recursive: true, force: true }))
+  const bare = path.join(d, 'remote.git')
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', bare])
+  const a = initProject(path.join(d, 'a'), { name: 'Demo', user: 'Ana' })
+  sh(a, 'init', '-q', '-b', 'main')
+  sh(a, 'config', 'user.name', 'Ana'); sh(a, 'config', 'user.email', 'a@x.io')
+  sh(a, 'add', '-A'); sh(a, 'commit', '-qm', 'base')
+  sh(a, 'remote', 'add', 'origin', bare); sh(a, 'push', '-q', '-u', 'origin', 'main')
+  const b = path.join(d, 'b')
+  execFileSync('git', ['clone', '-q', bare, b])
+  sh(b, 'config', 'user.name', 'Bea'); sh(b, 'config', 'user.email', 'b@x.io')
+  // Nada nuevo todavía
+  assert.equal((await gitAction(a, 'autopull')).pulled, 0)
+  // Bea crea una issue y la sube
+  const pb = new Project(b, 'Bea').enableCommits()
+  const i = pb.create({ title: 'Hecha por Bea' })
+  await flushCommits(b)
+  sh(b, 'push', '-q')
+  forgetFetch(a)
+  const r = await gitAction(a, 'autopull')
+  assert.equal(r.pulled, 1)
+  assert.equal(new Project(a, 'Ana').issue(i.id).title, 'Hecha por Bea')
+  // Choque: las dos cambian el título de la misma issue
+  const pa = new Project(a, 'Ana').enableCommits()
+  pa.update(i.id, { title: 'Título de Ana' })
+  await flushCommits(a)
+  pb.update(i.id, { title: 'Título de Bea' })
+  await flushCommits(b)
+  sh(b, 'push', '-q')
+  const before = sh(a, 'rev-parse', 'HEAD')
+  forgetFetch(a) // el fetch se limita a uno cada 30 s por carpeta
+  const c = await gitAction(a, 'autopull')
+  assert.equal(c.conflict, true)
+  assert.equal(sh(a, 'rev-parse', 'HEAD'), before)
+  assert.equal(new Project(a, 'Ana').issue(i.id).title, 'Título de Ana')
+  assert.equal(sh(a, 'status', '--porcelain'), '')
 })

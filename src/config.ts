@@ -103,7 +103,11 @@ export function normalizeConfig(raw: unknown, fallbackName: string): Config {
     ...(Array.isArray(r.callouts) ? { callouts: (r.callouts as Config['callouts'])!.filter((x) => x && typeof x.id === 'string' && typeof x.emoji === 'string').map((x) => ({ ...x, label: x.label || x.id, color: x.color || '#2f6fed' })) } : {}),
     ...(Array.isArray(r.propOrder) && r.propOrder.length ? { propOrder: [...new Set((r.propOrder as unknown[]).filter((x): x is string => typeof x === 'string'))] } : {}),
     ...(typeof r.sprintPrefix === 'string' && r.sprintPrefix.trim() && r.sprintPrefix.trim() !== DEFAULT_SPRINT_PREFIX ? { sprintPrefix: r.sprintPrefix.trim() } : {}),
-    ...(r.git && typeof r.git === 'object' && (r.git as { autoCommit?: unknown }).autoCommit === false ? { git: { autoCommit: false } } : {}),
+    ...(() => {
+      const g = (r.git && typeof r.git === 'object' ? r.git : {}) as { autoCommit?: unknown; autoPull?: unknown }
+      const out = { ...(g.autoCommit === false ? { autoCommit: false } : {}), ...(g.autoPull === false ? { autoPull: false } : {}) }
+      return Object.keys(out).length ? { git: out } : {}
+    })(),
   }
   return c
 }
@@ -199,7 +203,10 @@ export function validateConfig(c: Config): Config {
     callouts: c.callouts?.map((x) => ({ id: x.id, emoji: x.emoji.trim(), label: x.label.trim(), color: x.color })),
     sprintPrefix: c.sprintPrefix?.trim() && c.sprintPrefix.trim() !== DEFAULT_SPRINT_PREFIX ? c.sprintPrefix.trim() : undefined,
     propOrder: c.propOrder?.length ? [...new Set(c.propOrder.filter((x) => typeof x === 'string'))] : undefined,
-    ...(c.git?.autoCommit === false ? { git: { autoCommit: false } } : { git: undefined }),
+    git:
+      c.git?.autoCommit === false || c.git?.autoPull === false
+        ? { ...(c.git.autoCommit === false ? { autoCommit: false } : {}), ...(c.git.autoPull === false ? { autoPull: false } : {}) }
+        : undefined,
   }
 }
 

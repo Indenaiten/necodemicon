@@ -8,7 +8,8 @@ import { createDemo } from './demo.js'
 import { gitAction, gitBranches, gitCheckAccess, gitLog, gitShow, gitStatus } from './git.js'
 import { credentialsInfo, forgetCredentials, loadCredentials, saveCredentials, type Credentials } from './credentials.js'
 import { hubSettings, pin, projectAsset, register, registry, saveHubSettings, scan, summaries, unregister } from './registry.js'
-import { agentsBlock, mcpConfig, skillMarkdown, skillVersionOf, skillZip } from './skill.js'
+import { profile } from './profile.js'
+import { agentsBlock, MCP_FILES, mcpConfig, skillDirs, skillMarkdown, skillVersionOf, skillZip } from './skill.js'
 import { stats } from './stats.js'
 import { initProject, isProject, mimeOf, Project, whoami } from './store.js'
 
@@ -282,6 +283,13 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
           const { config, renames } = await body()
           return send(200, p.saveConfig(config, renames))
         }
+        if (a === 'profile' && m === 'GET') {
+          try {
+            return send(200, profile(p, b || p.me()))
+          } catch (e) {
+            return fail((e as { status?: number }).status ?? 500, (e as Error).message)
+          }
+        }
         if (a === 'search' && m === 'GET') return send(200, p.searchAll(url.searchParams.get('q') ?? '', { limit: Math.min(100, Number(url.searchParams.get('limit')) || 30) }))
         if (a === 'issues') {
           if (!b && m === 'GET') {
@@ -384,6 +392,8 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
         }
         if (a === 'templates') {
           if (!b && m === 'GET') return send(200, p.templates())
+          if (b === '_gallery' && m === 'GET') return send(200, p.templateGallery())
+          if (b === '_gallery' && m === 'POST') return send(200, { added: p.addGalleryTemplates(((await body()) as { slugs?: string[] }).slugs) })
           if (m === 'PUT') return send(200, p.saveTemplate(await body(), b))
           if (!b && m === 'POST') return send(201, p.saveTemplate(await body()))
           if (b && m === 'DELETE') return send(200, p.deleteTemplate(b))
@@ -433,7 +443,7 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
           }
         }
         if (a === 'assets' && b && (m === 'GET' || m === 'HEAD')) return sendImage(p.assetPath(b))
-        // IA: skill, MCP e instrucciones para agentes (AGENTS.md / CLAUDE.md)
+        // IA: skill (estándar Agent Skills), MCP e instrucciones para agentes (AGENTS.md / CLAUDE.md / GEMINI.md)
         if (a === 'ai' && !b && m === 'GET') {
           const read = (f: string) => {
             try {
@@ -456,17 +466,30 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
             const m = /<!-- necodemicon:start -->[\s\S]*?<!-- necodemicon:end -->\n?/.exec(t)
             return { file: f, exists: true, block: !!m, current: !!m && m[0].trim() === block.trim() }
           }
+          const mcpFile = (client: string) => {
+            const t = MCP_FILES[client] && read(path.join(p.root, MCP_FILES[client].file))
+            if (!t) return false
+            try {
+              return !!(JSON.parse(t) as Record<string, Record<string, unknown>>)[MCP_FILES[client].key]?.necodemicon
+            } catch {
+              return false
+            }
+          }
           return send(200, {
             version: VERSION,
-            installed: { project: skillAt(path.join(p.root, '.claude', 'skills')), user: skillAt(path.join(os.homedir(), '.claude', 'skills')) },
+            os: process.platform,
+            skills: Object.fromEntries(Object.entries(skillDirs(p.root)).map(([k, d]) => [k, { dir: d.shown, version: skillAt(d.base) }])),
             skill: skillMarkdown(VERSION),
             claudeCode: cfg.claudeCode,
             codex: cfg.codex,
             claudeCodeGlobal: cfg.claudeCodeGlobal,
             codexGlobal: cfg.codexGlobal,
+            gemini: `gemini mcp add necodemicon neco mcp`,
+            geminiGlobal: `gemini mcp add --scope user necodemicon neco mcp --dir "${p.root}"`,
             root: p.root,
             json: win ? { mcpServers: { necodemicon: { command: 'cmd', args: ['/c', 'neco', 'mcp', '--dir', p.root] } } } : { mcpServers: { necodemicon: { command: 'neco', args: ['mcp', '--dir', p.root] } } },
-            agents: { block, elsewhere: agentsBlock({ name: c.name, key: c.key, root: p.root, here: false }), files: ['AGENTS.md', 'CLAUDE.md'].map(agentsFile) },
+            mcpFiles: Object.fromEntries(Object.keys(MCP_FILES).map((k) => [k, { file: MCP_FILES[k].file, done: mcpFile(k) }])),
+            agents: { block, elsewhere: agentsBlock({ name: c.name, key: c.key, root: p.root, here: false }), files: ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md'].map(agentsFile) },
           })
         }
         if (a === 'ai' && b === 'skill.zip' && m === 'GET') {
@@ -475,25 +498,48 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
           return res.end(zipped)
         }
         if (a === 'ai' && b === 'install' && m === 'POST') {
-          const { scope } = await body()
-          if (scope === 'user') {
-            const dir = path.join(os.homedir(), '.claude', 'skills', 'necodemicon')
+          // where: agents-project (.agents/skills: Codex, Cursor, Gemini CLI, Copilot) · claude-project (.claude/skills: Claude Code)
+          //        agents-user (~/.agents/skills) · claude-user (~/.claude/skills)
+          const { where = 'agents-project' } = (await body()) as { where?: string; scope?: string }
+          const d = skillDirs(p.root)[where]
+          if (!d) fail(400, 'Destino desconocido.')
+          if (where.endsWith('-user')) {
+            const dir = path.join(d.base, 'necodemicon')
             fs.mkdirSync(dir, { recursive: true })
             fs.writeFileSync(path.join(dir, 'SKILL.md'), skillMarkdown(VERSION))
             return send(200, { ok: true, dir })
           }
           // En el proyecto: va al repositorio, con su commit (así el resto del equipo la tiene al hacer pull).
-          const rel = '.claude/skills/necodemicon/SKILL.md'
-          p.writeProjectFiles({ [rel]: skillMarkdown(VERSION) }, { type: 'chore', scope: 'ia', subject: `skill de Necodemicon v${VERSION}` })
-          return send(200, { ok: true, dir: path.join(p.root, '.claude', 'skills', 'necodemicon') })
+          const rel = path.relative(p.root, path.join(d.base, 'necodemicon', 'SKILL.md')).split(path.sep).join('/')
+          p.writeProjectFiles({ [rel]: skillMarkdown(VERSION) }, { type: 'chore', scope: 'ia', subject: `skill de Necodemicon v${VERSION} en ${d.shown}` })
+          return send(200, { ok: true, dir: path.join(d.base, 'necodemicon') })
+        }
+        if (a === 'ai' && b === 'mcp' && m === 'POST') {
+          // Añade el servidor MCP a la configuración del proyecto de Cursor, VS Code (Copilot) o Gemini CLI.
+          const { client } = (await body()) as { client?: string }
+          const f = client ? MCP_FILES[client] : undefined
+          if (!f) fail(400, 'Cliente desconocido.')
+          const file = path.join(p.root, f!.file)
+          let json: Record<string, unknown> = {}
+          try {
+            const t = fs.readFileSync(file, 'utf8')
+            if (t.trim()) json = JSON.parse(t)
+          } catch (e) {
+            if ((e as NodeJS.ErrnoException).code !== 'ENOENT') fail(400, `${f!.file} no es un JSON válido (¿tiene comentarios?): añade el servidor a mano.`)
+          }
+          const win = process.platform === 'win32'
+          const server = { ...(f!.key === 'servers' ? { type: 'stdio' } : {}), command: win ? 'cmd' : 'neco', args: win ? ['/c', 'neco', 'mcp'] : ['mcp'] }
+          json[f!.key] = { ...((json[f!.key] as object) ?? {}), necodemicon: server }
+          p.writeProjectFiles({ [f!.file]: JSON.stringify(json, null, 2) + '\n' }, { type: 'chore', scope: 'ia', subject: `servidor MCP de Necodemicon en ${f!.file}` })
+          return send(200, { ok: true, file: f!.file })
         }
         if (a === 'ai' && b === 'agents' && m === 'POST') {
-          // Añade (o pone al día) el bloque de Necodemicon en AGENTS.md (Codex, Cursor, Copilot…) y CLAUDE.md (Claude Code).
+          // Añade (o pone al día) el bloque de Necodemicon en AGENTS.md (Codex, Cursor, Copilot…), CLAUDE.md o GEMINI.md.
           const { files = ['AGENTS.md', 'CLAUDE.md'] } = (await body()) as { files?: string[] }
           const c = p.config()
           const block = agentsBlock({ name: c.name, key: c.key, root: p.root, here: true })
           const out: Record<string, string> = {}
-          for (const f of files.filter((x) => x === 'AGENTS.md' || x === 'CLAUDE.md')) {
+          for (const f of files.filter((x) => x === 'AGENTS.md' || x === 'CLAUDE.md' || x === 'GEMINI.md')) {
             let t = ''
             try {
               t = fs.readFileSync(path.join(p.root, f), 'utf8')
@@ -501,7 +547,7 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
             const re = /<!-- necodemicon:start -->[\s\S]*?<!-- necodemicon:end -->\n?/
             out[f] = re.test(t) ? t.replace(re, block) : (t.trimEnd() ? t.trimEnd() + '\n\n' : '') + block
           }
-          if (!Object.keys(out).length) fail(400, 'Indica AGENTS.md y/o CLAUDE.md.')
+          if (!Object.keys(out).length) fail(400, 'Indica AGENTS.md, CLAUDE.md o GEMINI.md.')
           p.writeProjectFiles(out, { type: 'docs', scope: 'ia', subject: 'instrucciones para agentes de IA en ' + Object.keys(out).join(' y ') })
           return send(200, { ok: true, files: Object.keys(out) })
         }

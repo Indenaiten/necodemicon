@@ -7,7 +7,7 @@ import { fmtDate, relTime, useParam, useProject } from '../state'
 import { AgentBadge, Avatar, Empty, MemberName, TypeIcon } from '../ui'
 import type { HistoryEntry } from '../../../src/types'
 
-const verbs: Record<string, string> = {
+export const verbs: Record<string, string> = {
   created: 'creó',
   comment: 'comentó en',
   attachment: 'adjuntó un archivo a',
@@ -26,7 +26,7 @@ const verbs: Record<string, string> = {
   type: 'cambió el tipo de',
   links: 'cambió los vínculos de',
 }
-const sprintVerbs: Record<string, string> = {
+export const sprintVerbs: Record<string, string> = {
   created: 'creó el sprint',
   started: 'inició',
   closed: 'completó',

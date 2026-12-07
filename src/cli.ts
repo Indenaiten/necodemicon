@@ -41,7 +41,7 @@ const SOURCE = `github:${REPO}#${CHANNEL}`
 /** Letras cortas → nombre largo. */
 const SHORT: Record<string, string> = { t: 'type', p: 'priority', a: 'assignee', s: 'sprint', l: 'labels', r: 'repos', m: 'message', e: 'edit', f: 'field', n: 'limit', h: 'help', v: 'version' }
 /** Opciones que nunca llevan valor. */
-const BOOL = new Set(['open', 'no-open', 'json', 'edit', 'help', 'version', 'check', 'all', 'mine', 'force', 'yes', 'config', 'print', 'forget'])
+const BOOL = new Set(['open', 'no-open', 'json', 'edit', 'help', 'version', 'check', 'all', 'mine', 'force', 'yes', 'config', 'print', 'forget', 'claude', 'user'])
 const flags: Record<string, string | boolean> = {}
 const args: string[] = []
 /** --field campo=valor (se puede repetir). */
@@ -956,10 +956,10 @@ const commands: Record<string, Cmd> = {
   },
   skill: {
     group: 'IA',
-    usage: 'neco skill [--install [carpeta]] [--zip archivo.zip] [--print]',
+    usage: 'neco skill [--install [carpeta]] [--claude] [--user] [--zip archivo.zip] [--print]',
     help: 'La skill de Necodemicon para agentes de IA: instálala, empaquétala o muéstrala.',
     more:
-      'neco skill --install            en .claude/skills/necodemicon del proyecto actual\nneco skill --install ~/.claude/skills   para todos tus proyectos\nneco skill --zip necodemicon.zip   paquete para subirlo (Claude.ai, etc.)\nneco skill --print               muestra el SKILL.md',
+      'Es una Agent Skill (SKILL.md, estándar abierto). Cambia la carpeta según la IA:\nneco skill --install                .agents/skills del proyecto (Codex, Cursor, Gemini CLI, Copilot)\nneco skill --install --claude       .claude/skills del proyecto (Claude Code)\nneco skill --install --user         ~/.agents/skills (todos tus proyectos; con --claude, ~/.claude/skills)\nneco skill --install CARPETA        en CARPETA/necodemicon\nneco skill --zip necodemicon.zip    paquete para Claude (app o web) u otros clientes\nneco skill --print                  muestra el SKILL.md',
     run: () => {
       if (flags.print || (!flags.install && !flags.zip)) {
         if (!flags.print) console.log(c.dim('(usa --install, --zip o --print; por defecto se muestra)\n'))
@@ -970,7 +970,11 @@ const commands: Record<string, Cmd> = {
         fs.writeFileSync(out, skillZip(VERSION))
         return ok('Skill empaquetada en ' + out)
       }
-      const base = typeof flags.install === 'string' ? path.resolve(flags.install.replace(/^~(?=$|[\\/])/, os.homedir())) : path.join(findRoot() ?? process.cwd(), '.claude', 'skills')
+      const sub = flags.claude ? '.claude' : '.agents'
+      const base =
+        typeof flags.install === 'string'
+          ? path.resolve(flags.install.replace(/^~(?=$|[\\/])/, os.homedir()))
+          : path.join(flags.user ? os.homedir() : (findRoot() ?? process.cwd()), sub, 'skills')
       const dir = path.join(base, 'necodemicon')
       fs.mkdirSync(dir, { recursive: true })
       fs.writeFileSync(path.join(dir, 'SKILL.md'), skillMarkdown(VERSION))
