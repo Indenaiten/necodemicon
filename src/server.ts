@@ -8,7 +8,7 @@ import { createDemo } from './demo.js'
 import { gitAction, gitBranches, gitCheckAccess, gitLog, gitShow, gitStatus } from './git.js'
 import { credentialsInfo, forgetCredentials, loadCredentials, saveCredentials, type Credentials } from './credentials.js'
 import { hubSettings, pin, projectAsset, register, registry, saveHubSettings, scan, summaries, unregister } from './registry.js'
-import { mcpConfig, skillMarkdown, skillZip } from './skill.js'
+import { agentsBlock, mcpConfig, skillMarkdown, skillVersionOf, skillZip } from './skill.js'
 import { stats } from './stats.js'
 import { initProject, isProject, mimeOf, Project, whoami } from './store.js'
 
@@ -282,6 +282,7 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
           const { config, renames } = await body()
           return send(200, p.saveConfig(config, renames))
         }
+        if (a === 'search' && m === 'GET') return send(200, p.searchAll(url.searchParams.get('q') ?? '', { limit: Math.min(100, Number(url.searchParams.get('limit')) || 30) }))
         if (a === 'issues') {
           if (!b && m === 'GET') {
             const sp = url.searchParams
@@ -432,17 +433,40 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
           }
         }
         if (a === 'assets' && b && (m === 'GET' || m === 'HEAD')) return sendImage(p.assetPath(b))
-        // IA: skill descargable y configuración del MCP
+        // IA: skill, MCP e instrucciones para agentes (AGENTS.md / CLAUDE.md)
         if (a === 'ai' && !b && m === 'GET') {
-          const installed = fs.existsSync(path.join(p.root, '.claude', 'skills', 'necodemicon', 'SKILL.md'))
+          const read = (f: string) => {
+            try {
+              return fs.readFileSync(f, 'utf8')
+            } catch {
+              return null
+            }
+          }
+          const skillAt = (base: string) => {
+            const md = read(path.join(base, 'necodemicon', 'SKILL.md'))
+            return md === null ? null : (skillVersionOf(md) ?? '?')
+          }
           const win = process.platform === 'win32'
-          const cfg = mcpConfig()
+          const cfg = mcpConfig('neco', p.root)
+          const c = p.config()
+          const block = agentsBlock({ name: c.name, key: c.key, root: p.root, here: true })
+          const agentsFile = (f: string) => {
+            const t = read(path.join(p.root, f))
+            if (t === null) return { file: f, exists: false, block: false, current: false }
+            const m = /<!-- necodemicon:start -->[\s\S]*?<!-- necodemicon:end -->\n?/.exec(t)
+            return { file: f, exists: true, block: !!m, current: !!m && m[0].trim() === block.trim() }
+          }
           return send(200, {
-            installed,
+            version: VERSION,
+            installed: { project: skillAt(path.join(p.root, '.claude', 'skills')), user: skillAt(path.join(os.homedir(), '.claude', 'skills')) },
             skill: skillMarkdown(VERSION),
             claudeCode: cfg.claudeCode,
             codex: cfg.codex,
+            claudeCodeGlobal: cfg.claudeCodeGlobal,
+            codexGlobal: cfg.codexGlobal,
+            root: p.root,
             json: win ? { mcpServers: { necodemicon: { command: 'cmd', args: ['/c', 'neco', 'mcp', '--dir', p.root] } } } : { mcpServers: { necodemicon: { command: 'neco', args: ['mcp', '--dir', p.root] } } },
+            agents: { block, elsewhere: agentsBlock({ name: c.name, key: c.key, root: p.root, here: false }), files: ['AGENTS.md', 'CLAUDE.md'].map(agentsFile) },
           })
         }
         if (a === 'ai' && b === 'skill.zip' && m === 'GET') {
@@ -452,10 +476,34 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
         }
         if (a === 'ai' && b === 'install' && m === 'POST') {
           const { scope } = await body()
-          const dir = path.join(scope === 'user' ? path.join(os.homedir(), '.claude', 'skills') : path.join(p.root, '.claude', 'skills'), 'necodemicon')
-          fs.mkdirSync(dir, { recursive: true })
-          fs.writeFileSync(path.join(dir, 'SKILL.md'), skillMarkdown(VERSION))
-          return send(200, { ok: true, dir })
+          if (scope === 'user') {
+            const dir = path.join(os.homedir(), '.claude', 'skills', 'necodemicon')
+            fs.mkdirSync(dir, { recursive: true })
+            fs.writeFileSync(path.join(dir, 'SKILL.md'), skillMarkdown(VERSION))
+            return send(200, { ok: true, dir })
+          }
+          // En el proyecto: va al repositorio, con su commit (así el resto del equipo la tiene al hacer pull).
+          const rel = '.claude/skills/necodemicon/SKILL.md'
+          p.writeProjectFiles({ [rel]: skillMarkdown(VERSION) }, { type: 'chore', scope: 'ia', subject: `skill de Necodemicon v${VERSION}` })
+          return send(200, { ok: true, dir: path.join(p.root, '.claude', 'skills', 'necodemicon') })
+        }
+        if (a === 'ai' && b === 'agents' && m === 'POST') {
+          // Añade (o pone al día) el bloque de Necodemicon en AGENTS.md (Codex, Cursor, Copilot…) y CLAUDE.md (Claude Code).
+          const { files = ['AGENTS.md', 'CLAUDE.md'] } = (await body()) as { files?: string[] }
+          const c = p.config()
+          const block = agentsBlock({ name: c.name, key: c.key, root: p.root, here: true })
+          const out: Record<string, string> = {}
+          for (const f of files.filter((x) => x === 'AGENTS.md' || x === 'CLAUDE.md')) {
+            let t = ''
+            try {
+              t = fs.readFileSync(path.join(p.root, f), 'utf8')
+            } catch {}
+            const re = /<!-- necodemicon:start -->[\s\S]*?<!-- necodemicon:end -->\n?/
+            out[f] = re.test(t) ? t.replace(re, block) : (t.trimEnd() ? t.trimEnd() + '\n\n' : '') + block
+          }
+          if (!Object.keys(out).length) fail(400, 'Indica AGENTS.md y/o CLAUDE.md.')
+          p.writeProjectFiles(out, { type: 'docs', scope: 'ia', subject: 'instrucciones para agentes de IA en ' + Object.keys(out).join(' y ') })
+          return send(200, { ok: true, files: Object.keys(out) })
         }
         if (a === 'files' && m === 'GET')
           return send(

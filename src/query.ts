@@ -1,4 +1,5 @@
-import type { Config, Issue, Sprint } from './types.js'
+import type { Config, FieldDef, Issue, Sprint } from './types.js'
+import { fieldMatches, fieldsSearchText } from './fields.js'
 
 /*
  Lenguaje de búsqueda (inspirado en JQL, pero más corto):
@@ -15,7 +16,7 @@ export type Term = { neg: boolean; key: string; op: string; value: string }
 
 export function parseQuery(q: string): Term[] {
   const out: Term[] = []
-  const re = /(-?)(?:(\w+):(<=|>=|<|>|=)?("[^"]*"|\S+)|("[^"]*"|\S+))/g
+  const re = /(-?)(?:([\p{L}\p{N}_][\p{L}\p{N}_-]*):(<=|>=|<|>|=)?("[^"]*"|\S+)|("[^"]*"|\S+))/gu
   let m: RegExpExecArray | null
   while ((m = re.exec(q))) {
     const unq = (s: string) => s.replace(/^"|"$/g, '')
@@ -23,6 +24,13 @@ export function parseQuery(q: string): Term[] {
     else out.push({ neg: !!m[1], key: 'text', op: '', value: unq(m[5]) })
   }
   return out
+}
+
+/** Campo personalizado por su id, su nombre o su nombre sin espacios («fecha-entrega», «entrega», «fechaentrega»). */
+export function fieldByKey(fields: FieldDef[], key: string) {
+  const k = norm(key)
+  const flat = (x: string) => norm(x).replace(/[^\p{L}\p{N}]+/gu, '')
+  return fields.find((f) => norm(f.id) === k) ?? fields.find((f) => norm(f.name) === k || flat(f.name) === flat(k) || flat(f.id) === flat(k))
 }
 
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
@@ -75,7 +83,15 @@ export function matcher(q: string, ctx: Ctx) {
     switch (t.key) {
       case 'text': {
         const n = norm(v)
-        return norm(i.id).includes(n) || norm(i.title).includes(n) || norm(i.body).includes(n) || i.labels.some((l) => norm(l).includes(n)) || (i.repos ?? []).some((r) => norm(r).includes(n))
+        return (
+          norm(i.id).includes(n) ||
+          norm(i.title).includes(n) ||
+          norm(i.body).includes(n) ||
+          i.labels.some((l) => norm(l).includes(n)) ||
+          (i.repos ?? []).some((r) => norm(r).includes(n)) ||
+          (i.tasks ?? []).some((t) => norm(t.text).includes(n)) ||
+          norm(fieldsSearchText(config, i.fields ?? {})).includes(n)
+        )
       }
       case 'status':
       case 'estado':
@@ -152,8 +168,8 @@ export function matcher(q: string, ctx: Ctx) {
         return compare(i.points, t.op, Number(v))
       default: {
         // Campos personalizados: cliente:Tienda
-        const f = config.fields.find((f) => f.id === t.key || norm(f.name) === t.key)
-        if (f) return norm(String(i.fields[f.id] ?? '')) === norm(v)
+        const f = fieldByKey(config.fields, t.key)
+        if (f) return fieldMatches(f, i.fields?.[f.id], t.op, v, config, me)
         return norm(i.title).includes(norm(t.key + ':' + v))
       }
     }

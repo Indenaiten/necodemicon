@@ -255,6 +255,12 @@ export const I = {
       <circle cx="12" cy="12" r="1" />
     </>,
   ),
+  alert: mk(
+    <>
+      <path d="M12 3 2 20h20L12 3z" />
+      <path d="M12 10v4M12 17.5v.01" />
+    </>,
+  ),
   bolt: mk(<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" />),
   inbox: mk(
     <>

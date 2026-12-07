@@ -2,9 +2,11 @@ import fs from 'node:fs'
 import { journalFor } from './commits.js'
 import os from 'node:os'
 import path from 'node:path'
-import { parseQuery, type Term } from './query.js'
+import { fieldByKey, parseQuery, type Term } from './query.js'
+import { fieldMatches, fieldsSearchText } from './fields.js'
 import type { Project } from './store.js'
-import type { Config, HistoryEntry, Issue, Sprint } from './types.js'
+import type { CommentHit, Comment, Config, HistoryEntry, Issue, Sprint } from './types.js'
+import { snippet } from './snippet.js'
 
 /*
  Índice local de un proyecto (SQLite de Node, con búsqueda de texto FTS5), en .neco/index.sqlite.
@@ -28,7 +30,7 @@ export function sqlite(): Sqlite | undefined {
   }
 }
 
-const SCHEMA_VERSION = 5
+const SCHEMA_VERSION = 6
 /** Por encima de este número de coincidencias no se cuentan exactamente (se muestra «10.000+»). */
 const CAP = 10_000
 const now = () => Date.now()
@@ -45,6 +47,11 @@ export type Progress = { phase: 'scan' | 'parse' | 'history' | 'done'; done: num
 export class IssueIndex {
   readonly db: Db
   private st: Record<string, Stmt> = {}
+  /** Este Node permite funciones SQL propias (filtros de campos personalizados completos). */
+  private fieldFn = false
+  private meForFields() {
+    return this.project.agent ? this.project.human() : this.project.me()
+  }
   /** Indexando por primera vez (las consultas devuelven lo que haya hasta ahora). */
   building = false
   progress: Progress = { phase: 'done', done: 0, total: 0 }
@@ -69,6 +76,19 @@ export class IssueIndex {
       db = new S.DatabaseSync(file)
     }
     this.db = db
+    // neco_field(fields, id, op, valor): filtro de campo personalizado (campo:valor) con las mismas reglas que sin índice.
+    const fn = (this.db as unknown as { function?: (n: string, o: object, f: (...a: unknown[]) => unknown) => void }).function
+    this.fieldFn = typeof fn === 'function'
+    if (this.fieldFn) fn!.call(this.db, 'neco_field', { deterministic: false }, (json: unknown, id: unknown, op: unknown, want: unknown) => {
+      const c = this.project.config()
+      const f = c.fields.find((x) => x.id === id)
+      if (!f) return 0
+      let v: unknown
+      try {
+        v = (JSON.parse(String(json || '{}')) as Record<string, unknown>)[String(id)]
+      } catch {}
+      return fieldMatches(f, v, String(op ?? ''), String(want ?? ''), c, this.meForFields()) ? 1 : 0
+    })
     this.db.exec(`
       pragma busy_timeout = 5000;
       pragma journal_mode = wal;
@@ -109,6 +129,16 @@ export class IssueIndex {
         tokenize = "unicode61 remove_diacritics 2 tokenchars '-'",
         prefix = '2 3'
       );
+      create table if not exists cmts (
+        cid integer primary key, issue text not null, id text not null, author text, created text, body text
+      );
+      create index if not exists c_issue on cmts(issue);
+      create virtual table if not exists cfts using fts5(
+        body, author,
+        content = '', contentless_delete = 1,
+        tokenize = "unicode61 remove_diacritics 2 tokenchars '-'",
+        prefix = '2 3'
+      );
       create table if not exists history (
         hid integer primary key, issue text, seq integer, at text, by text, field text,
         frm text, too text, agent text, fr text
@@ -137,6 +167,11 @@ export class IssueIndex {
     q('addLabel', 'insert into labels values (?, ?)')
     q('addLink', 'insert into links values (?, ?, ?)')
     q('addFts', 'insert into fts (rowid, id, title, body, labels) values (?, ?, ?, ?, ?)')
+    q('cmtIds', 'select cid from cmts where issue = ?')
+    q('cmtDelFts', 'delete from cfts where rowid = ?')
+    q('cmtDel', 'delete from cmts where issue = ?')
+    q('cmtAdd', 'insert into cmts (issue, id, author, created, body) values (?, ?, ?, ?, ?) returning cid')
+    q('cmtAddFts', 'insert into cfts (rowid, body, author) values (?, ?, ?)')
     q('delIssue', 'delete from issues where rid = ?')
     q('histSize', 'select size from history_files where issue = ?')
     q('histSetSize', 'insert or replace into history_files values (?, ?)')
@@ -202,7 +237,32 @@ export class IssueIndex {
     // Los repositorios comparten la tabla de etiquetas con el prefijo «@» (no puede aparecer en una etiqueta normal).
     for (const r of new Set((i.repos ?? []).map(norm))) this.st.addLabel.run(rid, '@' + r)
     for (const l of i.links) this.st.addLink.run(rid, l.type, l.id)
-    this.st.addFts.run(rid, i.id, i.title, i.body + (i.tasks?.length ? '\n' + i.tasks.map((t) => t.text).join('\n') : ''), [...i.labels, ...(i.repos ?? [])].join(' '))
+    // El texto buscable de una issue: descripción, checklist y los valores de sus campos personalizados.
+    const fieldText = fieldsSearchText(this.project.config(), i.fields ?? {})
+    this.st.addFts.run(
+      rid,
+      i.id,
+      i.title,
+      i.body + (i.tasks?.length ? '\n' + i.tasks.map((t) => t.text).join('\n') : '') + (fieldText ? '\n' + fieldText : ''),
+      [...i.labels, ...(i.repos ?? [])].join(' '),
+    )
+    this.putComments(i.id, i.comments)
+  }
+  private dropComments(id: string) {
+    for (const r of this.st.cmtIds.all(id) as { cid: number }[]) this.st.cmtDelFts.run(r.cid)
+    this.st.cmtDel.run(id)
+  }
+  private putComments(id: string, count: number) {
+    this.dropComments(id)
+    if (!count) return
+    let list: Comment[] = []
+    try {
+      list = this.project.comments(id)
+    } catch {}
+    for (const c of list) {
+      const { cid } = this.st.cmtAdd.get(id, c.id, c.author, c.created, c.body) as { cid: number }
+      this.st.cmtAddFts.run(cid, c.body, c.author)
+    }
   }
   private drop(id: string) {
     const r = this.st.rid.get(id) as { rid: number } | undefined
@@ -210,6 +270,7 @@ export class IssueIndex {
     this.st.delLabels.run(r.rid)
     this.st.delLinks.run(r.rid)
     this.st.delFts.run(r.rid)
+    this.dropComments(id)
     this.st.delIssue.run(r.rid)
     this.st.histDel.run(id)
     this.st.histDelFile.run(id)
@@ -488,10 +549,12 @@ export class IssueIndex {
         .split(/[^\p{L}\p{N}-]+/u)
         .filter(Boolean)
       if (!toks.length) return '1'
-      params.push(toks.map((t) => `"${t.replace(/"/g, '')}"*`).join(' AND '))
+      const match = toks.map((t) => `"${t.replace(/"/g, '')}"*`).join(' AND ')
+      params.push(match, match)
       const idLike = /^[a-z][a-z0-9]*-\d+$/i.test(v.trim())
       if (idLike) params.push(v.trim().toUpperCase())
-      return `(rid in (select rowid from fts where fts match ?)${idLike ? ' or id = ?' : ''})`
+      // Coincide por su texto (título, descripción, checklist, campos, etiquetas) o por alguno de sus comentarios.
+      return `(rid in (select rowid from fts where fts match ?) or id in (select c.issue from cfts join cmts c on c.cid = cfts.rowid where cfts match ?)${idLike ? ' or id = ?' : ''})`
     }
     const one = (t: Term): string => {
       const v = t.value
@@ -598,10 +661,15 @@ export class IssueIndex {
           params.push(Number(v))
           return `(points is not null and points ${ops[t.op] ?? '='} ?)`
         default: {
-          const f = c.fields.find((f) => f.id === t.key || norm(f.name) === t.key)
+          const f = fieldByKey(c.fields, t.key)
           if (f) {
-            params.push('$.' + JSON.stringify(f.id), norm(v))
-            return `lower(coalesce(json_extract(fields, ?), '')) = ?`
+            // Comparación en JS (listas, personas, sí/no, > <…), la misma que sin índice.
+            if (!this.fieldFn) {
+              params.push('$.' + JSON.stringify(f.id), norm(v))
+              return `lower(coalesce(json_extract(fields, ?), '')) = ?`
+            }
+            params.push(f.id, t.op, v)
+            return `neco_field(fields, ?, ?, ?)`
           }
           return fts(t.key + ' ' + v)
         }
@@ -645,6 +713,24 @@ export class IssueIndex {
   }
 
   /** Consulta paginada: total y la página pedida. */
+  /** Comentarios que contienen el texto (todas las palabras, la última como prefijo), los más recientes primero. */
+  searchComments(text: string, limit = 30): { total: number; items: CommentHit[] } {
+    const toks = norm(text)
+      .split(/[^\p{L}\p{N}-]+/u)
+      .filter(Boolean)
+    if (!toks.length) return { total: 0, items: [] }
+    const match = toks.map((t) => `"${t.replace(/"/g, '')}"*`).join(' AND ')
+    const total = Number((this.db.prepare('select count(*) n from cfts where cfts match ?').get(match) as { n: number }).n)
+    const rows = this.db
+      .prepare(
+        `select c.issue, c.id, c.author, c.created, c.body, i.title
+         from cfts join cmts c on c.cid = cfts.rowid join issues i on i.id = c.issue
+         where cfts match ? order by c.created desc limit ?`,
+      )
+      .all(match, limit) as { issue: string; id: string; author: string; created: string; body: string; title: string }[]
+    return { total, items: rows.map((r) => ({ issue: r.issue, title: r.title, id: r.id, author: r.author, created: r.created, snippet: snippet(r.body, toks) })) }
+  }
+
   query(o: QueryOptions & { exact?: boolean } = {}) {
     const { where, params } = this.compile(o.q ?? '')
     const limit = Math.min(Math.max(o.limit ?? 100, 0), 5000)

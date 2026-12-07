@@ -1,4 +1,5 @@
 import { RepoChip } from './repos'
+import { emptyValue, FIELD_TYPES, fieldTypeLabel, hasOptions } from '../../src/fields'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, attachmentUrl, upload } from './api'
 import { rankBetween } from './card'
@@ -28,7 +29,7 @@ import {
   useOptions,
   type Option,
 } from './ui'
-import type { Attachment, Comment, HistoryEntry, Issue, IssueDetail, LinkType, Task } from '../../src/types'
+import type { Attachment, Comment, FieldDef, FieldType, HistoryEntry, Issue, IssueDetail, LinkType, Task } from '../../src/types'
 import { LINK_TYPES, linkLabel } from '../../src/links'
 import { TaskList, TaskProgress } from './tasks'
 
@@ -61,6 +62,18 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
   const { go } = useRouter()
   const L = useLookups()
   const opts = useOptions()
+  // Al bajar y dejar de ver el título, se muestra en la cabecera junto a la clave.
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const [titleHidden, setTitleHidden] = useState(false)
+  const onScroll = useCallback(() => {
+    const box = scrollRef.current
+    const t = box?.querySelector<HTMLElement>('.iv-title')
+    if (box && t) setTitleHidden(t.getBoundingClientRect().bottom < box.getBoundingClientRect().top + 4)
+  }, [])
+  useEffect(() => {
+    setTitleHidden(false)
+    scrollRef.current?.scrollTo({ top: 0 })
+  }, [id])
   const [detail, setDetail] = useState<IssueDetail | null>(null)
   const [error, setError] = useState('')
   const [tab, setTab] = useState<'comments' | 'history' | 'all' | 'commits'>('all')
@@ -173,6 +186,16 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
           >
             <span className={done ? 'strike' : ''}>{issue.id}</span>
           </button>
+          <button
+            type="button"
+            className={'iv-head-title' + (titleHidden ? ' show' : '')}
+            title={issue.title}
+            tabIndex={titleHidden ? 0 : -1}
+            aria-hidden={!titleHidden}
+            onClick={() => scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+          >
+            {issue.title}
+          </button>
         </nav>
         <div className="iv-actions">
           <button
@@ -236,7 +259,7 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
         </div>
       </header>
 
-      <div className="iv-scroll">
+      <div className="iv-scroll" ref={scrollRef} onScroll={onScroll}>
         <div className="iv-grid">
           <main className="iv-main">
             <TitleEditor value={issue.title} done={done} onSave={(title) => set({ title })} />
@@ -544,7 +567,7 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
                   key={f.id}
                   f={f}
                   value={issue.fields[f.id]}
-                  onChange={(v) => set({ fields: { ...issue.fields, [f.id]: v === '' ? undefined : v } })}
+                  onChange={(v) => set({ fields: { ...issue.fields, [f.id]: emptyValue(v) ? undefined : v } })}
                 />
               ))}
               <dt>Informador</dt>
@@ -791,7 +814,7 @@ function NewField() {
   const P = useProject()
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
-  const [type, setType] = useState<'text' | 'number' | 'select' | 'date' | 'url'>('text')
+  const [type, setType] = useState<FieldType>('text')
   const [options, setOptions] = useState('')
   if (!open)
     return (
@@ -816,7 +839,7 @@ function NewField() {
       id,
       name: n,
       type,
-      ...(type === 'select'
+      ...(hasOptions(type)
         ? {
             options: options
               .split(',')
@@ -838,14 +861,14 @@ function NewField() {
       onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), setOpen(false))}
     >
       <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Nombre del campo (p. ej. Cliente)" aria-label="Nombre del campo" />
-      <select value={type} onChange={(e) => setType(e.target.value as typeof type)} aria-label="Tipo de campo">
-        <option value="text">Texto</option>
-        <option value="number">Número</option>
-        <option value="select">Lista</option>
-        <option value="date">Fecha</option>
-        <option value="url">Enlace</option>
+      <select value={type} onChange={(e) => setType(e.target.value as FieldType)} aria-label="Tipo de campo" title={FIELD_TYPES.find((t) => t.id === type)?.hint}>
+        {FIELD_TYPES.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.label}
+          </option>
+        ))}
       </select>
-      {type === 'select' && <input className="grow" value={options} onChange={(e) => setOptions(e.target.value)} placeholder="Opciones separadas por comas" aria-label="Opciones" />}
+      {hasOptions(type) && <input className="grow" value={options} onChange={(e) => setOptions(e.target.value)} placeholder="Opciones separadas por comas" aria-label="Opciones" />}
       <button type="submit" className="btn btn-primary btn-sm" disabled={!name.trim()}>
         Añadir
       </button>
@@ -857,45 +880,182 @@ function NewField() {
   )
 }
 
-function FieldRow({
-  f,
-  value,
-  onChange,
-}: {
-  f: { id: string; name: string; type: string; options?: string[] }
-  value: unknown
-  onChange: (v: unknown) => void
-}) {
+function FieldRow({ f, value, onChange }: { f: FieldDef; value: unknown; onChange: (v: unknown) => void }) {
+  const P = useProject()
+  const opts = useOptions()
   const [v, setV] = useState(String(value ?? ''))
-  useEffect(() => setV(String(value ?? '')), [value])
+  useEffect(() => setV(Array.isArray(value) ? value.join(', ') : String(value ?? '')), [value])
+  const arr = (Array.isArray(value) ? value : emptyValue(value) ? [] : [value]).map(String)
+  const toggle = (x: string) => onChange(arr.includes(x) ? arr.filter((y) => y !== x) : [...arr, x])
+  const text = (type: string, extra: Partial<React.InputHTMLAttributes<HTMLInputElement>> = {}) => (
+    <input
+      className="inline-input"
+      type={type}
+      value={v}
+      aria-label={f.name}
+      placeholder="—"
+      onChange={(e) => setV(e.target.value)}
+      onBlur={() => v !== String(value ?? '') && onChange(f.type === 'number' && v !== '' ? Number(v) : v)}
+      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+      {...extra}
+    />
+  )
+  let body: React.ReactNode
+  switch (f.type) {
+    case 'select':
+      body = (
+        <PickerButton
+          label={'Cambiar ' + f.name}
+          options={[{ value: '', label: '—' }, ...(f.options ?? []).map((o) => ({ value: o, label: o }))]}
+          value={String(value ?? '')}
+          onChange={onChange}
+        >
+          {value ? String(value) : <span className="muted">—</span>}
+        </PickerButton>
+      )
+      break
+    case 'multiselect':
+      body = (
+        <span className="labels-dd field-multi">
+          {arr.map((o) => (
+            <span key={o} className="chip">
+              {o}
+              <button type="button" aria-label={`Quitar ${o}`} onClick={() => toggle(o)}>
+                <I.close size={10} />
+              </button>
+            </span>
+          ))}
+          <PickerButton label={'Añadir a ' + f.name} className="icon-button tiny" multi options={(f.options ?? []).map((o) => ({ value: o, label: o }))} value={arr} onChange={toggle}>
+            <I.plus size={14} />
+          </PickerButton>
+        </span>
+      )
+      break
+    case 'user':
+      body = (
+        <PickerButton label={'Cambiar ' + f.name} options={opts.member} value={String(value ?? '')} onChange={(x) => onChange(x || '')}>
+          {value ? (
+            <>
+              <Avatar id={String(value)} size={22} /> <MemberName id={String(value)} />
+            </>
+          ) : (
+            <span className="muted">—</span>
+          )}
+        </PickerButton>
+      )
+      break
+    case 'users':
+      body = (
+        <span className="labels-dd field-multi">
+          {arr.map((m) => (
+            <span key={m} className="chip person-chip" title={P.config.members.find((x) => x.id === m)?.name ?? m}>
+              <Avatar id={m} size={18} />
+              <MemberName id={m} />
+              <button type="button" aria-label="Quitar" onClick={() => toggle(m)}>
+                <I.close size={10} />
+              </button>
+            </span>
+          ))}
+          <PickerButton label={'Añadir a ' + f.name} className="icon-button tiny" multi options={opts.member.filter((o) => o.value)} value={arr} onChange={toggle}>
+            <I.plus size={14} />
+          </PickerButton>
+        </span>
+      )
+      break
+    case 'date':
+      body = <DateField value={value as string | undefined} label={f.name} onChange={(x) => onChange(x ?? '')} />
+      break
+    case 'datetime':
+    case 'time':
+      body = (
+        <span className="date-field">
+          <input
+            type={f.type === 'time' ? 'time' : 'datetime-local'}
+            value={String(value ?? '')}
+            aria-label={f.name}
+            onChange={(e) => onChange(e.target.value)}
+          />
+          {!emptyValue(value) && (
+            <button type="button" className="icon-button tiny" aria-label={'Quitar ' + f.name.toLowerCase()} onClick={() => onChange('')}>
+              <I.close size={12} />
+            </button>
+          )}
+        </span>
+      )
+      break
+    case 'checkbox':
+      body = (
+        <label className="field-check">
+          <input type="checkbox" checked={value === true} onChange={(e) => onChange(e.target.checked)} aria-label={f.name} />
+          <span className="muted small">{value === true ? 'Sí' : 'No'}</span>
+        </label>
+      )
+      break
+    case 'rating': {
+      const n = Number(value) || 0
+      body = (
+        <span className="field-rating" role="radiogroup" aria-label={f.name}>
+          {[1, 2, 3, 4, 5].map((k) => (
+            <button
+              key={k}
+              type="button"
+              role="radio"
+              aria-checked={n === k}
+              aria-label={`${k} de 5`}
+              className={k <= n ? 'on' : ''}
+              onClick={() => onChange(n === k ? '' : k)}
+              title={n === k ? 'Quitar la valoración' : `${k} de 5`}
+            >
+              ★
+            </button>
+          ))}
+        </span>
+      )
+      break
+    }
+    case 'textarea':
+      body = (
+        <textarea
+          className="inline-input field-textarea"
+          rows={Math.min(6, Math.max(2, v.split('\n').length))}
+          value={v}
+          aria-label={f.name}
+          placeholder="—"
+          onChange={(e) => setV(e.target.value)}
+          onBlur={() => v !== String(value ?? '') && onChange(v)}
+        />
+      )
+      break
+    case 'url':
+    case 'email':
+      body = (
+        <span className="field-link">
+          {text(f.type)}
+          {!emptyValue(value) && (
+            <a
+              className="icon-button tiny"
+              href={f.type === 'email' ? 'mailto:' + String(value) : /^[a-z]+:\/\//i.test(String(value)) ? String(value) : 'https://' + String(value)}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={f.type === 'email' ? 'Escribir' : 'Abrir enlace'}
+              title={f.type === 'email' ? 'Escribir' : 'Abrir enlace'}
+            >
+              <I.external size={12} />
+            </a>
+          )}
+        </span>
+      )
+      break
+    case 'number':
+      body = text('number', { step: 'any' })
+      break
+    default:
+      body = text('text')
+  }
   return (
     <>
-      <dt>{f.name}</dt>
-      <dd>
-        {f.type === 'select' ? (
-          <PickerButton
-            label={'Cambiar ' + f.name}
-            options={[{ value: '', label: '—' }, ...(f.options ?? []).map((o) => ({ value: o, label: o }))]}
-            value={String(value ?? '')}
-            onChange={onChange}
-          >
-            {value ? String(value) : <span className="muted">—</span>}
-          </PickerButton>
-        ) : f.type === 'date' ? (
-          <DateField value={value as string | undefined} label={f.name} onChange={(x) => onChange(x ?? '')} />
-        ) : (
-          <input
-            className="inline-input"
-            type={f.type === 'number' ? 'number' : f.type === 'url' ? 'url' : 'text'}
-            value={v}
-            aria-label={f.name}
-            placeholder="—"
-            onChange={(e) => setV(e.target.value)}
-            onBlur={() => v !== String(value ?? '') && onChange(f.type === 'number' && v !== '' ? Number(v) : v)}
-            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-          />
-        )}
-      </dd>
+      <dt title={f.description || fieldTypeLabel(f.type)}>{f.name}</dt>
+      <dd className={'field-' + f.type}>{body}</dd>
     </>
   )
 }

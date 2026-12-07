@@ -7,8 +7,10 @@ import { parse, stringify } from 'yaml'
 import { inverseLink, LINK_TYPES, linkLabel } from './links.js'
 import { defaultConfig, fail, keyFrom, normalizeConfig, slug, sprintName, validateConfig } from './config.js'
 import { IssueIndex, sqlite } from './indexdb.js'
-import { matcher } from './query.js'
-import type { Task, Attachment, Comment, Config, HistoryEntry, Issue, IssueDetail, Link, Sprint, Template } from './types.js'
+import { matcher, parseQuery } from './query.js'
+import { emptyValue, fieldText, normalizeFieldValue } from './fields.js'
+import { snippet } from './snippet.js'
+import type { CommentHit, PersonHit, SearchResult, Task, Attachment, Comment, Config, HistoryEntry, Issue, IssueDetail, Link, Sprint, Template } from './types.js'
 
 /*
  Formato en disco (todo texto, pensado para Git):
@@ -441,9 +443,19 @@ function describeUpdate(c: Config, u: { issue: Issue; before: Issue; entries: Hi
         else add('actualizar los vínculos')
         break
       }
-      case 'fields':
-        add('actualizar los campos')
+      case 'fields': {
+        const a = (e.from as Record<string, unknown>) ?? {}
+        const b = (e.to as Record<string, unknown>) ?? {}
+        const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]))
+        const def = (k: string) => c.fields.find((f) => f.id === k)
+        if (keys.length === 1) {
+          const f = def(keys[0])
+          const name = f?.name ?? keys[0]
+          const text = f ? fieldText(f, b[keys[0]], c) : String(b[keys[0]] ?? '')
+          add(emptyValue(b[keys[0]]) ? `vaciar ${name}` : `${name}: «${clip(text, 60)}»`)
+        } else add('actualizar ' + (keys.length ? keys.map((k) => def(k)?.name ?? k).join(', ') : 'los campos'))
         break
+      }
       case 'reporter':
         add('cambiar el informador')
         break
@@ -482,6 +494,22 @@ export class Project {
   /** Espera a que terminen los commits pendientes y devuelve los errores (p. ej. «git no sabe quién eres»). */
   flushCommits() {
     return flushCommits(this.root)
+  }
+  /** Escribe archivos del proyecto (fuera de issues/) como una acción con su propio commit. */
+  writeProjectFiles(files: Record<string, string>, commit: Commit) {
+    return this.tx(
+      () => {
+        for (const [rel, text] of Object.entries(files)) {
+          const f = path.resolve(this.root, rel)
+          if (!f.startsWith(path.resolve(this.root) + path.sep)) fail(400, 'Ruta fuera del proyecto: ' + rel)
+          fs.mkdirSync(path.dirname(f), { recursive: true })
+          fs.writeFileSync(f, text)
+          this.mark(f)
+        }
+        return Object.keys(files)
+      },
+      () => commit,
+    )
   }
   private mark(...paths: string[]) {
     if (this.commitsOn) for (const p of paths) this.touched.add(p)
@@ -562,6 +590,105 @@ export class Project {
     list.sort(desc && o.sort !== 'updated' && o.sort !== 'created' && o.sort !== 'id' ? (a, b) => cmp(b, a) : cmp)
     const offset = o.offset ?? 0
     return { total: list.length, items: list.slice(offset, offset + (o.limit ?? list.length)) }
+  }
+  /**
+   * Búsqueda general: issues (título, descripción, checklist, campos, etiquetas y comentarios), comentarios y personas.
+   * Los filtros del lenguaje de búsqueda (`status:`, `assignee:`…) solo afectan a las issues; el texto libre se busca en todo.
+   */
+  searchAll(q = '', o: { limit?: number } = {}): SearchResult {
+    const norm = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    const limit = o.limit ?? 30
+    const text = parseQuery(q)
+      .filter((t) => t.key === 'text' && !t.neg)
+      .map((t) => t.value)
+      .join(' ')
+      .trim()
+    if (!text) {
+      const r = this.search(q, { sort: q.trim() ? 'rank' : 'updated', limit })
+      return { issues: { total: r.total, items: r.items }, comments: { total: 0, items: [] }, people: [] }
+    }
+    const toks = norm(text)
+      .split(/[^\p{L}\p{N}-]+/u)
+      .filter(Boolean)
+    let comments: { total: number; items: CommentHit[] }
+    if (this.index) comments = this.index.searchComments(text, limit)
+    else {
+      const hits: CommentHit[] = []
+      for (const i of this.issues())
+        if (i.comments)
+          for (const c of this.comments(i.id)) {
+            const hay = norm(c.body + ' ' + c.author)
+            if (toks.every((t) => hay.includes(t))) hits.push({ issue: i.id, title: i.title, id: c.id, author: c.author, created: c.created, snippet: snippet(c.body, toks) })
+          }
+      hits.sort((a, b) => b.created.localeCompare(a.created))
+      comments = { total: hits.length, items: hits.slice(0, limit), all: hits } as { total: number; items: CommentHit[] }
+    }
+    // Relevancia: se piden los candidatos (los más recientes primero) y se ordenan por dónde coincide el texto.
+    const cand = this.search(q, { sort: 'updated', limit: 400 })
+    const key = this.config().key
+    const phrase = norm(text)
+    const wordStart = (hay: string, t: string) => hay.startsWith(t) || new RegExp('[^\\p{L}\\p{N}]' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'u').test(hay)
+    const score = (i: Issue) => {
+      const id = norm(i.id)
+      const title = norm(i.title)
+      let n = 0
+      if (id === phrase || id === norm(key) + '-' + phrase) n += 1000
+      if (title === phrase) n += 300
+      else if (title.startsWith(phrase)) n += 200
+      else if (title.includes(phrase)) n += 120
+      for (const t of toks) {
+        if (wordStart(title, t)) n += 40
+        else if (title.includes(t)) n += 15
+        if (i.labels.some((l) => norm(l) === t)) n += 10
+        if ((i.tasks ?? []).some((x) => norm(x.text).includes(t))) n += 4
+        if (norm(i.body).includes(t)) n += 3
+      }
+      const cat = this.config().statuses.find((x) => x.id === i.status)?.category
+      if (cat !== 'done') n += 2
+      return n
+    }
+    // Sin índice, las issues que coinciden solo por sus comentarios se añaden aquí (si cumplen los filtros).
+    const viaComments = (comments as { all?: CommentHit[] }).all
+    if (viaComments?.length) {
+      const filters = (q.match(/(?:^|\s)-?\w+:("[^"]*"|\S+)/g) ?? []).join(' ').trim()
+      const ok = new Set(this.search(filters).items.map((i) => i.id))
+      const have = new Set(cand.items.map((i) => i.id))
+      for (const id of new Set(viaComments.map((c) => c.issue)))
+        if (ok.has(id) && !have.has(id)) {
+          cand.items.push(this.issue(id))
+          cand.total++
+          have.add(id)
+        }
+      delete (comments as { all?: CommentHit[] }).all
+    }
+    let ranked = cand.items.map((i, k) => ({ i, n: score(i), k })).sort((a, b) => b.n - a.n || a.k - b.k).map((x) => x.i)
+    // «12» o «LUDO-12» abren directamente esa issue aunque el texto no aparezca en ella.
+    const direct = /^\d+$/.test(text) ? `${key}-${text}` : /^[a-z][a-z0-9]*-\d+$/i.test(text) ? text.toUpperCase() : null
+    let total = cand.total
+    if (direct && !ranked.some((i) => i.id === direct)) {
+      try {
+        ranked = [this.issue(direct), ...ranked]
+        total++
+      } catch {}
+    }
+    const issues = { total, items: ranked.slice(0, limit) }
+    const members = this.config().members.filter((m) => {
+      const hay = norm(`${m.name} ${m.id} ${m.email ?? ''}`)
+      return toks.every((t) => hay.includes(t))
+    })
+    const people: PersonHit[] = members.map((m) => ({
+      id: m.id,
+      name: m.name,
+      ...(m.email ? { email: m.email } : {}),
+      ...(m.color ? { color: m.color } : {}),
+      ...(m.avatar ? { avatar: m.avatar } : {}),
+      open: this.search(`assignee:${m.id} is:open`, { limit: 0 }).total,
+      total: this.search(`assignee:${m.id}`, { limit: 0 }).total,
+      commented: this.index
+        ? Number((this.index.db.prepare('select count(*) n from cmts where author = ?').get(m.id) as { n: number }).n)
+        : this.issues().reduce((n, i) => n + (i.comments ? this.comments(i.id).filter((c) => c.author === m.id).length : 0), 0),
+    }))
+    return { issues, comments, people }
   }
   /** Recuentos agrupados por un campo para una búsqueda. */
   countBy(q: string, by: 'status' | 'assignee' | 'sprint' | 'type' | 'priority' | 'parent'): Record<string, { count: number; points: number }> {
@@ -1056,7 +1183,7 @@ export class Project {
         created: at,
         updated: at,
         resolved: status.category === 'done' ? at : undefined,
-        fields: draft.fields ?? {},
+        fields: this.cleanFields(draft.fields ?? {}),
         body: input.body ?? tpl?.body ?? '',
         checklist: { done: 0, total: 0 },
         tasks: input.tasks ? cleanTasks(input.tasks) : [],
@@ -1070,6 +1197,23 @@ export class Project {
     return fail(409, 'No se pudo reservar un identificador nuevo.')
   }
 
+  /** Valores de campos personalizados ya validados y normalizados (los vacíos se quitan). */
+  cleanFields(values: Record<string, unknown>): Record<string, unknown> {
+    const c = this.config()
+    const out: Record<string, unknown> = {}
+    for (const [k, raw] of Object.entries(values ?? {})) {
+      const f = c.fields.find((x) => x.id === k)
+      let v = raw
+      if (f)
+        try {
+          v = normalizeFieldValue(f, raw, c, this.agent ? this.human() : this.me())
+        } catch (e) {
+          fail(400, (e as Error).message)
+        }
+      if (!emptyValue(v)) out[k] = v
+    }
+    return out
+  }
   update(id: string, patch: Partial<Issue> & { expected?: string }) {
     return this.tx(
       () => this.applyUpdate(id, patch),
@@ -1078,6 +1222,7 @@ export class Project {
   }
   private applyUpdate(id: string, patch: Partial<Issue> & { expected?: string }): { issue: Issue; before: Issue; entries: HistoryEntry[]; rank: boolean } {
     const current = this.issue(id)
+    if (patch.fields) patch = { ...patch, fields: this.cleanFields(patch.fields) }
     if (patch.expected && patch.expected !== current.updated)
       fail(409, `La issue ${id} cambió mientras la editabas (quizá en otro editor o tras un git pull). Recarga para ver la última versión.`)
     const allowed: (keyof Issue)[] = [

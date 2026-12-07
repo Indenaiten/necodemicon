@@ -1,4 +1,5 @@
 import { fail } from './config.js'
+import { fieldByKey } from './query.js'
 import { findLinkType, linkTypeNames } from './links.js'
 import { readTasks, type Project } from './store.js'
 import type { Issue, LinkType } from './types.js'
@@ -95,8 +96,21 @@ export type FieldInput = {
   start?: string | null
   /** Checklist: «[x] texto», «texto» o { text, done } (sustituye las que haya). */
   tasks?: unknown[]
+  /** Campos personalizados por id o nombre: { cliente: "Acme", entrega: "2026-12-20" }. Solo cambia los que se den; vacío los quita. */
+  fields?: Record<string, unknown>
 }
-export function fieldsFrom(p: Project, f: FieldInput) {
+/** Campos personalizados (por id o nombre) mezclados con los que ya tenía la issue. */
+export function customFields(p: Project, given: Record<string, unknown>, base: Record<string, unknown> = {}) {
+  const c = p.config()
+  const out = { ...base }
+  for (const [k, v] of Object.entries(given)) {
+    const f = fieldByKey(c.fields, k)
+    if (!f) fail(400, `No hay ningún campo «${k}». Campos: ${c.fields.map((x) => `${x.id} (${x.type})`).join(', ') || 'ninguno'}.`)
+    out[f!.id] = v
+  }
+  return out
+}
+export function fieldsFrom(p: Project, f: FieldInput, base: Record<string, unknown> = {}) {
   const c = p.config()
   const out: Partial<Issue> = {}
   if (f.title !== undefined) out.title = String(f.title)
@@ -113,6 +127,7 @@ export function fieldsFrom(p: Project, f: FieldInput) {
   if (f.due !== undefined) out.due = f.due || undefined
   if (f.start !== undefined) out.start = f.start || undefined
   if (f.tasks !== undefined) out.tasks = readTasks(f.tasks)
+  if (f.fields && typeof f.fields === 'object') out.fields = customFields(p, f.fields, base)
   return out
 }
 
@@ -133,6 +148,7 @@ export function brief(p: Project, i: Issue) {
     points: i.points ?? null,
     due: i.due ?? null,
     tasks: i.tasks?.length ? `${i.tasks.filter((t) => t.done).length}/${i.tasks.length}` : undefined,
+    fields: Object.keys(i.fields ?? {}).length ? i.fields : undefined,
     updated: i.updated,
   }
 }

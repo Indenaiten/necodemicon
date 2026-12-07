@@ -30,11 +30,29 @@ export type Repo = {
   color: string
 }
 export type Member = { id: string; name: string; email?: string; color?: string; /** Archivo dentro de avatars/ */ avatar?: string }
+export type FieldType =
+  | 'text'
+  | 'textarea'
+  | 'number'
+  | 'select'
+  | 'multiselect'
+  | 'user'
+  | 'users'
+  | 'date'
+  | 'datetime'
+  | 'time'
+  | 'checkbox'
+  | 'url'
+  | 'email'
+  | 'rating'
 export type FieldDef = {
   id: string
   name: string
-  type: 'text' | 'number' | 'select' | 'date' | 'url'
+  type: FieldType
+  /** Opciones de «Lista» y «Lista múltiple». */
   options?: string[]
+  /** Texto de ayuda que se ve al rellenarlo. */
+  description?: string
 }
 export type SavedView = { id: string; name: string; query: string }
 /** Tipo de aviso: en el .md es una cita que empieza por su emoji y su nombre en negrita («> 💡 **Consejo:** …»). */
@@ -117,6 +135,17 @@ export type Issue = {
   attachments: number
   /** Ruta relativa del archivo, para abrirlo en el editor. */
   file: string
+}
+
+/** Un comentario que coincide con una búsqueda. */
+export type CommentHit = { issue: string; title: string; id: string; author: string; created: string; snippet: string }
+/** Una persona que coincide con una búsqueda, con su carga de trabajo. */
+export type PersonHit = { id: string; name: string; email?: string; color?: string; avatar?: string; open: number; total: number; commented: number }
+/** Resultado de la búsqueda general: issues, comentarios y personas. */
+export type SearchResult = {
+  issues: { total: number; items: Issue[] }
+  comments: { total: number; items: CommentHit[] }
+  people: PersonHit[]
 }
 
 export type Comment = {

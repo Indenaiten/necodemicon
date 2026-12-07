@@ -22,7 +22,7 @@ import { Settings } from './views/Settings'
 import { SprintsPage } from './views/Project'
 import { Changelog } from './views/Changelog'
 import { repoWebUrl } from './repos'
-import type { Issue } from '../../src/types'
+import type { Issue, SearchResult } from '../../src/types'
 
 // Última apariencia usada, antes del primer render (sin parpadeos)
 restoreAppearance()
@@ -214,64 +214,16 @@ function Shell() {
             {!collapsed && <span>Ajustes</span>}
           </a>
           <div className="foot-row">
+            <FootMenu collapsed={collapsed} theme={theme} toggleTheme={toggleTheme} onHelp={() => setHelp(true)} />
             <button
               type="button"
-              className="icon-button"
-              onClick={toggleTheme}
-              aria-label={theme === 'dark' ? 'Tema claro' : 'Tema oscuro'}
-              title={theme === 'dark' ? 'Tema claro' : 'Tema oscuro'}
-            >
-              {theme === 'dark' ? <I.sun /> : <I.moon />}
-            </button>
-            <button type="button" className="icon-button" onClick={() => setHelp(true)} aria-label="Atajos de teclado" title="Atajos (?)">
-              <I.keyboard />
-            </button>
-            <button
-              type="button"
-              className="icon-button"
-              aria-current={path === '/changelog' ? 'page' : undefined}
-              onClick={() => go('/changelog')}
-              aria-label="Novedades de Necodemicon"
-              title="Novedades de Necodemicon (changelog)"
-            >
-              <I.history />
-            </button>
-            {(() => {
-              const web = repoWebUrl(P.git?.remote)
-              return web ? (
-                <a className="icon-button" href={web} target="_blank" rel="noreferrer" aria-label="Repositorio del proyecto" title={'Repositorio del proyecto: ' + web}>
-                  <I.git />
-                </a>
-              ) : (
-                <button
-                  type="button"
-                  className="icon-button"
-                  disabled
-                  aria-label="Repositorio del proyecto (sin configurar)"
-                  title="Repositorio del proyecto: sin remoto configurado (añádelo en Ajustes → Git y GitHub)"
-                >
-                  <I.git />
-                </button>
-              )
-            })()}
-            <a className="icon-button" href="https://github.com/Indenaiten/necodemicon" target="_blank" rel="noreferrer" aria-label="Repositorio de Necodemicon" title="Repositorio de Necodemicon en GitHub">
-              <I.logo />
-            </a>
-            <button
-              type="button"
-              className="icon-button"
+              className="icon-button foot-collapse"
               onClick={() => setCollapsed(!collapsed)}
               aria-label={collapsed ? 'Expandir menú' : 'Contraer menú'}
               title={collapsed ? 'Expandir menú' : 'Contraer menú'}
             >
               {collapsed ? <I.chevronRight /> : <I.chevronLeft />}
             </button>
-            {!collapsed && <span className="grow" />}
-            {!collapsed && (
-              <span title={'Tú: ' + P.user}>
-                <Avatar id={P.me} size={26} />
-              </span>
-            )}
           </div>
         </div>
       </aside>
@@ -279,7 +231,7 @@ function Shell() {
         <header className="topbar">
           <button type="button" className="search-trigger" onClick={() => setPalette(true)}>
             <I.search size={16} />
-            <span>Buscar issues, vistas y acciones…</span>
+            <span>Buscar tickets, comentarios, personas…</span>
             <Kbd>Ctrl K</Kbd>
           </button>
           <div className="topbar-right">
@@ -490,87 +442,359 @@ function BranchPicker({ current, dirty }: { current: string; dirty: boolean }) {
   )
 }
 
+/** Pie del menú: tu avatar abre un menú con el tema, la ayuda, las novedades y los enlaces (en vez de una fila de iconos). */
+function FootMenu({ collapsed, theme, toggleTheme, onHelp }: { collapsed: boolean; theme: string; toggleTheme: () => void; onHelp: () => void }) {
+  const P = useProject()
+  const { go } = useRouter()
+  const [el, setEl] = useState<HTMLButtonElement | null>(null)
+  const [open, setOpen] = useState(false)
+  const close = useCallback(() => setOpen(false), [])
+  const web = repoWebUrl(P.git?.remote)
+  const run = (f: () => void) => () => (setOpen(false), f())
+  return (
+    <>
+      <button
+        ref={setEl}
+        type="button"
+        className={'foot-user' + (open ? ' open' : '')}
+        onClick={() => setOpen(!open)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title={collapsed ? P.user + ' · tema, ayuda y enlaces' : 'Tema, ayuda y enlaces'}
+      >
+        <Avatar id={P.me} size={26} />
+        {!collapsed && (
+          <>
+            <span className="foot-user-name">{P.user}</span>
+            <I.chevronDown size={14} />
+          </>
+        )}
+      </button>
+      {open && (
+        <Popover anchor={el} onClose={close} width={280}>
+          <div className="foot-menu" role="menu">
+            <div className="foot-menu-who">
+              <Avatar id={P.me} size={32} />
+              <span>
+                <strong>{P.user}</strong>
+                <small className="muted">{P.config.name}</small>
+              </span>
+            </div>
+            <div className="foot-menu-group">Apariencia</div>
+            <button type="button" role="menuitemcheckbox" aria-checked={theme === 'dark'} className="picker-item" onClick={toggleTheme}>
+              {theme === 'dark' ? <I.moon size={16} /> : <I.sun size={16} />}
+              <span className="picker-label">Tema oscuro</span>
+              <span className={'mini-switch' + (theme === 'dark' ? ' on' : '')} aria-hidden="true" />
+            </button>
+            <div className="foot-menu-group">Ayuda</div>
+            <button type="button" role="menuitem" className="picker-item" onClick={run(onHelp)}>
+              <I.keyboard size={16} />
+              <span className="picker-label">Atajos de teclado</span>
+              <Kbd>?</Kbd>
+            </button>
+            <button type="button" role="menuitem" className="picker-item" onClick={run(() => go('/changelog'))}>
+              <I.history size={16} />
+              <span className="picker-label">Novedades de Necodemicon</span>
+            </button>
+            <div className="foot-menu-group">Enlaces</div>
+            {web ? (
+              <a role="menuitem" className="picker-item" href={web} target="_blank" rel="noreferrer" onClick={close}>
+                <I.git size={16} />
+                <span className="picker-label">Repositorio del proyecto</span>
+                <I.external size={13} />
+              </a>
+            ) : (
+              <button type="button" role="menuitem" className="picker-item" disabled title="Añade el remoto en Ajustes → Git y GitHub">
+                <I.git size={16} />
+                <span className="picker-label">Repositorio del proyecto</span>
+                <small className="muted">sin remoto</small>
+              </button>
+            )}
+            <a role="menuitem" className="picker-item" href="https://github.com/Indenaiten/necodemicon" target="_blank" rel="noreferrer" onClick={close}>
+              <I.logo size={16} />
+              <span className="picker-label">Necodemicon en GitHub</span>
+              <I.external size={13} />
+            </a>
+          </div>
+        </Popover>
+      )}
+    </>
+  )
+}
+
+type PaletteTab = 'all' | 'issues' | 'comments' | 'people'
+type PaletteItem = { key: string; group: Exclude<PaletteTab, 'all'> | 'actions' | 'recent'; run: () => void; node: React.ReactNode }
+const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+const wordsOf = (q: string) =>
+  q
+    .replace(/(^|\s)-?\w+:("[^"]*"|\S+)/g, ' ')
+    .split(/[^\p{L}\p{N}-]+/u)
+    .map(fold)
+    .filter(Boolean)
+
+/** Resalta las palabras buscadas (sin distinguir mayúsculas ni tildes). */
+function Hl({ text, words }: { text: string; words: string[] }) {
+  if (!words.length || !text) return <>{text}</>
+  const chars = [...text]
+  const folded = chars.map((c) => fold(c)[0] ?? c)
+  const mark = new Array(chars.length).fill(false)
+  const flat = folded.join('')
+  for (const w of words) {
+    // Solo cuenta si la palabra empieza ahí (igual que la búsqueda: por prefijo de palabra).
+    for (let k = flat.indexOf(w); k >= 0; k = flat.indexOf(w, k + 1)) {
+      if (k > 0 && /[\p{L}\p{N}]/u.test(flat[k - 1])) continue
+      for (let j = k; j < k + w.length && j < mark.length; j++) mark[j] = true
+    }
+  }
+  const out: React.ReactNode[] = []
+  let k = 0
+  while (k < chars.length) {
+    let j = k
+    while (j < chars.length && mark[j] === mark[k]) j++
+    const part = chars.slice(k, j).join('')
+    out.push(mark[k] ? <mark key={k}>{part}</mark> : part)
+    k = j
+  }
+  return <>{out}</>
+}
+
 function Palette({ onClose, onCreate, toggleTheme }: { onClose: () => void; onCreate: () => void; toggleTheme: () => void }) {
   const P = useProject()
   const { go } = useRouter()
   const [, setSelected] = useParam('selected')
   const [q, setQ] = useState('')
+  const [tab, setTab] = useState<PaletteTab>('all')
   const [active, setActive] = useState(0)
-  const n = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-  // Proyecto grande: las issues de la paleta las busca el servidor (por clave, título o texto)
-  const [found, setFound] = useState<Issue[]>([])
+  const [res, setRes] = useState<{ q: string; r: SearchResult } | null>(null)
+  const [recent, setRecent] = useState<Issue[]>([])
+  const seq = useRef(0)
+  const listRef = useRef<HTMLDivElement>(null)
+  const query = q.trim()
+  const words = useMemo(() => wordsOf(query), [query])
+  // Sin texto: lo último que se ha tocado.
   useEffect(() => {
-    if (!P.large) return
-    const t = setTimeout(() => void P.query(q.trim(), { limit: 30, sort: q.trim() ? 'rank' : 'updated' }).then((r) => setFound(r.items)), q ? 120 : 0)
+    if (P.large) void P.query('', { limit: 6, sort: 'updated' }).then((r) => setRecent(r.items))
+    else setRecent([...P.issues].sort((a, b) => b.updated.localeCompare(a.updated)).slice(0, 6))
+  }, [P.large, P.issues, P.query])
+  // Con texto: el servidor busca en issues (título, descripción, checklist, campos, etiquetas y comentarios), comentarios y personas.
+  useEffect(() => {
+    if (!query) return setRes(null)
+    const n = ++seq.current
+    const t = setTimeout(
+      () =>
+        void api<SearchResult>('search?limit=50&q=' + encodeURIComponent(query))
+          .then((r) => n === seq.current && setRes({ q: query, r }))
+          .catch(() => n === seq.current && setRes({ q: query, r: { issues: { total: 0, items: [] }, comments: { total: 0, items: [] }, people: [] } })),
+      110,
+    )
     return () => clearTimeout(t)
-  }, [q, P.large, P.query])
-  const pool = P.large ? found : P.issues
-  const items = useMemo(() => {
-    const cmds = [
+  }, [query])
+  const loading = !!query && res?.q !== query
+  const r = res?.r
+  const cmds = useMemo(
+    () => [
       { label: 'Crear issue', hint: 'C', icon: <I.plus size={16} />, run: onCreate },
       ...NAV.map(([href, label, Icon, k]) => ({ label: 'Ir a ' + label, hint: 'G ' + k.toUpperCase(), icon: <Icon size={16} />, run: () => go(href) })),
       { label: 'Ir a Ajustes', hint: 'G S', icon: <I.settings size={16} />, run: () => go('/settings') },
-      { label: 'Novedades de Necodemicon (changelog)', icon: <I.history size={16} />, run: () => go('/changelog') },
-      { label: 'Cambiar de proyecto', icon: <I.folderOpen size={16} />, run: () => go('/projects') },
-      { label: 'Cambiar tema claro/oscuro', icon: <I.moon size={16} />, run: toggleTheme },
-      ...P.config.views.map((v) => ({
-        label: 'Vista: ' + v.name,
-        hint: v.query,
-        icon: <I.eye size={16} />,
-        run: () => go('/issues?q=' + encodeURIComponent(v.query)),
-      })),
-    ]
-    const issues = pool.map((i) => ({ label: i.title, key: i.id, icon: <TypeIcon id={i.type} />, run: () => setSelected(i.id, false), hint: i.id }))
-    if (!q.trim())
+      { label: 'Novedades de Necodemicon (changelog)', hint: '', icon: <I.history size={16} />, run: () => go('/changelog') },
+      { label: 'Cambiar de proyecto', hint: '', icon: <I.folderOpen size={16} />, run: () => go('/projects') },
+      { label: 'Cambiar tema claro/oscuro', hint: '', icon: <I.moon size={16} />, run: toggleTheme },
+      ...P.config.views.map((v) => ({ label: 'Vista: ' + v.name, hint: v.query, icon: <I.eye size={16} />, run: () => go('/issues?q=' + encodeURIComponent(v.query)) })),
+    ],
+    [P.config.views, go, onCreate, toggleTheme],
+  )
+  const issueItem = (i: Issue): PaletteItem => ({
+    key: 'i' + i.id,
+    group: 'issues',
+    run: () => setSelected(i.id, false),
+    node: (
+      <>
+        <TypeIcon id={i.type} />
+        <span className="picker-label">
+          <Hl text={i.title} words={words} />
+        </span>
+        <span className="pal-status">{P.config.statuses.find((s) => s.id === i.status)?.name}</span>
+        <span className="picker-hint mono">
+          <Hl text={i.id} words={words} />
+        </span>
+      </>
+    ),
+  })
+  const groups = useMemo(() => {
+    if (!query) return null
+    const issues = (r?.issues.items ?? []).map(issueItem)
+    const comments: PaletteItem[] = (r?.comments.items ?? []).map((c) => ({
+      key: 'c' + c.issue + c.id,
+      group: 'comments',
+      run: () => setSelected(c.issue, false),
+      node: (
+        <>
+          <Avatar id={c.author} size={22} />
+          <span className="pal-comment">
+            <span className="pal-comment-head">
+              <strong>{P.config.members.find((m) => m.id === c.author)?.name ?? c.author}</strong>
+              <span className="muted"> en </span>
+              <span className="mono">{c.issue}</span>
+              <span className="muted pal-comment-title"> · {c.title}</span>
+              <span className="muted pal-when">{relTime(c.created)}</span>
+            </span>
+            <span className="pal-snippet">
+              <Hl text={c.snippet} words={words} />
+            </span>
+          </span>
+        </>
+      ),
+    }))
+    const people: PaletteItem[] = (r?.people ?? []).map((m) => ({
+      key: 'p' + m.id,
+      group: 'people',
+      run: () => go('/issues?q=' + encodeURIComponent(`assignee:${m.id} is:open`)),
+      node: (
+        <>
+          <Avatar id={m.id} size={26} />
+          <span className="pal-person">
+            <strong>
+              <Hl text={m.name} words={words} />
+            </strong>
+            <small className="muted">
+              {m.email ? <Hl text={m.email} words={words} /> : '@' + m.id}
+            </small>
+          </span>
+          <span className="pal-person-stats muted small">
+            {m.open} abiertas · {m.total} asignadas · {m.commented} comentarios
+          </span>
+        </>
+      ),
+    }))
+    const actions: PaletteItem[] = cmds
+      .filter((c) => words.every((w) => fold(c.label).includes(w)))
+      .map((c) => ({
+        key: 'a' + c.label,
+        group: 'actions',
+        run: c.run,
+        node: (
+          <>
+            {c.icon}
+            <span className="picker-label">
+              <Hl text={c.label} words={words} />
+            </span>
+            {c.hint && <span className="picker-hint mono">{c.hint}</span>}
+          </>
+        ),
+      }))
+    return { issues, comments, people, actions }
+  }, [query, r, words, cmds, P.config, go, setSelected]) // eslint-disable-line react-hooks/exhaustive-deps
+  const counts = { issues: r?.issues.total ?? 0, comments: r?.comments.total ?? 0, people: r?.people.length ?? 0 }
+  const items: PaletteItem[] = useMemo(() => {
+    if (!groups)
       return [
-        ...cmds.slice(0, 9),
-        ...[...pool]
-          .sort((a, b) => b.updated.localeCompare(a.updated))
-          .slice(0, 6)
-          .map((i) => ({ label: i.title, key: i.id, icon: <TypeIcon id={i.type} />, run: () => setSelected(i.id, false), hint: i.id })),
+        ...cmds.slice(0, 9).map((c) => ({
+          key: 'a' + c.label,
+          group: 'actions' as const,
+          run: c.run,
+          node: (
+            <>
+              {c.icon}
+              <span className="picker-label">{c.label}</span>
+              {c.hint && <span className="picker-hint mono">{c.hint}</span>}
+            </>
+          ),
+        })),
+        ...recent.map((i) => ({ ...issueItem(i), group: 'recent' as const })),
       ]
-    const t = n(q.trim())
-    const exact = issues.filter((i) => n(i.key) === t)
-    return [
-      ...exact,
-      ...(P.large ? issues.filter((i) => !exact.includes(i)) : issues.filter((i) => !exact.includes(i) && n(i.key + ' ' + i.label).includes(t))).slice(0, 30),
-      ...cmds.filter((c) => n(c.label).includes(t)),
-    ]
-  }, [q, P, pool, go, onCreate, toggleTheme, setSelected])
-  useEffect(() => setActive(0), [q])
+    if (tab === 'issues') return groups.issues
+    if (tab === 'comments') return groups.comments
+    if (tab === 'people') return groups.people
+    return [...groups.issues.slice(0, 6), ...groups.comments.slice(0, 3), ...groups.people.slice(0, 3), ...groups.actions.slice(0, 5)]
+  }, [groups, tab, cmds, recent]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setActive(0), [query, tab])
+  useEffect(() => {
+    listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
+  }, [active])
+  const tabs: [PaletteTab, string, number | null][] = [
+    ['all', 'Todo', null],
+    ['issues', 'Tickets', counts.issues],
+    ['comments', 'Comentarios', counts.comments],
+    ['people', 'Personas', counts.people],
+  ]
+  const label: Record<PaletteItem['group'], string> = { issues: 'Tickets', comments: 'Comentarios', people: 'Personas', actions: 'Acciones', recent: 'Recientes' }
+  const more: Partial<Record<PaletteItem['group'], number>> = groups && tab === 'all' ? { issues: counts.issues - 6, comments: counts.comments - 3, people: counts.people - 3 } : {}
+  const choose = (it: PaletteItem) => (onClose(), it.run())
+  const empty = tab === 'comments' ? 'Ningún comentario contiene ese texto.' : tab === 'people' ? 'Nadie del equipo se llama así.' : 'Sin resultados.'
   return (
-    <Modal title="Buscar" onClose={onClose} width={620} className="palette">
-      <input
-        autoFocus
-        className="palette-input"
-        placeholder="Escribe una clave (LUDO-12), un título o una acción…"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowDown') (e.preventDefault(), setActive((a) => Math.min(items.length - 1, a + 1)))
-          if (e.key === 'ArrowUp') (e.preventDefault(), setActive((a) => Math.max(0, a - 1)))
-          if (e.key === 'Enter' && items[active]) (e.preventDefault(), onClose(), items[active].run())
-        }}
-        aria-label="Buscar"
-      />
-      <div className="palette-list" role="listbox">
-        {items.map((it, i) => (
-          <button
-            key={i}
-            type="button"
-            role="option"
-            aria-selected={i === active}
-            className={'picker-item' + (i === active ? ' active' : '')}
-            onMouseEnter={() => setActive(i)}
-            onClick={() => (onClose(), it.run())}
-          >
-            {it.icon}
-            <span className="picker-label">{it.label}</span>
-            {it.hint && <span className="picker-hint mono">{it.hint}</span>}
-          </button>
-        ))}
-        {!items.length && <div className="picker-empty">Sin resultados</div>}
+    <Modal title="Buscar" onClose={onClose} width={680} className="palette">
+      <div className="palette-search">
+        <I.search size={18} />
+        <input
+          autoFocus
+          className="palette-input"
+          placeholder="Busca tickets, comentarios, personas o acciones…"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown') (e.preventDefault(), setActive((a) => Math.min(items.length - 1, a + 1)))
+            if (e.key === 'ArrowUp') (e.preventDefault(), setActive((a) => Math.max(0, a - 1)))
+            if (e.key === 'Enter' && items[active]) (e.preventDefault(), choose(items[active]))
+            if (e.key === 'Tab' && query) {
+              e.preventDefault()
+              const order: PaletteTab[] = ['all', 'issues', 'comments', 'people']
+              setTab(order[(order.indexOf(tab) + (e.shiftKey ? 3 : 1)) % 4])
+            }
+          }}
+          aria-label="Buscar"
+        />
+        {loading && <span className="spinner small" />}
       </div>
+      {query && (
+        <div className="tabs palette-tabs" role="tablist">
+          {tabs.map(([id, name, n]) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+              {name}
+              {n !== null && <span className="tab-count">{loading && !r ? '…' : n}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="palette-list" role="listbox" ref={listRef}>
+        {items.map((it, k) => {
+          const head = (tab === 'all' || !query) && (k === 0 || items[k - 1].group !== it.group)
+          const rest = more[it.group]
+          return (
+            <div key={it.key}>
+              {head && (
+                <div className="pal-group">
+                  <span>{label[it.group]}</span>
+                  {!!rest && rest > 0 && (
+                    <button type="button" className="link small" onClick={() => setTab(it.group as PaletteTab)}>
+                      Ver {rest} más
+                    </button>
+                  )}
+                </div>
+              )}
+              <button
+                type="button"
+                role="option"
+                aria-selected={k === active}
+                className={'picker-item pal-item pal-' + it.group + (k === active ? ' active' : '')}
+                onMouseMove={() => k !== active && setActive(k)}
+                onClick={() => choose(it)}
+              >
+                {it.node}
+              </button>
+            </div>
+          )
+        })}
+        {!items.length && !loading && <div className="picker-empty">{empty}</div>}
+      </div>
+      {query && (
+        <div className="palette-foot muted small">
+          <span>
+            <Kbd>↑</Kbd>
+            <Kbd>↓</Kbd> moverse · <Kbd>Enter</Kbd> abrir · <Kbd>Tab</Kbd> cambiar de pestaña
+          </span>
+          <span className="pal-scope">Busca en título, descripción, checklist, campos y comentarios</span>
+        </div>
+      )}
     </Modal>
   )
 }

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { fieldText } from './fields.js'
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -38,11 +39,13 @@ const SOURCE = `github:${REPO}#${CHANNEL}`
 
 // ───────────── Argumentos ─────────────
 /** Letras cortas → nombre largo. */
-const SHORT: Record<string, string> = { t: 'type', p: 'priority', a: 'assignee', s: 'sprint', l: 'labels', r: 'repos', m: 'message', e: 'edit', n: 'limit', h: 'help', v: 'version' }
+const SHORT: Record<string, string> = { t: 'type', p: 'priority', a: 'assignee', s: 'sprint', l: 'labels', r: 'repos', m: 'message', e: 'edit', f: 'field', n: 'limit', h: 'help', v: 'version' }
 /** Opciones que nunca llevan valor. */
 const BOOL = new Set(['open', 'no-open', 'json', 'edit', 'help', 'version', 'check', 'all', 'mine', 'force', 'yes', 'config', 'print', 'forget'])
 const flags: Record<string, string | boolean> = {}
 const args: string[] = []
+/** --field campo=valor (se puede repetir). */
+const fieldFlags: string[] = []
 {
   const argv = process.argv.slice(2)
   for (let i = 0; i < argv.length; i++) {
@@ -52,7 +55,13 @@ const args: string[] = []
       args.push(a)
       continue
     }
-    const [k, v] = long.split('=')
+    const [k, ...rest] = long.split('=')
+    const v = rest.length ? rest.join('=') : undefined
+    if (k === 'field') {
+      const val = v ?? argv[++i]
+      if (val !== undefined) fieldFlags.push(val)
+      continue
+    }
     if (v !== undefined) flags[k] = v
     else if (!BOOL.has(k) && argv[i + 1] !== undefined && !argv[i + 1].startsWith('-')) flags[k] = argv[++i]
     else flags[k] = true
@@ -272,10 +281,21 @@ const ISSUE_OPTS = `Opciones:
       --due AAAA-MM-DD   vencimiento
       --template NOMBRE  plantilla de templates/
       --body TEXTO       descripción en Markdown
+  -f, --field C=VALOR    campo personalizado (repetible): -f cliente=Acme -f entrega=2026-12-20
+                         listas múltiples y personas separadas por comas; vacío lo quita (-f cliente=)
   -e, --edit             abre el archivo en tu editor al terminar`
 
-function fields() {
+function fields(base: Record<string, unknown> = {}) {
   const patch: Partial<Issue> = {}
+  if (fieldFlags.length) {
+    const given: Record<string, unknown> = {}
+    for (const kv of fieldFlags) {
+      const at = kv.indexOf('=')
+      if (at < 1) die(`Usa --field campo=valor (p. ej. --field cliente=Acme). Recibido: ${kv}`)
+      given[kv.slice(0, at).trim()] = kv.slice(at + 1).trim()
+    }
+    patch.fields = R.customFields(project(), given, base)
+  }
   const cfg = project().config()
   if (flag('type')) patch.type = pick(cfg.types, flag('type')!, 'Tipo').id
   if (flag('priority')) patch.priority = pick(cfg.priorities, flag('priority')!, 'Prioridad').id
@@ -457,6 +477,33 @@ const commands: Record<string, Cmd> = {
       if (flags.edit) edit(i.file)
     },
   },
+  find: {
+    group: 'Issues',
+    usage: 'neco find "texto" [filtros] [-n 10] [--json]',
+    help: 'Búsqueda general, como el buscador de la web: tickets (por título, descripción, checklist, campos y comentarios), comentarios y personas.',
+    more: 'Ejemplos:\n  neco find login\n  neco find "error pago" assignee:me\n  neco find marta          personas y lo que han comentado',
+    aliases: ['search', 'buscar', 'grep'],
+    run: () => {
+      const p = project()
+      const q = args.join(' ').trim()
+      if (!q) die('Escribe qué buscar: neco find "texto"')
+      const n = Number(flag('limit') ?? 10)
+      const r = p.searchAll(q, { limit: n })
+      if (flags.json) return console.log(JSON.stringify({ ...r, issues: { total: r.issues.total, items: r.issues.items.map((i) => R.brief(p, i)) } }, null, 2))
+      const head = (t: string, total: number, shown: number) => console.log('\n' + c.bold(t) + c.dim(` ${total}${total > shown ? ` (se muestran ${shown}; usa -n)` : ''}`))
+      head('Tickets', r.issues.total, r.issues.items.length)
+      table(r.issues.items.map(row), '  Ninguno.')
+      head('Comentarios', r.comments.total, r.comments.items.length)
+      if (!r.comments.items.length) console.log(c.dim('  Ninguno.'))
+      for (const x of r.comments.items) {
+        const who = p.config().members.find((m) => m.id === x.author)?.name ?? x.author
+        console.log(`  ${c.bold(x.issue)} ${c.dim(cut(x.title, 40))} · ${who} ${c.dim(ago(x.created))}\n    ${x.snippet}`)
+      }
+      head('Personas', r.people.length, r.people.length)
+      if (!r.people.length) console.log(c.dim('  Nadie.'))
+      for (const m of r.people) console.log(`  ${c.bold(m.name)} ${c.dim('@' + m.id)} · ${m.open} abiertas · ${m.total} asignadas · ${m.commented} comentarios`)
+    },
+  },
   ls: {
     group: 'Issues',
     usage: 'neco ls [búsqueda] [--all] [-n 20] [--json]',
@@ -500,6 +547,10 @@ const commands: Record<string, Cmd> = {
       if (i.repos?.length) console.log(c.dim('Repositorios: ') + i.repos.map((r) => p.config().repos.find((x) => x.id === r)?.name ?? r).join(', '))
       if (i.parent) console.log(c.dim('Padre: ') + i.parent + ' ' + (p.exists(i.parent) ? p.issue(i.parent).title : ''))
       for (const l of d.linked) console.log(c.dim(`${linkLabel(l.type)}: `) + l.issue.id + ' ' + l.issue.title)
+      for (const f of p.config().fields) {
+        const v = fieldText(f, i.fields?.[f.id], p.config())
+        if (v) console.log(c.dim(f.name + ': ') + v.replace(/\n/g, '\n  '))
+      }
       if (i.body.trim()) console.log('\n' + i.body.trim())
       if (i.tasks?.length) {
         const done = i.tasks.filter((t) => t.done).length
@@ -519,7 +570,7 @@ const commands: Record<string, Cmd> = {
     aliases: ['set'],
     run: () => {
       const id = issueId(args[0])
-      const patch = fields()
+      const patch = fields(project().issue(id).fields)
       if (!Object.keys(patch).length) return edit(project().issue(id).file)
       const i = project().update(id, patch)
       ok(`${c.bold(i.id)} actualizada`)
@@ -667,10 +718,10 @@ const commands: Record<string, Cmd> = {
   },
   sprint: {
     group: 'Flujo',
-    usage: 'neco sprint [S-n] | sprint new "Nombre" | sprint start S-n | sprint close S-n',
+    usage: 'neco sprint [SPRINT-n] | sprint new ["Nombre"] | sprint start SPRINT-n | sprint close SPRINT-n',
     help: 'El sprint activo como tablero en la terminal; y crear, iniciar o completar sprints.',
     more:
-      'neco sprint                       el activo (o: neco sprint S-4)\nneco sprint ls                    todos los sprints\nneco sprint new "Sprint 5" [--goal "…"] [--start AAAA-MM-DD] [--end AAAA-MM-DD]\nneco sprint start S-5 [--end AAAA-MM-DD] [--goal "…"]\nneco sprint close [S-4] [--to S-5|backlog]   lo pendiente pasa al indicado (o al backlog)',
+      'neco sprint                       el activo (o: neco sprint SPRINT-4)\nneco sprint ls                    todos los sprints\nneco sprint new [--goal "…"] [--start AAAA-MM-DD] [--end AAAA-MM-DD]   se llama SPRINT-n (el código se cambia en Ajustes → General)\nneco sprint new "Lanzamiento"     con un nombre propio\nneco sprint start SPRINT-5 [--end AAAA-MM-DD] [--goal "…"]\nneco sprint close [SPRINT-4] [--to SPRINT-5|backlog]   lo pendiente pasa al indicado (o al backlog)',
     run: () => {
       const p = project()
       const cfg = p.config()
@@ -684,7 +735,7 @@ const commands: Record<string, Cmd> = {
             fechas: x.start && x.end ? `${x.start} → ${x.end}` : '',
             issues: String(p.search('sprint:' + x.id, { limit: 0 }).total),
           })),
-          'Sin sprints. Crea uno con: neco sprint new "Sprint 1"',
+          'Sin sprints. Crea uno con: neco sprint new',
         )
       }
       if (sub === 'new' || sub === 'create') {

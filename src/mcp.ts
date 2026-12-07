@@ -6,6 +6,8 @@ import { register, summaries } from './registry.js'
 import * as R from './resolve.js'
 import { isProject, Project } from './store.js'
 import type { Issue } from './types.js'
+import { LINK_TYPES, linkLabel } from './links.js'
+import { sprintName } from './config.js'
 
 /*
  Servidor MCP de Necodemicon (stdio, JSON-RPC 2.0, sin dependencias).
@@ -33,6 +35,12 @@ const fieldProps = {
   points: { type: ['number', 'null'], description: 'Puntos de historia' },
   due: S('Vencimiento AAAA-MM-DD (vacío para quitarlo)'),
   start: S('Inicio AAAA-MM-DD'),
+  fields: {
+    type: 'object',
+    description:
+      'Campos personalizados del proyecto (ver project_overview.fields), por id o nombre: { "cliente": "Acme", "entrega": "2026-12-20" }. Listas múltiples y personas: array o texto separado por comas. Sí/no: true/false. Valor vacío lo quita. Solo cambia los que indiques.',
+    additionalProperties: true,
+  },
   tasks: {
     type: 'array',
     items: str,
@@ -72,7 +80,8 @@ export async function serveMcp(o: { dir?: string; version: string; agent?: strin
     return {
       ...R.brief(p, d.issue),
       body: d.issue.body,
-      links: d.issue.links,
+      checklist: (d.issue.tasks ?? []).map((t, k) => ({ n: k + 1, done: t.done, text: t.text })),
+      links: d.issue.links.map((l) => ({ ...l, label: linkLabel(l.type) })),
       file: path.relative(p.root, d.issue.file),
       children: d.children.map((c) => R.brief(p, c)),
       comments: d.comments.map((c) => ({ author: c.author, ...(c.agent ? { agent: c.agent } : {}), created: c.created, body: c.body })),
@@ -109,8 +118,13 @@ export async function serveMcp(o: { dir?: string; version: string; agent?: strin
           sprints: p.sprints().filter((s) => s.state !== 'closed').map((s) => ({ id: s.id, name: s.name, state: s.state, start: s.start, end: s.end, goal: s.goal })),
           counts: { total, open: openN, byStatus: Object.fromEntries(Object.entries(byStatus).map(([k, v]) => [k, v.count])) },
           yourOpenIssues: p.search('assignee:me is:open', { sort: 'status', limit: 50 }).items.map((i) => R.brief(p, i)),
+          fields: c.fields.map((f) => ({ id: f.id, name: f.name, type: f.type, ...(f.options ? { options: f.options } : {}), ...(f.description ? { description: f.description } : {}) })),
+          linkTypes: LINK_TYPES.map((l) => ({ id: l.id, from: l.out, to: l.in })),
+          sprintNames: `Los sprints nuevos se llaman ${sprintName(c, 1).replace(/1$/, 'n')} (no hace falta dar nombre al crearlos)`,
           searchSyntax:
-            'texto libre, status:progress, assignee:me|none, type:bug, priority:high, label:x, repo:api|none, sprint:active|none|S-3, epic:KEY-2, is:open|done|overdue|blocked|unassigned, due:<+7d, updated:>-7d, -label:x (negación)',
+            'texto libre (busca en título, descripción, checklist, campos y comentarios), status:progress, assignee:me|none, type:bug, priority:high, label:x, repo:api|none, sprint:active|none|S-3, epic:KEY-2, is:open|done|overdue|blocked|unassigned, due:<+7d, updated:>-7d, -label:x (negación). Campos personalizados: <id>:valor, <id>:none, números y fechas con > <, sí/no con <id>:si',
+          markdown:
+            'Descripciones y comentarios en Markdown. Además: listas de tareas «- [ ]», avisos «> 💡 **Consejo:** …» (o «> [!TIP]»), bloques de código con lenguaje (```ts), desplegables <details><summary>Título</summary>…</details> y columnas <div class="columns"><div class="column">…</div><div class="column">…</div></div> (con líneas en blanco dentro).',
         }
       },
       needsProject: true,
@@ -140,6 +154,55 @@ export async function serveMcp(o: { dir?: string; version: string; agent?: strin
       needsProject: true,
     },
     {
+      name: 'search',
+      description:
+        'Búsqueda general, como el buscador de la web: issues (por título, descripción, checklist, campos personalizados y comentarios, las más relevantes primero), comentarios que contienen el texto y personas del equipo. Úsala para encontrar algo por lo que dice; para listar con filtros usa search_issues.',
+      inputSchema: { type: 'object', properties: { query: S('Texto (y filtros opcionales), p. ej. «login safari» o «error pago assignee:me»'), limit: { type: 'number', description: 'Máximo por grupo (20 por defecto)' } }, required: ['query'] },
+      run: (a) => {
+        const p = P()
+        const r = p.searchAll(String(a.query ?? ''), { limit: Math.min(Number(a.limit) || 20, 100) })
+        return { issues: { total: r.issues.total, items: r.issues.items.map((i) => R.brief(p, i)) }, comments: r.comments, people: r.people }
+      },
+      needsProject: true,
+    },
+    {
+      name: 'checklist',
+      description:
+        'Checklist de una issue (casillas con porcentaje; no son issues). list la muestra numerada; add añade (text, puede llevar varias líneas = varios elementos); done/undo marca o desmarca el número n; remove lo quita.',
+      inputSchema: {
+        type: 'object',
+        properties: { id: S('ID'), action: { type: 'string', enum: ['list', 'add', 'done', 'undo', 'remove'] }, text: S('Texto a añadir (add)'), n: { type: 'number', description: 'Número del elemento, desde 1 (done/undo/remove)' } },
+        required: ['id', 'action'],
+      },
+      run: (a) => {
+        const p = P()
+        const id = R.issueId(p, String(a.id))
+        const tasks = [...(p.issue(id).tasks ?? [])]
+        const act = String(a.action)
+        const nth = () => {
+          const n = Number(a.n)
+          if (!Number.isInteger(n) || n < 1 || n > tasks.length) throw new Error(`Indica n entre 1 y ${tasks.length}.`)
+          return n - 1
+        }
+        if (act === 'add') {
+          const lines = String(a.text ?? '')
+            .split('\n')
+            .map((x) => x.replace(/^\s*[-*]\s*(\[[ xX]\]\s*)?/, '').trim())
+            .filter(Boolean)
+          if (!lines.length) throw new Error('Falta el texto.')
+          tasks.push(...lines.map((text) => ({ text, done: false })))
+        } else if (act === 'done' || act === 'undo') {
+          const k = nth()
+          tasks[k] = { ...tasks[k], done: act === 'done' }
+        } else if (act === 'remove') tasks.splice(nth(), 1)
+        else if (act !== 'list') throw new Error('Acción desconocida.')
+        const i = act === 'list' ? p.issue(id) : p.update(id, { tasks })
+        const done = i.tasks.filter((t) => t.done).length
+        return { id, progress: i.tasks.length ? `${done}/${i.tasks.length} (${Math.round((done / i.tasks.length) * 100)} %)` : '0/0', items: i.tasks.map((t, k) => ({ n: k + 1, done: t.done, text: t.text })) }
+      },
+      needsProject: true,
+    },
+    {
       name: 'get_issue',
       description: 'Detalle completo de una issue: descripción, vínculos, hijas, comentarios, adjuntos y los últimos cambios.',
       inputSchema: { type: 'object', properties: { id: S('ID, p. ej. LUDO-12 o solo 12') }, required: ['id'] },
@@ -165,7 +228,7 @@ export async function serveMcp(o: { dir?: string; version: string; agent?: strin
         const p = P()
         const id = R.issueId(p, String(a.id))
         const { id: _, ...rest } = a
-        const patch = R.fieldsFrom(p, rest as R.FieldInput)
+        const patch = R.fieldsFrom(p, rest as R.FieldInput, p.issue(id).fields)
         if (!Object.keys(patch).length) throw new Error('No has indicado ningún campo que cambiar.')
         p.update(id, patch)
         return detail(id)

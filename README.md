@@ -96,17 +96,21 @@ Puedes editar los archivos a mano: los campos que no conoce la aplicación se co
 
 | Filtro | Ejemplo |
 | --- | --- |
-| Texto libre | `lista de espera` |
+| Texto libre (título, descripción, checklist, campos y comentarios) | `lista de espera` |
 | Persona | `assignee:me`, `assignee:none`, `assignee:marta` |
 | Estado (id, nombre o categoría) | `status:progress,review`, `status:done` |
 | Tipo, prioridad, etiqueta | `type:bug priority:high label:ux` |
-| Sprint | `sprint:active`, `sprint:S-3`, `sprint:none` |
+| Sprint | `sprint:active`, `sprint:SPRINT-3`, `sprint:none` |
 | Épica o padre | `epic:APP-2` |
 | Repositorio | `repo:api`, `repo:api,web`, `repo:none` |
 | Estados especiales | `is:open is:overdue is:blocked is:unassigned` |
 | Fechas | `due:<+7d`, `updated:>-3d`, `created:>2026-11-01` |
 | Puntos | `points:>=5` |
+| Campos personalizados | `cliente:acme`, `revisor:me`, `coste:>100`, `entrega:<2026-12-31`, `urgente:si`, `cliente:none` |
 | Negación | `-label:mobile` |
+
+El buscador general (`Ctrl K` en la web, `neco find "texto"` en la terminal) separa los resultados en tickets,
+comentarios y personas.
 
 ## Repositorios privados
 
@@ -179,18 +183,33 @@ neco activity · neco files · neco rm 12
 
 ## IA y agentes
 
-Necodemicon incluye un **servidor MCP** y una **skill** para que una IA (Claude, Codex, Cursor…) gestione los tickets contigo.
-Todo lo que hace queda en el historial firmado como suyo y en tu nombre, con el distintivo «IA».
+Para que una IA (Claude, Codex, Cursor…) trabaje bien con el planner necesita tres cosas. En la web las tienes,
+con su estado y un botón para ponerlas al día, en **Ajustes → IA y agentes**.
 
-```sh
-claude mcp add necodemicon -- neco mcp     # Claude Code (en la carpeta del proyecto)
-neco mcp --config                          # configuración para otros clientes
-neco skill --install                       # skill en .claude/skills del proyecto
-neco skill --zip necodemicon.zip           # paquete para subirla donde haga falta
-```
+1. **Acceso: el servidor MCP.** Se conecta una vez en tu cliente de IA:
 
-También desde la web: **Ajustes → IA y agentes** (descargar la skill, instalarla y copiar la configuración del MCP).
-Sin MCP, la IA puede usar el CLI: con `NECO_AGENT="Nombre"` sus cambios quedan firmados como suyos.
+   ```sh
+   claude mcp add necodemicon -- neco mcp                                    # Claude Code, abierto en la carpeta del proyecto
+   claude mcp add necodemicon --scope user -- neco mcp --dir "/ruta/proyecto" # desde cualquier repositorio
+   codex mcp add necodemicon -- neco mcp                                     # Codex
+   neco mcp --config                                                         # JSON para Claude Desktop, Cursor y otros
+   ```
+
+2. **Cómo se trabaja: la skill.** Flujo, herramientas, búsqueda, checklist frente a subtareas, campos y formato.
+   Cambia con cada versión: la web avisa si la instalada está desactualizada.
+
+   ```sh
+   neco skill --install                       # en .claude/skills del proyecto (va al repo, para todo el equipo)
+   neco skill --install ~/.claude/skills      # para todos tus proyectos
+   neco skill --zip necodemicon.zip           # paquete para Claude.ai u otros clientes
+   ```
+
+3. **Que sepa que hay planner: AGENTS.md / CLAUDE.md.** Un bloque corto (marcado, se puede poner al día sin tocar el
+   resto del archivo) que le dice dónde están los tickets, que use el MCP y la skill y cómo nombrar los commits.
+   Se añade desde la web; para un repositorio de código en otra carpeta, «Copiar para otro repositorio».
+
+Todo lo que hace la IA queda en el historial firmado como suyo y en tu nombre, con el distintivo «IA», y cada cambio
+es su propio commit. Sin MCP, puede usar el CLI: con `NECO_AGENT="Nombre"` sus cambios quedan firmados como suyos.
 
 ## Desarrollo
 

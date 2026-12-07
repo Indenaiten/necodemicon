@@ -280,10 +280,18 @@ test('páginas del proyecto, subida en el editor y Git sin remoto', { skip: !chr
   assert.ok(p.config().callouts.some((c) => c.emoji === '🚀' && c.label === 'Lanzamiento'))
 
   // Changelog de Necodemicon y enlaces del pie (el del repo del proyecto, deshabilitado sin remoto)
-  await page.getByRole('button', { name: 'Novedades de Necodemicon' }).click()
+  // Todo está en el menú del avatar del pie
+  await page.locator('.foot-user').click()
+  assert.ok(await page.getByRole('menuitem', { name: /Repositorio del proyecto/ }).isDisabled())
+  assert.equal(await page.getByRole('menuitem', { name: /Necodemicon en GitHub/ }).getAttribute('href'), 'https://github.com/Indenaiten/necodemicon')
+  await page.getByRole('menuitem', { name: 'Novedades de Necodemicon' }).click()
   await page.waitForURL(/\/changelog$/)
   await page.getByRole('heading', { name: 'Novedades de Necodemicon' }).waitFor()
-  assert.ok(await page.getByRole('button', { name: /Repositorio del proyecto/ }).isDisabled())
+  // Buscador con pestañas: encuentra por la descripción, por comentarios y personas
+  await page.keyboard.press('Control+k')
+  await page.locator('.palette-input').fill('zzqx')
+  await page.getByText('Sin resultados.').waitFor()
+  await page.keyboard.press('Escape')
 
   // Git: lo editado fuera se guarda con «Guardar N»; Sync sin remoto avisa
   fs.writeFileSync(path.join(root, 'notas-fuera.md'), 'x')
@@ -294,5 +302,54 @@ test('páginas del proyecto, subida en el editor y Git sin remoto', { skip: !chr
   await page.locator('.sync-main').click()
   await page.getByText(/No hay remoto «origin»/).waitFor()
 
+  assert.deepEqual(errors, [])
+})
+
+test('buscador: tickets, comentarios y personas en pestañas', { skip: !chrome && 'Sin Chrome' }, async (t) => {
+  const { chromium } = await import('playwright-core')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'neco-e2e-s-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  process.env.NECO_HOME = path.join(dir, 'home')
+  process.env.NECO_USER = 'angel'
+  const root = createDemo(path.join(dir, 'ludocon'))
+  const p = new Project(root, 'angel')
+  p.update('LUDO-3', { tasks: [{ text: 'Revisar el zorropato del menú', done: false }] })
+  p.addComment('LUDO-5', 'Creo que el zorropato también falla en Safari.')
+  const server = createServer({ root, assets })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  t.after(() => server.close())
+  const base = 'http://127.0.0.1:' + server.address().port
+  const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] })
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto(base + '/board')
+  await page.locator('.card').first().waitFor()
+  await page.keyboard.press('Control+k')
+  const input = page.locator('.palette-input')
+  await input.fill('ZORROPATO')
+  const tab = (n) => page.locator('.palette-tabs [role=tab]').filter({ hasText: n })
+  // Por checklist (LUDO-3) y por comentario (LUDO-5)
+  await page.waitForFunction(() => /Tickets\s*2/.test(document.querySelector('.palette-tabs')?.textContent ?? ''))
+  assert.match(await tab('Comentarios').textContent(), /1/)
+  assert.ok(await page.locator('.pal-item mark').first().isVisible())
+  // Tab cambia de pestaña; Enter abre la issue del comentario
+  await input.press('Tab')
+  await input.press('Tab')
+  assert.equal(await tab('Comentarios').getAttribute('aria-selected'), 'true')
+  await page.locator('.pal-comments').first().getByText('Safari').waitFor()
+  await input.press('Enter')
+  await page.locator('.side-panel .iv-title').filter({ hasText: p.issue('LUDO-5').title }).waitFor()
+  await page.keyboard.press('Escape')
+  // Personas
+  await page.keyboard.press('Control+k')
+  const name = p.config().members.find((m) => m.id !== 'angel')
+  await input.fill(name.name.split(' ')[0])
+  await tab('Personas').click()
+  await page.locator('.pal-people').first().waitFor()
+  assert.match(await page.locator('.pal-people').first().textContent(), /abiertas/)
+  await page.locator('.pal-people').first().click()
+  await page.waitForURL(new RegExp('assignee%3A' + name.id + '|assignee:' + name.id))
   assert.deepEqual(errors, [])
 })

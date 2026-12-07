@@ -1,3 +1,4 @@
+import { FIELD_TYPES, hasOptions } from '../../../src/fields'
 import { GitAccess } from '../gitauth'
 import { RepoUse } from '../repos'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -9,7 +10,7 @@ import { AppearanceFields, fitImage, pickFile } from '../appearance-editor'
 import { I, PriorityGlyph, priorityIcons, TypeGlyph, typeIconNames, typeIcons } from '../icons'
 import { useProject, useRouter, useToast } from '../state'
 import { Avatar, MarkdownEditor, PickerButton, useConfirm, useOptions } from '../ui'
-import type { CalloutDef, Config, GitStatus, Issue, Repo, Template } from '../../../src/types'
+import type { CalloutDef, Config, FieldType, GitStatus, Issue, Repo, Template } from '../../../src/types'
 import { calloutsOf, DEFAULT_CALLOUTS } from '../callouts'
 import { ReposPage, TeamPage, TemplatesPage, ViewsPage } from './Project'
 import { nextSprintName } from './Backlog'
@@ -496,7 +497,9 @@ export function Settings({ tab, embedded, onCreate }: { tab: string; embedded?: 
           {current === 'fields' && (
             <>
               <p className="muted">
-                Campos extra que aparecen en el detalle de cada issue y en la búsqueda (<code>id:valor</code>).
+                Campos extra que aparecen en el detalle de cada issue. Su contenido se encuentra con la búsqueda libre y se filtra con <code>id:valor</code>{' '}
+                (<code>entrega:&lt;2026-12-31</code>, <code>revisor:me</code>, <code>urgente:sí</code>, <code>cliente:none</code>). Tipos: texto, texto largo, número, lista, lista múltiple,
+                persona, personas, fecha, fecha y hora, hora, sí/no, enlace, email y valoración.
               </p>
               <Rows
                 items={draft.fields}
@@ -512,14 +515,14 @@ export function Settings({ tab, embedded, onCreate }: { tab: string; embedded?: 
                       }
                       aria-label="Nombre del campo"
                     />
-                    <select value={f.type} onChange={(e) => set({ type: e.target.value as 'text' })} aria-label="Tipo de campo">
-                      <option value="text">Texto</option>
-                      <option value="number">Número</option>
-                      <option value="select">Lista</option>
-                      <option value="date">Fecha</option>
-                      <option value="url">Enlace</option>
+                    <select value={f.type} onChange={(e) => set({ type: e.target.value as FieldType })} aria-label="Tipo de campo" title={FIELD_TYPES.find((t) => t.id === f.type)?.hint}>
+                      {FIELD_TYPES.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.label}
+                        </option>
+                      ))}
                     </select>
-                    {f.type === 'select' && (
+                    {hasOptions(f.type) && (
                       <input
                         className="grow"
                         placeholder="Opciones separadas por comas"
@@ -906,19 +909,32 @@ async function squareImage(file: File, size: number): Promise<Blob> {
   return webp && webp.type === 'image/webp' ? webp : await new Promise<Blob>((r, j) => c.toBlob((b) => (b ? r(b) : j(new Error('No se pudo convertir la imagen.'))), 'image/png'))
 }
 
-type AiInfo = { installed: boolean; skill: string; claudeCode: string; codex: string; json: unknown }
-/** IA y agentes: conectar el MCP, descargar o instalar la skill. */
+type AgentsFile = { file: string; exists: boolean; block: boolean; current: boolean }
+type AiInfo = {
+  version: string
+  installed: { project: string | null; user: string | null }
+  skill: string
+  claudeCode: string
+  codex: string
+  claudeCodeGlobal: string
+  codexGlobal: string
+  root: string
+  json: unknown
+  agents: { block: string; elsewhere: string; files: AgentsFile[] }
+}
+/** IA y agentes: qué hace falta para que una IA trabaje bien con el planner, con su estado y cómo ponerlo al día. */
 function AiSettings() {
   const { toast } = useToast()
   const [info, setInfo] = useState<AiInfo | null>(null)
-  const [show, setShow] = useState(false)
+  const [show, setShow] = useState<'skill' | 'block' | null>(null)
+  const [where, setWhere] = useState<'here' | 'anywhere' | 'json'>('here')
   const load = () => void api<AiInfo>('ai').then(setInfo)
   useEffect(load, [])
   const copy = (t: string) => void navigator.clipboard?.writeText(t).then(() => toast('Copiado.'))
-  const install = async (scope: 'project' | 'user') => {
+  const post = async (url: string, body: unknown, ok: (r: { dir?: string; files?: string[] }) => string) => {
     try {
-      const r = await api<{ dir: string }>('ai/install', 'POST', { scope })
-      toast('Skill instalada en ' + r.dir)
+      const r = await api<{ dir?: string; files?: string[] }>(url, 'POST', body)
+      toast(ok(r))
       load()
     } catch (e) {
       toast((e as Error).message, 'error')
@@ -926,63 +942,193 @@ function AiSettings() {
   }
   if (!info) return <div className="spinner small" />
   const json = JSON.stringify(info.json, null, 2)
+  const skillState = (v: string | null) => (v === null ? 'missing' : v === info.version ? 'ok' : 'old')
+  const sp = skillState(info.installed.project)
+  const su = skillState(info.installed.user)
+  const skillOk = sp === 'ok' || su === 'ok'
+  const agentsOk = info.agents.files.some((f) => f.current)
+  const agentsOld = info.agents.files.some((f) => f.block && !f.current)
+  const Pill = ({ state, children }: { state: 'ok' | 'old' | 'missing'; children: React.ReactNode }) => (
+    <span className={'ai-state ' + state}>
+      {state === 'ok' ? <I.check size={13} /> : state === 'old' ? <I.alert size={13} /> : <span className="ai-state-dot" />}
+      {children}
+    </span>
+  )
+  const snippet = (label: string, cmd: string) => (
+    <div key={label} className="ai-snippet">
+      <span className="ai-snippet-label">{label}</span>
+      <code className="grow">{cmd}</code>
+      <button type="button" className="btn btn-sm" onClick={() => copy(cmd)}>
+        <I.copy size={13} /> Copiar
+      </button>
+    </div>
+  )
   return (
     <div className="ai-settings">
       <p className="muted">
-        Deja que una IA (Claude, Codex, Cursor…) gestione los tickets contigo. Todo lo que haga queda en el historial <strong>firmado como suyo</strong> y{' '}
-        <strong>en tu nombre</strong>, con el distintivo <span className="ai-badge">IA</span>.
+        Una IA (Claude, Codex, Cursor…) puede buscar, crear y mover tickets contigo. Para que lo haga bien necesita tres cosas: <strong>acceso</strong> (el servidor MCP),{' '}
+        <strong>saber cómo se trabaja</strong> (la skill) y <strong>saber que este proyecto usa el planner</strong> (AGENTS.md / CLAUDE.md). Todo lo que haga queda en el historial
+        firmado como suyo y en tu nombre, con el distintivo <span className="ai-badge">IA</span>.
       </p>
+
+      <div className="ai-status" aria-label="Estado">
+        <Pill state="missing">MCP: se conecta en tu cliente de IA (paso 1)</Pill>
+        <Pill state={sp === 'ok' || su === 'ok' ? 'ok' : sp === 'old' || su === 'old' ? 'old' : 'missing'}>
+          Skill {sp === 'ok' ? 'en el proyecto' : su === 'ok' ? 'en tu equipo' : sp === 'old' || su === 'old' ? `desactualizada (v${info.installed.project ?? info.installed.user} → v${info.version})` : 'sin instalar'}
+        </Pill>
+        <Pill state={agentsOk ? 'ok' : agentsOld ? 'old' : 'missing'}>
+          {agentsOk ? 'Instrucciones en ' + info.agents.files.filter((f) => f.current).map((f) => f.file).join(' y ') : agentsOld ? 'AGENTS.md / CLAUDE.md desactualizados' : 'Sin AGENTS.md / CLAUDE.md'}
+        </Pill>
+      </div>
 
       <section className="ai-card">
         <header>
           <h3>1 · Conecta el servidor MCP</h3>
           <span className="pill-soft ok">recomendado</span>
         </header>
-        <p className="muted small">Herramientas tipadas para buscar, crear, actualizar, comentar, mover y sincronizar. Elige tu cliente:</p>
-        {(
-          [
-            ['Claude Code', info.claudeCode],
-            ['Codex', info.codex],
-          ] as const
-        ).map(([n, cmd]) => (
-          <div key={n} className="ai-snippet">
-            <span className="ai-snippet-label">{n}</span>
-            <code className="grow">{cmd}</code>
-            <button type="button" className="btn btn-sm" onClick={() => copy(cmd)}>
+        <p className="muted small">
+          Da a la IA herramientas para buscar (también en comentarios y campos), crear, actualizar, el checklist, vincular, comentar, mover y sincronizar. Se hace una vez en tu
+          cliente de IA; ejecuta el comando en una terminal.
+        </p>
+        <div className="segmented ai-where" role="tablist">
+          {(
+            [
+              ['here', 'Desde la carpeta del proyecto'],
+              ['anywhere', 'Desde cualquier repositorio'],
+              ['json', 'Claude Desktop, Cursor y otros'],
+            ] as const
+          ).map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={where === id} className={where === id ? 'active' : ''} onClick={() => setWhere(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        {where === 'here' && (
+          <>
+            {snippet('Claude Code', info.claudeCode)}
+            {snippet('Codex', info.codex)}
+            <p className="muted small">Abre la IA dentro de la carpeta del proyecto: el servidor encuentra el planner solo.</p>
+          </>
+        )}
+        {where === 'anywhere' && (
+          <>
+            {snippet('Claude Code', info.claudeCodeGlobal)}
+            {snippet('Codex', info.codexGlobal)}
+            <p className="muted small">
+              Útil si el código está en otros repositorios: el MCP siempre apunta a este proyecto (<code>{info.root}</code>). Con varios proyectos, la IA puede cambiar con{' '}
+              <code>list_projects</code> y <code>use_project</code>.
+            </p>
+          </>
+        )}
+        {where === 'json' && (
+          <div className="ai-snippet block">
+            <span className="ai-snippet-label">mcpServers (en el JSON de configuración del cliente)</span>
+            <pre>{json}</pre>
+            <button type="button" className="btn btn-sm" onClick={() => copy(json)}>
               <I.copy size={13} /> Copiar
             </button>
           </div>
-        ))}
-        <div className="ai-snippet block">
-          <span className="ai-snippet-label">Claude Desktop, Cursor y otros (JSON)</span>
-          <pre>{json}</pre>
-          <button type="button" className="btn btn-sm" onClick={() => copy(json)}>
-            <I.copy size={13} /> Copiar
-          </button>
-        </div>
+        )}
       </section>
 
       <section className="ai-card">
         <header>
-          <h3>2 · Añade la skill</h3>
-          {info.installed && <span className="pill-soft ok">instalada en este proyecto</span>}
+          <h3>2 · Instala la skill</h3>
+          {skillOk ? <span className="pill-soft ok">v{info.version}</span> : sp === 'old' || su === 'old' ? <span className="pill-soft warn">hay una versión nueva</span> : null}
         </header>
-        <p className="muted small">Explica a la IA cómo trabajar con Necodemicon: flujo, búsquedas, comandos y formato. Sirve con MCP o solo con el CLI.</p>
+        <p className="muted small">
+          Explica a la IA cómo trabajar con el planner: flujo, herramientas, búsqueda, checklist frente a subtareas, campos personalizados, formato de las descripciones y la CLI.
+          Cambia con cada versión de Necodemicon: si aparece como desactualizada, actualízala.
+        </p>
+        <div className="ai-skill-rows">
+          <div className="ai-skill-row">
+            <span>
+              <strong>En este proyecto</strong>
+              <small className="muted">
+                {' '}
+                .claude/skills/necodemicon · va al repositorio con su commit (todo el equipo la tiene)
+              </small>
+            </span>
+            <Pill state={sp}>{sp === 'ok' ? 'al día' : sp === 'old' ? 'v' + info.installed.project : 'no'}</Pill>
+            <button type="button" className={'btn btn-sm' + (sp !== 'ok' ? ' btn-primary' : '')} onClick={() => void post('ai/install', { scope: 'project' }, () => 'Skill guardada en el proyecto.')}>
+              {sp === 'missing' ? 'Instalar' : sp === 'old' ? 'Actualizar' : 'Reinstalar'}
+            </button>
+          </div>
+          <div className="ai-skill-row">
+            <span>
+              <strong>En tu equipo</strong>
+              <small className="muted"> ~/.claude/skills · para todos tus proyectos, solo en tu ordenador</small>
+            </span>
+            <Pill state={su}>{su === 'ok' ? 'al día' : su === 'old' ? 'v' + info.installed.user : 'no'}</Pill>
+            <button type="button" className="btn btn-sm" onClick={() => void post('ai/install', { scope: 'user' }, (r) => 'Skill instalada en ' + r.dir)}>
+              {su === 'missing' ? 'Instalar' : su === 'old' ? 'Actualizar' : 'Reinstalar'}
+            </button>
+          </div>
+        </div>
         <div className="ai-actions">
-          <a className="btn btn-primary" href="/api/ai/skill.zip" download>
-            <I.download size={14} /> Descargar skill (.zip)
+          <a className="btn btn-sm" href="/api/ai/skill.zip" download>
+            <I.download size={14} /> Descargar .zip (Claude.ai, otros clientes)
           </a>
-          <button type="button" className="btn" onClick={() => void install('project')}>
-            Instalar en este proyecto
-          </button>
-          <button type="button" className="btn" onClick={() => void install('user')}>
-            Instalar para todos mis proyectos
-          </button>
-          <button type="button" className="btn btn-ghost" onClick={() => setShow(!show)}>
-            {show ? 'Ocultar' : 'Ver'} SKILL.md
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShow(show === 'skill' ? null : 'skill')}>
+            {show === 'skill' ? 'Ocultar' : 'Ver'} SKILL.md
           </button>
         </div>
-        {show && <pre className="ai-skill">{info.skill}</pre>}
+        {show === 'skill' && <pre className="ai-skill">{info.skill}</pre>}
+      </section>
+
+      <section className="ai-card">
+        <header>
+          <h3>3 · Avisa a la IA de que hay planner</h3>
+          {agentsOk && <span className="pill-soft ok">hecho</span>}
+        </header>
+        <p className="muted small">
+          AGENTS.md (Codex, Cursor, Copilot…) y CLAUDE.md (Claude Code) son las instrucciones que la IA lee al abrir el repositorio. Un bloque corto le dice que los tickets están aquí,
+          que use el MCP y la skill, cómo mover los tickets y cómo nombrar los commits. Si ya tienes esos archivos, solo se añade (o se pone al día) el bloque marcado.
+        </p>
+        <div className="ai-skill-rows">
+          {info.agents.files.map((f) => (
+            <div key={f.file} className="ai-skill-row">
+              <span>
+                <strong>{f.file}</strong>
+                <small className="muted"> {f.exists ? (f.block ? (f.current ? 'con el bloque al día' : 'con un bloque antiguo') : 'existe, sin el bloque') : 'no existe'}</small>
+              </span>
+              <Pill state={f.current ? 'ok' : f.block ? 'old' : 'missing'}>{f.current ? 'al día' : f.block ? 'antiguo' : 'no'}</Pill>
+              <button
+                type="button"
+                className={'btn btn-sm' + (!f.current ? ' btn-primary' : '')}
+                onClick={() => void post('ai/agents', { files: [f.file] }, () => f.file + ' guardado (con su commit).')}
+              >
+                {f.current ? 'Reescribir' : f.block ? 'Actualizar' : 'Añadir'}
+              </button>
+            </div>
+          ))}
+        </div>
+        <div className="ai-actions">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShow(show === 'block' ? null : 'block')}>
+            {show === 'block' ? 'Ocultar' : 'Ver'} el bloque
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => copy(info.agents.elsewhere)}>
+            <I.copy size={13} /> Copiar para otro repositorio
+          </button>
+        </div>
+        {show === 'block' && <pre className="ai-skill">{info.agents.block}</pre>}
+      </section>
+
+      <section className="ai-card">
+        <header>
+          <h3>4 · Pruébalo</h3>
+        </header>
+        <p className="muted small">Abre tu IA y pídele algo como:</p>
+        <ul className="ai-try">
+          {['¿Qué tengo asignado en el sprint activo?', 'Busca si ya hay un ticket sobre el login en Safari', 'Crea un bug para el error de pago y añádele un checklist con los pasos para reproducirlo', 'Empieza el ticket más urgente que tenga asignado'].map((t) => (
+            <li key={t}>
+              <button type="button" className="link" onClick={() => copy(t)} title="Copiar">
+                «{t}»
+              </button>
+            </li>
+          ))}
+        </ul>
+        <p className="muted small">Lo que haga aparecerá en Actividad con el distintivo IA y cada cambio será su propio commit.</p>
       </section>
 
       <section className="ai-card">
@@ -990,8 +1136,8 @@ function AiSettings() {
           <h3>Sin MCP: la terminal</h3>
         </header>
         <p className="muted small">
-          Todo se puede hacer con <code>neco</code> (<code>neco help</code>). Para que lo que haga un agente quede firmado como suyo, que exporte{' '}
-          <code>NECO_AGENT="Nombre"</code>.
+          Todo se puede hacer con <code>neco</code> (<code>neco help</code>; búsqueda general con <code>neco find "texto"</code>). Para que lo que haga un agente quede firmado como
+          suyo, que exporte <code>NECO_AGENT="Nombre"</code>.
         </p>
       </section>
     </div>

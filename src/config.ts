@@ -1,3 +1,4 @@
+import { FIELD_TYPE_IDS, hasOptions } from './fields.js'
 import type { Appearance, Config, Status } from './types.js'
 
 export class Problem extends Error {
@@ -176,7 +177,11 @@ export function validateConfig(c: Config): Config {
     'campos',
     (c.fields ?? []).map((f) => f.id),
   )
-  for (const f of c.fields ?? []) if (!['text', 'number', 'select', 'date', 'url'].includes(f.type)) fail(400, `Tipo inválido en el campo ${f.name}.`)
+  for (const f of c.fields ?? []) {
+    if (!FIELD_TYPE_IDS.includes(f.type)) fail(400, `Tipo inválido en el campo ${f.name}.`)
+    if (hasOptions(f.type) && !(f.options ?? []).length) fail(400, `El campo ${f.name} es una lista: añade al menos una opción.`)
+    if (!hasOptions(f.type)) delete f.options
+  }
   unique(
     'vistas',
     (c.views ?? []).map((v) => v.id),
