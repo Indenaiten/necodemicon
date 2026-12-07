@@ -2,7 +2,7 @@
 // La edición reutiliza los editores de Ajustes; aquí se ve el estado y se llega rápido al trabajo.
 import { useState } from 'react'
 import { api } from '../api'
-import { useCounts } from '../data'
+import { useCounts, useIssues } from '../data'
 import { I } from '../icons'
 import { repoWebUrl, RepoUse } from '../repos'
 import { fmtDate, today, useProject, useRouter } from '../state'
@@ -286,31 +286,59 @@ export function TemplatesPage({ onCreate }: { onCreate: (d: Partial<Issue> & { t
   )
 }
 
+function ViewCard({ v }: { v: { id: string; name: string; query: string } }) {
+  const { go } = useRouter()
+  const found = useIssues(v.query, { pageSize: 1 })
+  return (
+    <article className="view-card">
+      <header>
+        <I.filter size={16} />
+        <h3 className="grow ellipsis">
+          <button type="button" className="link-plain" onClick={() => go(q(v.query))}>
+            {v.name}
+          </button>
+        </h3>
+        <span className="view-count" title="Issues que cumplen la vista">
+          {found.label}
+        </span>
+      </header>
+      <code className="small ellipsis block">{v.query}</code>
+      <footer>
+        <span className="grow" />
+        <button type="button" className="btn btn-sm" onClick={() => go('/board?q=' + encodeURIComponent(v.query))}>
+          Tablero
+        </button>
+        <button type="button" className="btn btn-sm" onClick={() => go('/backlog?q=' + encodeURIComponent(v.query))}>
+          Backlog
+        </button>
+        <button type="button" className="btn btn-sm btn-primary" onClick={() => go(q(v.query))}>
+          Abrir
+        </button>
+      </footer>
+    </article>
+  )
+}
+
 export function ViewsPage() {
   const P = useProject()
-  const { go } = useRouter()
   const [edit, setEdit] = useState(!P.config.views.length)
   return (
     <div className="view page-view">
-      <Head title="Vistas" sub="Filtros guardados. También aparecen en el menú lateral y en el selector «Vistas» del tablero, el backlog y la lista.">
+      <Head title="Vistas" sub="Filtros guardados. Ábrelos como lista, en el tablero o en el backlog. También están en el selector «Vistas» de esas páginas.">
         <EditToggle open={edit} onToggle={() => setEdit(!edit)} label="Editar vistas" />
       </Head>
       {edit && <Settings tab="views" embedded />}
-      <div className="rows">
-        {P.config.views.map((v) => (
-          <div key={v.id} className="row-edit view-row">
-            <I.filter size={15} />
-            <strong>{v.name}</strong>
-            <code className="grow ellipsis small">{v.query}</code>
-            <button type="button" className="btn btn-sm" onClick={() => go('/board?q=' + encodeURIComponent(v.query))}>
-              Tablero
-            </button>
-            <button type="button" className="btn btn-sm btn-primary" onClick={() => go(q(v.query))}>
-              Abrir
-            </button>
-          </div>
-        ))}
-      </div>
+      {!P.config.views.length && !edit ? (
+        <Empty icon={<I.filter size={28} />} title="Todavía no hay vistas">
+          Guarda un filtro desde la lista de issues o créalo aquí con «Editar vistas».
+        </Empty>
+      ) : (
+        <div className="card-grid">
+          {P.config.views.map((v) => (
+            <ViewCard key={v.id} v={v} />
+          ))}
+        </div>
+      )}
     </div>
   )
 }

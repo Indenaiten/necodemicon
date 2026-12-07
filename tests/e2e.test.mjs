@@ -199,6 +199,12 @@ test('páginas del proyecto, subida en el editor y Git sin remoto', { skip: !chr
   await page.locator('.modal').waitFor()
   await page.locator('.modal .ProseMirror, .modal textarea').first().waitFor()
 
+  // Vistas: todas en su página y se abren desde ahí
+  await page.goto(base + '/views')
+  await page.locator('.view-card', { hasText: 'Bugs abiertos' }).getByRole('button', { name: 'Abrir' }).click()
+  await page.waitForURL(/\/issues\?q=/)
+  await page.locator('.issue-table').waitFor()
+
   // Roadmap: fila de sprints e issues sin épica
   await page.goto(base + '/roadmap')
   await page.locator('.rm-sprint').first().waitFor()

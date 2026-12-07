@@ -4943,7 +4943,8 @@ a.label-chip.repo-chip {
 }
 .sprint-card,
 .person-card,
-.repo-card {
+.repo-card,
+.view-card {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -4956,22 +4957,26 @@ a.label-chip.repo-chip {
 .sprint-card header,
 .person-card header,
 .repo-card header,
+.view-card header,
 .sprint-card footer,
-.repo-card footer {
+.repo-card footer,
+.view-card footer {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
 }
 .sprint-card footer,
-.repo-card footer {
+.repo-card footer,
+.view-card footer {
   margin-top: auto;
   padding-top: 4px;
   flex-wrap: wrap;
 }
 .sprint-card h3,
 .person-card h3,
-.repo-card h3 {
+.repo-card h3,
+.view-card h3 {
   font-size: 15px;
   margin: 0;
   min-width: 0;
@@ -5088,6 +5093,15 @@ a.label-chip.repo-chip {
   background: var(--c, var(--accent));
   flex: none;
 }
+.view-count {
+  font-weight: 700;
+  font-size: 13px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.view-card code.block,
 .repo-card code.block {
   display: block;
   overflow: hidden;

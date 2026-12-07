@@ -42,6 +42,7 @@ const PROJECT_NAV = [
   ['/team', 'Equipo', I.team, 'e'],
   ['/repos', 'Repositorios', I.repo, 'o'],
   ['/templates', 'Plantillas', I.file, 't'],
+  ['/views', 'Vistas', I.filter, 'v'],
 ] as const
 /** Antiguas secciones de Ajustes que ahora tienen página propia. */
 const MOVED: Record<string, string> = { '/settings/members': '/team', '/settings/repos': '/repos', '/settings/templates': '/templates', '/settings/views': '/views' }
@@ -222,42 +223,6 @@ function Shell() {
               {!collapsed && <span>{label}</span>}
             </a>
           ))}
-        </nav>
-        <nav aria-label="Vistas guardadas" className="nav-group">
-          {!collapsed && (
-            <div className="nav-title">
-              Vistas
-              <button type="button" className="nav-title-action" title="Gestionar vistas" aria-label="Gestionar vistas" onClick={() => go('/views')}>
-                <I.settings size={13} />
-              </button>
-            </div>
-          )}
-          {P.config.views.map((v) => {
-            const href = '/issues?q=' + encodeURIComponent(v.query)
-            const on = path === '/issues' && route.params.get('q') === v.query
-            return (
-              <a
-                key={v.id}
-                href={href}
-                aria-current={on ? 'page' : undefined}
-                onClick={(e) => {
-                  if (e.ctrlKey || e.metaKey) return
-                  e.preventDefault()
-                  go(href)
-                }}
-                title={collapsed ? v.name : v.query}
-              >
-                <I.filter size={16} />
-                {!collapsed && <span className="ellipsis">{v.name}</span>}
-              </a>
-            )
-          })}
-          {!P.config.views.length && !collapsed && (
-            <a href="/views" aria-current={path === '/views' ? 'page' : undefined} onClick={(e) => (e.preventDefault(), go('/views'))} className="nav-hint">
-              <I.plus size={16} />
-              <span>Guardar una vista</span>
-            </a>
-          )}
         </nav>
         </div>
         {active && !collapsed && (
@@ -624,6 +589,7 @@ function Shortcuts({ onClose }: { onClose: () => void }) {
     ['G E', 'Ir al equipo'],
     ['G O', 'Ir a repositorios'],
     ['G T', 'Ir a plantillas'],
+    ['G V', 'Ir a vistas'],
     ['G S', 'Ir a ajustes'],
     ['Esc', 'Cerrar el panel o el diálogo'],
     ['Ctrl Enter', 'Guardar descripción o comentario'],
