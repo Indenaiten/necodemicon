@@ -151,3 +151,78 @@ test('flujo completo en el navegador', { skip: !chrome && 'Sin Chrome' }, async 
 
   assert.deepEqual(errors, [])
 })
+
+test('páginas del proyecto, subida en el editor y Git sin remoto', { skip: !chrome && 'Sin Chrome' }, async (t) => {
+  const { chromium } = await import('playwright-core')
+  const { execFileSync } = await import('node:child_process')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'neco-e2e2-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  process.env.NECO_HOME = path.join(dir, 'home')
+  process.env.NECO_USER = 'angel'
+  const root = createDemo(path.join(dir, 'ludocon'))
+  const sh = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8' }).trim()
+  sh('init', '-q', '-b', 'main')
+  sh('add', '-A')
+  sh('-c', 'user.name=a', '-c', 'user.email=a@a', 'commit', '-qm', 'base')
+  const server = createServer({ root, assets })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  t.after(() => server.close())
+  const base = 'http://127.0.0.1:' + server.address().port
+  const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] })
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const p = new Project(root, 'angel')
+
+  // Sprints: crear uno desde su página
+  await page.goto(base + '/sprints')
+  await page.locator('.sprint-card.state-active').waitFor()
+  await page.getByRole('button', { name: 'Nuevo sprint' }).click()
+  await page.locator('.modal input').first().fill('Sprint de prueba')
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click()
+  await page.locator('.sprint-card', { hasText: 'Sprint de prueba' }).waitFor()
+  assert.ok(p.sprints().some((s) => s.name === 'Sprint de prueba'))
+
+  // Equipo: las cifras llevan a sus issues
+  await page.goto(base + '/team')
+  await page.locator('.person-card', { hasText: 'Leo' }).locator('.stat', { hasText: 'abiertas' }).click()
+  await page.waitForURL(/\/issues\?q=assignee%3Aleo/)
+
+  // Antiguas rutas de Ajustes llevan a su página
+  await page.goto(base + '/settings/members')
+  await page.waitForURL(/\/team$/)
+
+  // Plantillas: crear una issue desde una
+  await page.goto(base + '/templates')
+  await page.locator('.row-edit', { hasText: 'Bug' }).getByRole('button', { name: 'Crear issue' }).click()
+  await page.locator('.modal').waitFor()
+  await page.locator('.modal .ProseMirror, .modal textarea').first().waitFor()
+
+  // Roadmap: fila de sprints e issues sin épica
+  await page.goto(base + '/roadmap')
+  await page.locator('.rm-sprint').first().waitFor()
+
+  // Editor: botón de subida en el modo visual
+  await page.goto(base + '/board?selected=LUDO-9')
+  const panel = page.locator('.side-panel')
+  await panel.getByRole('button', { name: 'Editar descripción' }).click()
+  await panel.locator('.ProseMirror').first().waitFor()
+  await panel
+    .locator('.md-attach input')
+    .first()
+    .setInputFiles({ name: 'subida.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') })
+  await panel.locator('.ProseMirror img').first().waitFor()
+  assert.ok(fs.existsSync(path.join(root, 'issues', 'LUDO-9', 'attachments', 'subida.png')))
+
+  // Git: lo editado fuera se guarda con «Guardar N»; Sync sin remoto avisa
+  fs.writeFileSync(path.join(root, 'notas-fuera.md'), 'x')
+  await page.goto(base + '/sprints')
+  await page.locator('.sync-save').click()
+  await page.locator('.sync-save').waitFor({ state: 'detached' })
+  assert.match(sh('log', '-1', '--format=%s'), /^chore: guardar cambios hechos fuera de la app/)
+  await page.locator('.sync-main').click()
+  await page.getByText(/No hay remoto «origin»/).waitFor()
+
+  assert.deepEqual(errors, [])
+})

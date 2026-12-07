@@ -4873,3 +4873,268 @@ a.label-chip.repo-chip {
   vertical-align: 1px;
 }
 .sync-save { margin-right: 6px; font-size: 12px; padding: 4px 10px; }
+
+/* ───────────── Menú lateral: grupos «Proyecto» y «Vistas» ───────────── */
+.sidebar-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+}
+.nav-group {
+  margin-top: 12px;
+}
+.nav-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px 4px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.nav-title-action {
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  padding: 2px;
+  border-radius: 4px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.nav-title-action:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.sidebar nav a.nav-hint {
+  color: var(--text-3);
+  font-weight: 450;
+}
+.collapsed .nav-group {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+/* ───────────── Páginas del proyecto (sprints, equipo, repositorios…) ───────────── */
+.page-view .settings-body.embedded {
+  margin-bottom: 18px;
+}
+.settings-body.embedded {
+  max-width: none;
+}
+.page-group + .page-group {
+  margin-top: 22px;
+}
+.page-group h2 {
+  font-size: 14px;
+  margin: 0 0 10px;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+}
+.sprint-card,
+.person-card,
+.repo-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  min-width: 0;
+}
+.sprint-card header,
+.person-card header,
+.repo-card header,
+.sprint-card footer,
+.repo-card footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.sprint-card footer,
+.repo-card footer {
+  margin-top: auto;
+  padding-top: 4px;
+  flex-wrap: wrap;
+}
+.sprint-card h3,
+.person-card h3,
+.repo-card h3 {
+  font-size: 15px;
+  margin: 0;
+  min-width: 0;
+}
+.person-card h3 {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.sprint-card p,
+.repo-card p {
+  margin: 0;
+}
+.sprint-card.state-active {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.sprint-card.state-closed {
+  opacity: 0.85;
+}
+.sprint-goal {
+  font-size: 13px;
+  color: var(--text-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.sprint-stats {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sprint-stats .progress {
+  flex: 1;
+}
+.link-plain {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.link-plain:hover {
+  text-decoration: underline;
+}
+.person-card.me {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+.person-card .stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.person-card.unassigned .stats {
+  grid-template-columns: repeat(3, 1fr);
+}
+.person-card .stat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+}
+.person-card .stat:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+.person-card .stat:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.person-card .stat strong {
+  font-size: 18px;
+  color: var(--text);
+}
+.person-card .stat span {
+  font-size: 11px;
+  white-space: nowrap;
+}
+.person-card .stat.danger strong {
+  color: var(--danger, #e5484d);
+}
+.avatar-empty {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1.5px dashed var(--border-strong);
+  display: grid;
+  place-items: center;
+  color: var(--text-3);
+  flex: none;
+}
+.repo-card {
+  border-top: 3px solid var(--c, var(--accent));
+}
+.repo-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--c, var(--accent));
+  flex: none;
+}
+.repo-card code.block {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.view-row {
+  flex-wrap: nowrap;
+}
+.view-row code {
+  min-width: 0;
+}
+
+/* Roadmap: fila de sprints y grupo «Sin épica» */
+.rm-name.rm-group {
+  background: var(--surface-2);
+  font-weight: 600;
+}
+.rm-sprints {
+  background: var(--surface-2);
+}
+.rm-sprint {
+  position: absolute;
+  top: 9px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 60%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  z-index: 1;
+}
+.rm-sprint.state-active {
+  border-style: solid;
+  background: color-mix(in srgb, var(--accent) 26%, var(--surface));
+  color: var(--text);
+}
+.rm-sprint.state-closed {
+  opacity: 0.6;
+}
+.rm-sprint:hover {
+  border-style: solid;
+  color: var(--text);
+}

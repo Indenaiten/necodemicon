@@ -5,15 +5,16 @@ Gestor de proyectos estilo **Jira** que guarda todo en **archivos Markdown** den
 - **Tablero** Scrum/Kanban con arrastrar y soltar, carriles (épica, persona, prioridad) y límites WIP.
 - **Backlog** con sprints: planificar, iniciar, completar (lo pendiente pasa al siguiente sprint o al backlog), panel de épicas.
 - **Lista** de issues con ordenación, agrupación, columnas configurables, edición en bloque y exportación a CSV.
-- **Roadmap** de épicas con barras que se arrastran para cambiar fechas.
+- **Roadmap** de épicas, sprints e issues con fechas, con barras que se arrastran para cambiar fechas.
+- **Páginas del proyecto** en el menú lateral: **Sprints** (activo, planificados y cerrados con progreso y puntos), **Equipo** (trabajo abierto, en curso, del sprint y vencido de cada persona), **Repositorios**, **Plantillas** (crear una issue desde ellas) y las **vistas guardadas** a un clic. Ajustes queda para la estructura: flujo, tipos, prioridades, etiquetas, campos, apariencia, Git e IA.
 - **Informes**: burndown, velocidad, flujo acumulado, creadas/resueltas, tiempos de ciclo y entrega, distribuciones.
 - **Issue completa**: descripción Markdown con checklist, subtareas, vínculos (bloquea, relacionada, duplica), adjuntos (imágenes, vídeo, audio, documentos; pegar, arrastrar o grabar notas de voz), comentarios, historial de cambios y commits de Git que la tocan.
-- **Editor estilo Notion**: modo visual con «/» para insertar bloques (títulos, tareas, tablas, citas, avisos, código, imágenes, vídeos, archivos…), «@» para mencionar y «#» para enlazar issues, barra flotante de formato y pegar o arrastrar archivos; o modo Markdown para escribir el texto tal cual. El .md sigue siendo la fuente de verdad.
+- **Editor estilo Notion**: modo visual con «/» para insertar bloques (títulos, tareas, tablas, citas, avisos, código, imágenes, vídeos, archivos…), «@» para mencionar y «#» para enlazar issues, barra flotante de formato y botón para subir archivos (o pegarlos y arrastrarlos); o modo Markdown para escribir el texto tal cual. El .md sigue siendo la fuente de verdad.
 - **Archivos**: biblioteca con todas las imágenes, vídeos, audios y documentos del proyecto, con búsqueda, visor, descarga y borrado, y para insertarlos en cualquier texto.
 - **Búsqueda** con sintaxis tipo JQL (`assignee:me type:bug is:open due:<+7d`), vistas guardadas y paleta de comandos (`Ctrl K`).
-- **Varios repositorios**: un tablero puede gestionar varios proyectos de código (Ajustes → Repositorios, o «Editar proyecto» en el panel general: nombre, enlace al repo y descripción). Cada issue indica a qué repositorios afecta, se ve en tarjetas y listas y se filtra con `repo:api`.
+- **Varios repositorios**: un tablero puede gestionar varios proyectos de código (página Repositorios, o «Editar proyecto» en el panel general: nombre, enlace al repo y descripción). Cada issue indica a qué repositorios afecta, se ve en tarjetas y listas y se filtra con `repo:api`.
 - **Configurable**: estados y flujo, tipos de issue (con iconos), prioridades, etiquetas, personas, campos personalizados y plantillas.
-- **Git integrado**: cada cambio hecho en la app se guarda como su propio commit con mensaje Conventional Commits (`feat(KEY-1): crear «…»`, `docs(KEY-1): comentar`, `chore(KEY-1): mover a En curso`…, con trailers `Neco-By`/`Neco-Agent`; se desactiva en Ajustes con `git.autoCommit: false`), y el botón Sync en la cabecera (solo pull + push de la rama actual) con aviso de novedades, cambio de rama, historial de commits del proyecto y de cada issue con sus diferencias.
+- **Git integrado**: cada cambio hecho en la app se guarda como su propio commit con mensaje Conventional Commits (`feat(KEY-1): crear «…»`, `docs(KEY-1): comentar`, `chore(KEY-1): mover a En curso`…, con trailers `Neco-By`/`Neco-Agent`; se desactiva en Ajustes con `git.autoCommit: false`), el botón «Guardar N» para lo editado fuera de la app, y el botón Sync en la cabecera (solo pull + push de la rama actual; sin remoto avisa de cómo añadirlo) con aviso de novedades, cambio de rama, historial de commits del proyecto y de cada issue con sus diferencias.
 - **Personalizable**: piel Arcana (la de Necodemi, con el mago y el emblema) o Clásica, modo claro/oscuro, color de acento, icono (iniciales, emblema, emoji o imagen) y portada por proyecto, en Ajustes → Apariencia.
 - **Fotos de perfil** para las personas del proyecto (se guardan en `avatars/`).
 - **En vivo**: si editas un archivo con otro editor o haces `git pull`, la interfaz se actualiza sola.
@@ -134,7 +135,7 @@ Con Node 20 todo funciona igual, pero en memoria: va bien hasta unos pocos miles
 
 ## Atajos
 
-`Ctrl K` buscar · `C` crear · `/` filtrar · `G B` tablero · `G L` backlog · `G I` issues · `G R` roadmap · `G M` informes · `G A` actividad · `G S` ajustes · `Esc` cerrar · `?` ayuda.
+`Ctrl K` buscar · `C` crear · `/` filtrar · `G B` tablero · `G L` backlog · `G I` issues · `G R` roadmap · `G M` informes · `G A` actividad · `G P` sprints · `G E` equipo · `G O` repositorios · `G T` plantillas · `G S` ajustes · `Esc` cerrar · `?` ayuda.
 
 ## Línea de comandos
 

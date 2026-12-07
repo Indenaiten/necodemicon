@@ -87,7 +87,7 @@ type ProjectState = {
   count?: number
   indexing?: { phase: string; done: number; total: number }
   query: (q: string, o?: { sort?: string; order?: 'asc' | 'desc'; limit?: number; offset?: number }) => Promise<{ total: number; capped?: boolean; items: Issue[] }>
-  counts: (q: string, by: string) => Promise<Record<string, { count: number; points: number }>>
+  counts: (q: string, by: string, points?: boolean) => Promise<Record<string, { count: number; points: number }>>
   lookup: (ids: string[]) => Promise<Issue[]>
 }
 const ProjectCtx = createContext<ProjectState | null>(null)
@@ -190,7 +190,7 @@ export function ProjectProvider({ children, onMissing }: { children: ReactNode; 
     },
     [remember],
   )
-  const counts = useCallback((q: string, by: string) => api<Record<string, { count: number; points: number }>>(`issues/_counts?q=${encodeURIComponent(q)}&by=${by}`), [])
+  const counts = useCallback((q: string, by: string, points?: boolean) => api<Record<string, { count: number; points: number }>>(`issues/_counts?q=${encodeURIComponent(q)}&by=${by}${points ? '&points=1' : ''}`), [])
   const lookup = useCallback(
     async (ids: string[]) => {
       const missing = [...new Set(ids)].filter((id) => id && !cache.current.has(id))

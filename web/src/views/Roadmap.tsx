@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { useCounts, useIssues } from '../data'
 import { I } from '../icons'
-import { useLocalStorage, useLookups, useParam, useProject } from '../state'
+import { fmtDate, useLocalStorage, useLookups, useParam, useProject, useRouter } from '../state'
 import { Avatar, Empty, StatusPill, TypeIcon } from '../ui'
 import type { Issue } from '../../../src/types'
 
@@ -17,9 +17,13 @@ export function Roadmap({ onCreate }: { onCreate: (d: Partial<Issue>) => void })
   const [zoom, setZoom] = useLocalStorage<'week' | 'month' | 'quarter'>('neco-roadmap-zoom', 'month')
   const [expanded, setExpanded] = useLocalStorage<string[]>('neco-roadmap-open', [])
   const [showDone, setShowDone] = useLocalStorage('neco-roadmap-done', true)
+  const [looseOpen, setLooseOpen] = useLocalStorage('neco-roadmap-loose', true)
+  const { go } = useRouter()
   // Proyecto grande: épicas e hijas de las desplegadas, del servidor; el progreso, de los recuentos.
   const epicScope = useIssues(`is:epic${showDone ? '' : ' is:open'}`, { pageSize: 1000, enabled: P.large })
   const kidScope = useIssues(`epic:${expanded.join(',')}`, { pageSize: 2000, enabled: P.large && expanded.length > 0 })
+  // Issues con fechas que no cuelgan de ninguna épica (también van al roadmap).
+  const looseScope = useIssues(`-is:epic epic:none${showDone ? '' : ' is:open'}`, { pageSize: 500, sort: 'due', enabled: P.large })
   const kidsAll = useCounts('', 'parent', P.large)
   const kidsDone = useCounts('is:done', 'parent', P.large)
   const issues = useMemo(
@@ -27,11 +31,16 @@ export function Roadmap({ onCreate }: { onCreate: (d: Partial<Issue>) => void })
     [P.large, P.issues, epicScope.items, kidScope.items, expanded.length],
   )
   const epics = issues.filter((i) => L.isEpic(i) && (showDone || L.category(i.status) !== 'done'))
+  const loose = (P.large ? looseScope.items : P.issues)
+    .filter((i) => !L.isEpic(i) && !i.parent && (i.start || i.due) && (showDone || L.category(i.status) !== 'done'))
+    .sort((a, b) => (a.start ?? a.due!).localeCompare(b.start ?? b.due!))
+  const sprints = P.sprints.filter((s) => s.start && s.end && (showDone || s.state !== 'closed'))
   const pxPerDay = zoom === 'week' ? 28 : zoom === 'month' ? 9 : 3.5
   const todayN = toDay(new Date().toISOString().slice(0, 10))
   const [range] = useMemo(() => {
     const ds = epics
       .flatMap((e) => [e.start, e.due, ...issues.filter((i) => i.parent === e.id).flatMap((c) => [c.start, c.due])])
+      .concat(loose.flatMap((i) => [i.start, i.due]), sprints.flatMap((s) => [s.start, s.end]))
       .filter(Boolean)
       .map((d) => toDay(d!))
     const min = Math.min(todayN - 14, ...ds) - 7
@@ -39,7 +48,7 @@ export function Roadmap({ onCreate }: { onCreate: (d: Partial<Issue>) => void })
     // Alinea al lunes
     const start = min - ((new Date(min * DAY).getUTCDay() + 6) % 7)
     return [{ start, end: max }]
-  }, [epics, issues, todayN])
+  }, [epics, issues, loose, sprints, todayN])
   const width = (range.end - range.start) * pxPerDay
   const x = (d: number) => (d - range.start) * pxPerDay
   const scroller = useRef<HTMLDivElement>(null)
@@ -132,7 +141,7 @@ export function Roadmap({ onCreate }: { onCreate: (d: Partial<Issue>) => void })
       <div className="view-head">
         <div>
           <h1>Roadmap</h1>
-          <p className="view-sub">Arrastra las barras para mover fechas; tira de los extremos para cambiar inicio o fin.</p>
+          <p className="view-sub">Épicas, sprints e issues con fechas. Arrastra las barras para moverlas; tira de los extremos para cambiar inicio o fin.</p>
         </div>
         <div className="view-actions">
           <label className="check-label">
@@ -153,9 +162,9 @@ export function Roadmap({ onCreate }: { onCreate: (d: Partial<Issue>) => void })
           </button>
         </div>
       </div>
-      {!epics.length ? (
-        <Empty icon={<I.roadmap size={28} />} title="Aún no hay épicas">
-          <p>Las épicas agrupan issues y aparecen aquí como barras en el tiempo.</p>
+      {!epics.length && !loose.length && !sprints.length ? (
+        <Empty icon={<I.roadmap size={28} />} title="Aún no hay nada que planificar">
+          <p>Aquí aparecen las épicas, los sprints con fechas y las issues con fecha de inicio o vencimiento.</p>
           <button type="button" className="btn btn-primary" onClick={() => onCreate({ type: config.types.find((t) => t.kind === 'epic')?.id })}>
             Crear épica
           </button>
@@ -164,6 +173,14 @@ export function Roadmap({ onCreate }: { onCreate: (d: Partial<Issue>) => void })
         <div className="roadmap" onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={() => setDragging(null)}>
           <div className="rm-names">
             <div className="rm-corner">Épica</div>
+            {sprints.length > 0 && (
+              <div className="rm-name rm-group">
+                <I.sprint size={14} />
+                <button type="button" className="rm-title" onClick={() => go('/sprints')}>
+                  Sprints
+                </button>
+              </div>
+            )}
             {epics.map((e) => {
               const open = expanded.includes(e.id)
               const kids = issues.filter((c) => c.parent === e.id)
@@ -200,6 +217,27 @@ export function Roadmap({ onCreate }: { onCreate: (d: Partial<Issue>) => void })
                 </div>
               )
             })}
+            {loose.length > 0 && (
+              <div>
+                <div className="rm-name rm-group">
+                  <button type="button" className="icon-button tiny" aria-expanded={looseOpen} aria-label={looseOpen ? 'Contraer' : 'Expandir'} onClick={() => setLooseOpen(!looseOpen)}>
+                    {looseOpen ? <I.chevronDown size={13} /> : <I.chevronRight size={13} />}
+                  </button>
+                  <span className="rm-title muted">Sin épica</span>
+                  <span className="muted small">{loose.length}</span>
+                </div>
+                {looseOpen &&
+                  loose.map((c) => (
+                    <div key={c.id} className="rm-name child">
+                      <TypeIcon id={c.type} size={14} />
+                      <button type="button" className="rm-title" onClick={() => setSelected(c.id, false)}>
+                        <span className="issue-key">{c.id}</span> {c.title}
+                      </button>
+                      <Avatar id={c.assignee} size={18} />
+                    </div>
+                  ))}
+              </div>
+            )}
           </div>
           <div className="rm-scroll" ref={scroller}>
             <div className="rm-canvas" style={{ width }}>
@@ -216,6 +254,26 @@ export function Roadmap({ onCreate }: { onCreate: (d: Partial<Issue>) => void })
                 ))}
                 <span className="rm-today" style={{ left: x(todayN) }} title="Hoy" />
               </div>
+              {sprints.length > 0 && (
+                <div className="rm-row rm-sprints">
+                  {sprints.map((sp) => {
+                    const a = toDay(sp.start!)
+                    const b = toDay(sp.end!)
+                    return (
+                      <button
+                        key={sp.id}
+                        type="button"
+                        className={'rm-sprint state-' + sp.state}
+                        style={{ left: x(a), width: Math.max(pxPerDay, (b - a + 1) * pxPerDay) }}
+                        title={`${sp.name}\n${fmtDate(sp.start)} – ${fmtDate(sp.end)}${sp.goal ? '\n' + sp.goal : ''}`}
+                        onClick={() => go('/issues?q=' + encodeURIComponent('sprint:' + sp.id))}
+                      >
+                        {sp.name}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
               {epics.map((e) => (
                 <div key={e.id}>
                   <div className="rm-row">
@@ -231,6 +289,17 @@ export function Roadmap({ onCreate }: { onCreate: (d: Partial<Issue>) => void })
                       ))}
                 </div>
               ))}
+              {loose.length > 0 && (
+                <div>
+                  <div className="rm-row" />
+                  {looseOpen &&
+                    loose.map((c) => (
+                      <div key={c.id} className="rm-row child">
+                        <Bar i={c} child />
+                      </div>
+                    ))}
+                </div>
+              )}
             </div>
           </div>
         </div>

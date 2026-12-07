@@ -88,7 +88,7 @@ export function useIssues(q: string, o: { sort?: string; order?: 'asc' | 'desc';
 }
 
 /** Recuentos agrupados (estado, persona, sprint, tipo, prioridad o padre) para una consulta. */
-export function useCounts(q: string, by: 'status' | 'assignee' | 'sprint' | 'type' | 'priority' | 'parent', enabled = true) {
+export function useCounts(q: string, by: 'status' | 'assignee' | 'sprint' | 'type' | 'priority' | 'parent', enabled = true, points = false) {
   const P = useProject()
   const local = useMemo(() => {
     if (P.large || !enabled) return null
@@ -108,13 +108,13 @@ export function useCounts(q: string, by: 'status' | 'assignee' | 'sprint' | 'typ
   useEffect(() => {
     if (!large || !enabled) return
     let live = true
-    void counts(q, by)
+    void counts(q, by, points)
       .then((r) => live && setRemote(r))
       .catch(() => {})
     return () => {
       live = false
     }
-  }, [large, enabled, q, by, version, counts])
+  }, [large, enabled, q, by, version, counts, points])
   return local ?? remote
 }
 

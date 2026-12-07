@@ -374,7 +374,7 @@ function QuickCreate({ sprint }: { sprint?: string }) {
   )
 }
 
-function SprintForm({ sprint, start, onClose }: { sprint?: Sprint; start?: boolean; onClose: () => void }) {
+export function SprintForm({ sprint, start, onClose }: { sprint?: Sprint; start?: boolean; onClose: () => void }) {
   const P = useProject()
   const todayStr = new Date().toISOString().slice(0, 10)
   const plus = (d: string, n: number) => new Date(Date.parse(d) + n * 86400e3).toISOString().slice(0, 10)

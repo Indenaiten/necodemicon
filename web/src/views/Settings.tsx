@@ -18,11 +18,7 @@ const TABS = [
   ['types', 'Tipos de issue'],
   ['priorities', 'Prioridades'],
   ['labels', 'Etiquetas'],
-  ['repos', 'Repositorios'],
-  ['members', 'Personas'],
   ['fields', 'Campos'],
-  ['templates', 'Plantillas'],
-  ['views', 'Vistas'],
   ['git', 'Git y GitHub'],
   ['ai', 'IA y agentes'],
 ] as const
@@ -35,11 +31,14 @@ const slugify = (s: string) =>
     .replace(/^-+|-+$/g, '')
     .slice(0, 40)
 
-export function Settings({ tab }: { tab: string }) {
+/** Secciones que viven en su propia página (Equipo, Repositorios, Vistas): se editan ahí con este mismo editor. */
+const EMBEDDED = ['repos', 'members', 'views'] as const
+
+export function Settings({ tab, embedded }: { tab: string; embedded?: boolean }) {
   const P = useProject()
   const { go } = useRouter()
   const { toast } = useToast()
-  const current = TABS.some(([k]) => k === tab) ? tab : 'general'
+  const current = TABS.some(([k]) => k === tab) || (embedded && (EMBEDDED as readonly string[]).includes(tab)) ? tab : 'general'
   const [draft, setDraft] = useState<Config>(P.config)
   const [renames, setRenames] = useState<Record<string, string>>({})
   const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(P.config), [draft, P.config])
@@ -88,6 +87,118 @@ export function Settings({ tab }: { tab: string }) {
   const usedBy = (field: 'status' | 'type' | 'priority', id: string) =>
     P.large ? ({ status: byStatus, type: byType, priority: byPriority }[field][id]?.count ?? 0) : P.issues.filter((i) => i[field] === id).length
   const listEditor = current !== 'templates' && current !== 'git' && current !== 'ai'
+  const repoRows = () => (
+            <>
+              <p className="muted">
+                Los proyectos de código que se gestionan desde este tablero. Una issue puede afectar a varios (campo «Repositorios»), y se filtra con{' '}
+                <code>repo:api</code> o <code>repo:none</code>.
+              </p>
+              <Rows
+                items={draft.repos ?? []}
+                onChange={(repos) => setDraft({ ...draft, repos })}
+                make={(): Repo => ({
+                  id: 'repo-' + ((draft.repos ?? []).length + 1),
+                  name: 'Nuevo repositorio',
+                  color: ['#2f6fed', '#14a37f', '#d9822b', '#9b51e0', '#e0457b', '#0ea5b7'][(draft.repos ?? []).length % 6],
+                })}
+                render={(r, set) => {
+                  const saved = P.config.repos?.some((x) => x.id === r.id)
+                  return (
+                    <>
+                      <input type="color" value={r.color} onChange={(e) => set({ color: e.target.value })} aria-label="Color" />
+                      <input
+                        className="grow"
+                        value={r.name}
+                        onChange={(e) => set({ name: e.target.value, ...(saved ? {} : { id: slugify(e.target.value) || r.id }) })}
+                        aria-label="Nombre"
+                        placeholder="Nombre"
+                      />
+                      <input className="repo-url" value={r.url ?? ''} placeholder="https://github.com/org/repo" onChange={(e) => set({ url: e.target.value || undefined })} aria-label="URL del repositorio" />
+                      <input className="repo-desc" value={r.description ?? ''} placeholder="Descripción (opcional)" onChange={(e) => set({ description: e.target.value || undefined })} aria-label="Descripción" />
+                      {saved ? <RepoUse id={r.id} /> : <span className="muted small">nuevo · id {r.id}</span>}
+                    </>
+                  )
+                }}
+              />
+            </>
+          )
+  const memberRows = () => (
+            <>
+              <p className="muted">
+                Personas a las que se puede asignar trabajo. Tu usuario es <strong>{P.user}</strong> (de <code>git config user.name</code> o la variable{' '}
+                <code>NECO_USER</code>). Pulsa en un avatar para ponerle foto.
+              </p>
+              <Rows
+                items={draft.members}
+                onChange={(members) => setDraft({ ...draft, members })}
+                make={() => ({ id: 'persona-' + (draft.members.length + 1), name: 'Nueva persona', color: '#2f6fed' })}
+                render={(m, set) => (
+                  <>
+                    <AvatarEdit
+                      id={m.id}
+                      saved={P.config.members.some((x) => x.id === m.id)}
+                      onChange={(avatar) => set({ avatar })}
+                    />
+                    <input type="color" value={m.color ?? '#2f6fed'} onChange={(e) => set({ color: e.target.value })} aria-label="Color" />
+                    <input
+                      className="grow"
+                      value={m.name}
+                      onChange={(e) =>
+                        set({ name: e.target.value, ...(P.config.members.some((x) => x.id === m.id) ? {} : { id: slugify(e.target.value) || m.id }) })
+                      }
+                      aria-label="Nombre"
+                    />
+                    <input
+                      value={m.email ?? ''}
+                      placeholder="email (opcional)"
+                      onChange={(e) => set({ email: e.target.value || undefined })}
+                      aria-label="Email"
+                    />
+                    <span className="muted small mono">{m.id}</span>
+                  </>
+                )}
+              />
+            </>
+          )
+  const viewRows = () => (
+            <>
+              <p className="muted">Filtros guardados que aparecen en el menú «Vistas» de tablero, backlog y lista.</p>
+              <Rows
+                items={draft.views}
+                onChange={(views) => setDraft({ ...draft, views })}
+                make={() => ({ id: 'vista-' + (draft.views.length + 1), name: 'Nueva vista', query: 'is:open' })}
+                render={(v, set) => (
+                  <>
+                    <input value={v.name} onChange={(e) => set({ name: e.target.value })} aria-label="Nombre de la vista" />
+                    <input className="grow mono" value={v.query} onChange={(e) => set({ query: e.target.value })} aria-label="Consulta" />
+                    <button type="button" className="link small" onClick={() => go('/issues?q=' + encodeURIComponent(v.query))}>
+                      Probar
+                    </button>
+                  </>
+                )}
+              />
+            </>
+          )
+  const saveBar = listEditor && (
+    <div className={'save-bar' + (dirty ? ' dirty' : '')}>
+      <span className="muted small">{dirty ? 'Hay cambios sin guardar.' : 'Todo guardado.'}</span>
+      <button type="button" className="btn btn-ghost" disabled={!dirty} onClick={() => (setDraft(P.config), setRenames({}))}>
+        Descartar
+      </button>
+      <button type="button" className="btn btn-primary" disabled={!dirty} onClick={save}>
+        Guardar cambios
+      </button>
+    </div>
+  )
+  if (embedded)
+    return (
+      <div className="settings-body embedded">
+        {current === 'repos' && repoRows()}
+        {current === 'members' && memberRows()}
+        {current === 'views' && viewRows()}
+        {saveBar}
+      </div>
+    )
   return (
     <div className="view settings-view">
       <div className="view-head">
@@ -319,80 +430,7 @@ export function Settings({ tab }: { tab: string }) {
             </>
           )}
 
-          {current === 'repos' && (
-            <>
-              <p className="muted">
-                Los proyectos de código que se gestionan desde este tablero. Una issue puede afectar a varios (campo «Repositorios»), y se filtra con{' '}
-                <code>repo:api</code> o <code>repo:none</code>.
-              </p>
-              <Rows
-                items={draft.repos ?? []}
-                onChange={(repos) => setDraft({ ...draft, repos })}
-                make={(): Repo => ({
-                  id: 'repo-' + ((draft.repos ?? []).length + 1),
-                  name: 'Nuevo repositorio',
-                  color: ['#2f6fed', '#14a37f', '#d9822b', '#9b51e0', '#e0457b', '#0ea5b7'][(draft.repos ?? []).length % 6],
-                })}
-                render={(r, set) => {
-                  const saved = P.config.repos?.some((x) => x.id === r.id)
-                  return (
-                    <>
-                      <input type="color" value={r.color} onChange={(e) => set({ color: e.target.value })} aria-label="Color" />
-                      <input
-                        className="grow"
-                        value={r.name}
-                        onChange={(e) => set({ name: e.target.value, ...(saved ? {} : { id: slugify(e.target.value) || r.id }) })}
-                        aria-label="Nombre"
-                        placeholder="Nombre"
-                      />
-                      <input className="repo-url" value={r.url ?? ''} placeholder="https://github.com/org/repo" onChange={(e) => set({ url: e.target.value || undefined })} aria-label="URL del repositorio" />
-                      <input className="repo-desc" value={r.description ?? ''} placeholder="Descripción (opcional)" onChange={(e) => set({ description: e.target.value || undefined })} aria-label="Descripción" />
-                      {saved ? <RepoUse id={r.id} /> : <span className="muted small">nuevo · id {r.id}</span>}
-                    </>
-                  )
-                }}
-              />
-            </>
-          )}
 
-          {current === 'members' && (
-            <>
-              <p className="muted">
-                Personas a las que se puede asignar trabajo. Tu usuario es <strong>{P.user}</strong> (de <code>git config user.name</code> o la variable{' '}
-                <code>NECO_USER</code>). Pulsa en un avatar para ponerle foto.
-              </p>
-              <Rows
-                items={draft.members}
-                onChange={(members) => setDraft({ ...draft, members })}
-                make={() => ({ id: 'persona-' + (draft.members.length + 1), name: 'Nueva persona', color: '#2f6fed' })}
-                render={(m, set) => (
-                  <>
-                    <AvatarEdit
-                      id={m.id}
-                      saved={P.config.members.some((x) => x.id === m.id)}
-                      onChange={(avatar) => set({ avatar })}
-                    />
-                    <input type="color" value={m.color ?? '#2f6fed'} onChange={(e) => set({ color: e.target.value })} aria-label="Color" />
-                    <input
-                      className="grow"
-                      value={m.name}
-                      onChange={(e) =>
-                        set({ name: e.target.value, ...(P.config.members.some((x) => x.id === m.id) ? {} : { id: slugify(e.target.value) || m.id }) })
-                      }
-                      aria-label="Nombre"
-                    />
-                    <input
-                      value={m.email ?? ''}
-                      placeholder="email (opcional)"
-                      onChange={(e) => set({ email: e.target.value || undefined })}
-                      aria-label="Email"
-                    />
-                    <span className="muted small mono">{m.id}</span>
-                  </>
-                )}
-              />
-            </>
-          )}
 
           {current === 'fields' && (
             <>
@@ -443,40 +481,10 @@ export function Settings({ tab }: { tab: string }) {
             </>
           )}
 
-          {current === 'views' && (
-            <>
-              <p className="muted">Filtros guardados que aparecen en el menú «Vistas» de tablero, backlog y lista.</p>
-              <Rows
-                items={draft.views}
-                onChange={(views) => setDraft({ ...draft, views })}
-                make={() => ({ id: 'vista-' + (draft.views.length + 1), name: 'Nueva vista', query: 'is:open' })}
-                render={(v, set) => (
-                  <>
-                    <input value={v.name} onChange={(e) => set({ name: e.target.value })} aria-label="Nombre de la vista" />
-                    <input className="grow mono" value={v.query} onChange={(e) => set({ query: e.target.value })} aria-label="Consulta" />
-                    <button type="button" className="link small" onClick={() => go('/issues?q=' + encodeURIComponent(v.query))}>
-                      Probar
-                    </button>
-                  </>
-                )}
-              />
-            </>
-          )}
 
-          {current === 'templates' && <Templates />}
           {current === 'git' && <GitSettings />}
 
-          {listEditor && (
-            <div className={'save-bar' + (dirty ? ' dirty' : '')}>
-              <span className="muted small">{dirty ? 'Hay cambios sin guardar.' : 'Todo guardado.'}</span>
-              <button type="button" className="btn btn-ghost" disabled={!dirty} onClick={() => (setDraft(P.config), setRenames({}))}>
-                Descartar
-              </button>
-              <button type="button" className="btn btn-primary" disabled={!dirty} onClick={save}>
-                Guardar cambios
-              </button>
-            </div>
-          )}
+          {saveBar}
         </div>
       </div>
     </div>
@@ -569,7 +577,7 @@ function Rows<T extends { id: string }>({
   )
 }
 
-function Templates() {
+export function Templates({ onUse }: { onUse?: (slug: string) => void } = {}) {
   const P = useProject()
   const opts = useOptions()
   const [edit, setEdit] = useState<(Template & { previous?: string }) | null>(null)
@@ -657,6 +665,7 @@ function Templates() {
       <p className="muted">
         Las plantillas son archivos en <code>templates/</code> y se ofrecen al crear una issue.
       </p>
+      {!P.templates.length && <p className="muted small">Todavía no hay plantillas.</p>}
       <div className="rows">
         {P.templates.map((t) => (
           <div key={t.slug} className="row-edit">
@@ -664,6 +673,11 @@ function Templates() {
             <span className="grow">
               <strong>{t.name}</strong> <span className="muted small mono">templates/{t.slug}.md</span>
             </span>
+            {onUse && (
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => onUse(t.slug)}>
+                <I.plus size={14} /> Crear issue
+              </button>
+            )}
             <button type="button" className="btn btn-sm" onClick={() => setEdit({ ...t, previous: t.slug })}>
               Editar
             </button>
