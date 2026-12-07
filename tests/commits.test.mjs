@@ -60,3 +60,24 @@ test('con autoCommit desactivado, Sync commitea lo pendiente', async (t) => {
   await gitAction(root, 'sync', { commitPending: true }).catch(() => {})
   assert.equal(Number(sh(root, 'rev-list', '--count', 'HEAD')), Number(before) + 1)
 })
+
+test('tareas de una issue: se guardan legibles y cada cambio tiene su commit', async (t) => {
+  const root = repo(t)
+  const p = new Project(root, 'Ana').enableCommits()
+  const i = p.create({ title: 'Con tareas', tasks: ['Diseñar', '[x] Pensar'] })
+  await flushCommits(root)
+  assert.deepEqual(i.tasks, [
+    { text: 'Diseñar', done: false },
+    { text: 'Pensar', done: true },
+  ])
+  const raw = fs.readFileSync(path.join(root, 'issues', i.id + '.md'), 'utf8')
+  assert.match(raw, /tasks:\n\s+- "?\[ \] Diseñar"?\n\s+- "?\[x\] Pensar"?/)
+  p.update(i.id, { tasks: [{ text: 'Diseñar', done: true }, { text: 'Pensar', done: true }] })
+  await flushCommits(root)
+  assert.match(subjects(root)[0], /^chore\(.+\): completar la tarea «Diseñar»/)
+  p.update(i.id, { tasks: [{ text: 'Diseñar', done: true }, { text: 'Pensar', done: true }, { text: 'Probar', done: false }] })
+  await flushCommits(root)
+  assert.match(subjects(root)[0], /añadir la tarea «Probar»/)
+  assert.deepEqual(new Project(root, 'Ana').issue(i.id).tasks.map((x) => x.done), [true, true, false])
+  assert.throws(() => p.update(i.id, { tasks: 'no' }), /lista/)
+})

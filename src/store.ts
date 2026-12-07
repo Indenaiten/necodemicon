@@ -7,7 +7,7 @@ import { parse, stringify } from 'yaml'
 import { defaultConfig, fail, keyFrom, normalizeConfig, slug, validateConfig } from './config.js'
 import { IssueIndex, sqlite } from './indexdb.js'
 import { matcher } from './query.js'
-import type { Attachment, Comment, Config, HistoryEntry, Issue, IssueDetail, Link, Sprint, Template } from './types.js'
+import type { Task, Attachment, Comment, Config, HistoryEntry, Issue, IssueDetail, Link, Sprint, Template } from './types.js'
 
 /*
  Formato en disco (todo texto, pensado para Git):
@@ -289,6 +289,46 @@ const safeName = (n: string) => {
   return base.slice(0, 120)
 }
 
+// ───────────── Tareas de una issue ─────────────
+/**
+ * En el frontmatter van como lista de textos «[ ] Hacer algo» / «[x] Hecho» (legible y con diffs claros en Git).
+ * También se aceptan objetos { text, done }.
+ */
+export function readTasks(v: unknown): Task[] {
+  if (!Array.isArray(v)) return []
+  const out: Task[] = []
+  for (const x of v) {
+    if (typeof x === 'string') {
+      const m = /^\s*\[( |x|X)\]\s*(.*)$/.exec(x)
+      out.push(m ? { done: m[1] !== ' ', text: m[2].trim() } : { done: false, text: x.trim() })
+    } else if (x && typeof x === 'object' && typeof (x as Task).text === 'string') out.push({ text: (x as Task).text.trim(), done: !!(x as Task).done })
+  }
+  return out.filter((t) => t.text)
+}
+const writeTasks = (ts: Task[]) => (ts.length ? ts.map((t) => `[${t.done ? 'x' : ' '}] ${t.text}`) : undefined)
+function cleanTasks(v: unknown): Task[] {
+  if (v == null) return []
+  if (!Array.isArray(v)) fail(400, 'Las tareas deben ser una lista.')
+  return readTasks(v).map((t) => ({ text: t.text.replace(/\s+/g, ' ').slice(0, 500), done: t.done }))
+}
+/** «marcar «x» como hecha», «añadir la tarea «x»»… o un resumen si cambian varias. */
+function describeTasks(a: Task[], b: Task[]): string {
+  const key = (t: Task) => t.text
+  const before = new Map(a.map((t) => [key(t), t]))
+  const after = new Map(b.map((t) => [key(t), t]))
+  const added = b.filter((t) => !before.has(key(t)))
+  const removed = a.filter((t) => !after.has(key(t)))
+  const toggled = b.filter((t) => before.has(key(t)) && before.get(key(t))!.done !== t.done)
+  const n = added.length + removed.length + toggled.length
+  if (n === 1) {
+    if (added.length) return `añadir la tarea «${clip(added[0].text, 40)}»`
+    if (removed.length) return `quitar la tarea «${clip(removed[0].text, 40)}»`
+    return toggled[0].done ? `completar la tarea «${clip(toggled[0].text, 40)}»` : `reabrir la tarea «${clip(toggled[0].text, 40)}»`
+  }
+  if (!n) return 'reordenar las tareas'
+  return `actualizar las tareas (${b.filter((t) => t.done).length}/${b.length} hechas)`
+}
+
 // ───────────── Mensajes de commit (Conventional Commits) ─────────────
 const nameIn = <T extends { id: string; name: string }>(xs: T[] | undefined, id: unknown) => xs?.find((x) => x.id === id)?.name ?? (id == null || id === '' ? '' : String(id))
 const FIELD_ES: Record<string, string> = {
@@ -308,6 +348,7 @@ const FIELD_ES: Record<string, string> = {
   due: 'Vence',
   links: 'Vínculos',
   fields: 'Campos',
+  tasks: 'Tareas',
 }
 const CONFIG_ES: Record<string, string> = {
   name: 'el nombre',
@@ -329,6 +370,7 @@ const joinEs = (xs: string[]) => (xs.length < 2 ? xs.join('') : xs.slice(0, -1).
 
 function fieldValue(c: Config, field: string, v: unknown): string {
   if (v == null || v === '' || (Array.isArray(v) && !v.length)) return '—'
+  if (field === 'tasks') return `${(v as Task[]).filter((t) => t.done).length}/${(v as Task[]).length} hechas`
   if (field === 'status') return nameIn(c.statuses, v)
   if (field === 'type') return nameIn(c.types, v)
   if (field === 'priority') return nameIn(c.priorities, v)
@@ -394,6 +436,9 @@ function describeUpdate(c: Config, u: { issue: Issue; before: Issue; entries: Hi
         break
       case 'reporter':
         add('cambiar el informador')
+        break
+      case 'tasks':
+        add(describeTasks((e.from as Task[]) ?? [], (e.to as Task[]) ?? []))
         break
     }
   }
@@ -753,6 +798,7 @@ export class Project {
         done: boxes.filter((b) => b[1] !== ' ').length,
         total: boxes.length,
       },
+      tasks: readTasks(meta.tasks),
       comments: count('comments'),
       attachments: count('attachments'),
       file: path.relative(this.root, file).split(path.sep).join('/'),
@@ -854,6 +900,7 @@ export class Project {
       'updated',
       'resolved',
       'fields',
+      'tasks',
     ])
     const meta: Record<string, unknown> = {
       id: issue.id,
@@ -876,6 +923,7 @@ export class Project {
       updated: issue.updated,
       resolved: issue.resolved,
       fields: issue.fields,
+      tasks: writeTasks(issue.tasks ?? []),
       ...Object.fromEntries(Object.entries(keep).filter(([k]) => !known.has(k))),
       ...extra,
     }
@@ -1001,6 +1049,7 @@ export class Project {
         fields: draft.fields ?? {},
         body: input.body ?? tpl?.body ?? '',
         checklist: { done: 0, total: 0 },
+        tasks: input.tasks ? cleanTasks(input.tasks) : [],
         comments: 0,
         attachments: 0,
         file: '',
@@ -1039,12 +1088,14 @@ export class Project {
       'rank',
       'fields',
       'body',
+      'tasks',
     ]
     const clean: Partial<Issue> = {}
     for (const k of allowed) if (k in patch) (clean as Record<string, unknown>)[k] = (patch as Record<string, unknown>)[k] ?? undefined
     for (const k of ['assignee', 'sprint', 'parent', 'start', 'due'] as const) if (k in clean && !clean[k]) clean[k] = undefined
     if ('points' in clean && (clean.points as unknown) === '') clean.points = undefined
     if (clean.title !== undefined) clean.title = String(clean.title).trim()
+    if ('tasks' in clean) clean.tasks = cleanTasks(clean.tasks)
     this.validate(clean, current)
     const next: Issue = { ...current, ...clean }
     const c = this.config()

@@ -28,7 +28,7 @@ export function sqlite(): Sqlite | undefined {
   }
 }
 
-const SCHEMA_VERSION = 4
+const SCHEMA_VERSION = 5
 /** Por encima de este número de coincidencias no se cuentan exactamente (se muestra «10.000+»). */
 const CAP = 10_000
 const now = () => Date.now()
@@ -82,7 +82,7 @@ export class IssueIndex {
         id text not null unique,
         num integer, title text, type text, status text, priority text, assignee text, reporter text,
         sprint text, parent text, points real, start text, due text, created text, updated text, resolved text,
-        rank real, labels text, repos text, links text, fields text, ck_done integer, ck_total integer,
+        rank real, labels text, repos text, links text, fields text, ck_done integer, ck_total integer, tasks text,
         comments integer, attachments integer, mtime real, size integer, dmtime real, file text
       );
       create index if not exists i_status on issues(status, rank);
@@ -123,12 +123,12 @@ export class IssueIndex {
     q('get', 'select * from issues where id = ?')
     q('rid', 'select rid, mtime, size, dmtime from issues where id = ?')
     q('insert', `insert into issues (id, num, title, type, status, priority, assignee, reporter, sprint, parent, points, start, due, created, updated, resolved,
-      rank, labels, repos, links, fields, ck_done, ck_total, comments, attachments, mtime, size, dmtime, file)
-      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+      rank, labels, repos, links, fields, ck_done, ck_total, tasks, comments, attachments, mtime, size, dmtime, file)
+      values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
       on conflict(id) do update set num=excluded.num, title=excluded.title, type=excluded.type, status=excluded.status, priority=excluded.priority,
       assignee=excluded.assignee, reporter=excluded.reporter, sprint=excluded.sprint, parent=excluded.parent, points=excluded.points, start=excluded.start,
       due=excluded.due, created=excluded.created, updated=excluded.updated, resolved=excluded.resolved, rank=excluded.rank, labels=excluded.labels, repos=excluded.repos,
-      links=excluded.links, fields=excluded.fields, ck_done=excluded.ck_done, ck_total=excluded.ck_total, comments=excluded.comments,
+      links=excluded.links, fields=excluded.fields, ck_done=excluded.ck_done, ck_total=excluded.ck_total, tasks=excluded.tasks, comments=excluded.comments,
       attachments=excluded.attachments, mtime=excluded.mtime, size=excluded.size, dmtime=excluded.dmtime, file=excluded.file
       returning rid`)
     q('delLabels', 'delete from labels where rid = ?')
@@ -192,7 +192,7 @@ export class IssueIndex {
     const { rid } = this.st.insert.get(
       i.id, num, i.title, i.type, i.status, i.priority, i.assignee ?? null, i.reporter ?? null, i.sprint ?? null, i.parent ?? null,
       i.points ?? null, i.start ?? null, i.due ?? null, i.created, i.updated, i.resolved ?? null, i.rank,
-      JSON.stringify(i.labels), JSON.stringify(i.repos ?? []), JSON.stringify(i.links), JSON.stringify(i.fields ?? {}), i.checklist.done, i.checklist.total,
+      JSON.stringify(i.labels), JSON.stringify(i.repos ?? []), JSON.stringify(i.links), JSON.stringify(i.fields ?? {}), i.checklist.done, i.checklist.total, i.tasks?.length ? JSON.stringify(i.tasks) : null,
       i.comments, i.attachments, mtime, size, dmtime, i.file,
     ) as { rid: number }
     this.st.delLabels.run(rid)
@@ -202,7 +202,7 @@ export class IssueIndex {
     // Los repositorios comparten la tabla de etiquetas con el prefijo «@» (no puede aparecer en una etiqueta normal).
     for (const r of new Set((i.repos ?? []).map(norm))) this.st.addLabel.run(rid, '@' + r)
     for (const l of i.links) this.st.addLink.run(rid, l.type, l.id)
-    this.st.addFts.run(rid, i.id, i.title, i.body, [...i.labels, ...(i.repos ?? [])].join(' '))
+    this.st.addFts.run(rid, i.id, i.title, i.body + (i.tasks?.length ? '\n' + i.tasks.map((t) => t.text).join('\n') : ''), [...i.labels, ...(i.repos ?? [])].join(' '))
   }
   private drop(id: string) {
     const r = this.st.rid.get(id) as { rid: number } | undefined
@@ -385,6 +385,7 @@ export class IssueIndex {
       fields: JSON.parse((r.fields as string) || '{}'),
       body: '',
       checklist: { done: Number(r.ck_done ?? 0), total: Number(r.ck_total ?? 0) },
+      tasks: r.tasks ? JSON.parse(r.tasks as string) : [],
       comments: Number(r.comments ?? 0),
       attachments: Number(r.attachments ?? 0),
       file: r.file as string,

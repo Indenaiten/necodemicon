@@ -33,6 +33,11 @@ const fieldProps = {
   points: { type: ['number', 'null'], description: 'Puntos de historia' },
   due: S('Vencimiento AAAA-MM-DD (vacío para quitarlo)'),
   start: S('Inicio AAAA-MM-DD'),
+  tasks: {
+    type: 'array',
+    items: str,
+    description: 'Tareas de la issue (pasos con casilla; no son issues). Cada una «[ ] texto» o «[x] texto». Sustituye la lista entera: para marcar una, reenvía todas con su estado.',
+  },
 }
 
 export async function serveMcp(o: { dir?: string; version: string; agent?: string }) {

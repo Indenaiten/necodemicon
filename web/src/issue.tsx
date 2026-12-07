@@ -28,7 +28,8 @@ import {
   useOptions,
   type Option,
 } from './ui'
-import type { Attachment, Comment, HistoryEntry, Issue, IssueDetail } from '../../src/types'
+import type { Attachment, Comment, HistoryEntry, Issue, IssueDetail, Task } from '../../src/types'
+import { TaskList, TaskProgress } from './tasks'
 
 const fieldNames: Record<string, string> = {
   title: 'el título',
@@ -47,6 +48,7 @@ const fieldNames: Record<string, string> = {
   links: 'los vínculos',
   body: 'la descripción',
   fields: 'los campos personalizados',
+  tasks: 'las tareas',
 }
 const linkNames: Record<string, string> = {
   blocks: 'bloquea a',
@@ -73,6 +75,7 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
   const [lightbox, setLightbox] = useState<number | null>(null)
   const [linking, setLinking] = useState(false)
   const [childTitle, setChildTitle] = useState<string | null>(null)
+  const [addingTask, setAddingTask] = useState(false)
   const load = useCallback(async () => {
     try {
       setDetail(await api<IssueDetail>('issues/' + encodeURIComponent(id)))
@@ -251,6 +254,9 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
                   <I.layers size={14} /> {L.isEpic(issue) ? 'Añadir issue' : 'Añadir subtarea'}
                 </button>
               )}
+              <button type="button" className="btn btn-sm" onClick={() => (setAddingTask(true), requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.task-add input')?.focus()))}>
+                <I.checklist size={14} /> Añadir tarea
+              </button>
               <button type="button" className="btn btn-sm" onClick={() => setLinking(true)}>
                 <I.link size={14} /> Vincular
               </button>
@@ -258,6 +264,8 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
             </div>
 
             <Description issue={issue} onSave={(body) => set({ body })} onUpload={async (f) => mdFor(await uploadFiles(f))} />
+
+            <TaskList tasks={issue.tasks ?? []} onChange={(tasks) => void set({ tasks })} adding={addingTask} onAdding={setAddingTask} />
 
             {(detail?.children.length || childTitle !== null) && (
               <section className="iv-section">
@@ -1087,9 +1095,25 @@ function Activity({
   )
 }
 
+/** «completó la tarea «x»», «añadió la tarea «x»»… */
+function taskVerb(a: Task[], b: Task[]) {
+  const before = new Map(a.map((t) => [t.text, t]))
+  const after = new Map(b.map((t) => [t.text, t]))
+  const added = b.filter((t) => !before.has(t.text))
+  const removed = a.filter((t) => !after.has(t.text))
+  const toggled = b.filter((t) => before.has(t.text) && before.get(t.text)!.done !== t.done)
+  if (added.length + removed.length + toggled.length === 1) {
+    if (added.length) return `añadió la tarea «${added[0].text}»`
+    if (removed.length) return `quitó la tarea «${removed[0].text}»`
+    return toggled[0].done ? `completó la tarea «${toggled[0].text}»` : `reabrió la tarea «${toggled[0].text}»`
+  }
+  return 'cambió las tareas'
+}
+
 export function HistoryValue({ field, v }: { field: string; v: unknown }) {
   const L = useLookups()
   const { sprints } = useProject()
+  if (field === 'tasks') return Array.isArray(v) && v.length ? <TaskProgress tasks={v as Task[]} count compact /> : <span className="muted">sin tareas</span>
   if (v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)) return <span className="muted">ninguno</span>
   switch (field) {
     case 'status':
@@ -1151,7 +1175,9 @@ function HistoryRow({ e }: { e: HistoryEntry }) {
           : 'borró el adjunto'
         : e.field === 'body'
           ? 'editó la descripción'
-          : 'cambió ' + (fieldNames[e.field] ?? e.field)
+          : e.field === 'tasks'
+            ? taskVerb((e.from as Task[]) ?? [], (e.to as Task[]) ?? [])
+            : 'cambió ' + (fieldNames[e.field] ?? e.field)
   return (
     <div className="history-row">
       <Avatar id={e.by} size={22} />

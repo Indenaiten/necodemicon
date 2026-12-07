@@ -77,6 +77,9 @@ export type Config = {
 export type LinkType = 'blocks' | 'relates' | 'duplicates'
 export type Link = { type: LinkType; id: string }
 
+/** Tarea de una issue: un paso que se marca como hecho (no es una issue aparte). */
+export type Task = { text: string; done: boolean }
+
 export type Issue = {
   id: string
   title: string
@@ -102,6 +105,8 @@ export type Issue = {
   /** Descripción en Markdown. */
   body: string
   checklist: { done: number; total: number }
+  /** Tareas de la issue (lista con casillas; su avance da el porcentaje de la issue). */
+  tasks: Task[]
   comments: number
   attachments: number
   /** Ruta relativa del archivo, para abrirlo en el editor. */

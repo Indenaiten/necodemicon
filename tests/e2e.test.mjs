@@ -41,6 +41,9 @@ test('flujo completo en el navegador', { skip: !chrome && 'Sin Chrome' }, async 
   // Arrastre lento con el ratón (pasos intermedios, como una persona) y teclado
   {
     const card = page.locator('.card[data-id="LUDO-14"]')
+    // Que el tablero termine de recolocarse tras el arrastre anterior antes de medir (con la máquina cargada tarda más).
+    await page.waitForTimeout(400)
+    await card.scrollIntoViewIfNeeded()
     const box = await card.boundingBox()
     const target = await page.locator('.col[aria-label="En revisión"]').first().boundingBox()
     await page.mouse.move(box.x + 20, box.y + 15)
@@ -220,6 +223,21 @@ test('páginas del proyecto, subida en el editor y Git sin remoto', { skip: !chr
     .setInputFiles({ name: 'subida.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') })
   await panel.locator('.ProseMirror img').first().waitFor()
   assert.ok(fs.existsSync(path.join(root, 'issues', 'LUDO-9', 'attachments', 'subida.png')))
+
+  // Tareas dentro de la issue: añadir, marcar y ver el porcentaje (también en la tarjeta)
+  await page.goto(base + '/board?selected=LUDO-14')
+  await panel.getByRole('button', { name: 'Añadir tarea' }).click()
+  const addTask = panel.locator('.task-add input')
+  await addTask.fill('Primera tarea')
+  await addTask.press('Enter')
+  await addTask.fill('Segunda tarea')
+  await addTask.press('Enter')
+  await panel.locator('.task').nth(1).waitFor()
+  await panel.getByRole('checkbox', { name: /Primera tarea/ }).check()
+  await panel.locator('.tasks h3', { hasText: '1/2 · 50 %' }).waitFor()
+  await page.locator('.card[data-id="LUDO-14"] .task-progress', { hasText: '50 %' }).waitFor()
+  for (let i = 0; i < 20 && !/\[x\] Primera tarea/.test(fs.readFileSync(path.join(root, 'issues', 'LUDO-14.md'), 'utf8')); i++) await page.waitForTimeout(100)
+  assert.match(fs.readFileSync(path.join(root, 'issues', 'LUDO-14.md'), 'utf8'), /\[x\] Primera tarea[\s\S]*\[ \] Segunda tarea/)
 
   // Git: lo editado fuera se guarda con «Guardar N»; Sync sin remoto avisa
   fs.writeFileSync(path.join(root, 'notas-fuera.md'), 'x')

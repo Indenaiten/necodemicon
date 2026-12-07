@@ -5169,3 +5169,101 @@ a.label-chip.repo-chip {
   grid-template-columns: 92px minmax(0, 1fr);
   gap: 4px 6px;
 }
+
+/* ───────────── Tareas de una issue ───────────── */
+.task-progress .progress-bar {
+  width: 120px;
+}
+.task-progress.compact .progress-bar {
+  width: 60px;
+}
+.tasks h3 .task-progress {
+  font-weight: 600;
+}
+.task-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.task {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px;
+  border-radius: var(--radius-sm);
+  min-height: 32px;
+}
+.task:hover {
+  background: var(--hover);
+}
+.task input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  accent-color: var(--ok, #2fbf71);
+  cursor: pointer;
+}
+.task-grip {
+  color: var(--text-3);
+  opacity: 0;
+  cursor: grab;
+  display: grid;
+  flex: none;
+}
+.task:hover .task-grip {
+  opacity: 1;
+}
+.task-text {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  border: 0;
+  background: none;
+  padding: 2px 0;
+  font: inherit;
+  color: var(--text);
+  cursor: text;
+  overflow-wrap: anywhere;
+}
+.task.done .task-text {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+.task-edit {
+  flex: 1;
+  min-width: 0;
+}
+.task-remove {
+  opacity: 0;
+  flex: none;
+}
+.task:hover .task-remove,
+.task-remove:focus-visible {
+  opacity: 1;
+}
+.task.dragging {
+  opacity: 0.4;
+}
+.task.drop-before {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.task-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 27px;
+  color: var(--text-3);
+}
+.task-add input {
+  flex: 1;
+  min-width: 0;
+  border-color: transparent;
+  background: transparent;
+}
+.task-add input:focus {
+  border-color: var(--border-strong);
+  background: var(--surface);
+}

@@ -1,5 +1,5 @@
 import { fail } from './config.js'
-import type { Project } from './store.js'
+import { readTasks, type Project } from './store.js'
 import type { Issue, LinkType } from './types.js'
 
 /*
@@ -96,6 +96,8 @@ export type FieldInput = {
   parent?: string
   due?: string | null
   start?: string | null
+  /** Tareas: «[x] texto», «texto» o { text, done } (sustituye las que haya). */
+  tasks?: unknown[]
 }
 export function fieldsFrom(p: Project, f: FieldInput) {
   const c = p.config()
@@ -113,6 +115,7 @@ export function fieldsFrom(p: Project, f: FieldInput) {
   if (f.parent !== undefined) out.parent = f.parent ? issueId(p, f.parent) : undefined
   if (f.due !== undefined) out.due = f.due || undefined
   if (f.start !== undefined) out.start = f.start || undefined
+  if (f.tasks !== undefined) out.tasks = readTasks(f.tasks)
   return out
 }
 
@@ -132,6 +135,7 @@ export function brief(p: Project, i: Issue) {
     repos: i.repos?.length ? i.repos : undefined,
     points: i.points ?? null,
     due: i.due ?? null,
+    tasks: i.tasks?.length ? `${i.tasks.filter((t) => t.done).length}/${i.tasks.length}` : undefined,
     updated: i.updated,
   }
 }

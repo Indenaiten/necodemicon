@@ -500,6 +500,11 @@ const commands: Record<string, Cmd> = {
       if (i.parent) console.log(c.dim('Padre: ') + i.parent + ' ' + (p.exists(i.parent) ? p.issue(i.parent).title : ''))
       for (const l of i.links) console.log(c.dim(`${l.type}: `) + l.id)
       if (i.body.trim()) console.log('\n' + i.body.trim())
+      if (i.tasks?.length) {
+        const done = i.tasks.filter((t) => t.done).length
+        console.log('\n' + c.bold('Tareas') + c.dim(` ${done}/${i.tasks.length} · ${Math.round((done / i.tasks.length) * 100)} %`))
+        i.tasks.forEach((t, k) => console.log(`  ${c.dim(String(k + 1).padStart(2))} ${t.done ? c.green('☑') : '☐'} ${t.done ? c.dim(t.text) : t.text}`))
+      }
       if (d.attachments.length) console.log('\n' + c.dim('Adjuntos: ') + d.attachments.map((a) => a.name).join(', '))
       for (const cm of d.comments) console.log(`\n${c.bold(cm.author)} ${c.dim(ago(cm.created))}\n${cm.body.trim()}`)
       console.log(c.dim(`\n${path.relative(process.cwd(), i.file)}`))
@@ -558,6 +563,37 @@ const commands: Record<string, Cmd> = {
         const i = p.update(issueId(a), { status: done.id })
         ok(`${c.bold(i.id)} → ${row(i).estado}  ${c.dim(cut(i.title, 50))}`)
       }
+    },
+  },
+  task: {
+    group: 'Flujo',
+    usage: 'neco task ID [ls] | task ID add "Texto" | task ID done N | task ID undo N | task ID rm N',
+    help: 'Tareas de una issue: pasos con casilla que marcan su progreso (no son issues aparte).',
+    aliases: ['tasks'],
+    more: 'neco task 12                     lista con su número\nneco task 12 add "Probar en móvil"\nneco task 12 done 2               marca la 2 como hecha\nneco task 12 undo 2 · neco task 12 rm 2',
+    run: () => {
+      const p = project()
+      const id = issueId(args[0])
+      const [sub = 'ls', ...rest] = args.slice(1)
+      const tasks = [...(p.issue(id).tasks ?? [])]
+      const nth = () => {
+        const n = Number(rest[0])
+        if (!Number.isInteger(n) || n < 1 || n > tasks.length) die(`Indica el número de la tarea (1-${tasks.length || 0}). Míralos con: neco task ${id}`)
+        return n - 1
+      }
+      if (sub === 'add') {
+        const text = rest.join(' ').trim()
+        if (!text) die('Escribe el texto de la tarea.')
+        tasks.push({ text, done: false })
+      } else if (sub === 'done' || sub === 'undo') tasks[nth()] = { ...tasks[nth()], done: sub === 'done' }
+      else if (sub === 'rm') tasks.splice(nth(), 1)
+      else if (sub !== 'ls') die('Subcomando desconocido: ' + sub)
+      const i = sub === 'ls' ? p.issue(id) : p.update(id, { tasks })
+      if (flags.json) return console.log(JSON.stringify(i.tasks, null, 2))
+      if (!i.tasks.length) return console.log(c.dim(`${id} no tiene tareas. Añade una: neco task ${id} add "Texto"`))
+      const done = i.tasks.filter((t) => t.done).length
+      console.log(c.bold(id) + c.dim(` · ${done}/${i.tasks.length} · ${Math.round((done / i.tasks.length) * 100)} %`))
+      i.tasks.forEach((t, k) => console.log(`  ${c.dim(String(k + 1).padStart(2))} ${t.done ? c.green('☑') : '☐'} ${t.done ? c.dim(t.text) : t.text}`))
     },
   },
   assign: {

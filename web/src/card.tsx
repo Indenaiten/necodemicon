@@ -1,3 +1,4 @@
+import { TaskProgress } from './tasks'
 import { RepoChip } from './repos'
 import { memo } from 'react'
 import { I } from './icons'
@@ -55,7 +56,7 @@ export const Card = memo(function Card({
           ))}
         </div>
       )}
-      {issue.checklist.total > 0 && <Progress {...issue.checklist} compact />}
+      {issue.tasks?.length ? <TaskProgress tasks={issue.tasks} compact /> : issue.checklist.total > 0 && <Progress {...issue.checklist} compact />}
       <div className="card-foot">
         <TypeIcon id={issue.type} />
         <span className={'issue-key' + (done ? ' done' : '')}>{issue.id}</span>

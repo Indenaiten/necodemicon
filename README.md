@@ -8,7 +8,7 @@ Gestor de proyectos estilo **Jira** que guarda todo en **archivos Markdown** den
 - **Roadmap** de épicas, sprints e issues con fechas, con barras que se arrastran para cambiar fechas.
 - **Páginas del proyecto** en el menú lateral: **Sprints** (activo, planificados y cerrados con progreso y puntos), **Equipo** (trabajo abierto, en curso, del sprint y vencido de cada persona), **Repositorios**, **Plantillas** (crear una issue desde ellas) y **Vistas** (los filtros guardados, con su recuento, para abrirlos como lista, tablero o backlog). Ajustes queda para la estructura: flujo, tipos, prioridades, etiquetas, campos, apariencia, Git e IA.
 - **Informes**: burndown, velocidad, flujo acumulado, creadas/resueltas, tiempos de ciclo y entrega, distribuciones.
-- **Issue completa**: descripción Markdown con checklist, subtareas, vínculos (bloquea, relacionada, duplica), adjuntos (imágenes, vídeo, audio, documentos; pegar, arrastrar o grabar notas de voz), comentarios, historial de cambios y commits de Git que la tocan.
+- **Issue completa**: descripción Markdown con checklist, **tareas** (pasos con casilla dentro de la issue, que no son issues aparte; su avance se ve en porcentaje y barra en la issue y en la tarjeta), subtareas, vínculos (bloquea, relacionada, duplica), adjuntos (imágenes, vídeo, audio, documentos; pegar, arrastrar o grabar notas de voz), comentarios, historial de cambios y commits de Git que la tocan.
 - **Editor estilo Notion**: modo visual con «/» para insertar bloques (títulos, tareas, tablas, citas, avisos, código, imágenes, vídeos, archivos…), «@» para mencionar y «#» para enlazar issues, barra flotante de formato y botón para subir archivos (o pegarlos y arrastrarlos); o modo Markdown para escribir el texto tal cual. El .md sigue siendo la fuente de verdad.
 - **Archivos**: biblioteca con todas las imágenes, vídeos, audios y documentos del proyecto, con búsqueda, visor, descarga y borrado, y para insertarlos en cualquier texto.
 - **Búsqueda** con sintaxis tipo JQL (`assignee:me type:bug is:open due:<+7d`), vistas guardadas y paleta de comandos (`Ctrl K`).
@@ -165,6 +165,7 @@ neco assign 12 marta
 neco comment 12 "Listo para revisar"
 neco edit 12                      # abre el .md en tu $EDITOR (o cambia campos: neco edit 12 -p baja)
 neco sprint                       # el sprint activo como tablero en la terminal
+neco task 12 add "Probar en móvil" # tareas de la issue: add, done N, undo N, rm N
 neco log 12                       # commits que tocaron la issue
 neco link 12 bloquea 15           # vínculos (bloquea, relacionada, duplica) · neco unlink 12 15
 neco attach 12 captura.png        # adjuntar archivos
