@@ -177,6 +177,7 @@ test('páginas del proyecto, subida en el editor y Git sin remoto', { skip: !chr
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   const p = new Project(root, 'angel')
+  const meta = (id) => readFrontmatter(fs.readFileSync(path.join(root, 'issues', id + '.md'), 'utf8')).meta
 
   // Sprints: crear uno desde su página
   await page.goto(base + '/sprints')
@@ -236,15 +237,27 @@ test('páginas del proyecto, subida en el editor y Git sin remoto', { skip: !chr
   await panel.getByRole('button', { name: /Adjuntos/ }).click()
   await panel.locator('.att-card').first().waitFor()
 
-  // Barra de la issue: Adjuntar, subtarea y tarea; «Vincular» va al menú «…»
-  assert.equal(await panel.locator('.iv-quick').getByRole('button', { name: /Vincular|Nota de voz/ }).count(), 0)
-  await panel.getByRole('button', { name: 'Más acciones' }).click()
-  await page.getByRole('menuitem', { name: /Vincular con otra issue/ }).click()
-  await panel.locator('.iv-section', { hasText: 'Vínculos' }).waitFor()
+  // Barra de la issue: Adjuntar, Subtarea, Checklist y Vincular (con tipos como en Jira, en los dos sentidos)
+  assert.equal(await panel.locator('.iv-quick').getByRole('button', { name: /Nota de voz/ }).count(), 0)
+  await panel.locator('.iv-quick').getByRole('button', { name: 'Vincular' }).click()
+  await panel.getByLabel('Tipo de vínculo').selectOption('~causes')
+  await panel.getByRole('button', { name: 'Elegir issue a vincular' }).click()
+  await page.locator('.picker-search').first().fill('LUDO-17')
+  await page.getByRole('option', { name: /LUDO-17/ }).first().click()
+  await panel.getByText('causada por').waitFor()
+  for (let i = 0; i < 20 && !meta('LUDO-17').links?.some((l) => l.type === 'causes' && l.id === 'LUDO-9'); i++) await page.waitForTimeout(100)
+  assert.ok(meta('LUDO-17').links.some((l) => l.type === 'causes' && l.id === 'LUDO-9'))
 
-  // Tareas dentro de la issue: añadir, marcar y ver el porcentaje (también en la tarjeta)
+  // Campo personalizado creado desde la issue (queda en la configuración del proyecto)
+  await panel.getByRole('button', { name: 'Añadir campo' }).click()
+  await panel.getByLabel('Nombre del campo').fill('Entorno')
+  await panel.getByRole('button', { name: 'Añadir', exact: true }).click()
+  await panel.locator('.props dt', { hasText: 'Entorno' }).waitFor()
+  assert.ok(p.config().fields.some((f) => f.id === 'entorno'))
+
+  // Checklist de la issue: añadir, marcar y ver el porcentaje (también en la tarjeta)
   await page.goto(base + '/board?selected=LUDO-14')
-  await panel.getByRole('button', { name: 'Añadir tarea' }).click()
+  await panel.getByRole('button', { name: 'Checklist', exact: true }).click()
   const addTask = panel.locator('.task-add input')
   await addTask.fill('Primera tarea')
   await addTask.press('Enter')

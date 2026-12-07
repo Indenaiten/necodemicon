@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { parse, stringify } from 'yaml'
+import { inverseLink, LINK_TYPES, linkLabel } from './links.js'
 import { defaultConfig, fail, keyFrom, normalizeConfig, slug, sprintName, validateConfig } from './config.js'
 import { IssueIndex, sqlite } from './indexdb.js'
 import { matcher } from './query.js'
@@ -289,7 +290,7 @@ const safeName = (n: string) => {
   return base.slice(0, 120)
 }
 
-// ───────────── Tareas de una issue ─────────────
+// ───────────── Checklist de una issue (campo «tasks») ─────────────
 /**
  * En el frontmatter van como lista de textos «[ ] Hacer algo» / «[x] Hecho» (legible y con diffs claros en Git).
  * También se aceptan objetos { text, done }.
@@ -311,7 +312,7 @@ function cleanTasks(v: unknown): Task[] {
   if (!Array.isArray(v)) fail(400, 'Las tareas deben ser una lista.')
   return readTasks(v).map((t) => ({ text: t.text.replace(/\s+/g, ' ').slice(0, 500), done: t.done }))
 }
-/** «marcar «x» como hecha», «añadir la tarea «x»»… o un resumen si cambian varias. */
+/** «marcar «x» en el checklist», «añadir «x» al checklist»… o un resumen si cambian varios. */
 function describeTasks(a: Task[], b: Task[]): string {
   const key = (t: Task) => t.text
   const before = new Map(a.map((t) => [key(t), t]))
@@ -321,12 +322,12 @@ function describeTasks(a: Task[], b: Task[]): string {
   const toggled = b.filter((t) => before.has(key(t)) && before.get(key(t))!.done !== t.done)
   const n = added.length + removed.length + toggled.length
   if (n === 1) {
-    if (added.length) return `añadir la tarea «${clip(added[0].text, 40)}»`
-    if (removed.length) return `quitar la tarea «${clip(removed[0].text, 40)}»`
-    return toggled[0].done ? `completar la tarea «${clip(toggled[0].text, 40)}»` : `reabrir la tarea «${clip(toggled[0].text, 40)}»`
+    if (added.length) return `añadir «${clip(added[0].text, 40)}» al checklist`
+    if (removed.length) return `quitar «${clip(removed[0].text, 40)}» del checklist`
+    return toggled[0].done ? `marcar «${clip(toggled[0].text, 40)}» en el checklist` : `desmarcar «${clip(toggled[0].text, 40)}» en el checklist`
   }
-  if (!n) return 'reordenar las tareas'
-  return `actualizar las tareas (${b.filter((t) => t.done).length}/${b.length} hechas)`
+  if (!n) return 'reordenar el checklist'
+  return `actualizar el checklist (${b.filter((t) => t.done).length}/${b.length} hechos)`
 }
 
 // ───────────── Mensajes de commit (Conventional Commits) ─────────────
@@ -348,7 +349,7 @@ const FIELD_ES: Record<string, string> = {
   due: 'Vence',
   links: 'Vínculos',
   fields: 'Campos',
-  tasks: 'Tareas',
+  tasks: 'Checklist',
 }
 const CONFIG_ES: Record<string, string> = {
   name: 'el nombre',
@@ -371,13 +372,13 @@ const joinEs = (xs: string[]) => (xs.length < 2 ? xs.join('') : xs.slice(0, -1).
 
 function fieldValue(c: Config, field: string, v: unknown): string {
   if (v == null || v === '' || (Array.isArray(v) && !v.length)) return '—'
-  if (field === 'tasks') return `${(v as Task[]).filter((t) => t.done).length}/${(v as Task[]).length} hechas`
+  if (field === 'tasks') return `${(v as Task[]).filter((t) => t.done).length}/${(v as Task[]).length} hechos`
   if (field === 'status') return nameIn(c.statuses, v)
   if (field === 'type') return nameIn(c.types, v)
   if (field === 'priority') return nameIn(c.priorities, v)
   if (field === 'assignee' || field === 'reporter') return nameIn(c.members, v)
   if (field === 'repos') return (v as string[]).map((r) => nameIn(c.repos, r)).join(', ')
-  if (field === 'links') return (v as { type: string; id: string }[]).map((l) => `${l.type} ${l.id}`).join(', ')
+  if (field === 'links') return (v as { type: string; id: string }[]).map((l) => `${linkLabel(l.type)} ${l.id}`).join(', ')
   if (Array.isArray(v)) return v.join(', ')
   if (typeof v === 'object') return clip(JSON.stringify(v), 60)
   return clip(String(v), 80)
@@ -429,9 +430,16 @@ function describeUpdate(c: Config, u: { issue: Issue; before: Issue; entries: Hi
       case 'repos':
         add('actualizar los repositorios')
         break
-      case 'links':
-        add('actualizar los vínculos')
+      case 'links': {
+        const a = (e.from as Link[] | undefined) ?? []
+        const b = (e.to as Link[] | undefined) ?? []
+        const added = b.filter((l) => !a.some((x) => x.id === l.id && x.type === l.type))
+        const removed = a.filter((l) => !b.some((x) => x.id === l.id && x.type === l.type))
+        if (added.length === 1 && !removed.length) add(`vincular: ${linkLabel(added[0].type)} ${added[0].id}`)
+        else if (removed.length === 1 && !added.length) add(`quitar el vínculo con ${removed[0].id}`)
+        else add('actualizar los vínculos')
         break
+      }
       case 'fields':
         add('actualizar los campos')
         break
@@ -868,7 +876,7 @@ export class Project {
     }
     if (patch.links)
       for (const l of patch.links) {
-        if (!['blocks', 'relates', 'duplicates'].includes(l.type)) fail(400, 'Tipo de vínculo inválido.')
+        if (!LINK_TYPES.some((t) => t.id === l.type)) fail(400, 'Tipo de vínculo inválido: ' + l.type)
         if (l.id === current?.id) fail(400, 'Una issue no puede vincularse consigo misma.')
         this.issue(l.id)
       }
@@ -1148,7 +1156,7 @@ export class Project {
 
   detail(id: string): IssueDetail {
     const issue = this.issue(id)
-    const inverse = (t: string) => (t === 'blocks' ? 'blocked-by' : t === 'duplicates' ? 'duplicated-by' : 'relates')
+    const inverse = inverseLink
     const linked: IssueDetail['linked'] = []
     let children: Issue[]
     if (this.index) {

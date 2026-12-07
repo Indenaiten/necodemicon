@@ -1,4 +1,4 @@
-// Tareas dentro de una issue: pasos con casilla que no son issues aparte. Su avance da el porcentaje de la issue.
+// Checklist de una issue: casillas que no son issues aparte (las subtareas sí lo son). Su avance da el porcentaje de la issue.
 import { useRef, useState } from 'react'
 import { I } from './icons'
 import type { Task } from '../../src/types'
@@ -11,7 +11,7 @@ export function TaskProgress({ tasks, compact, count }: { tasks: Task[]; compact
   const done = tasks.filter((t) => t.done).length
   const pct = taskPct(tasks)
   return (
-    <span className={'progress task-progress' + (compact ? ' compact' : '')} title={`Tareas: ${done} de ${tasks.length} hechas (${pct} %)`}>
+    <span className={'progress task-progress' + (compact ? ' compact' : '')} title={`Checklist: ${done} de ${tasks.length} hechos (${pct} %)`}>
       <span className="progress-bar">
         <span style={{ width: pct + '%' }} className={pct === 100 ? 'full' : ''} />
       </span>
@@ -59,7 +59,7 @@ export function TaskList({ tasks, onChange, adding, onAdding }: { tasks: Task[];
   return (
     <section className="iv-section tasks">
       <h3>
-        Tareas
+        Checklist
         <TaskProgress tasks={tasks} count />
       </h3>
       <ul className="task-list" onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setOver(null)}>
@@ -98,14 +98,14 @@ export function TaskList({ tasks, onChange, adding, onAdding }: { tasks: Task[];
                   if (e.key === 'Enter') (e.preventDefault(), saveEdit())
                   if (e.key === 'Escape') (e.preventDefault(), e.stopPropagation(), setEditing(null))
                 }}
-                aria-label="Texto de la tarea"
+                aria-label="Texto del elemento"
               />
             ) : (
               <button type="button" className="task-text" onClick={() => (setEditing(k), setDraft(t.text))} title="Pulsa para editar">
                 {t.text}
               </button>
             )}
-            <button type="button" className="icon-button tiny task-remove" aria-label={'Quitar la tarea ' + t.text} title="Quitar" onClick={() => onChange(tasks.filter((_, i) => i !== k))}>
+            <button type="button" className="icon-button tiny task-remove" aria-label={'Quitar del checklist: ' + t.text} title="Quitar" onClick={() => onChange(tasks.filter((_, i) => i !== k))}>
               <I.close size={12} />
             </button>
           </li>
@@ -124,10 +124,10 @@ export function TaskList({ tasks, onChange, adding, onAdding }: { tasks: Task[];
           ref={input}
           autoFocus={adding && !tasks.length}
           value={text}
-          placeholder="Añadir tarea… (Enter para añadir; pega varias líneas para añadir varias)"
+          placeholder="Añadir al checklist… (Enter para añadir; pega varias líneas para añadir varias)"
           onChange={(e) => setText(e.target.value)}
           onPaste={(e) => {
-            // Varias líneas pegadas (una lista): una tarea por línea.
+            // Varias líneas pegadas (una lista): un elemento por línea.
             const t = e.clipboardData.getData('text')
             if (/\n./.test(t.trim())) (e.preventDefault(), add(t))
           }}
@@ -135,7 +135,7 @@ export function TaskList({ tasks, onChange, adding, onAdding }: { tasks: Task[];
             if (e.key === 'Escape') (e.stopPropagation(), setText(''), !tasks.length && onAdding(false))
           }}
           onBlur={() => !text && !tasks.length && onAdding(false)}
-          aria-label="Nueva tarea"
+          aria-label="Nuevo elemento del checklist"
         />
         {text.trim() && (
           <button type="submit" className="btn btn-primary btn-sm">

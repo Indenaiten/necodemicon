@@ -290,16 +290,124 @@ export function TypeGlyph({ icon, color, size = 16, title }: { icon: string; col
     spike: <path d="M8 3.5v9M3.5 8h9" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" />,
     improvement: <path d="M8 12V4.5M4.8 7.5 8 4.3l3.2 3.2" stroke="#fff" strokeWidth="1.7" fill="none" strokeLinecap="round" strokeLinejoin="round" />,
     doc: <path d="M5 4.5h6M5 8h6M5 11.5h4" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" />,
+    feature: <path d="m8 3.4 1.4 2.9 3.1.4-2.3 2.2.6 3.1L8 10.5 5.2 12l.6-3.1-2.3-2.2 3.1-.4z" fill="#fff" />,
+    idea: (
+      <>
+        <path d="M8 3.5a3 3 0 0 0-1.8 5.4c.4.3.6.7.6 1.1h2.4c0-.4.2-.8.6-1.1A3 3 0 0 0 8 3.5z" fill="#fff" />
+        <path d="M6.9 11.6h2.2" stroke="#fff" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      </>
+    ),
+    question: (
+      <>
+        <path d="M6.2 6.3a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.1v.5" stroke="#fff" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="8" cy="11.8" r=".9" fill="#fff" />
+      </>
+    ),
+    incident: (
+      <>
+        <path d="M8 3.6 13 12H3z" fill="#fff" />
+        <path d="M8 6.6v2.6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" style={{ color: 'var(--glyph-bg)' }} />
+      </>
+    ),
+    security: <path d="M8 3.3 12 4.8v3c0 2.4-1.7 4.2-4 4.9-2.3-.7-4-2.5-4-4.9v-3z" fill="#fff" />,
+    test: <path d="M6.5 3.8h3M7 3.8v3L4.4 11.4a.8.8 0 0 0 .7 1.2h5.8a.8.8 0 0 0 .7-1.2L9 6.8v-3" stroke="#fff" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />,
+    research: (
+      <>
+        <circle cx="7.2" cy="7.2" r="2.8" stroke="#fff" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="m9.3 9.3 2.6 2.6" stroke="#fff" strokeWidth="1.7" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      </>
+    ),
+    design: <path d="M4.2 11.8 5 9.2l5.3-5.3a1.1 1.1 0 0 1 1.6 1.6L6.6 10.8z" fill="#fff" />,
+    ui: (
+      <>
+        <rect x="3.5" y="4" width="9" height="8" rx="1.2" stroke="#fff" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M3.5 6.5h9" stroke="#fff" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      </>
+    ),
+    refactor: (
+      <>
+        <path d="M11.6 6.2A3.8 3.8 0 0 0 4.7 6" stroke="#fff" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M4.4 9.8a3.8 3.8 0 0 0 6.9.2" stroke="#fff" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M11.8 3.8v2.6H9.2M4.2 12.2V9.6h2.6" stroke="#fff" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      </>
+    ),
+    performance: (
+      <>
+        <path d="M3.8 10.8a4.3 4.3 0 1 1 8.4 0" stroke="#fff" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="m8 10 2-3" stroke="#fff" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      </>
+    ),
+    deploy: <path d="M8 3.6c2.3 1.2 3.4 3.6 3 6.4H5c-.4-2.8.7-5.2 3-6.4zM6.6 11.2 8 12.8l1.4-1.6" fill="#fff" />,
+    release: (
+      <>
+        <path d="M5 12.5v-9" stroke="#fff" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M5.6 3.8h6l-1.6 2.3 1.6 2.3h-6z" fill="#fff" />
+      </>
+    ),
+    milestone: <path d="M8 3.2 12.8 8 8 12.8 3.2 8z" fill="#fff" />,
+    goal: (
+      <>
+        <circle cx="8" cy="8" r="4.2" stroke="#fff" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="8" cy="8" r="1.6" fill="#fff" />
+      </>
+    ),
+    support: (
+      <>
+        <circle cx="8" cy="8" r="4.2" stroke="#fff" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="8" cy="8" r="1.7" stroke="#fff" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="m5 5 1.8 1.8M11 5 9.2 6.8M5 11l1.8-1.8M11 11 9.2 9.2" stroke="#fff" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      </>
+    ),
+    chore: <path d="M10.6 3.6a2.6 2.6 0 0 0-3.1 3.4l-3.6 3.6a1 1 0 0 0 1.4 1.4L8.9 8.4a2.6 2.6 0 0 0 3.4-3.1l-1.5 1.5-1.4-.3-.3-1.4z" fill="#fff" />,
+    data: (
+      <>
+        <ellipse cx="8" cy="4.8" rx="3.8" ry="1.4" fill="#fff" />
+        <path d="M4.2 4.8v6.4c0 .8 1.7 1.4 3.8 1.4s3.8-.6 3.8-1.4V4.8M4.2 8c0 .8 1.7 1.4 3.8 1.4s3.8-.6 3.8-1.4" stroke="#fff" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      </>
+    ),
+    infra: (
+      <>
+        <rect x="3.8" y="3.8" width="8.4" height="3.4" rx=".8" fill="#fff" />
+        <rect x="3.8" y="8.8" width="8.4" height="3.4" rx=".8" stroke="#fff" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      </>
+    ),
+    request: <path d="M4 4.5h8a.8.8 0 0 1 .8.8v4.6a.8.8 0 0 1-.8.8H7.3L4.6 12.6v-1.9H4a.8.8 0 0 1-.8-.8V5.3a.8.8 0 0 1 .8-.8z" fill="#fff" />,
+    feedback: <path d="M8 12.3 4.3 8.6a2.3 2.3 0 0 1 3.2-3.3l.5.5.5-.5a2.3 2.3 0 0 1 3.2 3.3z" fill="#fff" />,
+    meeting: (
+      <>
+        <rect x="3.6" y="4.6" width="8.8" height="7.8" rx="1.2" stroke="#fff" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M3.6 7.2h8.8M6 3.4v2.2M10 3.4v2.2" stroke="#fff" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      </>
+    ),
+    money: (
+      <>
+        <circle cx="8" cy="8" r="4.3" stroke="#fff" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M9.6 6.2a2 2 0 1 0 0 3.6M5.6 7.4h3M5.6 8.7h3" stroke="#fff" strokeWidth="1.2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      </>
+    ),
+    note: <path d="M4.2 3.8h7.6v5.4L9.2 11.8H4.2zM9.2 11.8V9.2h2.6" fill="#fff" />,
   }
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" role="img" aria-label={title} className="type-glyph">
       {title && <title>{title}</title>}
       <rect width="16" height="16" rx="3.5" fill={color} />
-      {glyph[icon] ?? glyph.task}
+      <g style={{ '--glyph-bg': color } as React.CSSProperties}>{glyph[icon] ?? glyph.task}</g>
     </svg>
   )
 }
-export const typeIcons = ['epic', 'story', 'task', 'bug', 'subtask', 'spike', 'improvement', 'doc']
+export const typeIcons = [
+  'epic', 'story', 'task', 'bug', 'subtask', 'spike', 'improvement', 'doc',
+  'feature', 'idea', 'question', 'incident', 'security', 'test', 'research', 'design', 'ui', 'refactor', 'performance',
+  'deploy', 'release', 'milestone', 'goal', 'support', 'chore', 'data', 'infra', 'request', 'feedback', 'meeting', 'money', 'note',
+]
+/** Nombre en castellano de cada icono de tipo (para elegirlo en Ajustes). */
+export const typeIconNames: Record<string, string> = {
+  epic: 'Épica', story: 'Historia', task: 'Tarea', bug: 'Bug', subtask: 'Subtarea', spike: 'Spike', improvement: 'Mejora', doc: 'Documentación',
+  feature: 'Funcionalidad', idea: 'Idea', question: 'Pregunta', incident: 'Incidencia', security: 'Seguridad', test: 'Pruebas', research: 'Investigación',
+  design: 'Diseño', ui: 'Interfaz', refactor: 'Refactor', performance: 'Rendimiento', deploy: 'Despliegue', release: 'Versión', milestone: 'Hito',
+  goal: 'Objetivo', support: 'Soporte', chore: 'Mantenimiento', data: 'Datos', infra: 'Infraestructura', request: 'Petición', feedback: 'Feedback',
+  meeting: 'Reunión', money: 'Coste', note: 'Nota',
+}
 
 export function PriorityGlyph({ icon, color, size = 16, title }: { icon: string; color: string; size?: number; title?: string }) {
   const d: Record<string, React.ReactNode> = {

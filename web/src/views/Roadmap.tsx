@@ -121,35 +121,31 @@ export function Roadmap({ onCreate }: { onCreate: (d: Partial<Issue>) => void })
     const kd = P.large ? (kidsDone[i.id]?.count ?? 0) : kids.filter((c) => L.category(c.status) === 'done').length
     const pct = kn ? kd / kn : L.category(i.status) === 'done' ? 1 : 0
     const color = L.type.get(i.type)?.color ?? '#2f6fed'
-    const w = Math.max(pxPerDay, (e - s + 1) * pxPerDay)
-    // Las issues llevan su clave delante del título; si la barra es corta, el texto va fuera, a su derecha.
-    const label = child ? (
-      <>
-        <span className="rm-key">{i.id}</span> {i.title}
-      </>
-    ) : (
-      i.title
-    )
-    const outside = w < 140
+    // Las barras cortas se ensanchan lo justo para que quepa la clave; el título completo sale al pasar el ratón.
+    const real = Math.max(pxPerDay, (e - s + 1) * pxPerDay)
+    const short = real < 150
+    const w = child && short ? Math.max(real, 92) : real
     return (
-      <>
-        <div
-          className={'rm-bar' + (child ? ' child' : '') + (live ? ' live' : '') + (L.category(i.status) === 'done' ? ' done' : '')}
-          style={{ left: x(s), width: w, '--c': color } as React.CSSProperties}
-          onPointerDown={(ev) => startDrag(ev, i, 'move')}
-          title={`${i.id} · ${i.title}\n${fromDay(s)} → ${fromDay(e)}`}
-        >
-          <span className="rm-fill" style={{ width: pct * 100 + '%' }} />
-          {!outside && <span className="rm-label">{label}</span>}
-          <span className="rm-handle left" onPointerDown={(ev) => startDrag(ev, i, 'start')} />
-          <span className="rm-handle right" onPointerDown={(ev) => startDrag(ev, i, 'end')} />
-        </div>
-        {outside && (
-          <span className="rm-label-out" style={{ left: x(s) + w + 6 }} title={`${i.id} · ${i.title}`}>
-            {label}
+      <div
+        className={'rm-bar' + (child ? ' child' : '') + (short ? ' short' : '') + (live ? ' live' : '') + (L.category(i.status) === 'done' ? ' done' : '')}
+        style={{ left: x(s), width: w, '--c': color } as React.CSSProperties}
+        onPointerDown={(ev) => startDrag(ev, i, 'move')}
+        title={`${i.id} · ${i.title}\n${fromDay(s)} → ${fromDay(e)}`}
+      >
+        <span className="rm-fill" style={{ width: pct * 100 + '%' }} />
+        {child ? (
+          <span className="rm-label rm-ticket">
+            <TypeIcon id={i.type} size={13} />
+            <span className="rm-key">{i.id}</span>
+            {!short && <span className="rm-title-text">{i.title}</span>}
+            {w > 230 && i.assignee && <Avatar id={i.assignee} size={16} />}
           </span>
+        ) : (
+          <span className="rm-label">{i.title}</span>
         )}
-      </>
+        <span className="rm-handle left" onPointerDown={(ev) => startDrag(ev, i, 'start')} />
+        <span className="rm-handle right" onPointerDown={(ev) => startDrag(ev, i, 'end')} />
+      </div>
     )
   }
 

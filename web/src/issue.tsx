@@ -28,7 +28,8 @@ import {
   useOptions,
   type Option,
 } from './ui'
-import type { Attachment, Comment, HistoryEntry, Issue, IssueDetail, Task } from '../../src/types'
+import type { Attachment, Comment, HistoryEntry, Issue, IssueDetail, LinkType, Task } from '../../src/types'
+import { LINK_TYPES, linkLabel } from '../../src/links'
 import { TaskList, TaskProgress } from './tasks'
 
 const fieldNames: Record<string, string> = {
@@ -48,14 +49,7 @@ const fieldNames: Record<string, string> = {
   links: 'los vínculos',
   body: 'la descripción',
   fields: 'los campos personalizados',
-  tasks: 'las tareas',
-}
-const linkNames: Record<string, string> = {
-  blocks: 'bloquea a',
-  'blocked-by': 'bloqueada por',
-  relates: 'relacionada con',
-  duplicates: 'duplica a',
-  'duplicated-by': 'duplicada por',
+  tasks: 'el checklist',
 }
 const sizeOf = (n: number) =>
   n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(0) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(1) + ' GB'
@@ -207,11 +201,6 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
           <Menu
             items={[
               {
-                label: 'Vincular con otra issue…',
-                icon: <I.link size={15} />,
-                run: () => setLinking(true),
-              },
-              {
                 label: 'Duplicar',
                 icon: <I.copy size={15} />,
                 run: async () => {
@@ -258,11 +247,14 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
               </label>
               {childType && (
                 <button type="button" className="btn btn-sm" onClick={() => setChildTitle('')}>
-                  <I.layers size={14} /> {L.isEpic(issue) ? 'Añadir issue' : 'Añadir subtarea'}
+                  <I.layers size={14} /> {L.isEpic(issue) ? 'Issue de la épica' : 'Subtarea'}
                 </button>
               )}
               <button type="button" className="btn btn-sm" onClick={() => (setAddingTask(true), requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.task-add input')?.focus()))}>
-                <I.checklist size={14} /> Añadir tarea
+                <I.checklist size={14} /> Checklist
+              </button>
+              <button type="button" className="btn btn-sm" title="Relacionar con otra issue: bloquea, causa, duplica…" onClick={() => setLinking(true)}>
+                <I.link size={14} /> Vincular
               </button>
             </div>
 
@@ -314,14 +306,14 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
                 {Object.entries((detail?.linked ?? []).reduce<Record<string, Issue[]>>((g, l) => ((g[l.type] ??= []).push(l.issue), g), {})).map(
                   ([type, list]) => (
                     <div key={type} className="link-group">
-                      <div className="muted small">{linkNames[type] ?? type}</div>
+                      <div className="muted small">{linkLabel(type)}</div>
                       <ul className="mini-list">
                         {list.map((i) => (
                           <MiniRow
                             key={type + i.id}
                             issue={i}
                             onRemove={
-                              ['blocks', 'relates', 'duplicates'].includes(type) && issue.links.some((l) => l.id === i.id && l.type === type)
+                              issue.links.some((l) => l.id === i.id && l.type === type)
                                 ? () => set({ links: issue.links.filter((l) => !(l.id === i.id && l.type === type)) })
                                 : undefined
                             }
@@ -331,7 +323,19 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
                     </div>
                   ),
                 )}
-                {linking && <LinkForm issue={issue} onDone={() => setLinking(false)} onAdd={(l) => set({ links: [...issue.links, l] })} />}
+                {linking && (
+                  <LinkForm
+                    issue={issue}
+                    onDone={() => setLinking(false)}
+                    onAdd={async (l, inverse) => {
+                      if (!inverse) return void set({ links: [...issue.links.filter((x) => x.id !== l.id), l] })
+                      // «Causada por», «bloqueada por»…: el vínculo se guarda en la otra issue, en su sentido directo.
+                      const other = (await api<IssueDetail>('issues/' + encodeURIComponent(l.id))).issue
+                      await patch(l.id, { links: [...other.links.filter((x) => x.id !== issue.id), { type: l.type, id: issue.id }] })
+                      void load()
+                    }}
+                  />
+                )}
               </section>
             )}
 
@@ -550,6 +554,7 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
                 </PickerButton>
               </dd>
             </dl>
+            <NewField />
             <div className="meta muted small">
               <div>Creada {fmtDateTime(issue.created)}</div>
               <div>Actualizada {relTime(issue.updated)}</div>
@@ -781,6 +786,77 @@ function DateField({ value, onChange, label, overdue }: { value?: string; onChan
   )
 }
 
+/** Crear un campo personalizado sin salir de la issue (es del proyecto: aparece en todas, como en Ajustes → Campos). */
+function NewField() {
+  const P = useProject()
+  const [open, setOpen] = useState(false)
+  const [name, setName] = useState('')
+  const [type, setType] = useState<'text' | 'number' | 'select' | 'date' | 'url'>('text')
+  const [options, setOptions] = useState('')
+  if (!open)
+    return (
+      <button type="button" className="link small add-field" onClick={() => setOpen(true)}>
+        <I.plus size={13} /> Añadir campo
+      </button>
+    )
+  const slugify = (x: string) =>
+    x
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40)
+  const submit = async () => {
+    const n = name.trim()
+    if (!n) return
+    let id = slugify(n) || 'campo'
+    for (let k = 2; P.config.fields.some((f) => f.id === id); k++) id = slugify(n) + '-' + k
+    const field = {
+      id,
+      name: n,
+      type,
+      ...(type === 'select'
+        ? {
+            options: options
+              .split(',')
+              .map((o) => o.trim())
+              .filter(Boolean),
+          }
+        : {}),
+    }
+    const ok = await P.run(() => api('config', 'PUT', { config: { ...P.config, fields: [...P.config.fields, field] }, renames: {} }), `Campo «${n}» añadido al proyecto.`)
+    if (ok) (setOpen(false), setName(''), setOptions(''), setType('text'))
+  }
+  return (
+    <form
+      className="new-field"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void submit()
+      }}
+      onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), setOpen(false))}
+    >
+      <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Nombre del campo (p. ej. Cliente)" aria-label="Nombre del campo" />
+      <select value={type} onChange={(e) => setType(e.target.value as typeof type)} aria-label="Tipo de campo">
+        <option value="text">Texto</option>
+        <option value="number">Número</option>
+        <option value="select">Lista</option>
+        <option value="date">Fecha</option>
+        <option value="url">Enlace</option>
+      </select>
+      {type === 'select' && <input className="grow" value={options} onChange={(e) => setOptions(e.target.value)} placeholder="Opciones separadas por comas" aria-label="Opciones" />}
+      <button type="submit" className="btn btn-primary btn-sm" disabled={!name.trim()}>
+        Añadir
+      </button>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(false)}>
+        Cancelar
+      </button>
+      <small className="muted span-all">Se añade al proyecto: aparecerá en todas las issues (lo puedes gestionar en Ajustes → Campos).</small>
+    </form>
+  )
+}
+
 function FieldRow({
   f,
   value,
@@ -830,17 +906,29 @@ function LinkForm({
   onDone,
 }: {
   issue: Issue
-  onAdd: (l: { type: 'blocks' | 'relates' | 'duplicates'; id: string }) => void
+  onAdd: (l: { type: LinkType; id: string }, inverse: boolean) => void
   onDone: () => void
 }) {
   const found = useIssueOptions('', issue.id)
-  const [type, setType] = useState<'blocks' | 'relates' | 'duplicates'>('relates')
+  // Valor «causes» (esta issue causa la otra) o «~causes» (esta issue está causada por la otra).
+  const [type, setType] = useState('relates')
+  const inverse = type.startsWith('~')
+  const base = type.replace(/^~/, '') as LinkType
   return (
     <div className="link-form">
-      <select value={type} onChange={(e) => setType(e.target.value as typeof type)} aria-label="Tipo de vínculo">
-        <option value="relates">relacionada con</option>
-        <option value="blocks">bloquea a</option>
-        <option value="duplicates">duplica a</option>
+      <span className="muted small nowrap">{issue.id}</span>
+      <select value={type} onChange={(e) => setType(e.target.value)} aria-label="Tipo de vínculo">
+        {LINK_TYPES.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.out}
+          </option>
+        ))}
+        <option disabled>──────────</option>
+        {LINK_TYPES.filter((t) => t.in !== t.out).map((t) => (
+          <option key={'~' + t.id} value={'~' + t.id}>
+            {t.in}
+          </option>
+        ))}
       </select>
       <PickerButton
         label="Elegir issue a vincular"
@@ -849,7 +937,7 @@ function LinkForm({
         options={found.issues.map((i) => ({ value: i.id, label: i.id + ' ' + i.title, icon: <TypeIcon id={i.type} size={14} /> }))}
         onQuery={found.onQuery}
         value={undefined}
-        onChange={(v) => (onAdd({ type, id: v }), onDone())}
+        onChange={(v) => (onAdd({ type: base, id: v }, inverse), onDone())}
       >
         Elegir issue… <I.chevronDown size={13} />
       </PickerButton>
@@ -1069,7 +1157,7 @@ function Activity({
   )
 }
 
-/** «completó la tarea «x»», «añadió la tarea «x»»… */
+/** «marcó «x» en el checklist», «añadió «x» al checklist»… */
 function taskVerb(a: Task[], b: Task[]) {
   const before = new Map(a.map((t) => [t.text, t]))
   const after = new Map(b.map((t) => [t.text, t]))
@@ -1077,17 +1165,17 @@ function taskVerb(a: Task[], b: Task[]) {
   const removed = a.filter((t) => !after.has(t.text))
   const toggled = b.filter((t) => before.has(t.text) && before.get(t.text)!.done !== t.done)
   if (added.length + removed.length + toggled.length === 1) {
-    if (added.length) return `añadió la tarea «${added[0].text}»`
-    if (removed.length) return `quitó la tarea «${removed[0].text}»`
-    return toggled[0].done ? `completó la tarea «${toggled[0].text}»` : `reabrió la tarea «${toggled[0].text}»`
+    if (added.length) return `añadió «${added[0].text}» al checklist`
+    if (removed.length) return `quitó «${removed[0].text}» del checklist`
+    return toggled[0].done ? `marcó «${toggled[0].text}» en el checklist` : `desmarcó «${toggled[0].text}» en el checklist`
   }
-  return 'cambió las tareas'
+  return 'cambió el checklist'
 }
 
 export function HistoryValue({ field, v }: { field: string; v: unknown }) {
   const L = useLookups()
   const { sprints } = useProject()
-  if (field === 'tasks') return Array.isArray(v) && v.length ? <TaskProgress tasks={v as Task[]} count compact /> : <span className="muted">sin tareas</span>
+  if (field === 'tasks') return Array.isArray(v) && v.length ? <TaskProgress tasks={v as Task[]} count compact /> : <span className="muted">sin checklist</span>
   if (v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)) return <span className="muted">ninguno</span>
   switch (field) {
     case 'status':
@@ -1130,7 +1218,7 @@ export function HistoryValue({ field, v }: { field: string; v: unknown }) {
         </span>
       )
     case 'links':
-      return <span>{(v as { type: string; id: string }[]).map((l) => (linkNames[l.type] ?? l.type) + ' ' + l.id).join(', ')}</span>
+      return <span>{(v as { type: string; id: string }[]).map((l) => linkLabel(l.type) + ' ' + l.id).join(', ')}</span>
     case 'start':
     case 'due':
       return <span>{fmtDate(String(v), { day: 'numeric', month: 'short', year: 'numeric' })}</span>

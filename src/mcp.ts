@@ -36,7 +36,7 @@ const fieldProps = {
   tasks: {
     type: 'array',
     items: str,
-    description: 'Tareas de la issue (pasos con casilla; no son issues). Cada una «[ ] texto» o «[x] texto». Sustituye la lista entera: para marcar una, reenvía todas con su estado.',
+    description: 'Checklist de la issue (casillas; no son issues, para eso están las subtareas con parent). Cada una «[ ] texto» o «[x] texto». Sustituye la lista entera: para marcar una, reenvía todas con su estado.',
   },
 }
 
@@ -196,10 +196,10 @@ export async function serveMcp(o: { dir?: string; version: string; agent?: strin
     },
     {
       name: 'link_issues',
-      description: 'Vincula dos issues: «bloquea» (id bloquea a target), «relacionada» o «duplica». Con remove=true quita el vínculo.',
+      description: 'Vincula dos issues como en Jira: «bloquea» (id bloquea a target), «causa» (id causa target), «relacionada», «duplica», «clona» o «implementa». Con remove=true quita el vínculo.',
       inputSchema: {
         type: 'object',
-        properties: { id: S('Issue origen'), type: S('bloquea | relacionada | duplica'), target: S('Issue destino'), remove: { type: 'boolean' } },
+        properties: { id: S('Issue origen'), type: S('bloquea | causa | relacionada | duplica | clona | implementa'), target: S('Issue destino'), remove: { type: 'boolean' } },
         required: ['id', 'target'],
       },
       run: (a) => {

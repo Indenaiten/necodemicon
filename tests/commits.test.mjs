@@ -61,7 +61,7 @@ test('con autoCommit desactivado, Sync commitea lo pendiente', async (t) => {
   assert.equal(Number(sh(root, 'rev-list', '--count', 'HEAD')), Number(before) + 1)
 })
 
-test('tareas de una issue: se guardan legibles y cada cambio tiene su commit', async (t) => {
+test('checklist de una issue: se guarda legible y cada cambio tiene su commit', async (t) => {
   const root = repo(t)
   const p = new Project(root, 'Ana').enableCommits()
   const i = p.create({ title: 'Con tareas', tasks: ['Diseñar', '[x] Pensar'] })
@@ -74,10 +74,10 @@ test('tareas de una issue: se guardan legibles y cada cambio tiene su commit', a
   assert.match(raw, /tasks:\n\s+- "?\[ \] Diseñar"?\n\s+- "?\[x\] Pensar"?/)
   p.update(i.id, { tasks: [{ text: 'Diseñar', done: true }, { text: 'Pensar', done: true }] })
   await flushCommits(root)
-  assert.match(subjects(root)[0], /^chore\(.+\): completar la tarea «Diseñar»/)
+  assert.match(subjects(root)[0], /^chore\(.+\): marcar «Diseñar» en el checklist/)
   p.update(i.id, { tasks: [{ text: 'Diseñar', done: true }, { text: 'Pensar', done: true }, { text: 'Probar', done: false }] })
   await flushCommits(root)
-  assert.match(subjects(root)[0], /añadir la tarea «Probar»/)
+  assert.match(subjects(root)[0], /añadir «Probar» al checklist/)
   assert.deepEqual(new Project(root, 'Ana').issue(i.id).tasks.map((x) => x.done), [true, true, false])
   assert.throws(() => p.update(i.id, { tasks: 'no' }), /lista/)
 })
@@ -90,4 +90,22 @@ test('nombre por defecto de los sprints: SPRINT-n o el código configurado', (t)
   assert.equal(p.createSprint().name, 'SP-2')
   assert.equal(p.createSprint({ name: 'Mío' }).name, 'Mío')
   assert.throws(() => p.saveConfig({ ...p.config(), sprintPrefix: 'con espacios' }), /código de los sprints/)
+})
+
+test('vínculos como en Jira: causa / causada por y demás tipos', async () => {
+  const { findLinkType, linkLabel, inverseLink } = await import('../dist/links.js')
+  assert.equal(findLinkType('causa'), 'causes')
+  assert.equal(findLinkType('Implementa'), 'implements')
+  assert.equal(linkLabel(inverseLink('causes')), 'causada por')
+  assert.equal(linkLabel('blocked-by'), 'bloqueada por')
+})
+
+test('un vínculo «causa» se ve como «causada por» en la otra issue', (t) => {
+  const root = repo(t)
+  const p = new Project(root, 'Ana')
+  const a = p.create({ title: 'Fallo en producción' })
+  const b = p.create({ title: 'Despliegue con error' })
+  p.update(b.id, { links: [{ type: 'causes', id: a.id }] })
+  assert.deepEqual(p.detail(a.id).linked.map((l) => l.type), ['causes-by'])
+  assert.throws(() => p.update(b.id, { links: [{ type: 'rompe', id: a.id }] }), /vínculo inválido/)
 })

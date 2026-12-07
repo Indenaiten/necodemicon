@@ -76,7 +76,7 @@ export type Config = {
   git?: { autoCommit?: boolean }
 }
 
-export type LinkType = 'blocks' | 'relates' | 'duplicates'
+export type LinkType = 'blocks' | 'relates' | 'duplicates' | 'causes' | 'clones' | 'implements'
 export type Link = { type: LinkType; id: string }
 
 /** Tarea de una issue: un paso que se marca como hecho (no es una issue aparte). */

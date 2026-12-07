@@ -15,6 +15,7 @@ import * as R from './resolve.js'
 import { register, scan, summaries, unregister } from './registry.js'
 import { createServer } from './server.js'
 import { initProject, isProject, Project } from './store.js'
+import { linkLabel } from './links.js'
 import type { Issue } from './types.js'
 
 // node:sqlite avisa de que es experimental en cada arranque: no aporta nada a quien usa la terminal.
@@ -498,11 +499,11 @@ const commands: Record<string, Cmd> = {
       if (i.labels.length) console.log(c.dim('Etiquetas: ') + i.labels.join(', '))
       if (i.repos?.length) console.log(c.dim('Repositorios: ') + i.repos.map((r) => p.config().repos.find((x) => x.id === r)?.name ?? r).join(', '))
       if (i.parent) console.log(c.dim('Padre: ') + i.parent + ' ' + (p.exists(i.parent) ? p.issue(i.parent).title : ''))
-      for (const l of i.links) console.log(c.dim(`${l.type}: `) + l.id)
+      for (const l of d.linked) console.log(c.dim(`${linkLabel(l.type)}: `) + l.issue.id + ' ' + l.issue.title)
       if (i.body.trim()) console.log('\n' + i.body.trim())
       if (i.tasks?.length) {
         const done = i.tasks.filter((t) => t.done).length
-        console.log('\n' + c.bold('Tareas') + c.dim(` ${done}/${i.tasks.length} · ${Math.round((done / i.tasks.length) * 100)} %`))
+        console.log('\n' + c.bold('Checklist') + c.dim(` ${done}/${i.tasks.length} · ${Math.round((done / i.tasks.length) * 100)} %`))
         i.tasks.forEach((t, k) => console.log(`  ${c.dim(String(k + 1).padStart(2))} ${t.done ? c.green('☑') : '☐'} ${t.done ? c.dim(t.text) : t.text}`))
       }
       if (d.attachments.length) console.log('\n' + c.dim('Adjuntos: ') + d.attachments.map((a) => a.name).join(', '))
@@ -565,12 +566,12 @@ const commands: Record<string, Cmd> = {
       }
     },
   },
-  task: {
+  check: {
     group: 'Flujo',
-    usage: 'neco task ID [ls] | task ID add "Texto" | task ID done N | task ID undo N | task ID rm N',
-    help: 'Tareas de una issue: pasos con casilla que marcan su progreso (no son issues aparte).',
-    aliases: ['tasks'],
-    more: 'neco task 12                     lista con su número\nneco task 12 add "Probar en móvil"\nneco task 12 done 2               marca la 2 como hecha\nneco task 12 undo 2 · neco task 12 rm 2',
+    usage: 'neco check ID [ls] | check ID add "Texto" | check ID done N | check ID undo N | check ID rm N',
+    help: 'Checklist de una issue: casillas que marcan su progreso (no son issues; para eso, las subtareas).',
+    aliases: ['checklist', 'task', 'tasks'],
+    more: 'neco check 12                    lista con su número\nneco check 12 add "Probar en móvil"\nneco check 12 done 2             marca el 2\nneco check 12 undo 2 · neco check 12 rm 2',
     run: () => {
       const p = project()
       const id = issueId(args[0])
@@ -578,19 +579,19 @@ const commands: Record<string, Cmd> = {
       const tasks = [...(p.issue(id).tasks ?? [])]
       const nth = () => {
         const n = Number(rest[0])
-        if (!Number.isInteger(n) || n < 1 || n > tasks.length) die(`Indica el número de la tarea (1-${tasks.length || 0}). Míralos con: neco task ${id}`)
+        if (!Number.isInteger(n) || n < 1 || n > tasks.length) die(`Indica el número del elemento (1-${tasks.length || 0}). Míralos con: neco check ${id}`)
         return n - 1
       }
       if (sub === 'add') {
         const text = rest.join(' ').trim()
-        if (!text) die('Escribe el texto de la tarea.')
+        if (!text) die('Escribe el texto del elemento.')
         tasks.push({ text, done: false })
       } else if (sub === 'done' || sub === 'undo') tasks[nth()] = { ...tasks[nth()], done: sub === 'done' }
       else if (sub === 'rm') tasks.splice(nth(), 1)
       else if (sub !== 'ls') die('Subcomando desconocido: ' + sub)
       const i = sub === 'ls' ? p.issue(id) : p.update(id, { tasks })
       if (flags.json) return console.log(JSON.stringify(i.tasks, null, 2))
-      if (!i.tasks.length) return console.log(c.dim(`${id} no tiene tareas. Añade una: neco task ${id} add "Texto"`))
+      if (!i.tasks.length) return console.log(c.dim(`${id} no tiene checklist. Añade algo: neco check ${id} add "Texto"`))
       const done = i.tasks.filter((t) => t.done).length
       console.log(c.bold(id) + c.dim(` · ${done}/${i.tasks.length} · ${Math.round((done / i.tasks.length) * 100)} %`))
       i.tasks.forEach((t, k) => console.log(`  ${c.dim(String(k + 1).padStart(2))} ${t.done ? c.green('☑') : '☐'} ${t.done ? c.dim(t.text) : t.text}`))
@@ -794,8 +795,8 @@ const commands: Record<string, Cmd> = {
   link: {
     group: 'Flujo',
     usage: 'neco link ID TIPO ID2',
-    help: 'Vincula dos issues: bloquea, relacionada o duplica.',
-    more: 'Ejemplo: neco link 12 bloquea 15   ·   Quitar: neco unlink 12 15',
+    help: 'Vincula dos issues: bloquea, causa, relacionada, duplica, clona o implementa.',
+    more: 'Ejemplos: neco link 12 bloquea 15  ·  neco link 20 causa 18 (18 queda «causada por» 20)  ·  Quitar: neco unlink 12 15',
     run: () => {
       const p = project()
       const id = issueId(args[0])
@@ -803,7 +804,7 @@ const commands: Record<string, Cmd> = {
       const to = issueId(target)
       const t = R.linkTypeOf(type)
       p.update(id, { links: [...p.issue(id).links.filter((l) => l.id !== to), { type: t, id: to }] })
-      ok(`${c.bold(id)} ${({ blocks: 'bloquea a', relates: 'relacionada con', duplicates: 'duplica a' } as const)[t]} ${c.bold(to)}`)
+      ok(`${c.bold(id)} ${linkLabel(t)} ${c.bold(to)}`)
     },
   },
   unlink: {

@@ -1,4 +1,5 @@
 import { fail } from './config.js'
+import { findLinkType, linkTypeNames } from './links.js'
 import { readTasks, type Project } from './store.js'
 import type { Issue, LinkType } from './types.js'
 
@@ -67,11 +68,7 @@ export function sprintOf(p: Project, raw: string) {
   return pick(p.sprints(), raw, 'Sprint').id
 }
 export function linkTypeOf(raw: string): LinkType {
-  const v = norm(raw)
-  if (['blocks', 'bloquea', 'block'].includes(v)) return 'blocks'
-  if (['relates', 'relacionada', 'relaciona', 'related', 'rel'].includes(v)) return 'relates'
-  if (['duplicates', 'duplica', 'duplicada', 'dup'].includes(v)) return 'duplicates'
-  return fail(400, `Tipo de vínculo desconocido: «${raw}». Usa: bloquea, relacionada o duplica.`)
+  return findLinkType(raw) ?? fail(400, `Tipo de vínculo desconocido: «${raw}». Usa: ${linkTypeNames()}.`)
 }
 const list = (v: unknown) =>
   Array.isArray(v)
@@ -96,7 +93,7 @@ export type FieldInput = {
   parent?: string
   due?: string | null
   start?: string | null
-  /** Tareas: «[x] texto», «texto» o { text, done } (sustituye las que haya). */
+  /** Checklist: «[x] texto», «texto» o { text, done } (sustituye las que haya). */
   tasks?: unknown[]
 }
 export function fieldsFrom(p: Project, f: FieldInput) {

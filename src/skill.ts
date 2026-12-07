@@ -60,7 +60,7 @@ neco comment 12 "Texto en **Markdown**"
 neco link 12 bloquea 15 · neco unlink 12 15
 neco attach 12 ./captura.png
 neco sprint · neco sprint new "Sprint 5" --goal "…" --end 2026-12-20 · neco sprint start S-5 · neco sprint close S-4
-neco task 12 add "Paso" · neco task 12 done 1   # tareas (pasos con casilla) de una issue
+neco check 12 add "Paso" · neco check 12 done 1   # checklist (casillas) de una issue
 neco log 12 · neco sync · neco activity
 \`\`\`
 

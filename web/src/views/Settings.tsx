@@ -6,7 +6,7 @@ import { applyAppearance, modeKey, storedMode } from '../appearance'
 import { useCounts } from '../data'
 import { beginDrag, indexAt } from '../dnd'
 import { AppearanceFields, fitImage, pickFile } from '../appearance-editor'
-import { I, PriorityGlyph, priorityIcons, TypeGlyph, typeIcons } from '../icons'
+import { I, PriorityGlyph, priorityIcons, TypeGlyph, typeIconNames, typeIcons } from '../icons'
 import { useProject, useRouter, useToast } from '../state'
 import { Avatar, MarkdownEditor, PickerButton, useConfirm, useOptions } from '../ui'
 import type { Config, GitStatus, Issue, Repo, Template } from '../../../src/types'
@@ -363,7 +363,7 @@ export function Settings({ tab, embedded, onCreate }: { tab: string; embedded?: 
                   <PickerButton
                     label="Icono"
                     className="field-button boxed"
-                    options={typeIcons.map((i) => ({ value: i, label: i, icon: <TypeGlyph icon={i} color={t.color} /> }))}
+                    options={typeIcons.map((i) => ({ value: i, label: typeIconNames[i] ?? i, icon: <TypeGlyph icon={i} color={t.color} /> }))}
                     value={t.icon}
                     onChange={(icon) => set({ icon })}
                   >

@@ -2803,7 +2803,8 @@ button.epic-item:hover,
   border-radius: 6px;
   background: color-mix(in srgb, var(--c) 22%, var(--surface));
   border: 1px solid color-mix(in srgb, var(--c) 55%, transparent);
-  overflow: hidden;
+  /* clip (no hidden): recorta sin crear un contenedor de scroll, así el texto puede quedarse pegado a la izquierda. */
+  overflow: clip;
   cursor: grab;
   z-index: 1;
 }
@@ -2824,8 +2825,11 @@ button.epic-item:hover,
   background: color-mix(in srgb, var(--c) 45%, transparent);
 }
 .rm-label {
-  position: relative;
+  position: sticky;
+  left: 0;
   display: block;
+  width: fit-content;
+  max-width: 100%;
   padding: 0 10px;
   line-height: 22px;
   font-size: 12.5px;
@@ -5348,17 +5352,78 @@ a.label-chip.repo-chip {
   opacity: 0.75;
   font-weight: 600;
 }
-.rm-label-out {
-  position: absolute;
-  top: 9px;
-  max-width: 280px;
+/* Issues en el roadmap: icono del tipo, clave, título y persona, como una mini tarjeta. */
+.rm-bar.child {
+  top: 8px;
+  height: 24px;
+  border-radius: 7px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+.rm-bar.child:hover {
+  border-color: var(--c);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--c) 35%, transparent);
+}
+.rm-label.rm-ticket {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
   line-height: 22px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-2);
-  white-space: nowrap;
+  font-size: 12px;
+  /* La etiqueta se queda a la vista aunque la barra empiece fuera de la pantalla. */
+  position: sticky;
+  left: 0;
+  width: fit-content;
+  max-width: 100%;
+}
+.rm-ticket .rm-key {
+  flex: none;
+  color: var(--text);
+}
+.rm-ticket .rm-title-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  pointer-events: none;
-  z-index: 1;
+  white-space: nowrap;
+  color: var(--text);
+}
+.rm-ticket .avatar {
+  flex: none;
+  margin-left: 2px;
+}
+.rm-bar.short .rm-label.rm-ticket {
+  padding: 0 7px;
+  gap: 5px;
+}
+.rm-bar.done .rm-title-text {
+  text-decoration: line-through;
+}
+
+/* Añadir un campo personalizado desde la issue */
+.add-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  margin: -4px 0 0 4px;
+  color: var(--text-3);
+}
+.add-field:hover {
+  color: var(--accent-text);
+}
+.new-field {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 10px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+}
+.new-field input:first-child {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.new-field .span-all {
+  flex-basis: 100%;
 }
