@@ -26,6 +26,28 @@ function Head({ title, sub, children }: { title: string; sub: string; children?:
   )
 }
 
+/** Página propia (Sprints) o sección de Ajustes (Equipo, Repositorios, Plantillas, Vistas). */
+function Frame({ title, sub, actions, inSettings, children }: { title: string; sub: string; actions?: React.ReactNode; inSettings?: boolean; children: React.ReactNode }) {
+  if (inSettings)
+    return (
+      <div className="settings-page">
+        <div className="settings-page-head">
+          <p className="muted">{sub}</p>
+          {actions}
+        </div>
+        {children}
+      </div>
+    )
+  return (
+    <div className="view page-view">
+      <Head title={title} sub={sub}>
+        {actions}
+      </Head>
+      {children}
+    </div>
+  )
+}
+
 /** Botón para mostrar u ocultar el editor de la lista (los mismos de Ajustes). */
 function EditToggle({ open, onToggle, label }: { open: boolean; onToggle: () => void; label: string }) {
   return (
@@ -164,7 +186,7 @@ export function SprintsPage({ onCreate }: { onCreate: (d: Partial<Issue>) => voi
   )
 }
 
-export function TeamPage() {
+export function TeamPage({ inSettings }: { inSettings?: boolean }) {
   const P = useProject()
   const { go } = useRouter()
   const [edit, setEdit] = useState(false)
@@ -180,10 +202,12 @@ export function TeamPage() {
     </button>
   )
   return (
-    <div className="view page-view">
-      <Head title="Equipo" sub={`Personas del proyecto y su trabajo pendiente. Tú eres ${P.user}.`}>
-        <EditToggle open={edit} onToggle={() => setEdit(!edit)} label="Editar personas" />
-      </Head>
+    <Frame
+      inSettings={inSettings}
+      title="Equipo"
+      sub={`Personas del proyecto y su trabajo pendiente. Tú eres ${P.user}.`}
+      actions={<EditToggle open={edit} onToggle={() => setEdit(!edit)} label="Editar personas" />}
+    >
       {edit && <Settings tab="members" embedded />}
       <div className="card-grid">
         {P.config.members.map((m) => (
@@ -223,20 +247,22 @@ export function TeamPage() {
           </div>
         </article>
       </div>
-    </div>
+    </Frame>
   )
 }
 
-export function ReposPage() {
+export function ReposPage({ inSettings }: { inSettings?: boolean }) {
   const P = useProject()
   const { go } = useRouter()
   const repos = P.config.repos ?? []
   const [edit, setEdit] = useState(!repos.length)
   return (
-    <div className="view page-view">
-      <Head title="Repositorios" sub="Proyectos de código que se gestionan desde este tablero. Una issue puede afectar a varios.">
-        <EditToggle open={edit} onToggle={() => setEdit(!edit)} label="Editar repositorios" />
-      </Head>
+    <Frame
+      inSettings={inSettings}
+      title="Repositorios"
+      sub="Proyectos de código que se gestionan desde este tablero. Una issue puede afectar a varios."
+      actions={<EditToggle open={edit} onToggle={() => setEdit(!edit)} label="Editar repositorios" />}
+    >
       {edit && <Settings tab="repos" embedded />}
       {!repos.length && !edit ? (
         <Empty icon={<I.repo size={28} />} title="Sin repositorios">
@@ -271,18 +297,15 @@ export function ReposPage() {
           })}
         </div>
       )}
-    </div>
+    </Frame>
   )
 }
 
-export function TemplatesPage({ onCreate }: { onCreate: (d: Partial<Issue> & { template?: string }) => void }) {
+export function TemplatesPage({ onCreate, inSettings }: { onCreate: (d: Partial<Issue> & { template?: string }) => void; inSettings?: boolean }) {
   return (
-    <div className="view page-view">
-      <Head title="Plantillas" sub="Puntos de partida para issues que se repiten: bugs, investigaciones, despliegues…" />
-      <div className="settings-body embedded">
-        <Templates onUse={(template) => onCreate({ template })} />
-      </div>
-    </div>
+    <Frame inSettings={inSettings} title="Plantillas" sub="Puntos de partida para issues que se repiten: bugs, investigaciones, despliegues…">
+      <Templates onUse={(template) => onCreate({ template })} />
+    </Frame>
   )
 }
 
@@ -319,14 +342,16 @@ function ViewCard({ v }: { v: { id: string; name: string; query: string } }) {
   )
 }
 
-export function ViewsPage() {
+export function ViewsPage({ inSettings }: { inSettings?: boolean }) {
   const P = useProject()
   const [edit, setEdit] = useState(!P.config.views.length)
   return (
-    <div className="view page-view">
-      <Head title="Vistas" sub="Filtros guardados. Ábrelos como lista, en el tablero o en el backlog. También están en el selector «Vistas» de esas páginas.">
-        <EditToggle open={edit} onToggle={() => setEdit(!edit)} label="Editar vistas" />
-      </Head>
+    <Frame
+      inSettings={inSettings}
+      title="Vistas"
+      sub="Filtros guardados. Ábrelos como lista, en el tablero o en el backlog. También están en el selector «Vistas» de esas páginas."
+      actions={<EditToggle open={edit} onToggle={() => setEdit(!edit)} label="Editar vistas" />}
+    >
       {edit && <Settings tab="views" embedded />}
       {!P.config.views.length && !edit ? (
         <Empty icon={<I.filter size={28} />} title="Todavía no hay vistas">
@@ -339,6 +364,6 @@ export function ViewsPage() {
           ))}
         </div>
       )}
-    </div>
+    </Frame>
   )
 }

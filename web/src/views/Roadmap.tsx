@@ -121,18 +121,35 @@ export function Roadmap({ onCreate }: { onCreate: (d: Partial<Issue>) => void })
     const kd = P.large ? (kidsDone[i.id]?.count ?? 0) : kids.filter((c) => L.category(c.status) === 'done').length
     const pct = kn ? kd / kn : L.category(i.status) === 'done' ? 1 : 0
     const color = L.type.get(i.type)?.color ?? '#2f6fed'
+    const w = Math.max(pxPerDay, (e - s + 1) * pxPerDay)
+    // Las issues llevan su clave delante del título; si la barra es corta, el texto va fuera, a su derecha.
+    const label = child ? (
+      <>
+        <span className="rm-key">{i.id}</span> {i.title}
+      </>
+    ) : (
+      i.title
+    )
+    const outside = w < 140
     return (
-      <div
-        className={'rm-bar' + (child ? ' child' : '') + (live ? ' live' : '') + (L.category(i.status) === 'done' ? ' done' : '')}
-        style={{ left: x(s), width: Math.max(pxPerDay, (e - s + 1) * pxPerDay), '--c': color } as React.CSSProperties}
-        onPointerDown={(ev) => startDrag(ev, i, 'move')}
-        title={`${i.title}\n${fromDay(s)} → ${fromDay(e)}`}
-      >
-        <span className="rm-fill" style={{ width: pct * 100 + '%' }} />
-        <span className="rm-label">{i.title}</span>
-        <span className="rm-handle left" onPointerDown={(ev) => startDrag(ev, i, 'start')} />
-        <span className="rm-handle right" onPointerDown={(ev) => startDrag(ev, i, 'end')} />
-      </div>
+      <>
+        <div
+          className={'rm-bar' + (child ? ' child' : '') + (live ? ' live' : '') + (L.category(i.status) === 'done' ? ' done' : '')}
+          style={{ left: x(s), width: w, '--c': color } as React.CSSProperties}
+          onPointerDown={(ev) => startDrag(ev, i, 'move')}
+          title={`${i.id} · ${i.title}\n${fromDay(s)} → ${fromDay(e)}`}
+        >
+          <span className="rm-fill" style={{ width: pct * 100 + '%' }} />
+          {!outside && <span className="rm-label">{label}</span>}
+          <span className="rm-handle left" onPointerDown={(ev) => startDrag(ev, i, 'start')} />
+          <span className="rm-handle right" onPointerDown={(ev) => startDrag(ev, i, 'end')} />
+        </div>
+        {outside && (
+          <span className="rm-label-out" style={{ left: x(s) + w + 6 }} title={`${i.id} · ${i.title}`}>
+            {label}
+          </span>
+        )}
+      </>
     )
   }
 

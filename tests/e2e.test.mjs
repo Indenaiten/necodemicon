@@ -182,6 +182,7 @@ test('páginas del proyecto, subida en el editor y Git sin remoto', { skip: !chr
   await page.goto(base + '/sprints')
   await page.locator('.sprint-card.state-active').waitFor()
   await page.getByRole('button', { name: 'Nuevo sprint' }).click()
+  assert.match(await page.locator('.modal input').first().inputValue(), /^SPRINT-\d+$/)
   await page.locator('.modal input').first().fill('Sprint de prueba')
   await page.getByRole('button', { name: 'Guardar', exact: true }).click()
   await page.locator('.sprint-card', { hasText: 'Sprint de prueba' }).waitFor()
@@ -189,12 +190,16 @@ test('páginas del proyecto, subida en el editor y Git sin remoto', { skip: !chr
 
   // Equipo: las cifras llevan a sus issues
   await page.goto(base + '/team')
+  await page.waitForURL(/\/settings\/members$/)
   await page.locator('.person-card', { hasText: 'Leo' }).locator('.stat', { hasText: 'abiertas' }).click()
   await page.waitForURL(/\/issues\?q=assignee%3Aleo/)
 
-  // Antiguas rutas de Ajustes llevan a su página
-  await page.goto(base + '/settings/members')
-  await page.waitForURL(/\/team$/)
+  // Equipo, Repositorios, Plantillas y Vistas viven en Ajustes (las rutas cortas llevan ahí)
+  await page.waitForURL(/\/issues\?q=/)
+  await page.goto(base + '/repos')
+  await page.waitForURL(/\/settings\/repos$/)
+  assert.equal(await page.locator('.sidebar .nav-group').count(), 0)
+  assert.ok(await page.locator('.sidebar nav a[href="/sprints"]').count())
 
   // Plantillas: crear una issue desde una
   await page.goto(base + '/templates')
@@ -223,6 +228,19 @@ test('páginas del proyecto, subida en el editor y Git sin remoto', { skip: !chr
     .setInputFiles({ name: 'subida.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') })
   await panel.locator('.ProseMirror img').first().waitFor()
   assert.ok(fs.existsSync(path.join(root, 'issues', 'LUDO-9', 'attachments', 'subida.png')))
+
+  // Adjuntos plegados por defecto; se despliegan al pulsar
+  await page.goto(base + '/board?selected=LUDO-9')
+  await panel.locator('.iv-section.attachments.collapsed').waitFor()
+  assert.equal(await panel.locator('.att-card').count(), 0)
+  await panel.getByRole('button', { name: /Adjuntos/ }).click()
+  await panel.locator('.att-card').first().waitFor()
+
+  // Barra de la issue: Adjuntar, subtarea y tarea; «Vincular» va al menú «…»
+  assert.equal(await panel.locator('.iv-quick').getByRole('button', { name: /Vincular|Nota de voz/ }).count(), 0)
+  await panel.getByRole('button', { name: 'Más acciones' }).click()
+  await page.getByRole('menuitem', { name: /Vincular con otra issue/ }).click()
+  await panel.locator('.iv-section', { hasText: 'Vínculos' }).waitFor()
 
   // Tareas dentro de la issue: añadir, marcar y ver el porcentaje (también en la tarjeta)
   await page.goto(base + '/board?selected=LUDO-14')

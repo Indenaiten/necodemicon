@@ -76,6 +76,8 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
   const [linking, setLinking] = useState(false)
   const [childTitle, setChildTitle] = useState<string | null>(null)
   const [addingTask, setAddingTask] = useState(false)
+  // Adjuntos plegados siempre al abrir una issue; se despliegan al pulsar o al adjuntar algo.
+  const [attOpen, setAttOpen] = useState(false)
   const load = useCallback(async () => {
     try {
       setDetail(await api<IssueDetail>('issues/' + encodeURIComponent(id)))
@@ -205,6 +207,11 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
           <Menu
             items={[
               {
+                label: 'Vincular con otra issue…',
+                icon: <I.link size={15} />,
+                run: () => setLinking(true),
+              },
+              {
                 label: 'Duplicar',
                 icon: <I.copy size={15} />,
                 run: async () => {
@@ -247,7 +254,7 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
             <div className="iv-quick">
               <label className="btn btn-sm">
                 <I.paperclip size={14} /> Adjuntar
-                <input type="file" multiple hidden onChange={(e) => (void uploadFiles([...(e.target.files ?? [])]), (e.target.value = ''))} />
+                <input type="file" multiple hidden onChange={(e) => (setAttOpen(true), void uploadFiles([...(e.target.files ?? [])]), (e.target.value = ''))} />
               </label>
               {childType && (
                 <button type="button" className="btn btn-sm" onClick={() => setChildTitle('')}>
@@ -257,10 +264,6 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
               <button type="button" className="btn btn-sm" onClick={() => (setAddingTask(true), requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.task-add input')?.focus()))}>
                 <I.checklist size={14} /> Añadir tarea
               </button>
-              <button type="button" className="btn btn-sm" onClick={() => setLinking(true)}>
-                <I.link size={14} /> Vincular
-              </button>
-              <Recorder onDone={(f) => void uploadFiles([f])} />
             </div>
 
             <Description issue={issue} onSave={(body) => set({ body })} onUpload={async (f) => mdFor(await uploadFiles(f))} />
@@ -333,16 +336,25 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
             )}
 
             <section
-              className="iv-section attachments"
+              className={'iv-section attachments' + (attOpen ? '' : ' collapsed')}
               onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
               onDrop={(e) => {
                 if (!e.dataTransfer.files.length) return
                 e.preventDefault()
+                setAttOpen(true)
                 void uploadFiles([...e.dataTransfer.files])
               }}
             >
-              <h3>Adjuntos {detail?.attachments.length ? <span className="count">{detail.attachments.length}</span> : null}</h3>
-              {!detail?.attachments.length && !uploads.length && <p className="drop-hint">Arrastra aquí imágenes, vídeos, audios o documentos.</p>}
+              <h3>
+                <button type="button" className="section-toggle" aria-expanded={attOpen} onClick={() => setAttOpen(!attOpen)}>
+                  {attOpen ? <I.chevronDown size={14} /> : <I.chevronRight size={14} />}
+                  Adjuntos
+                  <span className="count">{detail?.attachments.length ?? 0}</span>
+                </button>
+                {!attOpen && uploads.length > 0 && <span className="muted small">subiendo {uploads.length}…</span>}
+              </h3>
+              {attOpen && !detail?.attachments.length && !uploads.length && <p className="drop-hint">Arrastra aquí imágenes, vídeos, audios o documentos.</p>}
+              {attOpen && (
               <div className="att-grid">
                 {detail?.attachments.map((a) => (
                   <AttachmentCard
@@ -370,6 +382,7 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
                   </div>
                 ))}
               </div>
+              )}
             </section>
 
             <section className="iv-section activity">
@@ -947,45 +960,6 @@ function Lightbox({
 }
 
 /** Grabación de notas de voz como adjunto. */
-function Recorder({ onDone }: { onDone: (f: File) => void }) {
-  const [rec, setRec] = useState<MediaRecorder | null>(null)
-  const [secs, setSecs] = useState(0)
-  const { toast } = useToast()
-  useEffect(() => {
-    if (!rec) return
-    const t = setInterval(() => setSecs((s) => s + 1), 1000)
-    return () => clearInterval(t)
-  }, [rec])
-  if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices) return null
-  const start = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      const r = new MediaRecorder(stream)
-      const chunks: Blob[] = []
-      r.ondataavailable = (e) => chunks.push(e.data)
-      r.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop())
-        const type = r.mimeType || 'audio/webm'
-        const ext = type.includes('ogg') ? 'ogg' : type.includes('mp4') ? 'm4a' : 'webm'
-        onDone(new File(chunks, `nota-de-voz-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.${ext}`, { type }))
-      }
-      r.start()
-      setSecs(0)
-      setRec(r)
-    } catch {
-      toast('No se pudo acceder al micrófono.', 'error')
-    }
-  }
-  return rec ? (
-    <button type="button" className="btn btn-sm btn-rec" onClick={() => (rec.stop(), setRec(null))}>
-      <I.stop size={14} /> Detener · {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}
-    </button>
-  ) : (
-    <button type="button" className="btn btn-sm" onClick={start}>
-      <I.mic size={14} /> Nota de voz
-    </button>
-  )
-}
 
 function Activity({
   issue,

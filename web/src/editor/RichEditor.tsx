@@ -72,7 +72,7 @@ function suggest(name: string, char: string, items: (q: string, e: Editor) => It
           render: () => {
             let state: MenuState | null = null
             const set = (p: SuggestionProps<Item, Item>) => {
-              state = { items: p.items, rect: p.clientRect?.() ?? null, run: (it) => p.command(it), title: name === 'slash' ? 'Insertar' : name === 'mention' ? 'Mencionar' : 'Enlazar issue', active: state?.active ?? 0 }
+              state = { items: p.items, rect: p.clientRect?.() ?? null, getRect: p.clientRect ?? null, run: (it) => p.command(it), title: name === 'slash' ? 'Insertar' : name === 'mention' ? 'Mencionar' : 'Enlazar issue', active: state?.active ?? 0 }
               if (state.active >= p.items.length) state.active = 0
               open({ ...state })
             }
@@ -104,7 +104,7 @@ function suggest(name: string, char: string, items: (q: string, e: Editor) => It
     },
   })
 }
-type MenuState = { items: Item[]; rect: DOMRect | null; run: (it: Item) => void; title: string; active: number }
+type MenuState = { items: Item[]; rect: DOMRect | null; getRect: (() => DOMRect | null) | null; run: (it: Item) => void; title: string; active: number }
 
 const today = () => new Date().toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' })
 
@@ -178,6 +178,18 @@ export default function RichEditor({
       { id: 'hr', label: 'Separador', hint: '---', icon: <span>—</span>, keywords: 'linea divisor hr', run: (e, r) => e.chain().focus().deleteRange(r).setHorizontalRule().run() },
       { id: 'img', label: 'Imagen', hint: 'Subir', icon: <I.upload size={15} />, keywords: 'foto imagen subir', run: (e, r) => (e.chain().focus().deleteRange(r).run(), askFiles(e, 'image/*')) },
       { id: 'video', label: 'Vídeo o audio', hint: 'Subir', icon: <I.play size={15} />, keywords: 'video audio grabacion', run: (e, r) => (e.chain().focus().deleteRange(r).run(), askFiles(e, 'video/*,audio/*')) },
+      {
+        id: 'voice',
+        label: 'Nota de voz',
+        hint: 'Grabar',
+        icon: <I.mic size={15} />,
+        keywords: 'audio grabar voz microfono nota',
+        run: (e, r) => {
+          e.chain().focus().deleteRange(r).run()
+          // El grabador vive en la barra del editor (con su contador); se pone en marcha desde aquí.
+          ;(e.view.dom.closest('.md-editor')?.querySelector('.md-rec') as HTMLButtonElement | null)?.click()
+        },
+      },
       { id: 'file', label: 'Archivo', hint: 'Subir', icon: <I.paperclip size={15} />, keywords: 'adjunto fichero documento pdf', run: (e, r) => (e.chain().focus().deleteRange(r).run(), askFiles(e)) },
       {
         id: 'library',
@@ -350,7 +362,19 @@ export default function RichEditor({
 
 function SuggestMenu({ menu, onHover }: { menu: MenuState; onHover: (k: number) => void }) {
   const ref = useRef<HTMLDivElement>(null)
-  const r = menu.rect!
+  // La posición se recalcula al hacer scroll (en cualquier contenedor) o al cambiar el tamaño: el menú sigue pegado al «/».
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    let raf = 0
+    const on = () => {
+      cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(() => setTick((n) => n + 1))
+    }
+    addEventListener('scroll', on, true)
+    addEventListener('resize', on)
+    return () => (cancelAnimationFrame(raf), removeEventListener('scroll', on, true), removeEventListener('resize', on))
+  }, [])
+  const r = menu.getRect?.() ?? menu.rect!
   const below = innerHeight - r.bottom > 300
   useEffect(() => {
     ref.current?.querySelector('.active')?.scrollIntoView({ block: 'nearest' })

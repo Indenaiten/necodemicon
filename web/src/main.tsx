@@ -19,7 +19,7 @@ import { Launcher } from './views/Launcher'
 import { Reports } from './views/Reports'
 import { Roadmap } from './views/Roadmap'
 import { Settings } from './views/Settings'
-import { ReposPage, SprintsPage, TeamPage, TemplatesPage, ViewsPage } from './views/Project'
+import { SprintsPage } from './views/Project'
 import type { Issue } from '../../src/types'
 
 // Última apariencia usada, antes del primer render (sin parpadeos)
@@ -31,21 +31,14 @@ const NAV = [
   ['/board', 'Tablero', I.board, 'b'],
   ['/backlog', 'Backlog', I.backlog, 'l'],
   ['/issues', 'Issues', I.list, 'i'],
+  ['/sprints', 'Sprints', I.sprint, 'p'],
   ['/roadmap', 'Roadmap', I.roadmap, 'r'],
   ['/reports', 'Informes', I.chart, 'm'],
   ['/files', 'Archivos', I.paperclip, 'f'],
   ['/activity', 'Actividad', I.activity, 'a'],
 ] as const
-/** Lo del día a día del proyecto (la configuración estructural queda en Ajustes). */
-const PROJECT_NAV = [
-  ['/sprints', 'Sprints', I.sprint, 'p'],
-  ['/team', 'Equipo', I.team, 'e'],
-  ['/repos', 'Repositorios', I.repo, 'o'],
-  ['/templates', 'Plantillas', I.file, 't'],
-  ['/views', 'Vistas', I.filter, 'v'],
-] as const
 /** Antiguas secciones de Ajustes que ahora tienen página propia. */
-const MOVED: Record<string, string> = { '/settings/members': '/team', '/settings/repos': '/repos', '/settings/templates': '/templates', '/settings/views': '/views' }
+const MOVED: Record<string, string> = { '/team': '/settings/members', '/repos': '/settings/repos', '/templates': '/settings/templates', '/views': '/settings/views' }
 
 function Shell() {
   const P = useProject()
@@ -109,7 +102,7 @@ function Shell() {
       if (typing || e.ctrlKey || e.metaKey || e.altKey) return
       if (pending.current === 'g') {
         pending.current = ''
-        const n = [...NAV, ...PROJECT_NAV].find((x) => x[3] === e.key)
+        const n = NAV.find((x) => x[3] === e.key)
         if (n) go(n[0])
         if (e.key === 's') go('/settings')
         return
@@ -137,7 +130,7 @@ function Shell() {
   const sprintDone = Object.entries(sprintCounts).reduce((n, [k, x]) => n + (L.category(k) === 'done' ? x.count : 0), 0)
   const view = (() => {
     if (path.startsWith('/issue/')) return <IssueView id={decodeURIComponent(path.slice(7))} mode="page" />
-    if (path.startsWith('/settings')) return <Settings tab={path.split('/')[2] ?? 'general'} />
+    if (path.startsWith('/settings')) return <Settings tab={path.split('/')[2] ?? 'general'} onCreate={setCreate} />
     switch (path) {
       case '/backlog':
         return <Backlog onCreate={setCreate} />
@@ -155,14 +148,6 @@ function Shell() {
         return <Launcher embedded />
       case '/sprints':
         return <SprintsPage onCreate={setCreate} />
-      case '/team':
-        return <TeamPage />
-      case '/repos':
-        return <ReposPage />
-      case '/templates':
-        return <TemplatesPage onCreate={setCreate} />
-      case '/views':
-        return <ViewsPage />
       default:
         return <Board onCreate={setCreate} />
     }
@@ -197,25 +182,6 @@ function Shell() {
                 e.preventDefault()
                 const q = new URLSearchParams(location.search).get('q')
                 go(href + (q && ['/board', '/backlog', '/issues'].includes(href) ? '?q=' + encodeURIComponent(q) : ''))
-              }}
-              title={collapsed ? label : `${label} (g ${k})`}
-            >
-              <Icon size={18} />
-              {!collapsed && <span>{label}</span>}
-            </a>
-          ))}
-        </nav>
-        <nav aria-label="Proyecto" className="nav-group">
-          {!collapsed && <div className="nav-title">Proyecto</div>}
-          {PROJECT_NAV.map(([href, label, Icon, k]) => (
-            <a
-              key={href}
-              href={href}
-              aria-current={path === href ? 'page' : undefined}
-              onClick={(e) => {
-                if (e.ctrlKey || e.metaKey) return
-                e.preventDefault()
-                go(href)
               }}
               title={collapsed ? label : `${label} (g ${k})`}
             >
@@ -507,7 +473,7 @@ function Palette({ onClose, onCreate, toggleTheme }: { onClose: () => void; onCr
   const items = useMemo(() => {
     const cmds = [
       { label: 'Crear issue', hint: 'C', icon: <I.plus size={16} />, run: onCreate },
-      ...[...NAV, ...PROJECT_NAV].map(([href, label, Icon, k]) => ({ label: 'Ir a ' + label, hint: 'G ' + k.toUpperCase(), icon: <Icon size={16} />, run: () => go(href) })),
+      ...NAV.map(([href, label, Icon, k]) => ({ label: 'Ir a ' + label, hint: 'G ' + k.toUpperCase(), icon: <Icon size={16} />, run: () => go(href) })),
       { label: 'Ir a Ajustes', hint: 'G S', icon: <I.settings size={16} />, run: () => go('/settings') },
       { label: 'Cambiar de proyecto', icon: <I.folderOpen size={16} />, run: () => go('/projects') },
       { label: 'Cambiar tema claro/oscuro', icon: <I.moon size={16} />, run: toggleTheme },
@@ -586,10 +552,6 @@ function Shortcuts({ onClose }: { onClose: () => void }) {
     ['G F', 'Ir a archivos'],
     ['G A', 'Ir a actividad'],
     ['G P', 'Ir a sprints'],
-    ['G E', 'Ir al equipo'],
-    ['G O', 'Ir a repositorios'],
-    ['G T', 'Ir a plantillas'],
-    ['G V', 'Ir a vistas'],
     ['G S', 'Ir a ajustes'],
     ['Esc', 'Cerrar el panel o el diálogo'],
     ['Ctrl Enter', 'Guardar descripción o comentario'],

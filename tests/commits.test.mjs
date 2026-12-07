@@ -81,3 +81,13 @@ test('tareas de una issue: se guardan legibles y cada cambio tiene su commit', a
   assert.deepEqual(new Project(root, 'Ana').issue(i.id).tasks.map((x) => x.done), [true, true, false])
   assert.throws(() => p.update(i.id, { tasks: 'no' }), /lista/)
 })
+
+test('nombre por defecto de los sprints: SPRINT-n o el código configurado', (t) => {
+  const root = repo(t)
+  const p = new Project(root, 'Ana')
+  assert.equal(p.createSprint().name, 'SPRINT-1')
+  p.saveConfig({ ...p.config(), sprintPrefix: 'SP' })
+  assert.equal(p.createSprint().name, 'SP-2')
+  assert.equal(p.createSprint({ name: 'Mío' }).name, 'Mío')
+  assert.throws(() => p.saveConfig({ ...p.config(), sprintPrefix: 'con espacios' }), /código de los sprints/)
+})

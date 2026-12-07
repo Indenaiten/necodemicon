@@ -559,6 +559,14 @@ export function MarkdownEditor({
   saveLabel?: string
 }) {
   const ref = useRef<HTMLTextAreaElement>(null)
+  // Texto más reciente: lo que llega tarde (subidas, grabaciones) se añade a lo escrito mientras tanto, no a una versión vieja.
+  const latest = useRef(value)
+  latest.current = value
+  const append = (md: string[]) => {
+    if (!md.length) return
+    const v = latest.current
+    onChange(v + (v.endsWith('\n') || !v ? '' : '\n\n') + md.join('\n\n'))
+  }
   const [mode, setModeState] = useState<EditorMode>(() => {
     try {
       const m = localStorage.getItem('neco-editor-mode')
@@ -619,9 +627,10 @@ export function MarkdownEditor({
   }
   const insert = (text: string) => {
     const t = ref.current
-    const s = t?.selectionStart ?? value.length
-    const e = t?.selectionEnd ?? value.length
-    onChange(value.slice(0, s) + text + value.slice(e))
+    const v = latest.current
+    const s = t?.selectionStart ?? v.length
+    const e = t?.selectionEnd ?? v.length
+    onChange(v.slice(0, s) + text + v.slice(e))
   }
   const doUpload = async (files: File[]) => {
     if (!onUpload || !files.length) return
@@ -676,6 +685,7 @@ export function MarkdownEditor({
             <button type="button" title="Insertar de la biblioteca de archivos" aria-label="Biblioteca de archivos" onClick={() => void pickFile().then((md) => md && onChange(value + (value.endsWith('\n') || !value ? '' : '\n\n') + md))}>
               <I.folderOpen size={15} />
             </button>
+            {onUpload && <Recorder compact onDone={(f) => void onUpload([f]).then(append).catch((err) => toast((err as Error).message, 'error'))} />}
             {onUpload && (
               <label className="md-attach" title="Subir archivos (también puedes pegarlos o arrastrarlos)">
                 <I.upload size={15} />
@@ -688,7 +698,7 @@ export function MarkdownEditor({
                     e.target.value = ''
                     if (files.length)
                       void onUpload(files)
-                        .then((md) => md.length && onChange(value + (value.endsWith('\n') || !value ? '' : '\n\n') + md.join('\n\n')))
+                        .then(append)
                         .catch((err) => toast((err as Error).message, 'error'))
                   }}
                 />
@@ -706,6 +716,7 @@ export function MarkdownEditor({
             <button type="button" title="Insertar de la biblioteca de archivos" aria-label="Biblioteca de archivos" onClick={() => void pickFile().then((md) => md && insert(md))}>
               <I.folderOpen size={15} />
             </button>
+            {onUpload && <Recorder compact onDone={(f) => void doUpload([f])} />}
             {onUpload && (
               <label className="md-attach" title="Adjuntar archivo (o arrastra / pega)">
                 <I.paperclip size={15} />
@@ -865,5 +876,57 @@ export const useOptions = () => {
       points: config.points.map<Option>((p) => ({ value: String(p), label: String(p) })),
     }),
     [config, sprints],
+  )
+}
+
+/** Grabar una nota de voz con el micrófono. `compact`: solo icono (barras de herramientas del editor). */
+export function Recorder({ onDone, compact }: { onDone: (f: File) => void; compact?: boolean }) {
+  const [rec, setRec] = useState<MediaRecorder | null>(null)
+  const [secs, setSecs] = useState(0)
+  const { toast } = useToast()
+  useEffect(() => {
+    if (!rec) return
+    const t = setInterval(() => setSecs((s) => s + 1), 1000)
+    return () => clearInterval(t)
+  }, [rec])
+  if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices) return null
+  const start = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const r = new MediaRecorder(stream)
+      const chunks: Blob[] = []
+      r.ondataavailable = (e) => chunks.push(e.data)
+      r.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop())
+        const type = r.mimeType || 'audio/webm'
+        const ext = type.includes('ogg') ? 'ogg' : type.includes('mp4') ? 'm4a' : 'webm'
+        onDone(new File(chunks, `nota-de-voz-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.${ext}`, { type }))
+      }
+      r.start()
+      setSecs(0)
+      setRec(r)
+    } catch {
+      toast('No se pudo acceder al micrófono.', 'error')
+    }
+  }
+  const time = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`
+  if (compact)
+    return rec ? (
+      <button type="button" className="md-rec recording" title="Detener la grabación e insertarla" aria-label={'Detener la grabación (' + time + ')'} onClick={() => (rec.stop(), setRec(null))}>
+        <I.stop size={13} /> {time}
+      </button>
+    ) : (
+      <button type="button" className="md-rec" title="Grabar una nota de voz e insertarla" aria-label="Grabar audio" onClick={start}>
+        <I.mic size={15} />
+      </button>
+    )
+  return rec ? (
+    <button type="button" className="btn btn-sm btn-rec" onClick={() => (rec.stop(), setRec(null))}>
+      <I.stop size={14} /> Detener · {time}
+    </button>
+  ) : (
+    <button type="button" className="btn btn-sm" onClick={start}>
+      <I.mic size={14} /> Nota de voz
+    </button>
   )
 }

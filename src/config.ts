@@ -74,6 +74,10 @@ export function keyFrom(name: string) {
   return /^[A-Z]/.test(k) ? k.slice(0, 10) : ('P' + k).slice(0, 10)
 }
 
+export const DEFAULT_SPRINT_PREFIX = 'SPRINT'
+/** Nombre por defecto del sprint número `n`: «SPRINT-3», o con el código configurado. */
+export const sprintName = (c: Pick<Config, 'sprintPrefix'>, n: number) => `${c.sprintPrefix?.trim() || DEFAULT_SPRINT_PREFIX}-${n}`
+
 /** Completa y valida la configuración leída de necodemicon.yaml. */
 export function normalizeConfig(raw: unknown, fallbackName: string): Config {
   const r = (raw ?? {}) as Record<string, unknown>
@@ -95,6 +99,7 @@ export function normalizeConfig(raw: unknown, fallbackName: string): Config {
     views: Array.isArray(r.views) ? (r.views as Config['views']) : base.views,
     points: Array.isArray(r.points) && r.points.length ? (r.points as number[]) : base.points,
     appearance: normalizeAppearance(r.appearance),
+    ...(typeof r.sprintPrefix === 'string' && r.sprintPrefix.trim() && r.sprintPrefix.trim() !== DEFAULT_SPRINT_PREFIX ? { sprintPrefix: r.sprintPrefix.trim() } : {}),
     ...(r.git && typeof r.git === 'object' && (r.git as { autoCommit?: unknown }).autoCommit === false ? { git: { autoCommit: false } } : {}),
   }
   return c
@@ -108,6 +113,8 @@ export function validateConfig(c: Config): Config {
     for (const id of ids) if (!ID.test(id)) fail(400, `Identificador inválido en ${what}: «${id}» (minúsculas, números, - y _).`)
     if (new Set(ids).size !== ids.length) fail(400, `Hay identificadores repetidos en ${what}.`)
   }
+  if (c.sprintPrefix !== undefined && c.sprintPrefix.trim() && !/^[\p{L}\p{N}_.-]{1,20}$/u.test(c.sprintPrefix.trim()))
+    fail(400, 'El código de los sprints debe tener 1-20 letras, números, «-», «_» o «.» (sin espacios), p. ej. SPRINT o SP.')
   if (!c.statuses?.length) fail(400, 'Define al menos un estado.')
   unique(
     'estados',
@@ -167,6 +174,7 @@ export function validateConfig(c: Config): Config {
     views: c.views ?? [],
     points: (c.points ?? []).filter((n) => Number.isFinite(n) && n >= 0),
     appearance: normalizeAppearance(c.appearance),
+    sprintPrefix: c.sprintPrefix?.trim() && c.sprintPrefix.trim() !== DEFAULT_SPRINT_PREFIX ? c.sprintPrefix.trim() : undefined,
     ...(c.git?.autoCommit === false ? { git: { autoCommit: false } } : { git: undefined }),
   }
 }

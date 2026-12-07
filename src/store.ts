@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { parse, stringify } from 'yaml'
-import { defaultConfig, fail, keyFrom, normalizeConfig, slug, validateConfig } from './config.js'
+import { defaultConfig, fail, keyFrom, normalizeConfig, slug, sprintName, validateConfig } from './config.js'
 import { IssueIndex, sqlite } from './indexdb.js'
 import { matcher } from './query.js'
 import type { Task, Attachment, Comment, Config, HistoryEntry, Issue, IssueDetail, Link, Sprint, Template } from './types.js'
@@ -364,6 +364,7 @@ const CONFIG_ES: Record<string, string> = {
   views: 'las vistas',
   points: 'los puntos',
   appearance: 'la apariencia',
+  sprintPrefix: 'el código de los sprints',
   git: 'los ajustes de Git',
 }
 const joinEs = (xs: string[]) => (xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' y ' + xs[xs.length - 1])
@@ -1419,7 +1420,7 @@ export class Project {
     const id = 'S-' + (max + 1)
     const s: Sprint = {
       id,
-      name: input.name?.trim() || 'Sprint ' + (max + 1),
+      name: input.name?.trim() || sprintName(this.config(), max + 1),
       goal: input.goal,
       state: 'planned',
       start: input.start,

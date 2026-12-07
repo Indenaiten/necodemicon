@@ -69,6 +69,8 @@ export type Config = {
   views: SavedView[]
   /** Puntos de historia admitidos al estimar. */
   points: number[]
+  /** Código con el que se nombran los sprints nuevos: «SPRINT» → SPRINT-1, SPRINT-2… (por defecto SPRINT). */
+  sprintPrefix?: string
   appearance: Appearance
   /** Ajustes de Git. `autoCommit` (por defecto sí): cada cambio hecho desde la app se guarda como un commit. */
   git?: { autoCommit?: boolean }

@@ -374,12 +374,18 @@ function QuickCreate({ sprint }: { sprint?: string }) {
   )
 }
 
+/** Nombre del próximo sprint: el código del proyecto (SPRINT por defecto), un guion y su número. */
+export function nextSprintName(c: { sprintPrefix?: string }, sprints: Sprint[]) {
+  const n = Math.max(0, ...sprints.map((s) => Number(s.id.split('-')[1]) || 0)) + 1
+  return `${c.sprintPrefix?.trim() || 'SPRINT'}-${n}`
+}
+
 export function SprintForm({ sprint, start, onClose }: { sprint?: Sprint; start?: boolean; onClose: () => void }) {
   const P = useProject()
   const todayStr = new Date().toISOString().slice(0, 10)
   const plus = (d: string, n: number) => new Date(Date.parse(d) + n * 86400e3).toISOString().slice(0, 10)
   const [f, setF] = useState({
-    name: sprint?.name ?? 'Sprint ' + (P.sprints.length + 1),
+    name: sprint?.name ?? nextSprintName(P.config, P.sprints),
     goal: sprint?.goal ?? '',
     start: sprint?.start ?? (start ? todayStr : ''),
     end: sprint?.end ?? (start ? plus(todayStr, 13) : ''),

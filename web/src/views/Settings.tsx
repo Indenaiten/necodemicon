@@ -9,7 +9,9 @@ import { AppearanceFields, fitImage, pickFile } from '../appearance-editor'
 import { I, PriorityGlyph, priorityIcons, TypeGlyph, typeIcons } from '../icons'
 import { useProject, useRouter, useToast } from '../state'
 import { Avatar, MarkdownEditor, PickerButton, useConfirm, useOptions } from '../ui'
-import type { Config, GitStatus, Repo, Template } from '../../../src/types'
+import type { Config, GitStatus, Issue, Repo, Template } from '../../../src/types'
+import { ReposPage, TeamPage, TemplatesPage, ViewsPage } from './Project'
+import { nextSprintName } from './Backlog'
 
 const TABS = [
   ['general', 'General'],
@@ -19,6 +21,10 @@ const TABS = [
   ['priorities', 'Prioridades'],
   ['labels', 'Etiquetas'],
   ['fields', 'Campos'],
+  ['members', 'Equipo'],
+  ['repos', 'Repositorios'],
+  ['templates', 'Plantillas'],
+  ['views', 'Vistas'],
   ['git', 'Git y GitHub'],
   ['ai', 'IA y agentes'],
 ] as const
@@ -34,7 +40,7 @@ const slugify = (s: string) =>
 /** Secciones que viven en su propia página (Equipo, Repositorios, Vistas): se editan ahí con este mismo editor. */
 const EMBEDDED = ['repos', 'members', 'views'] as const
 
-export function Settings({ tab, embedded }: { tab: string; embedded?: boolean }) {
+export function Settings({ tab, embedded, onCreate }: { tab: string; embedded?: boolean; onCreate?: (d: Partial<Issue> & { template?: string }) => void }) {
   const P = useProject()
   const { go } = useRouter()
   const { toast } = useToast()
@@ -86,7 +92,9 @@ export function Settings({ tab, embedded }: { tab: string; embedded?: boolean })
   const byPriority = useCounts('', 'priority', P.large)
   const usedBy = (field: 'status' | 'type' | 'priority', id: string) =>
     P.large ? ({ status: byStatus, type: byType, priority: byPriority }[field][id]?.count ?? 0) : P.issues.filter((i) => i[field] === id).length
-  const listEditor = current !== 'templates' && current !== 'git' && current !== 'ai'
+  // Equipo, Repositorios, Plantillas y Vistas muestran sus tarjetas y llevan su propio editor (con su barra de guardar).
+  const ownPage = !embedded && (['members', 'repos', 'templates', 'views'] as string[]).includes(current)
+  const listEditor = !ownPage && current !== 'templates' && current !== 'git' && current !== 'ai'
   const repoRows = () => (
             <>
               <p className="muted">
@@ -261,6 +269,18 @@ export function Settings({ tab, embedded }: { tab: string; embedded?: boolean })
                   }
                 />
                 <small className="muted">Valores que se ofrecen al estimar (Fibonacci por defecto).</small>
+              </label>
+              <label>
+                Código de los sprints
+                <input
+                  value={draft.sprintPrefix ?? ''}
+                  placeholder="SPRINT"
+                  maxLength={20}
+                  onChange={(e) => setDraft({ ...draft, sprintPrefix: e.target.value.replace(/\s+/g, '') || undefined })}
+                />
+                <small className="muted">
+                  Nombre de los sprints nuevos: {nextSprintName(draft, P.sprints)}, y así sucesivamente. Los existentes no cambian.
+                </small>
               </label>
               <div className="span2 muted small">
                 Carpeta: <code>{P.root}</code>
@@ -483,6 +503,10 @@ export function Settings({ tab, embedded }: { tab: string; embedded?: boolean })
 
 
           {current === 'git' && <GitSettings />}
+          {ownPage && current === 'members' && <TeamPage inSettings />}
+          {ownPage && current === 'repos' && <ReposPage inSettings />}
+          {ownPage && current === 'templates' && <TemplatesPage inSettings onCreate={(d) => onCreate?.(d)} />}
+          {ownPage && current === 'views' && <ViewsPage inSettings />}
 
           {saveBar}
         </div>

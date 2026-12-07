@@ -6,10 +6,11 @@ Gestor de proyectos estilo **Jira** que guarda todo en **archivos Markdown** den
 - **Backlog** con sprints: planificar, iniciar, completar (lo pendiente pasa al siguiente sprint o al backlog), panel de épicas.
 - **Lista** de issues con ordenación, agrupación, columnas configurables, edición en bloque y exportación a CSV.
 - **Roadmap** de épicas, sprints e issues con fechas, con barras que se arrastran para cambiar fechas.
-- **Páginas del proyecto** en el menú lateral: **Sprints** (activo, planificados y cerrados con progreso y puntos), **Equipo** (trabajo abierto, en curso, del sprint y vencido de cada persona), **Repositorios**, **Plantillas** (crear una issue desde ellas) y **Vistas** (los filtros guardados, con su recuento, para abrirlos como lista, tablero o backlog). Ajustes queda para la estructura: flujo, tipos, prioridades, etiquetas, campos, apariencia, Git e IA.
+- **Sprints**: página con el activo, los planificados y los cerrados (progreso, puntos y días restantes). Los nuevos se llaman `SPRINT-1`, `SPRINT-2`… o con el código que elijas en Ajustes → General.
+- **Ajustes**: además de flujo, tipos, prioridades, etiquetas, campos, apariencia, Git e IA, las secciones **Equipo** (trabajo abierto, en curso, del sprint y vencido de cada persona), **Repositorios**, **Plantillas** (crear una issue desde ellas) y **Vistas** (filtros guardados con su recuento, para abrirlos como lista, tablero o backlog).
 - **Informes**: burndown, velocidad, flujo acumulado, creadas/resueltas, tiempos de ciclo y entrega, distribuciones.
 - **Issue completa**: descripción Markdown con checklist, **tareas** (pasos con casilla dentro de la issue, que no son issues aparte; su avance se ve en porcentaje y barra en la issue y en la tarjeta), subtareas, vínculos (bloquea, relacionada, duplica), adjuntos (imágenes, vídeo, audio, documentos; pegar, arrastrar o grabar notas de voz), comentarios, historial de cambios y commits de Git que la tocan.
-- **Editor estilo Notion**: modo visual con «/» para insertar bloques (títulos, tareas, tablas, citas, avisos, código, imágenes, vídeos, archivos…), «@» para mencionar y «#» para enlazar issues, barra flotante de formato y botón para subir archivos (o pegarlos y arrastrarlos); o modo Markdown para escribir el texto tal cual. El .md sigue siendo la fuente de verdad.
+- **Editor estilo Notion**: modo visual con «/» para insertar bloques (títulos, tareas, tablas, citas, avisos, código, imágenes, vídeos, archivos…), «@» para mencionar y «#» para enlazar issues, barra flotante de formato, botones para subir archivos (o pegarlos y arrastrarlos) y grabar notas de voz; o modo Markdown para escribir el texto tal cual. El .md sigue siendo la fuente de verdad.
 - **Archivos**: biblioteca con todas las imágenes, vídeos, audios y documentos del proyecto, con búsqueda, visor, descarga y borrado, y para insertarlos en cualquier texto.
 - **Búsqueda** con sintaxis tipo JQL (`assignee:me type:bug is:open due:<+7d`), vistas guardadas y paleta de comandos (`Ctrl K`).
 - **Varios repositorios**: un tablero puede gestionar varios proyectos de código (página Repositorios, o «Editar proyecto» en el panel general: nombre, enlace al repo y descripción). Cada issue indica a qué repositorios afecta, se ve en tarjetas y listas y se filtra con `repo:api`.
@@ -135,7 +136,7 @@ Con Node 20 todo funciona igual, pero en memoria: va bien hasta unos pocos miles
 
 ## Atajos
 
-`Ctrl K` buscar · `C` crear · `/` filtrar · `G B` tablero · `G L` backlog · `G I` issues · `G R` roadmap · `G M` informes · `G A` actividad · `G P` sprints · `G E` equipo · `G O` repositorios · `G T` plantillas · `G V` vistas · `G S` ajustes · `Esc` cerrar · `?` ayuda.
+`Ctrl K` buscar · `C` crear · `/` filtrar · `G B` tablero · `G L` backlog · `G I` issues · `G R` roadmap · `G M` informes · `G A` actividad · `G P` sprints · `G S` ajustes · `Esc` cerrar · `?` ayuda.
 
 ## Línea de comandos
 

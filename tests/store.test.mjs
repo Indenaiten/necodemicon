@@ -128,7 +128,7 @@ test('sprints: iniciar, completar y borrar', (t) => {
   const p = project(t)
   const s1 = p.createSprint({ name: 'Uno' })
   const s2 = p.createSprint()
-  assert.equal(s2.name, 'Sprint 2')
+  assert.equal(s2.name, 'SPRINT-2')
   const a = p.create({ title: 'A', sprint: s1.id, points: 3 })
   const b = p.create({ title: 'B', sprint: s1.id, points: 5 })
   assert.throws(() => p.completeSprint(s1.id), /activo/)
