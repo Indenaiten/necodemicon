@@ -366,6 +366,7 @@ const CONFIG_ES: Record<string, string> = {
   points: 'los puntos',
   appearance: 'la apariencia',
   sprintPrefix: 'el código de los sprints',
+  callouts: 'los avisos',
   git: 'los ajustes de Git',
 }
 const joinEs = (xs: string[]) => (xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' y ' + xs[xs.length - 1])

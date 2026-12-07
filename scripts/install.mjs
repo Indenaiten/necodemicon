@@ -14,4 +14,5 @@ const run = (...a) => {
 }
 run('node_modules/typescript/bin/tsc', '-p', '.')
 run('node_modules/vite/bin/vite.js', 'build')
+run('scripts/changelog.mjs')
 run('dist/cli.js', 'install')

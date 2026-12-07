@@ -109,3 +109,11 @@ test('un vínculo «causa» se ve como «causada por» en la otra issue', (t) =>
   assert.deepEqual(p.detail(a.id).linked.map((l) => l.type), ['causes-by'])
   assert.throws(() => p.update(b.id, { links: [{ type: 'rompe', id: a.id }] }), /vínculo inválido/)
 })
+
+test('avisos personalizados: se validan y se guardan en la configuración', (t) => {
+  const root = repo(t)
+  const p = new Project(root, 'Ana')
+  p.saveConfig({ ...p.config(), callouts: [{ id: 'idea', emoji: '💡', label: 'Idea', color: '#22aa66' }] })
+  assert.equal(new Project(root, 'Ana').config().callouts[0].label, 'Idea')
+  assert.throws(() => p.saveConfig({ ...p.config(), callouts: [{ id: 'a', emoji: '💡', label: 'A', color: '#111111' }, { id: 'b', emoji: '💡', label: 'B', color: '#222222' }] }), /mismo emoji/)
+})

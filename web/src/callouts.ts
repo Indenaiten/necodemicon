@@ -1,30 +1,42 @@
+import type { CalloutDef } from '../../src/types'
+
 // Bloques destacados (avisos) y lenguajes de los bloques de código: lo comparten el editor y la vista de Markdown.
 // En el .md un aviso es una cita que empieza por su emoji y su título en negrita: «> 💡 **Consejo:** …»,
 // que se lee bien en cualquier visor (también en GitHub). Además se reconocen las alertas de GitHub («> [!TIP]»).
 
-export const CALLOUTS = [
-  { id: 'note', emoji: 'ℹ️', label: 'Nota', gh: 'NOTE' },
-  { id: 'tip', emoji: '💡', label: 'Consejo', gh: 'TIP' },
-  { id: 'important', emoji: '❗', label: 'Importante', gh: 'IMPORTANT' },
-  { id: 'warning', emoji: '⚠️', label: 'Atención', gh: 'WARNING' },
-  { id: 'caution', emoji: '🛑', label: 'Peligro', gh: 'CAUTION' },
-  { id: 'success', emoji: '✅', label: 'Hecho', gh: 'SUCCESS' },
-  { id: 'question', emoji: '❓', label: 'Pregunta', gh: 'QUESTION' },
-] as const
+/** Avisos de serie (se usan mientras el proyecto no defina los suyos en Ajustes → Avisos). */
+export const DEFAULT_CALLOUTS: CalloutDef[] = [
+  { id: 'note', emoji: 'ℹ️', label: 'Nota', color: '#2f6fed' },
+  { id: 'tip', emoji: '💡', label: 'Consejo', color: '#1f9d6b' },
+  { id: 'important', emoji: '❗', label: 'Importante', color: '#8b5cf6' },
+  { id: 'warning', emoji: '⚠️', label: 'Atención', color: '#d99a0b' },
+  { id: 'caution', emoji: '🛑', label: 'Peligro', color: '#e2483d' },
+  { id: 'success', emoji: '✅', label: 'Hecho', color: '#22a06b' },
+  { id: 'question', emoji: '❓', label: 'Pregunta', color: '#0ea5b7' },
+]
+/** Alertas de GitHub («> [!TIP]») y el aviso de serie al que equivalen. */
+const GITHUB: Record<string, string> = { NOTE: 'note', TIP: 'tip', IMPORTANT: 'important', WARNING: 'warning', CAUTION: 'caution' }
 
-export type Callout = (typeof CALLOUTS)[number]
+export const calloutsOf = (c: { callouts?: CalloutDef[] }) => (c.callouts?.length ? c.callouts : DEFAULT_CALLOUTS)
 
-const strip = (s: string) => s.replace(/️/g, '').trimStart()
+const strip = (s: string) => s.replace(/\uFE0F/g, '').trimStart()
 
-/** Tipo de aviso según cómo empieza el texto de la cita (emoji o «[!TIP]»). */
-export function calloutOf(text: string): Callout | undefined {
+/** Tipo de aviso según cómo empieza el texto de la cita (su emoji, o «[!TIP]» de GitHub). */
+export function calloutOf(text: string, list: CalloutDef[]): CalloutDef | undefined {
   const t = strip(text)
   const gh = /^\[!(\w+)\]/.exec(t)
-  if (gh) return CALLOUTS.find((c) => c.gh === gh[1].toUpperCase())
-  return CALLOUTS.find((c) => t.startsWith(strip(c.emoji)))
+  if (gh) {
+    const id = GITHUB[gh[1].toUpperCase()]
+    return list.find((c) => c.id === id) ?? DEFAULT_CALLOUTS.find((c) => c.id === id)
+  }
+  return list.find((c) => c.emoji && t.startsWith(strip(c.emoji)))
+}
+export const githubCallout = (kind: string, list: CalloutDef[]) => {
+  const id = GITHUB[kind.toUpperCase()]
+  return id ? (list.find((c) => c.id === id) ?? DEFAULT_CALLOUTS.find((c) => c.id === id)) : undefined
 }
 
-export const calloutMarkdown = (c: Callout) => `> ${c.emoji} **${c.label}:** `
+export const calloutMarkdown = (c: CalloutDef) => `> ${c.emoji} **${c.label}:** `
 
 /** Lenguajes que se ofrecen al elegir el de un bloque de código (los que resalta lowlight/highlight.js «common»). */
 export const CODE_LANGUAGES: [string, string][] = [

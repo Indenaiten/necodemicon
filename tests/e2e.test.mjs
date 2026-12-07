@@ -270,6 +270,21 @@ test('páginas del proyecto, subida en el editor y Git sin remoto', { skip: !chr
   for (let i = 0; i < 20 && !/\[x\] Primera tarea/.test(fs.readFileSync(path.join(root, 'issues', 'LUDO-14.md'), 'utf8')); i++) await page.waitForTimeout(100)
   assert.match(fs.readFileSync(path.join(root, 'issues', 'LUDO-14.md'), 'utf8'), /\[x\] Primera tarea[\s\S]*\[ \] Segunda tarea/)
 
+  // Avisos personalizables (Ajustes → Avisos)
+  await page.goto(base + '/settings/callouts')
+  await page.getByRole('button', { name: 'Añadir', exact: true }).click()
+  await page.getByLabel('Emoji').last().fill('🚀')
+  await page.getByLabel('Nombre del aviso').last().fill('Lanzamiento')
+  await page.getByRole('button', { name: 'Guardar cambios' }).click()
+  await page.getByText('Ajustes guardados.').waitFor()
+  assert.ok(p.config().callouts.some((c) => c.emoji === '🚀' && c.label === 'Lanzamiento'))
+
+  // Changelog de Necodemicon y enlaces del pie (el del repo del proyecto, deshabilitado sin remoto)
+  await page.getByRole('button', { name: 'Novedades de Necodemicon' }).click()
+  await page.waitForURL(/\/changelog$/)
+  await page.getByRole('heading', { name: 'Novedades de Necodemicon' }).waitFor()
+  assert.ok(await page.getByRole('button', { name: /Repositorio del proyecto/ }).isDisabled())
+
   // Git: lo editado fuera se guarda con «Guardar N»; Sync sin remoto avisa
   fs.writeFileSync(path.join(root, 'notas-fuera.md'), 'x')
   await page.goto(base + '/sprints')

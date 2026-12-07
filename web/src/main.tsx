@@ -20,6 +20,8 @@ import { Reports } from './views/Reports'
 import { Roadmap } from './views/Roadmap'
 import { Settings } from './views/Settings'
 import { SprintsPage } from './views/Project'
+import { Changelog } from './views/Changelog'
+import { repoWebUrl } from './repos'
 import type { Issue } from '../../src/types'
 
 // Última apariencia usada, antes del primer render (sin parpadeos)
@@ -146,6 +148,8 @@ function Shell() {
         return <Files />
       case '/projects':
         return <Launcher embedded />
+      case '/changelog':
+        return <Changelog />
       case '/sprints':
         return <SprintsPage onCreate={setCreate} />
       default:
@@ -222,6 +226,37 @@ function Shell() {
             <button type="button" className="icon-button" onClick={() => setHelp(true)} aria-label="Atajos de teclado" title="Atajos (?)">
               <I.keyboard />
             </button>
+            <button
+              type="button"
+              className="icon-button"
+              aria-current={path === '/changelog' ? 'page' : undefined}
+              onClick={() => go('/changelog')}
+              aria-label="Novedades de Necodemicon"
+              title="Novedades de Necodemicon (changelog)"
+            >
+              <I.history />
+            </button>
+            {(() => {
+              const web = repoWebUrl(P.git?.remote)
+              return web ? (
+                <a className="icon-button" href={web} target="_blank" rel="noreferrer" aria-label="Repositorio del proyecto" title={'Repositorio del proyecto: ' + web}>
+                  <I.git />
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  className="icon-button"
+                  disabled
+                  aria-label="Repositorio del proyecto (sin configurar)"
+                  title="Repositorio del proyecto: sin remoto configurado (añádelo en Ajustes → Git y GitHub)"
+                >
+                  <I.git />
+                </button>
+              )
+            })()}
+            <a className="icon-button" href="https://github.com/Indenaiten/necodemicon" target="_blank" rel="noreferrer" aria-label="Repositorio de Necodemicon" title="Repositorio de Necodemicon en GitHub">
+              <I.logo />
+            </a>
             <button
               type="button"
               className="icon-button"
@@ -475,6 +510,7 @@ function Palette({ onClose, onCreate, toggleTheme }: { onClose: () => void; onCr
       { label: 'Crear issue', hint: 'C', icon: <I.plus size={16} />, run: onCreate },
       ...NAV.map(([href, label, Icon, k]) => ({ label: 'Ir a ' + label, hint: 'G ' + k.toUpperCase(), icon: <Icon size={16} />, run: () => go(href) })),
       { label: 'Ir a Ajustes', hint: 'G S', icon: <I.settings size={16} />, run: () => go('/settings') },
+      { label: 'Novedades de Necodemicon (changelog)', icon: <I.history size={16} />, run: () => go('/changelog') },
       { label: 'Cambiar de proyecto', icon: <I.folderOpen size={16} />, run: () => go('/projects') },
       { label: 'Cambiar tema claro/oscuro', icon: <I.moon size={16} />, run: toggleTheme },
       ...P.config.views.map((v) => ({

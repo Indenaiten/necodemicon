@@ -10,10 +10,12 @@ import { EditorContent, useEditor } from '@tiptap/react'
 import { BubbleMenu } from '@tiptap/react/menus'
 import StarterKit from '@tiptap/starter-kit'
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
+import { Column, Columns, columnsContent, DetailsContent, DetailsSummary, focusInserted, Toggle, toggleContent } from './blocks'
 import { common, createLowlight } from 'lowlight'
 import { Plugin } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import { CALLOUTS, calloutMarkdown, calloutOf, CODE_LANGUAGES, normLang } from '../callouts'
+import { calloutMarkdown, calloutOf, CODE_LANGUAGES, DEFAULT_CALLOUTS, githubCallout, normLang } from '../callouts'
+import type { CalloutDef } from '../../../src/types'
 import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from '@tiptap/suggestion'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -22,16 +24,18 @@ import { I } from '../icons'
 const lowlight = createLowlight(common)
 
 /** Las alertas de GitHub («> [!TIP]») se pasan a la forma con emoji, que el editor sabe mostrar y conservar. */
-const fromGithubAlerts = (md: string) =>
+const fromGithubAlerts = (md: string, list: CalloutDef[]) =>
   md.replace(/^([ \t]*>[ \t]*)\[!(\w+)\][ \t]*\r?\n(?:[ \t]*>[ \t]*)?/gm, (all, q: string, kind: string) => {
-    const c = CALLOUTS.find((x) => x.gh === kind.toUpperCase())
+    const c = githubCallout(kind, list)
     return c ? `${q}${c.emoji} **${c.label}:** ` : all
   })
 
-/** Pinta como aviso (color e icono) las citas que empiezan por el emoji de un tipo: «> 💡 **Consejo:** …». */
-const CalloutStyle = Extension.create({
+/** Pinta como aviso (con su color) las citas que empiezan por el emoji de un tipo: «> 💡 **Consejo:** …». */
+const CalloutStyle = Extension.create<{ list: () => CalloutDef[] }>({
   name: 'calloutStyle',
+  addOptions: () => ({ list: () => DEFAULT_CALLOUTS }),
   addProseMirrorPlugins() {
+    const list = this.options.list
     return [
       new Plugin({
         props: {
@@ -39,8 +43,8 @@ const CalloutStyle = Extension.create({
             const out: Decoration[] = []
             state.doc.descendants((node, pos) => {
               if (node.type.name !== 'blockquote') return
-              const c = calloutOf(node.textContent)
-              if (c) out.push(Decoration.node(pos, pos + node.nodeSize, { class: 'callout callout-' + c.id }))
+              const c = calloutOf(node.textContent, list())
+              if (c) out.push(Decoration.node(pos, pos + node.nodeSize, { class: 'callout callout-' + c.id, style: '--co:' + c.color }))
               return false
             })
             return DecorationSet.create(state.doc, out)
@@ -65,6 +69,8 @@ export type EditorHooks = {
   issues: () => { id: string; title: string }[]
   /** URL real de un adjunto (los enlaces del .md son relativos a la carpeta del proyecto). */
   resolve: (url: string) => string
+  /** Avisos del proyecto (Ajustes → Avisos). */
+  callouts?: CalloutDef[]
 }
 
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
@@ -202,7 +208,7 @@ export default function RichEditor({
       { id: 'ol', label: 'Lista numerada', hint: '1.', icon: <b>1.</b>, keywords: 'ordenada numeros', run: (e, r) => e.chain().focus().deleteRange(r).toggleOrderedList().run() },
       { id: 'todo', label: 'Lista de tareas', hint: '[ ]', icon: <I.checklist size={15} />, keywords: 'checklist casillas todo tareas', run: (e, r) => e.chain().focus().deleteRange(r).toggleTaskList().run() },
       { id: 'quote', label: 'Cita', hint: '>', icon: <span>❝</span>, keywords: 'quote', run: (e, r) => e.chain().focus().deleteRange(r).toggleBlockquote().run() },
-      ...CALLOUTS.map(
+      ...(hooks.callouts ?? DEFAULT_CALLOUTS).map(
         (c): Item => ({
           id: 'callout-' + c.id,
           label: c.label,
@@ -210,6 +216,24 @@ export default function RichEditor({
           icon: <span>{c.emoji}</span>,
           keywords: 'callout aviso destacado ' + c.id + ' ' + c.label.toLowerCase(),
           run: (e, r) => e.chain().focus().deleteRange(r).insertContent(calloutMarkdown(c), { contentType: 'markdown' }).run(),
+        }),
+      ),
+      {
+        id: 'toggle',
+        label: 'Desplegable',
+        hint: 'Se abre y se cierra',
+        icon: <I.chevronRight size={15} />,
+        keywords: 'toggle contraible expandible plegable details acordeon',
+        run: (e, r) => (e.chain().focus().deleteRange(r).insertContent(toggleContent()).run(), focusInserted(e, r.from, 'detailsSummary')),
+      },
+      ...[2, 3, 4].map(
+        (n): Item => ({
+          id: 'cols' + n,
+          label: n + ' columnas',
+          hint: 'Lado a lado',
+          icon: <I.board size={15} />,
+          keywords: 'columnas columns lado ' + n,
+          run: (e, r) => (e.chain().focus().deleteRange(r).insertContent(columnsContent(n)).run(), focusInserted(e, r.from, 'column')),
         }),
       ),
       { id: 'code', label: 'Bloque de código', hint: '```', icon: <span className="mono">{'</>'}</span>, keywords: 'codigo code', run: (e, r) => e.chain().focus().deleteRange(r).toggleCodeBlock().run() },
@@ -246,8 +270,10 @@ export default function RichEditor({
       { id: 'mention', label: 'Mencionar', hint: '@', icon: <I.user size={15} />, keywords: 'persona mencion', run: (e, r) => e.chain().focus().deleteRange(r).insertContent('@').run() },
       { id: 'date', label: 'Fecha de hoy', hint: today(), icon: <I.calendar size={15} />, keywords: 'hoy fecha dia', run: (e, r) => e.chain().focus().deleteRange(r).insertContent(today() + ' ').run() },
     ],
-    [], // eslint-disable-line react-hooks/exhaustive-deps
+    [JSON.stringify(hooks.callouts ?? null)], // eslint-disable-line react-hooks/exhaustive-deps
   )
+  const blocksRef = useRef(blocks)
+  blocksRef.current = blocks
   const filter = (list: Item[], q: string) => {
     const n = norm(q)
     return list.filter((it) => !n || norm(it.label + ' ' + (it.keywords ?? '') + ' ' + it.id).includes(n))
@@ -257,7 +283,12 @@ export default function RichEditor({
     extensions: [
       StarterKit.configure({ link: { openOnClick: false, autolink: true }, codeBlock: false }),
       CodeBlockLowlight.configure({ lowlight, defaultLanguage: null, HTMLAttributes: { spellcheck: 'false' } }),
-      CalloutStyle,
+      Toggle,
+      DetailsSummary,
+      DetailsContent,
+      Columns,
+      Column,
+      CalloutStyle.configure({ list: () => H.current.callouts ?? DEFAULT_CALLOUTS }),
       TaskList,
       TaskItem.configure({ nested: true }),
       TableKit.configure({ table: { resizable: false } }),
@@ -265,7 +296,7 @@ export default function RichEditor({
       Media((u) => H.current.resolve(u)),
       Placeholder.configure({ placeholder: ({ node }) => (node.type.name === 'heading' ? 'Título' : placeholder) }),
       Markdown,
-      suggest('slash', '/', (q) => filter(blocks, q), setMenu),
+      suggest('slash', '/', (q) => filter(blocksRef.current, q), setMenu),
       suggest(
         'mention',
         '@',
@@ -297,7 +328,7 @@ export default function RichEditor({
         }),
       }),
     ],
-    content: fromGithubAlerts(value),
+    content: fromGithubAlerts(value, hooks.callouts ?? DEFAULT_CALLOUTS),
     contentType: 'markdown',
     autofocus: autoFocus ? 'end' : false,
     editorProps: {
@@ -330,7 +361,7 @@ export default function RichEditor({
   useEffect(() => {
     if (editor && value !== last.current) {
       last.current = value
-      editor.commands.setContent(fromGithubAlerts(value), { contentType: 'markdown', emitUpdate: false })
+      editor.commands.setContent(fromGithubAlerts(value, H.current.callouts ?? DEFAULT_CALLOUTS), { contentType: 'markdown', emitUpdate: false })
     }
   }, [value, editor])
 

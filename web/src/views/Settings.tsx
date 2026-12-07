@@ -9,7 +9,8 @@ import { AppearanceFields, fitImage, pickFile } from '../appearance-editor'
 import { I, PriorityGlyph, priorityIcons, TypeGlyph, typeIconNames, typeIcons } from '../icons'
 import { useProject, useRouter, useToast } from '../state'
 import { Avatar, MarkdownEditor, PickerButton, useConfirm, useOptions } from '../ui'
-import type { Config, GitStatus, Issue, Repo, Template } from '../../../src/types'
+import type { CalloutDef, Config, GitStatus, Issue, Repo, Template } from '../../../src/types'
+import { calloutsOf, DEFAULT_CALLOUTS } from '../callouts'
 import { ReposPage, TeamPage, TemplatesPage, ViewsPage } from './Project'
 import { nextSprintName } from './Backlog'
 
@@ -21,6 +22,7 @@ const TABS = [
   ['priorities', 'Prioridades'],
   ['labels', 'Etiquetas'],
   ['fields', 'Campos'],
+  ['callouts', 'Avisos'],
   ['members', 'Equipo'],
   ['repos', 'Repositorios'],
   ['templates', 'Plantillas'],
@@ -451,6 +453,45 @@ export function Settings({ tab, embedded, onCreate }: { tab: string; embedded?: 
           )}
 
 
+
+          {current === 'callouts' && (
+            <>
+              <p className="muted">
+                Bloques destacados que se insertan con «/» en el editor. En el .md son una cita que empieza por su emoji y su nombre (<code>&gt; 💡 **Consejo:** …</code>), así que se leen bien en
+                cualquier sitio. Cada uno se reconoce por su emoji: no repitas emojis.
+              </p>
+              <Rows
+                items={calloutsOf(draft)}
+                onChange={(callouts) => setDraft({ ...draft, callouts: JSON.stringify(callouts) === JSON.stringify(DEFAULT_CALLOUTS) ? undefined : callouts })}
+                make={(): CalloutDef => ({ id: 'aviso-' + (calloutsOf(draft).length + 1), emoji: '📌', label: 'Nuevo aviso', color: '#2f6fed' })}
+                render={(c, set) => {
+                  const saved = calloutsOf(P.config).some((x) => x.id === c.id)
+                  return (
+                    <>
+                      <input className="emoji-input" value={c.emoji} maxLength={8} onChange={(e) => set({ emoji: e.target.value.trim() })} aria-label="Emoji" title="Emoji (pega uno o usa Win + .)" />
+                      <input type="color" value={c.color} onChange={(e) => set({ color: e.target.value })} aria-label="Color" />
+                      <input
+                        className="grow"
+                        value={c.label}
+                        onChange={(e) => set({ label: e.target.value, ...(saved ? {} : { id: slugify(e.target.value) || c.id }) })}
+                        aria-label="Nombre del aviso"
+                      />
+                      <span className="callout-sample markdown">
+                        <blockquote className="callout" style={{ '--co': c.color } as React.CSSProperties}>
+                          {c.emoji} <strong>{c.label || '…'}:</strong> texto
+                        </blockquote>
+                      </span>
+                    </>
+                  )
+                }}
+              />
+              {draft.callouts && (
+                <button type="button" className="link small" onClick={() => setDraft({ ...draft, callouts: undefined })}>
+                  Volver a los avisos de serie
+                </button>
+              )}
+            </>
+          )}
 
           {current === 'fields' && (
             <>

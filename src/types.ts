@@ -37,6 +37,8 @@ export type FieldDef = {
   options?: string[]
 }
 export type SavedView = { id: string; name: string; query: string }
+/** Tipo de aviso: en el .md es una cita que empieza por su emoji y su nombre en negrita («> 💡 **Consejo:** …»). */
+export type CalloutDef = { id: string; emoji: string; label: string; color: string }
 
 /** Aspecto de un proyecto (o del panel de proyectos). */
 export type Appearance = {
@@ -69,6 +71,8 @@ export type Config = {
   views: SavedView[]
   /** Puntos de historia admitidos al estimar. */
   points: number[]
+  /** Avisos (citas destacadas) que se ofrecen en el editor; sin definir, los de serie. */
+  callouts?: CalloutDef[]
   /** Código con el que se nombran los sprints nuevos: «SPRINT» → SPRINT-1, SPRINT-2… (por defecto SPRINT). */
   sprintPrefix?: string
   appearance: Appearance

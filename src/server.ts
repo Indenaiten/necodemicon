@@ -173,6 +173,14 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
           })
           return
         }
+        // Changelog de Necodemicon (generado al compilar a partir de su historial de Git)
+        if (a === 'changelog' && m === 'GET') {
+          let data: { generated?: string; releases: unknown[] } = { releases: [] }
+          try {
+            data = JSON.parse(fs.readFileSync(fileURLToPath(new URL('./changelog.json', import.meta.url)), 'utf8'))
+          } catch {}
+          return send(200, { version: VERSION, repo: 'https://github.com/Indenaiten/necodemicon', ...data })
+        }
         // Selector de proyectos (estilo «abrir bóveda»)
         if (a === 'launcher' && m === 'GET') return send(200, { current: project?.root ?? null, recent: recentProjects(), home: os.homedir(), user: whoami() })
         // Panel de todos los proyectos del equipo

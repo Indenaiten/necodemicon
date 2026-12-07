@@ -99,6 +99,7 @@ export function normalizeConfig(raw: unknown, fallbackName: string): Config {
     views: Array.isArray(r.views) ? (r.views as Config['views']) : base.views,
     points: Array.isArray(r.points) && r.points.length ? (r.points as number[]) : base.points,
     appearance: normalizeAppearance(r.appearance),
+    ...(Array.isArray(r.callouts) ? { callouts: (r.callouts as Config['callouts'])!.filter((x) => x && typeof x.id === 'string' && typeof x.emoji === 'string').map((x) => ({ ...x, label: x.label || x.id, color: x.color || '#2f6fed' })) } : {}),
     ...(typeof r.sprintPrefix === 'string' && r.sprintPrefix.trim() && r.sprintPrefix.trim() !== DEFAULT_SPRINT_PREFIX ? { sprintPrefix: r.sprintPrefix.trim() } : {}),
     ...(r.git && typeof r.git === 'object' && (r.git as { autoCommit?: unknown }).autoCommit === false ? { git: { autoCommit: false } } : {}),
   }
@@ -115,6 +116,21 @@ export function validateConfig(c: Config): Config {
   }
   if (c.sprintPrefix !== undefined && c.sprintPrefix.trim() && !/^[\p{L}\p{N}_.-]{1,20}$/u.test(c.sprintPrefix.trim()))
     fail(400, 'El código de los sprints debe tener 1-20 letras, números, «-», «_» o «.» (sin espacios), p. ej. SPRINT o SP.')
+  if (c.callouts) {
+    unique(
+      'avisos',
+      c.callouts.map((x) => x.id),
+    )
+    const seen = new Set<string>()
+    for (const x of c.callouts) {
+      const e = (x.emoji ?? '').replace(/\uFE0F/g, '').trim()
+      if (!e || [...e].length > 4) fail(400, `El aviso «${x.label || x.id}» necesita un emoji (uno solo).`)
+      if (seen.has(e)) fail(400, `Hay dos avisos con el mismo emoji (${x.emoji}): cada uno se reconoce por el suyo.`)
+      seen.add(e)
+      if (!x.label?.trim()) fail(400, 'Cada aviso necesita un nombre.')
+      if (!COLOR.test(x.color ?? '')) fail(400, `Color inválido en el aviso «${x.label}».`)
+    }
+  }
   if (!c.statuses?.length) fail(400, 'Define al menos un estado.')
   unique(
     'estados',
@@ -174,6 +190,7 @@ export function validateConfig(c: Config): Config {
     views: c.views ?? [],
     points: (c.points ?? []).filter((n) => Number.isFinite(n) && n >= 0),
     appearance: normalizeAppearance(c.appearance),
+    callouts: c.callouts?.map((x) => ({ id: x.id, emoji: x.emoji.trim(), label: x.label.trim(), color: x.color })),
     sprintPrefix: c.sprintPrefix?.trim() && c.sprintPrefix.trim() !== DEFAULT_SPRINT_PREFIX ? c.sprintPrefix.trim() : undefined,
     ...(c.git?.autoCommit === false ? { git: { autoCommit: false } } : { git: undefined }),
   }

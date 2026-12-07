@@ -5,7 +5,7 @@ import DOMPurify from 'dompurify'
 import { Emblem } from './appearance'
 import { I, PriorityGlyph, TypeGlyph } from './icons'
 import { useLookups, useProject, useToast } from './state'
-import { calloutOf, langName, normLang } from './callouts'
+import { calloutOf, calloutsOf, langName, normLang } from './callouts'
 import type { Issue, Member } from '../../src/types'
 
 // ───────────── Personas ─────────────
@@ -512,9 +512,10 @@ export function Markdown({ text, onToggleTask, empty }: { text: string; onToggle
     const root = ref.current
     if (!root) return
     for (const q of root.querySelectorAll<HTMLElement>('blockquote')) {
-      const c = calloutOf(q.textContent ?? '')
+      const c = calloutOf(q.textContent ?? '', calloutsOf(config))
       if (!c) continue
       q.classList.add('callout', 'callout-' + c.id)
+      q.style.setProperty('--co', c.color)
       // Alerta al estilo GitHub: «[!TIP]» se sustituye por el emoji y el título.
       const first = q.querySelector('p')
       if (first && /^\s*\[!\w+\]/.test(first.textContent ?? '')) {
@@ -545,7 +546,7 @@ export function Markdown({ text, onToggleTask, empty }: { text: string; onToggle
     return () => {
       live = false
     }
-  }, [html])
+  }, [html, config.callouts])
   if (!text?.trim()) return <>{empty}</>
   return (
     <div
@@ -633,10 +634,11 @@ export function MarkdownEditor({
       onUpload: onUpload && (async (f: File[]) => (await onUpload(f).catch((e) => (toast((e as Error).message, 'error'), []))) as string[]),
       pickFile,
       people: P.config.members,
+      callouts: calloutsOf(P.config),
       issues: () => P.issues,
       resolve: resolveUrl,
     }),
-    [onUpload, P.config.members, P.issues], // eslint-disable-line react-hooks/exhaustive-deps
+    [onUpload, P.config.members, P.config.callouts, P.issues], // eslint-disable-line react-hooks/exhaustive-deps
   )
   useLayoutEffect(() => {
     const t = ref.current
