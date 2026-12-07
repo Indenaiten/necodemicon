@@ -1,5 +1,5 @@
 // Genera dist/changelog.json a partir del historial de Git de Necodemicon (mensajes Conventional Commits),
-// agrupado por versión (tags vX.Y.Z) y de lo más reciente a lo más antiguo. Se ejecuta al compilar;
+// agrupado por versión (tags vX.Y.Z y commits «chore: versión X.Y.Z») y de lo más reciente a lo más antiguo. Se ejecuta al compilar;
 // sin Git (o sin historial) deja una lista vacía y la app lo indica.
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -43,17 +43,31 @@ try {
           .trim(),
       }
     })
-  // Los merges no aparecen, pero sí sus tags: se busca el tag en todo el historial (con merges) para saber dónde empieza cada versión.
+  // Dónde termina cada versión: en su tag (vX.Y.Z) o en el commit que la sube («chore: versión X.Y.Z»), lo que esté.
+  // Los merges no aparecen en la lista, pero se recorren para encontrar sus tags.
+  const bumps = new Map()
+  for (const line of git('log', '--format=%H%x09%s', 'HEAD').split('\n').filter(Boolean)) {
+    const [h, subject] = line.split('\t')
+    const m = /^chore(?:\([^)]*\))?:\s*(?:versión|version|release)\s+v?(\d+\.\d+\.\d+[\w.-]*)\s*$/i.exec(subject ?? '')
+    if (m) bumps.set(h, 'v' + m[1])
+  }
   const all = git('log', '--format=%H', 'HEAD').split('\n').filter(Boolean)
   const versionOf = new Map()
-  let current = 'Sin publicar'
-  let currentDate
-  // Recorremos de lo más antiguo a lo más reciente: cada commit pertenece a la primera versión etiquetada en él o después.
+  // Lo que va después de la última versión ya está en esta compilación: es la versión de package.json.
+  const pkgVersion = (() => {
+    try {
+      return 'v' + JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version
+    } catch {
+      return 'Sin publicar'
+    }
+  })()
+  const current = pkgVersion
   const pending = []
   for (const h of [...all].reverse()) {
     pending.push(h)
-    if (tags.has(h)) {
-      for (const p of pending) versionOf.set(p, tags.get(h))
+    const v = tags.get(h) ?? bumps.get(h)
+    if (v) {
+      for (const p of pending) versionOf.set(p, v)
       pending.length = 0
     }
   }
@@ -71,12 +85,12 @@ try {
       return undefined
     }
   }
+  // Orden: la versión más reciente primero (por la fecha de su commit más nuevo).
   releases = [...byVersion].map(([version, list]) => ({
     version,
-    date: version === 'Sin publicar' ? list[0]?.date : (tagDate(version) ?? list[0]?.date),
+    date: list[0]?.date ?? tagDate(version),
     commits: list.map(({ full, ...c }) => c),
   }))
-  void currentDate
 } catch {
   releases = []
 }
