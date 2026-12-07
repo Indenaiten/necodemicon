@@ -156,12 +156,12 @@ export async function serveMcp(o: { dir?: string; version: string; agent?: strin
     {
       name: 'search',
       description:
-        'Búsqueda general, como el buscador de la web: issues (por título, descripción, checklist, campos personalizados y comentarios, las más relevantes primero), comentarios que contienen el texto y personas del equipo. Úsala para encontrar algo por lo que dice; para listar con filtros usa search_issues.',
+        'Búsqueda general, como el buscador de la web: issues (por título, descripción, checklist, campos personalizados y comentarios, las más relevantes primero), comentarios que contienen el texto y personas del equipo. Si el texto es el nombre de una persona, también trae sus tickets (asignados, que informa, que comentó o en los que aparece en un campo), con el motivo en «why». Úsala para encontrar algo por lo que dice; para listar con filtros usa search_issues.',
       inputSchema: { type: 'object', properties: { query: S('Texto (y filtros opcionales), p. ej. «login safari» o «error pago assignee:me»'), limit: { type: 'number', description: 'Máximo por grupo (20 por defecto)' } }, required: ['query'] },
       run: (a) => {
         const p = P()
         const r = p.searchAll(String(a.query ?? ''), { limit: Math.min(Number(a.limit) || 20, 100) })
-        return { issues: { total: r.issues.total, items: r.issues.items.map((i) => R.brief(p, i)) }, comments: r.comments, people: r.people }
+        return { issues: { total: r.issues.total, items: r.issues.items.map((i) => ({ ...R.brief(p, i), ...(r.why?.[i.id] ? { why: r.why[i.id] } : {}) })) }, comments: r.comments, people: r.people }
       },
       needsProject: true,
     },

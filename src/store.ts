@@ -368,6 +368,7 @@ const CONFIG_ES: Record<string, string> = {
   points: 'los puntos',
   appearance: 'la apariencia',
   sprintPrefix: 'el código de los sprints',
+  propOrder: 'el orden de las propiedades',
   callouts: 'los avisos',
   git: 'los ajustes de Git',
 }
@@ -610,6 +611,31 @@ export class Project {
     const toks = norm(text)
       .split(/[^\p{L}\p{N}-]+/u)
       .filter(Boolean)
+    // Personas: las que coinciden con alguna palabra (por el principio de su nombre, id o email).
+    const c = this.config()
+    const filters = parseQuery(q)
+      .filter((t) => t.key !== 'text')
+      .map((t) => (t.neg ? '-' : '') + t.key + ':' + (t.op === '=' ? '' : t.op) + (/\s/.test(t.value) ? `"${t.value}"` : t.value))
+      .join(' ')
+    const wordsOf = (x: string) => norm(x).split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+    const matchedBy = c.members
+      .map((m) => {
+        const words = [...wordsOf(m.name), ...wordsOf(m.id), norm(m.id), ...(m.email ? [norm(m.email), ...wordsOf(m.email)] : [])]
+        const hit = toks.filter((t) => words.some((w) => w === t || (t.length >= 3 && w.startsWith(t))))
+        return { m, hit, rest: toks.filter((t) => !hit.includes(t)) }
+      })
+      .filter((x) => x.hit.length)
+      .sort((a, b) => b.hit.length - a.hit.length || a.m.name.localeCompare(b.m.name))
+    const best = matchedBy.length ? matchedBy[0].hit.length : 0
+    const focus = matchedBy.filter((x) => x.hit.length === best).slice(0, 3)
+    const commentedBy = (id: string): Comment[] => {
+      if (this.index)
+        return (this.index.db.prepare('select c.issue, c.id, c.author, c.created, c.body from cmts c where c.author = ? order by c.created desc').all(id) as (Comment & { issue: string })[]).map((r) => ({ ...r, issue: r.issue }))
+      const out: (Comment & { issue: string })[] = []
+      for (const i of this.issues()) if (i.comments) for (const x of this.comments(i.id)) if (x.author === id) out.push({ ...x, issue: i.id })
+      return out.sort((a, b) => b.created.localeCompare(a.created))
+    }
+    const authored = new Map(focus.map((x) => [x.m.id, commentedBy(x.m.id) as (Comment & { issue: string })[]]))
     let comments: { total: number; items: CommentHit[] }
     if (this.index) comments = this.index.searchComments(text, limit)
     else {
@@ -622,6 +648,21 @@ export class Project {
           }
       hits.sort((a, b) => b.created.localeCompare(a.created))
       comments = { total: hits.length, items: hits.slice(0, limit), all: hits } as { total: number; items: CommentHit[] }
+    }
+    // Comentarios escritos por la persona buscada (con el resto de palabras, si las hay, en el texto).
+    {
+      const have = new Set(comments.items.map((x) => x.issue + '/' + x.id))
+      const extra: CommentHit[] = []
+      for (const { m, rest } of focus)
+        for (const x of authored.get(m.id) ?? []) {
+          if (have.has(x.issue + '/' + x.id) || !rest.every((t) => norm(x.body).includes(t))) continue
+          have.add(x.issue + '/' + x.id)
+          extra.push({ issue: x.issue, title: this.exists(x.issue) ? this.issue(x.issue).title : x.issue, id: x.id, author: x.author, created: x.created, snippet: snippet(x.body, rest.length ? rest : toks) })
+        }
+      if (extra.length) {
+        const all = [...comments.items, ...extra].sort((a, b) => b.created.localeCompare(a.created))
+        comments = { ...comments, total: comments.total + extra.length, items: all.slice(0, limit) }
+      }
     }
     // Relevancia: se piden los candidatos (los más recientes primero) y se ordenan por dónde coincide el texto.
     const cand = this.search(q, { sort: 'updated', limit: 400 })
@@ -661,7 +702,33 @@ export class Project {
         }
       delete (comments as { all?: CommentHit[] }).all
     }
-    let ranked = cand.items.map((i, k) => ({ i, n: score(i), k })).sort((a, b) => b.n - a.n || a.k - b.k).map((x) => x.i)
+    // Tickets relacionados con la persona buscada: los que tiene asignados, informa, comentó o la nombran en un campo.
+    const why: Record<string, string[]> = {}
+    const boost = new Map<string, number>()
+    {
+      const have = new Map(cand.items.map((i) => [i.id, i]))
+      const note = (i: Issue, reason: string, n: number) => {
+        ;(why[i.id] ??= []).includes(reason) || why[i.id].push(reason)
+        boost.set(i.id, (boost.get(i.id) ?? 0) + n)
+        if (!have.has(i.id)) {
+          have.set(i.id, i)
+          cand.items.push(i)
+          cand.total++
+        }
+      }
+      const userFields = c.fields.filter((f) => f.type === 'user' || f.type === 'users')
+      for (const { m, rest } of focus) {
+        const first = m.name.split(/\s+/)[0]
+        const scope = (extra: string) => this.search(`${filters} ${extra} ${rest.join(' ')}`.trim(), { sort: 'updated', limit: 300 }).items
+        for (const i of scope(`assignee:${m.id}`)) note(i, `asignada a ${first}`, 60)
+        for (const i of scope(`reporter:${m.id}`)) note(i, `la informa ${first}`, 30)
+        for (const f of userFields) for (const i of scope(`${f.id}:${m.id}`)) note(i, `${f.name}: ${first}`, 35)
+        const ok = new Set(this.search(`${filters} ${rest.join(' ')}`.trim(), { limit: 5000 }).items.map((i) => i.id))
+        for (const id of new Set((authored.get(m.id) ?? []).map((x) => x.issue)))
+          if (ok.has(id) && this.exists(id)) note(have.get(id) ?? this.issue(id), `${first} comentó`, 20)
+      }
+    }
+    let ranked = cand.items.map((i, k) => ({ i, n: score(i) + (boost.get(i.id) ?? 0), k })).sort((a, b) => b.n - a.n || a.k - b.k).map((x) => x.i)
     // «12» o «LUDO-12» abren directamente esa issue aunque el texto no aparezca en ella.
     const direct = /^\d+$/.test(text) ? `${key}-${text}` : /^[a-z][a-z0-9]*-\d+$/i.test(text) ? text.toUpperCase() : null
     let total = cand.total
@@ -672,11 +739,8 @@ export class Project {
       } catch {}
     }
     const issues = { total, items: ranked.slice(0, limit) }
-    const members = this.config().members.filter((m) => {
-      const hay = norm(`${m.name} ${m.id} ${m.email ?? ''}`)
-      return toks.every((t) => hay.includes(t))
-    })
-    const people: PersonHit[] = members.map((m) => ({
+    const count = (sql: string, id: string) => Number((this.index!.db.prepare(sql).get(id) as { n: number }).n)
+    const people: PersonHit[] = matchedBy.map(({ m }) => ({
       id: m.id,
       name: m.name,
       ...(m.email ? { email: m.email } : {}),
@@ -684,11 +748,11 @@ export class Project {
       ...(m.avatar ? { avatar: m.avatar } : {}),
       open: this.search(`assignee:${m.id} is:open`, { limit: 0 }).total,
       total: this.search(`assignee:${m.id}`, { limit: 0 }).total,
-      commented: this.index
-        ? Number((this.index.db.prepare('select count(*) n from cmts where author = ?').get(m.id) as { n: number }).n)
-        : this.issues().reduce((n, i) => n + (i.comments ? this.comments(i.id).filter((c) => c.author === m.id).length : 0), 0),
+      reported: this.search(`reporter:${m.id}`, { limit: 0 }).total,
+      commented: authored.get(m.id)?.length ?? (this.index ? count('select count(*) n from cmts where author = ?', m.id) : commentedBy(m.id).length),
     }))
-    return { issues, comments, people }
+    for (const k of Object.keys(why)) if (!issues.items.some((i) => i.id === k)) delete why[k]
+    return { issues, comments, people, why }
   }
   /** Recuentos agrupados por un campo para una búsqueda. */
   countBy(q: string, by: 'status' | 'assignee' | 'sprint' | 'type' | 'priority' | 'parent'): Record<string, { count: number; points: number }> {

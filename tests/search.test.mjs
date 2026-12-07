@@ -180,3 +180,46 @@ test('campos personalizados de todos los tipos: guardar, filtrar y buscar', asyn
     q.index?.close?.()
   }
 })
+
+test('buscar a una persona trae sus tickets: asignados, informados, comentados y en campos', async (t) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'neco-p-'))
+  t.after(() => fs.rmSync(d, { recursive: true, force: true }))
+  const root = initProject(path.join(d, 'p'), { name: 'Demo', user: 'Ana' })
+  const p = new Project(root, 'Ana')
+  const c = p.config()
+  p.saveConfig({ ...c, members: [...c.members, { id: 'marta', name: 'Marta Gómez' }, { id: 'luis', name: 'Luis Pardo' }], fields: [{ id: 'revisor', name: 'Revisor', type: 'user' }] })
+  const asig = p.create({ title: 'Asignada', assignee: 'marta' })
+  const inf = p.create({ title: 'Informada' })
+  p.update(inf.id, { reporter: 'marta' })
+  const com = p.create({ title: 'Comentada sobre el login' })
+  const rev = p.create({ title: 'Revisada', fields: { revisor: 'marta' } })
+  const otra = p.create({ title: 'De Luis', assignee: 'luis' })
+  const q = new Project(root, 'Ana')
+  // Comentario de Marta (como si lo escribiera ella)
+  const fsC = path.join(root, 'issues', com.id, 'comments')
+  fs.mkdirSync(fsC, { recursive: true })
+  fs.writeFileSync(path.join(fsC, '20261207-marta.md'), '---\nauthor: marta\ncreated: 2026-12-07T10:00:00Z\n---\nRevisado el login en Safari\n')
+  const run = (x) => {
+    const r = x.searchAll('Gómez')
+    const ids = r.issues.items.map((i) => i.id)
+    for (const id of [asig.id, inf.id, com.id, rev.id]) assert.ok(ids.includes(id), id)
+    assert.ok(!ids.includes(otra.id))
+    assert.equal(ids[0], asig.id)
+    assert.deepEqual(r.people.map((m) => m.id), ['marta'])
+    assert.equal(r.people[0].reported, 1)
+    assert.equal(r.people[0].commented, 1)
+    assert.ok(r.why[asig.id].some((w) => /asignada a Marta/.test(w)))
+    assert.ok(r.why[com.id].some((w) => /Marta comentó/.test(w)))
+    assert.ok(r.why[rev.id].some((w) => /Revisor: Marta/.test(w)))
+    assert.equal(r.comments.items[0].author, 'marta')
+    // Persona + palabra: solo lo de Marta que habla del login
+    const r2 = x.searchAll('marta login')
+    assert.deepEqual(r2.issues.items.map((i) => i.id), [com.id])
+    assert.equal(r2.comments.items.length, 1)
+    // Persona + filtro
+    assert.deepEqual(x.searchAll('marta type:historia assignee:marta').issues.items.map((i) => i.id), [asig.id])
+  }
+  // Una issue nueva para que el índice vea el comentario escrito a mano
+  q.useIndex() ? (await q.ready(), run(q), q.index?.close?.()) : null
+  run(new Project(root, 'Ana'))
+})

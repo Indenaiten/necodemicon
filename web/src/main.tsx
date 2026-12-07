@@ -613,6 +613,11 @@ function Palette({ onClose, onCreate, toggleTheme }: { onClose: () => void; onCr
         <span className="picker-label">
           <Hl text={i.title} words={words} />
         </span>
+        {r?.why?.[i.id]?.length ? (
+          <span className="pal-why" title={r.why[i.id].join(' · ')}>
+            {r.why[i.id].join(' · ')}
+          </span>
+        ) : null}
         <span className="pal-status">{P.config.statuses.find((s) => s.id === i.status)?.name}</span>
         <span className="picker-hint mono">
           <Hl text={i.id} words={words} />
@@ -661,7 +666,14 @@ function Palette({ onClose, onCreate, toggleTheme }: { onClose: () => void; onCr
             </small>
           </span>
           <span className="pal-person-stats muted small">
-            {m.open} abiertas · {m.total} asignadas · {m.commented} comentarios
+            {[
+              [m.open, 'abierta', 'abiertas'],
+              [m.total, 'asignada', 'asignadas'],
+              [m.reported, 'informada', 'informadas'],
+              [m.commented, 'comentario', 'comentarios'],
+            ]
+              .map(([n, one, many]) => `${n} ${n === 1 ? one : many}`)
+              .join(' · ')}
           </span>
         </>
       ),
@@ -792,7 +804,7 @@ function Palette({ onClose, onCreate, toggleTheme }: { onClose: () => void; onCr
             <Kbd>↑</Kbd>
             <Kbd>↓</Kbd> moverse · <Kbd>Enter</Kbd> abrir · <Kbd>Tab</Kbd> cambiar de pestaña
           </span>
-          <span className="pal-scope">Busca en título, descripción, checklist, campos y comentarios</span>
+          <span className="pal-scope">Busca en título, descripción, checklist, campos, comentarios y personas</span>
         </div>
       )}
     </Modal>

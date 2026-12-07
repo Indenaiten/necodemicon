@@ -93,6 +93,8 @@ export type Config = {
   callouts?: CalloutDef[]
   /** Código con el que se nombran los sprints nuevos: «SPRINT» → SPRINT-1, SPRINT-2… (por defecto SPRINT). */
   sprintPrefix?: string
+  /** Orden de las propiedades en el detalle de la issue (assignee, priority…, field:<id>). Lo que falte va en su sitio por defecto. */
+  propOrder?: string[]
   appearance: Appearance
   /** Ajustes de Git. `autoCommit` (por defecto sí): cada cambio hecho desde la app se guarda como un commit. */
   git?: { autoCommit?: boolean }
@@ -140,12 +142,14 @@ export type Issue = {
 /** Un comentario que coincide con una búsqueda. */
 export type CommentHit = { issue: string; title: string; id: string; author: string; created: string; snippet: string }
 /** Una persona que coincide con una búsqueda, con su carga de trabajo. */
-export type PersonHit = { id: string; name: string; email?: string; color?: string; avatar?: string; open: number; total: number; commented: number }
+export type PersonHit = { id: string; name: string; email?: string; color?: string; avatar?: string; open: number; total: number; reported: number; commented: number }
 /** Resultado de la búsqueda general: issues, comentarios y personas. */
 export type SearchResult = {
   issues: { total: number; items: Issue[] }
   comments: { total: number; items: CommentHit[] }
   people: PersonHit[]
+  /** Por qué sale cada ticket cuando se busca a una persona («asignada a Marta», «Marta comentó»…). */
+  why?: Record<string, string[]>
 }
 
 export type Comment = {

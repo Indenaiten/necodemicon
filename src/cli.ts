@@ -492,7 +492,7 @@ const commands: Record<string, Cmd> = {
       if (flags.json) return console.log(JSON.stringify({ ...r, issues: { total: r.issues.total, items: r.issues.items.map((i) => R.brief(p, i)) } }, null, 2))
       const head = (t: string, total: number, shown: number) => console.log('\n' + c.bold(t) + c.dim(` ${total}${total > shown ? ` (se muestran ${shown}; usa -n)` : ''}`))
       head('Tickets', r.issues.total, r.issues.items.length)
-      table(r.issues.items.map(row), '  Ninguno.')
+      table(r.issues.items.map((i) => ({ ...row(i), ...(r.why ? { motivo: r.why[i.id]?.join(', ') ?? '' } : {}) })), '  Ninguno.')
       head('Comentarios', r.comments.total, r.comments.items.length)
       if (!r.comments.items.length) console.log(c.dim('  Ninguno.'))
       for (const x of r.comments.items) {
@@ -501,7 +501,7 @@ const commands: Record<string, Cmd> = {
       }
       head('Personas', r.people.length, r.people.length)
       if (!r.people.length) console.log(c.dim('  Nadie.'))
-      for (const m of r.people) console.log(`  ${c.bold(m.name)} ${c.dim('@' + m.id)} · ${m.open} abiertas · ${m.total} asignadas · ${m.commented} comentarios`)
+      for (const m of r.people) console.log(`  ${c.bold(m.name)} ${c.dim('@' + m.id)} · ${m.open} abiertas · ${m.total} asignadas · ${m.reported} informadas · ${m.commented} comentarios`)
     },
   },
   ls: {

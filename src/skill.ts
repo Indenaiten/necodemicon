@@ -35,7 +35,7 @@ Para conectar el MCP: \`claude mcp add necodemicon -- neco mcp\` (Claude Code), 
 | Herramienta | Para qué |
 | --- | --- |
 | \`project_overview\` | Estados, tipos, prioridades, personas, etiquetas, repos, **campos personalizados**, tipos de vínculo, sprints y tu trabajo. **Llámala primero** y no inventes valores. |
-| \`search\` | Buscar por lo que dice algo: issues (título, descripción, checklist, campos y comentarios, las más relevantes primero), comentarios y personas. |
+| \`search\` | Buscar por lo que dice algo: issues (título, descripción, checklist, campos y comentarios, las más relevantes primero), comentarios y personas. Con el nombre de una persona trae también sus tickets (asignados, informados, comentados) con el motivo. |
 | \`search_issues\` | Listar con filtros (\`assignee:me is:open\`, \`sprint:active\`…), paginado. |
 | \`get_issue\` | Detalle: descripción, checklist numerado, campos, vínculos, hijas, comentarios, adjuntos, historial. |
 | \`create_issue\` / \`update_issue\` | Crear o cambiar (solo los campos que indiques; \`fields\` para campos personalizados). |

@@ -442,9 +442,15 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
               </PickerButton>
               {done && issue.resolved && <span className="muted small">Resuelta {relTime(issue.resolved)}</span>}
             </div>
-            <dl className="props">
-              <dt>Asignada</dt>
-              <dd>
+            <SortableProps
+              order={config.propOrder}
+              onReorder={(propOrder) => void P.run(() => api('config', 'PUT', { config: { ...P.config, propOrder }, renames: {} }), 'Orden de las propiedades guardado.')}
+              rows={[
+                {
+                  id: 'assignee',
+                  label: 'Asignada',
+                  body: (
+                    <>
                 <PickerButton
                   label="Cambiar persona asignada"
                   options={opts.member}
@@ -458,23 +464,39 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
                     Asignarme
                   </button>
                 )}
-              </dd>
-              <dt>Prioridad</dt>
-              <dd>
+              
+                    </>
+                  ),
+                },
+                {
+                  id: 'priority',
+                  label: 'Prioridad',
+                  body: (
+                    <>
                 <PickerButton label="Cambiar prioridad" options={opts.priority} value={issue.priority} onChange={(v) => set({ priority: v })}>
                   <PriorityIcon id={issue.priority} /> {L.priority.get(issue.priority)?.name ?? issue.priority}
                 </PickerButton>
-              </dd>
-              <dt>Tipo</dt>
-              <dd>
+              
+                    </>
+                  ),
+                },
+                {
+                  id: 'type',
+                  label: 'Tipo',
+                  body: (
+                    <>
                 <PickerButton label="Cambiar tipo" options={opts.type} value={issue.type} onChange={(v) => set({ type: v })}>
                   <TypeIcon id={issue.type} /> {L.type.get(issue.type)?.name ?? issue.type}
                 </PickerButton>
-              </dd>
-              {!L.isEpic(issue) && (
-                <>
-                  <dt>Sprint</dt>
-                  <dd>
+              
+                    </>
+                  ),
+                },
+                {
+                  id: 'sprint',
+                  label: 'Sprint', hidden: !(!L.isEpic(issue)),
+                  body: (
+                    <>
                     <PickerButton label="Cambiar sprint" options={opts.sprint} value={issue.sprint ?? ''} onChange={(v) => set({ sprint: v || undefined })}>
                       {issue.sprint ? (
                         <>
@@ -484,15 +506,25 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
                         <span className="muted">Backlog</span>
                       )}
                     </PickerButton>
-                  </dd>
-                  <dt>{L.isSubtask(issue) ? 'Padre' : 'Épica / padre'}</dt>
-                  <dd>
+                  
+                    </>
+                  ),
+                },
+                {
+                  id: 'parent',
+                  label: L.isSubtask(issue) ? 'Padre' : 'Épica / padre', hidden: !(!L.isEpic(issue)),
+                  body: (
+                    <>
                     <ParentPicker issue={issue} onChange={(v) => set({ parent: v || undefined })} />
-                  </dd>
-                </>
-              )}
-              <dt>Etiquetas</dt>
-              <dd className="labels-dd">
+                  
+                    </>
+                  ),
+                },
+                {
+                  id: 'labels',
+                  label: 'Etiquetas', className: 'labels-dd',
+                  body: (
+                    <>
                 {issue.labels.map((l) => (
                   <LabelChip key={l} id={l} onRemove={() => set({ labels: issue.labels.filter((x) => x !== l) })} />
                 ))}
@@ -511,11 +543,15 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
                 >
                   <I.plus size={14} />
                 </PickerButton>
-              </dd>
-              {(config.repos?.length > 0 || (issue.repos?.length ?? 0) > 0) && (
-                <>
-                  <dt>Repositorios</dt>
-                  <dd className="labels-dd">
+              
+                    </>
+                  ),
+                },
+                {
+                  id: 'repos',
+                  label: 'Repositorios', className: 'labels-dd', hidden: !(config.repos?.length > 0 || (issue.repos?.length ?? 0) > 0),
+                  body: (
+                    <>
                     {(issue.repos ?? []).map((r) => (
                       <RepoChip key={r} id={r} onRemove={() => set({ repos: (issue.repos ?? []).filter((x) => x !== r) })} />
                     ))}
@@ -534,11 +570,15 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
                         <I.plus size={14} />
                       </PickerButton>
                     )}
-                  </dd>
-                </>
-              )}
-              <dt>Puntos</dt>
-              <dd>
+                  
+                    </>
+                  ),
+                },
+                {
+                  id: 'points',
+                  label: 'Puntos',
+                  body: (
+                    <>
                 <PickerButton
                   label="Cambiar puntos"
                   options={[{ value: '', label: 'Sin estimar' }, ...opts.points]}
@@ -548,35 +588,56 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
                 >
                   {issue.points ?? <span className="muted">Sin estimar</span>}
                 </PickerButton>
-              </dd>
-              <dt>Inicio</dt>
-              <dd>
+              
+                    </>
+                  ),
+                },
+                {
+                  id: 'start',
+                  label: 'Inicio',
+                  body: (
+                    <>
                 <DateField value={issue.start} onChange={(v) => set({ start: v })} label="Fecha de inicio" />
-              </dd>
-              <dt>Vence</dt>
-              <dd>
+              
+                    </>
+                  ),
+                },
+                {
+                  id: 'due',
+                  label: 'Vence',
+                  body: (
+                    <>
                 <DateField
                   value={issue.due}
                   onChange={(v) => set({ due: v })}
                   label="Fecha de vencimiento"
                   overdue={!done && !!issue.due && issue.due < today()}
                 />
-              </dd>
-              {config.fields.map((f) => (
-                <FieldRow
-                  key={f.id}
-                  f={f}
-                  value={issue.fields[f.id]}
-                  onChange={(v) => set({ fields: { ...issue.fields, [f.id]: emptyValue(v) ? undefined : v } })}
-                />
-              ))}
-              <dt>Informador</dt>
-              <dd>
+              
+                    </>
+                  ),
+                },
+                ...config.fields.map((f) => ({
+                  id: 'field:' + f.id,
+                  label: f.name,
+                  title: f.description || fieldTypeLabel(f.type),
+                  className: 'field-' + f.type,
+                  body: <FieldValue f={f} value={issue.fields[f.id]} onChange={(v) => set({ fields: { ...issue.fields, [f.id]: emptyValue(v) ? undefined : v } })} />,
+                })),
+                {
+                  id: 'reporter',
+                  label: 'Informador',
+                  body: (
+                    <>
                 <PickerButton label="Cambiar informador" options={opts.member.slice(1)} value={issue.reporter ?? ''} onChange={(v) => set({ reporter: v })}>
                   <Avatar id={issue.reporter} size={22} /> <MemberName id={issue.reporter} />
                 </PickerButton>
-              </dd>
-            </dl>
+              
+                    </>
+                  ),
+                },
+              ]}
+            />
             <NewField />
             <div className="meta muted small">
               <div>Creada {fmtDateTime(issue.created)}</div>
@@ -880,7 +941,7 @@ function NewField() {
   )
 }
 
-function FieldRow({ f, value, onChange }: { f: FieldDef; value: unknown; onChange: (v: unknown) => void }) {
+function FieldValue({ f, value, onChange }: { f: FieldDef; value: unknown; onChange: (v: unknown) => void }) {
   const P = useProject()
   const opts = useOptions()
   const [v, setV] = useState(String(value ?? ''))
@@ -1052,11 +1113,82 @@ function FieldRow({ f, value, onChange }: { f: FieldDef; value: unknown; onChang
     default:
       body = text('text')
   }
+  return <>{body}</>
+}
+
+type PropRow = { id: string; label: string; title?: string; className?: string; hidden?: boolean; body: React.ReactNode }
+/** Orden final: el guardado y, lo que no esté en él (p. ej. un campo nuevo), detrás de lo que le precede por defecto. */
+export function orderProps<T extends { id: string }>(rows: T[], order?: string[]) {
+  if (!order?.length) return rows
+  const byId = new Map(rows.map((r) => [r.id, r]))
+  const out = order.filter((id) => byId.has(id)).map((id) => byId.get(id)!)
+  rows.forEach((r, k) => {
+    if (out.includes(r)) return
+    const prev = rows.slice(0, k).reverse().find((x) => out.includes(x))
+    out.splice(prev ? out.indexOf(prev) + 1 : 0, 0, r)
+  })
+  return out
+}
+
+/** Propiedades de la issue, reordenables arrastrando su nombre. El orden es del proyecto (necodemicon.yaml). */
+function SortableProps({ rows, order, onReorder }: { rows: PropRow[]; order?: string[]; onReorder: (order: string[]) => void }) {
+  const all = useMemo(() => orderProps(rows, order), [rows, order])
+  const [local, setLocal] = useState<string[] | null>(null)
+  useEffect(() => setLocal(null), [order])
+  const sorted = local ? orderProps(all, local) : all
+  const shown = sorted.filter((r) => !r.hidden)
+  const [drag, setDrag] = useState<string | null>(null)
+  const [at, setAt] = useState<number | null>(null)
+  const st = useRef({ drag, at, shown, sorted })
+  st.current = { drag, at, shown, sorted }
+  const box = useRef<HTMLDListElement>(null)
+  const start = (e: React.PointerEvent<HTMLElement>, id: string) =>
+    beginDrag(
+      e,
+      id,
+      {
+        onStart: setDrag,
+        onMove: (_x, y) => box.current && setAt(indexAt(box.current, '.prop-row:not(.dragging)', y)),
+        onDrop: () => {
+          const { drag: id, at: index, shown, sorted } = st.current
+          setDrag(null)
+          setAt(null)
+          if (!id || index === null) return
+          const rest = shown.filter((r) => r.id !== id)
+          const before = rest[index]?.id
+          // Se reordena la lista completa (también las filas ocultas en esta issue, que mantienen su sitio relativo).
+          const ids = sorted.map((r) => r.id).filter((x) => x !== id)
+          const pos = before ? ids.indexOf(before) : ids.length
+          ids.splice(pos, 0, id)
+          if (ids.join() === sorted.map((r) => r.id).join()) return
+          setLocal(ids)
+          onReorder(ids)
+        },
+        onCancel: () => (setDrag(null), setAt(null)),
+      },
+      { axis: 'y', ghost: (e.currentTarget.closest('.prop-row') as HTMLElement) ?? undefined },
+    )
+  const rest = shown.filter((r) => r.id !== drag)
   return (
-    <>
-      <dt title={f.description || fieldTypeLabel(f.type)}>{f.name}</dt>
-      <dd className={'field-' + f.type}>{body}</dd>
-    </>
+    <dl className={'props sortable-props' + (drag ? ' sorting' : '')} ref={box}>
+      {shown.map((r) => {
+        const k = rest.findIndex((x) => x.id === r.id)
+        return (
+          <div
+            key={r.id}
+            className={'prop-row' + (drag === r.id ? ' dragging' : '') + (drag && drag !== r.id && at === k ? ' drop-before' : '')}
+            data-prop={r.id}
+          >
+            <dt title={r.title ? r.title + ' · arrastra para reordenar' : 'Arrastra para reordenar'} onPointerDown={(e) => start(e, r.id)}>
+              <I.grip size={12} className="prop-grip" />
+              {r.label}
+            </dt>
+            <dd className={r.className}>{r.body}</dd>
+          </div>
+        )
+      })}
+      {drag && at === rest.length && <div className="prop-row drop-end" />}
+    </dl>
   )
 }
 
