@@ -145,16 +145,19 @@ Con Node 20 todo funciona igual, pero en memoria: va bien hasta unos pocos miles
 
 ## Línea de comandos
 
-El día a día en cuatro comandos:
+Comandos para el día a día:
 
 ```sh
 neco summon mi-app && cd mi-app   # crea el proyecto (o «neco summon .» en la carpeta actual)
 neco                              # abre el tablero (si ya está abierto, solo enfoca la pestaña)
 neco status                       # sprint activo, tu trabajo, lo vencido y el estado de Git
-neco hub                          # panel con todos tus proyectos (también «neco start»)
+neco start                        # abre el panel de proyectos locales (también «neco hub»)
+neco start .                      # abre directamente el tablero de la carpeta actual
 neco projects --scan              # busca proyectos en disco y los lista en la terminal
 neco sync                         # pull + push, como el botón Sync (los commits ya los hace cada acción)
 ```
+
+El panel de `neco start` lista los proyectos registrados en el equipo. Desde ahí puedes cambiar de proyecto o usar **Buscar en el equipo** para descubrir otros. Ejecuta `neco start .` desde la carpeta que contiene el `necodemicon.yaml` de un proyecto para abrir su tablero directamente. Ambos comandos admiten `--port 4646` para indicar el puerto inicial y `--no-open` para usar la URL de la terminal.
 
 Issues, con ID abreviados (`12` = `CLAVE-12`) y valores por nombre o id:
 

@@ -590,10 +590,15 @@ const commands: Record<string, Cmd> = {
   },
   start: {
     group: 'Flujo',
-    usage: 'neco start ID',
-    help: 'Empiezas a trabajar en una issue: te la asigna y la pasa a «en curso». Sin ID, abre el panel de proyectos.',
+    usage: 'neco start [.|ID] [--port 4646] [--no-open]',
+    help: 'Abre el panel de proyectos. Con «.» abre el tablero de la carpeta actual. Con un ID inicia esa issue.',
     run: () => {
       if (!args[0]) return serve(undefined, 'launcher')
+      if (args[0] === '.') {
+        const root = process.cwd()
+        if (!isProject(root)) die('La carpeta actual no es un proyecto de Necodemicon. Créalo con: neco summon .')
+        return serve(root)
+      }
       const p = project()
       const id = issueId(args[0])
       const doing = p.config().statuses.find((s) => s.category === 'doing') ?? die('No hay ningún estado de categoría «en curso».')
