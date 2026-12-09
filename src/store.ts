@@ -1575,6 +1575,52 @@ export class Project {
     return { name }
   }
 
+  private briefDir(scope: string) {
+    if (scope === 'project') return this.p('project')
+    this.sprint(scope)
+    return this.p('sprints', scope)
+  }
+
+  brief(scope: string) {
+    const dir = this.briefDir(scope)
+    const file = path.join(dir, 'README.md')
+    const body = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
+    const notesDir = path.join(dir, 'notes')
+    const notes = fs.existsSync(notesDir) ? fs.readdirSync(notesDir).filter(n => n.endsWith('.md')).sort().map(n => {
+      const { meta, body } = readFrontmatter(fs.readFileSync(path.join(notesDir, n), 'utf8'))
+      return { id: n, author: meta.author, created: meta.created, body }
+    }) : []
+    const attachments = path.join(dir, 'attachments')
+    return { body, notes, files: fs.existsSync(attachments) ? fs.readdirSync(attachments).sort() : [] }
+  }
+
+  saveBrief(scope: string, value: string, previous: string, note: boolean) {
+    const dir = this.briefDir(scope)
+    if (typeof value !== 'string' || (note && !value.trim())) fail(400, 'Escribe contenido.')
+    const created = now()
+    return this.tx(() => {
+      const file = note ? path.join(dir, 'notes', created.replace(/:/g, '-') + '-' + Math.random().toString(36).slice(2) + '.md') : path.join(dir, 'README.md')
+      if (!note && this.brief(scope).body !== previous) fail(409, 'La descripción ha cambiado. Recarga antes de guardar.')
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      this.mark(file)
+      fs.writeFileSync(file, note ? writeFrontmatter({ author: this.me(), created }, value) : value)
+      return this.brief(scope)
+    }, () => ({ type: 'docs', scope, subject: note ? 'añadir nota' : 'actualizar ficha' }))
+  }
+
+  briefAttachment(scope: string, name: string, data?: Buffer) {
+    const dir = path.join(this.briefDir(scope), 'attachments')
+    const file = path.join(dir, safeName(name))
+    if (data) this.tx(() => {
+      fs.mkdirSync(dir, { recursive: true })
+      if (fs.existsSync(file)) fail(409, 'Ya existe un adjunto con ese nombre.')
+      this.mark(file)
+      fs.writeFileSync(file, data, { flag: 'wx' })
+    }, () => ({ type: 'docs', scope, subject: 'añadir adjunto' }))
+    if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) fail(404, 'Adjunto desconocido.')
+    return file
+  }
+
   // ───────────── Sprints ─────────────
   sprints(): Sprint[] {
     const dir = this.p('sprints')
@@ -1770,6 +1816,8 @@ export class Project {
     if (s.state === 'active') fail(409, 'Completa el sprint activo antes de borrarlo.')
     for (const i of this.where('sprint', id)) this.update(i.id, { sprint: undefined })
     this.mark(this.p('sprints', id + '.md'))
+    this.mark(this.p('sprints', id))
+    fs.rmSync(this.p('sprints', id), { recursive: true, force: true })
     fs.rmSync(this.p('sprints', id + '.md'))
     this.log(this.p('sprints', 'history.jsonl'), [{ at: now(), by: this.me(), sprint: id, field: 'deleted', from: s.name }])
     return { id }

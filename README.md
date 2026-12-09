@@ -139,6 +139,14 @@ Medido con un millón de issues en un equipo de 2 núcleos:
 
 Con Node 20 todo funciona igual, pero en memoria: va bien hasta unos pocos miles de issues.
 
+## Ficha del proyecto y acuerdos
+
+En **Ficha del proyecto** puedes mantener la descripción en Markdown, los criterios de aceptación y los enlaces a documentación, repositorios y herramientas. La descripción se guarda en `project/README.md`. Los adjuntos (hasta 32 MB por archivo) están en `project/attachments/`. Los comentarios quedan fechados y firmados en `project/notes/`.
+
+En **Sprints**, crea o edita un sprint para definir su objetivo y su descripción detallada. Despliega **Comentarios y acuerdos** para registrar decisiones durante el trabajo. La IA puede leer el contexto con la herramienta MCP `read_brief` y añadir notas con `add_brief_note`. Ambas admiten un identificador de sprint opcional.
+
+Desde el móvil, el selector de secciones da acceso al tablero, la ficha, los sprints y los ajustes. `neco start . --port 4650` abre el Planner local en el puerto indicado si está disponible. Este modo deshabilita el selector global de proyectos y sus operaciones de gestión.
+
 ## Atajos
 
 `Ctrl K` buscar · `C` crear · `/` filtrar · `G B` tablero · `G L` backlog · `G I` issues · `G R` roadmap · `G M` informes · `G A` actividad · `G P` sprints · `G S` ajustes · `Esc` cerrar · `?` ayuda.
@@ -157,7 +165,7 @@ neco projects --scan              # busca proyectos en disco y los lista en la t
 neco sync                         # pull + push, como el botón Sync (los commits ya los hace cada acción)
 ```
 
-El panel de `neco start` lista los proyectos registrados en el equipo. Desde ahí puedes cambiar de proyecto o usar **Buscar en el equipo** para descubrir otros. Ejecuta `neco start .` desde la carpeta que contiene el `necodemicon.yaml` de un proyecto para abrir su tablero directamente. Ambos comandos admiten `--port 4646` para indicar el puerto inicial y `--no-open` para usar la URL de la terminal.
+El panel de `neco start` lista los proyectos registrados en el equipo. Desde ahí puedes cambiar de proyecto o usar **Buscar en el equipo** para descubrir otros. Ejecuta `neco start .` desde la carpeta que contiene el `necodemicon.yaml` de un proyecto para abrir su tablero directamente. Ambos comandos admiten `--port 4646` para elegir un puerto exacto y `--no-open` para usar la URL de la terminal.
 
 Issues, con ID abreviados (`12` = `CLAVE-12`) y valores por nombre o id:
 

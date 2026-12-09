@@ -6665,3 +6665,39 @@ body.is-dragging .sortable-props dt {
 .danger-text {
   color: var(--danger) !important;
 }
+
+.mobile-sections { display: none; }
+.brief { max-width: 62rem; overflow-wrap: anywhere; }
+.brief section, .brief article { margin-block: 1rem; }
+.brief article { padding-block: .75rem; border-bottom: 1px solid var(--border); }
+.brief label, .brief textarea { display: block; width: 100%; }
+.brief input[type=file] { display: block; max-width: 100%; }
+@media (max-width: 700px) {
+  .app, .app.collapsed { height: 100dvh; grid-template-columns: minmax(0, 1fr); }
+  .app > .sidebar { display: none; }
+  .mobile-sections { display: block; min-width: 0; max-width: 40vw; }
+  .topbar { gap: .35rem; padding-inline: .5rem; flex-wrap: wrap; height: auto; }
+  .topbar-right { gap: .25rem; }
+  .topbar .search-trigger { width: auto; min-width: 2.5rem; }
+  .topbar .search-trigger span, .topbar .search-trigger kbd { display: none; }
+  .main, .content, .view { min-width: 0; }
+  .view { padding: .8rem .7rem 2rem; }
+  .view-head, .view-actions, .filters, .bl-head, .iv-head { flex-wrap: wrap; gap: .5rem; }
+  .app.with-panel .side-panel { width: 100%; max-width: none; }
+  .modal { max-width: calc(100vw - 1rem); max-height: calc(100dvh - 1rem); }
+  .view input, .view textarea, .modal input, .modal textarea { max-width: 100%; }
+  .sprint-card, .settings-page, .iv-grid > *, .brief { min-width: 0; }
+  .btn, .icon-button, .mobile-sections { min-height: 2.5rem; }
+  .board { overflow-x: auto; }
+  .col { max-width: 85vw; }
+}
+
+@media (max-width: 700px) {
+  .hub { padding: 1rem; }
+  .hub-head, .hub-actions { flex-wrap: wrap; }
+  .hub-grid { grid-template-columns: minmax(0,1fr); }
+  .issue-view.page .iv-grid, .issue-view.panel .iv-grid { grid-template-columns: minmax(0,1fr); }
+  .brief input, .brief textarea { font-size: 1rem; }
+  .modal-foot { flex-wrap: wrap; }
+  .sprint-card footer { flex-wrap: wrap; }
+}

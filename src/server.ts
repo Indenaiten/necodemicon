@@ -35,7 +35,7 @@ const remember = (p: Project) => register(p.root, { opened: true, name: p.config
 /** A partir de cuántas issues la web deja de cargarlas todas y pide solo lo que muestra. */
 export const LARGE = Number(process.env.NECO_LARGE ?? 3000)
 
-export function createServer(o: { root?: string; assets?: string } = {}) {
+export function createServer(o: { root?: string; assets?: string; standalone?: boolean } = {}) {
   let project: Project | undefined = o.root && isProject(o.root) ? new Project(o.root).enableCommits() : undefined
   if (project) remember(project)
   /** Abre el índice del proyecto y lo pone al día en segundo plano (avisando del progreso). */
@@ -119,6 +119,10 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
       if (req.method !== 'GET' && req.method !== 'HEAD' && origin && !/^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(origin))
         fail(403, 'Origen no permitido.')
       const url = new URL(req.url ?? '/', 'http://localhost')
+      if (o.standalone && ['/launcher', '/projects', '/dashboard'].includes(url.pathname)) {
+        res.writeHead(302, { Location: '/board' }).end()
+        return
+      }
       const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent)
       /** Imagen guardada con nombre único: se puede cachear para siempre. */
       const sendImage = (file: string) => {
@@ -137,7 +141,7 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
         let size = 0
         for await (const ch of req) {
           size += (ch as Buffer).length
-          if (size > limit) fail(413, `La imagen supera ${Math.round(limit / 1048576)} MB.`)
+          if (size > limit) fail(413, `El archivo supera ${Math.round(limit / 1048576)} MB.`)
           chunks.push(ch as Buffer)
         }
         return Buffer.concat(chunks)
@@ -162,6 +166,8 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
       if (parts[0] === 'api') {
         const [, a, b, c, d] = parts
         const m = req.method
+        if (a === 'instance' && m === 'GET') return send(200, { current: project?.root ?? null, standalone: !!o.standalone })
+        if (o.standalone && ['launcher', 'hub', 'open', 'browse'].includes(a)) fail(404, 'Esta instancia sirve únicamente el Planner del proyecto.')
         // Eventos en vivo
         if (a === 'events') {
           res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' })
@@ -267,6 +273,22 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
         }
 
         const p = need()
+        if (a === 'brief' && b) {
+          if (!c && m === 'GET') return send(200, p.brief(b))
+          if ((!c && m === 'PUT') || (c === 'notes' && m === 'POST')) {
+            const input = await body()
+            return send(200, p.saveBrief(b, input.body, input.previous, c === 'notes'))
+          }
+          if (c === 'attachments' && d && m === 'PUT') {
+            p.briefAttachment(b, d, await raw(32 * 1024 * 1024))
+            return send(201, { ok: true })
+          }
+          if (c === 'attachments' && d && m === 'GET') {
+            const file = p.briefAttachment(b, d)
+            res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(path.basename(file)), 'X-Content-Type-Options': 'nosniff' })
+            return fs.createReadStream(file).pipe(res)
+          }
+        }
         if (a === 'project' && m === 'GET') {
           const count = p.index ? Math.max(p.index.count(), p.index.files) : undefined
           return send(200, {
@@ -595,6 +617,10 @@ export function createServer(o: { root?: string; assets?: string } = {}) {
           "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'",
       })
       if (req.method === 'HEAD') return res.end()
+      if (o.standalone && file === path.join(assets, 'index.html')) {
+        res.end(fs.readFileSync(file, 'utf8').replace('<html ', '<html data-standalone="true" '))
+        return
+      }
       fs.createReadStream(file).pipe(res)
     } catch (e) {
       const status = e instanceof Problem ? e.status : 500

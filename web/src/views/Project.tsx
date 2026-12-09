@@ -1,6 +1,8 @@
 // Páginas del día a día del proyecto: sprints, equipo, repositorios, plantillas y vistas.
 // La edición reutiliza los editores de Ajustes; aquí se ve el estado y se llega rápido al trabajo.
 import { useState } from 'react'
+import { Brief } from './Brief'
+import { Markdown } from '../ui'
 import { api } from '../api'
 import { useCounts, useIssues } from '../data'
 import { I } from '../icons'
@@ -59,6 +61,14 @@ function EditToggle({ open, onToggle, label }: { open: boolean; onToggle: () => 
 
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400e3)
 
+function SprintDiscussion({ id }: { id: string }) {
+  const [opened, setOpened] = useState(false)
+  return <details onToggle={event => { if (event.currentTarget.open) setOpened(true) }}>
+    <summary>Comentarios y acuerdos</summary>
+    {opened && <Brief scope={id} />}
+  </details>
+}
+
 export function SprintsPage({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
   const P = useProject()
   const { go } = useRouter()
@@ -114,6 +124,8 @@ export function SprintsPage({ onCreate }: { onCreate: (d: Partial<Issue>) => voi
           {s.state === 'closed' && s.closed ? ` · cerrado el ${fmtDate(s.closed.slice(0, 10))}` : ''}
         </p>
         {s.goal && <p className="sprint-goal">{s.goal}</p>}
+        {s.body && <Markdown text={s.body} />}
+        <SprintDiscussion id={s.id} />
         <div className="sprint-stats">
           {t.count ? <Progress done={d.count} total={t.count} /> : <span className="muted small">Sin issues todavía</span>}
           {t.points > 0 && (

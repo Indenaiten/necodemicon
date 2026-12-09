@@ -11,19 +11,24 @@ import { Project, readFrontmatter } from '../dist/store.js'
 const chrome = ['/usr/bin/google-chrome', '/usr/bin/chromium', 'C:/Program Files/Google/Chrome/Application/chrome.exe'].find((c) => fs.existsSync(c))
 const assets = fileURLToPath(new URL('../dist/web/', import.meta.url))
 
+async function closeFixture(browser, server, dir) {
+  await browser.close()
+  server.closeAllConnections()
+  await new Promise(resolve => server.close(resolve))
+  fs.rmSync(dir, { recursive: true, force: true })
+}
+
 test('flujo completo en el navegador', { skip: !chrome && 'Sin Chrome' }, async (t) => {
   const { chromium } = await import('playwright-core')
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'neco-e2e-'))
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   process.env.NECO_HOME = path.join(dir, 'home')
   process.env.NECO_USER = 'angel'
   const root = createDemo(path.join(dir, 'ludocon'))
   const server = createServer({ root, assets })
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
-  t.after(() => server.close())
   const base = 'http://127.0.0.1:' + server.address().port
   const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] })
-  t.after(() => browser.close())
+  t.after(() => closeFixture(browser, server, dir))
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -159,7 +164,6 @@ test('páginas del proyecto, subida en el editor y Git sin remoto', { skip: !chr
   const { chromium } = await import('playwright-core')
   const { execFileSync } = await import('node:child_process')
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'neco-e2e2-'))
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   process.env.NECO_HOME = path.join(dir, 'home')
   process.env.NECO_USER = 'angel'
   const root = createDemo(path.join(dir, 'ludocon'))
@@ -169,10 +173,9 @@ test('páginas del proyecto, subida en el editor y Git sin remoto', { skip: !chr
   sh('-c', 'user.name=a', '-c', 'user.email=a@a', 'commit', '-qm', 'base')
   const server = createServer({ root, assets })
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
-  t.after(() => server.close())
   const base = 'http://127.0.0.1:' + server.address().port
   const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] })
-  t.after(() => browser.close())
+  t.after(() => closeFixture(browser, server, dir))
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -308,7 +311,6 @@ test('páginas del proyecto, subida en el editor y Git sin remoto', { skip: !chr
 test('buscador: tickets, comentarios y personas en pestañas', { skip: !chrome && 'Sin Chrome' }, async (t) => {
   const { chromium } = await import('playwright-core')
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'neco-e2e-s-'))
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   process.env.NECO_HOME = path.join(dir, 'home')
   process.env.NECO_USER = 'angel'
   const root = createDemo(path.join(dir, 'ludocon'))
@@ -317,10 +319,9 @@ test('buscador: tickets, comentarios y personas en pestañas', { skip: !chrome &
   p.addComment('LUDO-5', 'Creo que el zorropato también falla en Safari.')
   const server = createServer({ root, assets })
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
-  t.after(() => server.close())
   const base = 'http://127.0.0.1:' + server.address().port
   const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] })
-  t.after(() => browser.close())
+  t.after(() => closeFixture(browser, server, dir))
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -358,16 +359,14 @@ test('buscador: tickets, comentarios y personas en pestañas', { skip: !chrome &
 test('propiedades de la issue reordenables arrastrando', { skip: !chrome && 'Sin Chrome' }, async (t) => {
   const { chromium } = await import('playwright-core')
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'neco-e2e-p-'))
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   process.env.NECO_HOME = path.join(dir, 'home')
   process.env.NECO_USER = 'angel'
   const root = createDemo(path.join(dir, 'ludocon'))
   const server = createServer({ root, assets })
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
-  t.after(() => server.close())
   const base = 'http://127.0.0.1:' + server.address().port
   const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] })
-  t.after(() => browser.close())
+  t.after(() => closeFixture(browser, server, dir))
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))

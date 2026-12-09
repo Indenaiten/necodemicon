@@ -39,6 +39,10 @@ test('el servidor MCP gestiona issues y firma como el agente', async () => {
     assert.equal(init.result.serverInfo.name, 'necodemicon')
     const list = await call('tools/list', {})
     assert.ok(list.result.tools.some((t) => t.name === 'create_issue'))
+    const note = await tool('add_brief_note', { body: 'Acuerdo de alcance' })
+    assert.equal(note.data.author, 'ia-codex')
+    const brief = await tool('read_brief', {})
+    assert.equal(brief.data.notes[0].body.trim(), 'Acuerdo de alcance')
     const created = await tool('create_issue', { title: 'Hecho por la IA', type: 'bug', status: 'en curso' })
     assert.equal(created.error, false)
     assert.equal(created.data.id, 'MC-1')
@@ -73,7 +77,9 @@ test('el servidor MCP gestiona issues y firma como el agente', async () => {
     const hist = fs.readFileSync(path.join(dir, 'p', 'issues', 'MC-1', 'history.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
     assert.ok(hist.every((e) => e.by === 'ia-codex' && e.agent === 'Codex' && e.for === 'ana'))
   } finally {
+    const closed = new Promise(resolve => p.once('close', resolve))
     p.stdin.end()
+    await closed
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })

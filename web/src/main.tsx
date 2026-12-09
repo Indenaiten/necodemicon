@@ -11,6 +11,7 @@ import { IssueView } from './issue'
 import { ProjectProvider, relTime, Router, Toasts, useLocalStorage, useLookups, useParam, useProject, useRouter, useToast } from './state'
 import { Avatar, Kbd, Modal, Popover, Progress, ToastRegion, TypeIcon } from './ui'
 import { Activity } from './views/Activity'
+import { Brief } from './views/Brief'
 import { Files } from './views/Files'
 import { Backlog } from './views/Backlog'
 import { Board } from './views/Board'
@@ -30,7 +31,9 @@ restoreAppearance()
 
 const assetUrl = (f: string) => '/api/assets/' + encodeURIComponent(f)
 
+const standalone = document.documentElement.dataset.standalone === 'true'
 const NAV = [
+  ['/brief', 'Ficha del proyecto', I.folderOpen, 'd'],
   ['/board', 'Tablero', I.board, 'b'],
   ['/backlog', 'Backlog', I.backlog, 'l'],
   ['/issues', 'Issues', I.list, 'i'],
@@ -150,7 +153,9 @@ function Shell() {
       case '/files':
         return <Files />
       case '/projects':
-        return <Launcher embedded />
+        if (!standalone) return <Launcher embedded />
+      case '/brief':
+        return <div className="view"><h1>Ficha del proyecto</h1><Brief scope="project" /></div>
       case '/changelog':
         return <Changelog />
       case '/sprints':
@@ -166,8 +171,8 @@ function Shell() {
           type="button"
           className={'project-switch' + (look.cover && look.cover !== 'none' ? ' with-cover' + coverClass(look.cover) : '')}
           style={coverStyle(look.cover, assetUrl)}
-          onClick={() => go('/projects')}
-          title="Todos los proyectos"
+          onClick={() => go(standalone ? '/brief' : '/projects')}
+          title={standalone ? 'Ficha del proyecto' : 'Todos los proyectos'}
         >
           <ProjectIcon a={look} name={P.config.name} code={P.config.key} asset={assetUrl} />
           {!collapsed && (
@@ -261,7 +266,13 @@ function Shell() {
       </aside>
       <div className="main">
         <header className="topbar">
-          <button type="button" className="search-trigger" onClick={() => setPalette(true)}>
+          <select className="mobile-sections" aria-label="Ir a sección" value={path} onChange={e => go(e.target.value)}>
+            {!NAV.some(([href]) => href === path) && !['/settings','/profile','/changelog','/projects'].includes(path) && <option value={path}>Vista actual</option>}
+            {NAV.map(([href,label]) => <option key={href} value={href}>{label}</option>)}
+            <option value="/settings">Ajustes</option><option value="/profile">Perfil</option><option value="/changelog">Novedades</option>
+            {!standalone && <option value="/projects">Proyectos</option>}
+          </select>
+          <button type="button" className="search-trigger" aria-label="Buscar tickets, comentarios y personas" onClick={() => setPalette(true)}>
             <I.search size={16} />
             <span>Buscar tickets, comentarios, personas…</span>
             <Kbd>Ctrl K</Kbd>
@@ -648,7 +659,7 @@ function Palette({ onClose, onCreate, toggleTheme }: { onClose: () => void; onCr
       { label: 'Ir a Ajustes', hint: 'G S', icon: <I.settings size={16} />, run: () => go('/settings') },
       { label: 'Mi perfil', hint: '', icon: <I.user size={16} />, run: () => go('/profile') },
       { label: 'Novedades de Necodemicon (changelog)', hint: '', icon: <I.history size={16} />, run: () => go('/changelog') },
-      { label: 'Cambiar de proyecto', hint: '', icon: <I.folderOpen size={16} />, run: () => go('/projects') },
+      ...(!standalone ? [{ label: 'Cambiar de proyecto', hint: '', icon: <I.folderOpen size={16} />, run: () => go('/projects') }] : []),
       { label: 'Cambiar tema claro/oscuro', hint: '', icon: <I.moon size={16} />, run: toggleTheme },
       ...P.config.views.map((v) => ({ label: 'Vista: ' + v.name, hint: v.query, icon: <I.eye size={16} />, run: () => go('/issues?q=' + encodeURIComponent(v.query)) })),
     ],
@@ -921,7 +932,8 @@ function App() {
   const { route } = useRouter()
   const [missing, setMissing] = useState(false)
   const onMissing = useCallback(() => setMissing(true), [])
-  if (missing || route.path === '/launcher')
+  if (standalone && missing) return <p>No se pudo abrir el proyecto.</p>
+  if (!standalone && (missing || route.path === '/launcher'))
     return (
       <>
         <Launcher />

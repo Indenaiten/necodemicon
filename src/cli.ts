@@ -217,13 +217,14 @@ function browse(url: string) {
 }
 /** ¿Qué proyecto sirve un Necodemicon ya abierto en ese puerto? (undefined si no hay ninguno) */
 function running(port: number) {
-  return new Promise<{ current: string | null } | undefined>((resolve) => {
-    const req = http.get({ host: '127.0.0.1', port, path: '/api/launcher', timeout: 800 }, (res) => {
+  return new Promise<{ current: string | null; standalone?: boolean } | undefined>((resolve) => {
+    const req = http.get({ host: '127.0.0.1', port, path: '/api/instance', timeout: 800 }, (res) => {
       let t = ''
       res.on('data', (d) => (t += d))
       res.on('end', () => {
         try {
-          resolve(JSON.parse(t))
+          const value = JSON.parse(t)
+          resolve(res.statusCode === 200 && typeof value?.standalone === 'boolean' ? value : undefined)
         } catch {
           resolve(undefined)
         }
@@ -234,12 +235,16 @@ function running(port: number) {
   })
 }
 /** Abre el dashboard. Si ya hay uno abierto con este proyecto, reutiliza esa pestaña; si el puerto está ocupado, busca otro. */
-async function serve(root: string | undefined, page = '') {
-  const first = Number(flag('port') ?? process.env.PORT ?? 4646)
+async function serve(root: string | undefined, page = '', standalone = false) {
+  const requested = flag('port')
+  const first = Number(requested ?? process.env.PORT ?? 4646)
+  if (!Number.isInteger(first) || first < 1 || first > 65535) die('Indica un puerto entre 1 y 65535.')
+  const last = requested === undefined ? Math.min(first + 19, 65535) : first
   const show = (port: number) => flags.open !== false && !flags['no-open'] && browse(`http://127.0.0.1:${port}/${page}`)
-  for (let port = first; port < first + 20; port++) {
+  for (let port = first; port <= last; port++) {
     const other = await running(port)
     if (other) {
+      if (Boolean(other.standalone) !== standalone) continue
       if (!root && page === 'launcher') {
         console.log(`Abriendo el panel de proyectos en ${c.cyan(`http://127.0.0.1:${port}/launcher`)} (Necodemicon ya estaba abierto)`)
         show(port)
@@ -252,7 +257,7 @@ async function serve(root: string | undefined, page = '') {
       }
       continue
     }
-    const server = createServer({ root })
+    const server = createServer({ root, standalone })
     const ok = await new Promise<boolean>((resolve) => {
       server.once('error', (e: NodeJS.ErrnoException) => (e.code === 'EADDRINUSE' ? resolve(false) : die(e.message)))
       server.listen(port, '127.0.0.1', () => resolve(true))
@@ -264,7 +269,7 @@ async function serve(root: string | undefined, page = '') {
     show(port)
     return
   }
-  die(`No hay ningún puerto libre entre ${first} y ${first + 19}.`)
+  die(first === last ? `El puerto ${first} está ocupado.` : `No hay ningún puerto libre entre ${first} y ${last}.`)
 }
 
 // ───────────── Comandos ─────────────
@@ -597,7 +602,7 @@ const commands: Record<string, Cmd> = {
       if (args[0] === '.') {
         const root = process.cwd()
         if (!isProject(root)) die('La carpeta actual no es un proyecto de Necodemicon. Créalo con: neco summon .')
-        return serve(root)
+        return serve(root, 'board', true)
       }
       const p = project()
       const id = issueId(args[0])

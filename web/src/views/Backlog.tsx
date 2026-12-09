@@ -387,13 +387,14 @@ export function SprintForm({ sprint, start, onClose }: { sprint?: Sprint; start?
   const [f, setF] = useState({
     name: sprint?.name ?? nextSprintName(P.config, P.sprints),
     goal: sprint?.goal ?? '',
+    body: sprint?.body ?? '',
     start: sprint?.start ?? (start ? todayStr : ''),
     end: sprint?.end ?? (start ? plus(todayStr, 13) : ''),
   })
   const [weeks, setWeeks] = useState(2)
   const submit = async () => {
     const ok = start
-      ? (await P.run(() => api('sprints/' + sprint!.id, 'PATCH', { name: f.name, goal: f.goal }))) &&
+      ? (await P.run(() => api('sprints/' + sprint!.id, 'PATCH', { name: f.name, goal: f.goal, body: f.body }))) &&
         (await P.run(() => api('sprints/' + sprint!.id + '/start', 'POST', f), 'Sprint iniciado.'))
       : sprint
         ? await P.run(() => api('sprints/' + sprint.id, 'PATCH', f), 'Sprint actualizado.')
@@ -449,6 +450,10 @@ export function SprintForm({ sprint, start, onClose }: { sprint?: Sprint; start?
         <label>
           Fin
           <input type="date" value={f.end} onChange={(e) => (setF({ ...f, end: e.target.value }), setWeeks(0))} />
+        </label>
+        <label className="span2">
+          Descripción detallada (Markdown)
+          <textarea rows={6} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} />
         </label>
         <label className="span2">
           Objetivo del sprint

@@ -92,6 +92,23 @@ export async function serveMcp(o: { dir?: string; version: string; agent?: strin
 
   const tools: Tool[] = [
     {
+      name: 'read_brief',
+      description: 'Lee la descripción, los enlaces, los acuerdos y los nombres de adjuntos del proyecto o del sprint.',
+      inputSchema: { type: 'object', properties: { sprint: S('Identificador del sprint, opcional') } },
+      run: a => {
+        const scope = a.sprint ? String(a.sprint) : 'project'
+        const p = P()
+        const brief = p.brief(scope)
+        return { ...brief, body: scope === 'project' ? brief.body : p.sprint(scope).body }
+      },
+    },
+    {
+      name: 'add_brief_note',
+      description: 'Registra una propuesta o un acuerdo en el proyecto o sprint con su autor y fecha.',
+      inputSchema: { type: 'object', properties: { sprint: S('Identificador del sprint, opcional'), body: S('Texto Markdown') }, required: ['body'] },
+      run: a => P().saveBrief(a.sprint ? String(a.sprint) : 'project', String(a.body ?? ''), '', true).notes.at(-1),
+    },
+    {
       name: 'project_overview',
       description:
         'Resumen del proyecto: estados, tipos, prioridades, personas, etiquetas, sprints, recuento de issues y el trabajo abierto de la persona. Llámalo primero para conocer los valores válidos.',
