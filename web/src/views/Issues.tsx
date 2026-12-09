@@ -319,7 +319,7 @@ export function Issues() {
           )}
         </Empty>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap" role="region" aria-label="Tabla de issues" tabIndex={0}>
           <table className="issue-table">
             <thead>
               <tr>

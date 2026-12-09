@@ -64,7 +64,7 @@ export function ChartCard({
         )}
       </header>
       {showTable && table ? (
-        <div className="table-wrap small-table">
+        <div className="table-wrap small-table" role="region" aria-label={title} tabIndex={0}>
           <table>
             <thead>
               <tr>
@@ -130,6 +130,12 @@ export function LineChart({
     })
     return d
   }
+  const inspect = (clientX: number) => {
+    if (!n || !ref.current) return
+    const bounds = ref.current.getBoundingClientRect()
+    const px = ((clientX - bounds.left) / bounds.width) * W
+    setHover(Math.max(0, Math.min(n - 1, Math.round(((px - m.l) / iw) * (n - 1)))))
+  }
   const every = Math.ceil(n / 8)
   return (
     <div className="chart">
@@ -139,12 +145,9 @@ export function LineChart({
         viewBox={`0 0 ${W} ${H}`}
         role="img"
         aria-labelledby={id}
-        onMouseMove={(e) => {
-          const r = ref.current!.getBoundingClientRect()
-          const px = ((e.clientX - r.left) / r.width) * W
-          setHover(Math.max(0, Math.min(n - 1, Math.round(((px - m.l) / iw) * (n - 1)))))
-        }}
-        onMouseLeave={() => setHover(null)}
+        onPointerMove={e => inspect(e.clientX)}
+        onPointerDown={e => inspect(e.clientX)}
+        onPointerLeave={e => { if (e.pointerType === 'mouse') setHover(null) }}
       >
         <title id={id}>{series.map((s) => s.name).join(', ')}</title>
         {ticksFor(max).map((t) => (
@@ -235,7 +238,7 @@ export function BarChart({ labels, series, height = 220 }: { labels: string[]; s
   return (
     <div className="chart">
       <Legend series={series} />
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={series.map((s) => s.name).join(', ')} onMouseLeave={() => setHover(null)}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={series.map((s) => s.name).join(', ')} onPointerLeave={e => { if (e.pointerType === 'mouse') setHover(null) }}>
         {ticksFor(max).map((t) => (
           <g key={t}>
             <line className="chart-gridline" x1={m.l} x2={W - m.r} y1={Y(t)} y2={Y(t)} />
@@ -248,7 +251,7 @@ export function BarChart({ labels, series, height = 220 }: { labels: string[]; s
           const cx = m.l + band * i + band / 2
           const x0 = cx - (bw * series.length + 2 * (series.length - 1)) / 2
           return (
-            <g key={i} onMouseEnter={() => setHover(i)}>
+            <g key={i} onPointerEnter={() => setHover(i)} onPointerDown={() => setHover(i)}>
               <rect x={m.l + band * i} y={m.t} width={band} height={ih} fill={hover === i ? 'var(--hover)' : 'transparent'} />
               {series.map((s, k) => {
                 const v = s.values[i] ?? 0

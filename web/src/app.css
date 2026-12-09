@@ -6701,3 +6701,63 @@ body.is-dragging .sortable-props dt {
   .modal-foot { flex-wrap: wrap; }
   .sprint-card footer { flex-wrap: wrap; }
 }
+
+.project-heading { margin-block: .5rem 1.5rem; border-inline-start: 4px solid var(--accent); padding-inline-start: 1rem; }
+.project-heading h1, .project-heading p { margin: 0; }
+.project-heading p { margin-top: .35rem; color: var(--text-2); overflow-wrap: anywhere; }
+.project-brief { display: grid; max-width: 76rem; gap: 1rem; align-items: start; }
+.project-brief > section, .project-brief > .brief-discussion {
+  min-width: 0;
+  margin: 0;
+  padding: clamp(1rem, 2vw, 1.75rem);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.project-brief h2:first-child, .project-brief h3:first-child { margin-top: 0; }
+.project-brief article { border-inline-start: 2px solid var(--accent); padding-inline-start: .8rem; }
+.project-brief time { color: var(--text-2); }
+.project-brief textarea { margin-block: .4rem .65rem; }
+.project-attachments ul { padding-inline-start: 1.25rem; }
+.project-attachments input { margin-top: .6rem; }
+@media (min-width: 960px) {
+  .project-brief { grid-template-columns: minmax(0, 2fr) minmax(14rem, 1fr); }
+  .project-brief > .brief-discussion, .project-brief > [role=alert] { grid-column: 1 / -1; }
+}
+
+.project-heading { display: flex; align-items: center; gap: 1rem; padding-block: .75rem; background: linear-gradient(90deg, var(--accent-soft), transparent); }
+.project-description-head, .brief-note-head { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
+.project-description-head { justify-content: space-between; padding-bottom: .85rem; margin-bottom: 1rem; border-bottom: 1px solid var(--border); }
+.project-description-head h2, .sprint-description h3 { margin: 0; }
+.brief-note-head time { margin-inline-start: auto; font-size: .85em; }
+.brief-discussion > .btn, .sprint-description h3 { margin-block: .65rem; }
+.sprint-description, .brief-discussion { min-width: 0; }
+
+.table-wrap { max-inline-size: 100%; min-inline-size: 0; }
+@media (max-width: 700px) {
+  .bl-row { flex-wrap: wrap; height: auto; gap: .35rem .5rem; padding-block: .6rem; }
+  .bl-row-title { flex: 1 1 100%; order: 1; white-space: normal; overflow-wrap: anywhere; }
+  .bl-head, .view-actions, .chart-card header { min-width: 0; flex-wrap: wrap; }
+  .chart-card header button { flex-shrink: 0; }
+  .chart-tip { position: static; transform: none; white-space: normal; overflow-wrap: anywhere; margin-block-start: .5rem; }
+  .markdown, .ed-content .tableWrapper, .query-help { max-width: 100%; overflow-x: auto; }
+  .markdown li, .ed-content li { overflow-wrap: anywhere; }
+  .issue-table td.col-title, .small-table td { white-space: normal; overflow-wrap: anywhere; }
+  .small-table td { min-width: 5rem; }
+  .md-tools, .md-toolbar { flex-wrap: wrap; }
+}
+@media (max-width: 420px) {
+  .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .form-grid .span2 { grid-column: 1 / -1; }
+  .chart-card { padding: .75rem; }
+}
+
+@media (max-width: 700px) {
+  .charts-grid { grid-template-columns: minmax(0, 1fr); }
+  .chart-select { position: static; max-width: 100%; margin-bottom: .5rem; }
+}
+
+@media (max-width: 700px) {
+  .files-bar .seg, .profile-work .tabs { flex-wrap: wrap; max-width: 100%; }
+  .profile-grid, .profile-work { min-width: 0; }
+}

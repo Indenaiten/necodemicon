@@ -237,7 +237,7 @@ function running(port: number) {
 /** Abre el dashboard. Si ya hay uno abierto con este proyecto, reutiliza esa pestaña; si el puerto está ocupado, busca otro. */
 async function serve(root: string | undefined, page = '', standalone = false) {
   const requested = flag('port')
-  const first = Number(requested ?? process.env.PORT ?? 4646)
+  const first = Number(requested ?? process.env.PORT ?? (standalone ? 4647 : 4646))
   if (!Number.isInteger(first) || first < 1 || first > 65535) die('Indica un puerto entre 1 y 65535.')
   const last = requested === undefined ? Math.min(first + 19, 65535) : first
   const show = (port: number) => flags.open !== false && !flags['no-open'] && browse(`http://127.0.0.1:${port}/${page}`)
@@ -343,7 +343,7 @@ function summon(target: string) {
   }
   const ign = path.join(root, '.gitignore')
   if (!fs.existsSync(ign)) fs.writeFileSync(ign, 'node_modules/\n.DS_Store\n')
-  if (!fs.existsSync(path.join(root, '.git')) && spawnSync('git', ['init', '-q'], { cwd: root }).status === 0) {
+  if (!fs.existsSync(path.join(root, '.git')) && spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: root }).status === 0) {
     console.log(c.dim('Repositorio Git iniciado.'))
     // Repositorio recién creado: todo lo que hay es el esqueleto del proyecto, y se guarda como primer commit.
     const env = { ...process.env, GIT_AUTHOR_NAME: process.env.GIT_AUTHOR_NAME ?? 'Necodemicon', GIT_AUTHOR_EMAIL: process.env.GIT_AUTHOR_EMAIL ?? 'neco@localhost', GIT_COMMITTER_NAME: process.env.GIT_COMMITTER_NAME ?? 'Necodemicon', GIT_COMMITTER_EMAIL: process.env.GIT_COMMITTER_EMAIL ?? 'neco@localhost' }
@@ -596,7 +596,7 @@ const commands: Record<string, Cmd> = {
   start: {
     group: 'Flujo',
     usage: 'neco start [.|ID] [--port 4646] [--no-open]',
-    help: 'Abre el panel de proyectos. Con «.» abre el tablero de la carpeta actual. Con un ID inicia esa issue.',
+    help: 'Abre el panel de proyectos. Puerto predeterminado 4646. Con «.» abre el tablero de la carpeta actual en el 4647. Con un ID inicia esa issue.',
     run: () => {
       if (!args[0]) return serve(undefined, 'launcher')
       if (args[0] === '.') {

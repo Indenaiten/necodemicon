@@ -33,7 +33,7 @@ const assetUrl = (f: string) => '/api/assets/' + encodeURIComponent(f)
 
 const standalone = document.documentElement.dataset.standalone === 'true'
 const NAV = [
-  ['/brief', 'Ficha del proyecto', I.folderOpen, 'd'],
+  ['/brief', 'Proyecto', I.folderOpen, 'd'],
   ['/board', 'Tablero', I.board, 'b'],
   ['/backlog', 'Backlog', I.backlog, 'l'],
   ['/issues', 'Issues', I.list, 'i'],
@@ -155,7 +155,7 @@ function Shell() {
       case '/projects':
         if (!standalone) return <Launcher embedded />
       case '/brief':
-        return <div className="view"><h1>Ficha del proyecto</h1><Brief scope="project" /></div>
+        return <div className="view project-page"><header className="project-heading"><ProjectIcon a={look} name={P.config.name} code={P.config.key} asset={assetUrl} /><div><h1>Proyecto</h1><p>{P.config.name}</p></div></header><Brief scope="project" /></div>
       case '/changelog':
         return <Changelog />
       case '/sprints':
@@ -172,7 +172,7 @@ function Shell() {
           className={'project-switch' + (look.cover && look.cover !== 'none' ? ' with-cover' + coverClass(look.cover) : '')}
           style={coverStyle(look.cover, assetUrl)}
           onClick={() => go(standalone ? '/brief' : '/projects')}
-          title={standalone ? 'Ficha del proyecto' : 'Todos los proyectos'}
+          title={standalone ? 'Proyecto' : 'Todos los proyectos'}
         >
           <ProjectIcon a={look} name={P.config.name} code={P.config.key} asset={assetUrl} />
           {!collapsed && (

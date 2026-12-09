@@ -8,7 +8,7 @@ import { FilterBar, useFilter } from '../filters'
 import { I } from '../icons'
 import { hasTerm, toggleTerm } from '../query'
 import { fmtDate, useLocalStorage, useLookups, useParam, useProject } from '../state'
-import { Avatar, LabelChip, Menu, Modal, PriorityIcon, Progress, StatusPill, TypeIcon, useConfirm } from '../ui'
+import { Avatar, LabelChip, MarkdownEditor, Menu, Modal, PriorityIcon, Progress, StatusPill, TypeIcon, useConfirm } from '../ui'
 import { CompleteSprint } from './Board'
 import type { Issue, Sprint } from '../../../src/types'
 
@@ -404,7 +404,7 @@ export function SprintForm({ sprint, start, onClose }: { sprint?: Sprint; start?
   return (
     <Modal
       title={start ? 'Iniciar ' + sprint!.name : sprint ? 'Editar sprint' : 'Crear sprint'}
-      width={520}
+      width={800}
       onClose={onClose}
       footer={
         <>
@@ -417,7 +417,7 @@ export function SprintForm({ sprint, start, onClose }: { sprint?: Sprint; start?
         </>
       }
     >
-      <div className="form-grid" onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT' && void submit()}>
+      <div className="form-grid" onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLElement).matches('input:not(.span2 input)') && void submit()}>
         <label>
           Nombre
           <input autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
@@ -451,10 +451,10 @@ export function SprintForm({ sprint, start, onClose }: { sprint?: Sprint; start?
           Fin
           <input type="date" value={f.end} onChange={(e) => (setF({ ...f, end: e.target.value }), setWeeks(0))} />
         </label>
-        <label className="span2">
-          Descripción detallada (Markdown)
-          <textarea rows={6} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} />
-        </label>
+        <section className="span2 sprint-description" aria-label="Descripción detallada">
+          <h3>Descripción detallada</h3>
+          <MarkdownEditor value={f.body} onChange={body => setF(current => ({ ...current, body }))} placeholder="Documenta el alcance, los entregables y los criterios de aceptación…" />
+        </section>
         <label className="span2">
           Objetivo del sprint
           <textarea rows={3} value={f.goal} onChange={(e) => setF({ ...f, goal: e.target.value })} placeholder="¿Qué queremos conseguir en este sprint?" />

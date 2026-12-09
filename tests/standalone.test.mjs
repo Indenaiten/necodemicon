@@ -37,17 +37,68 @@ test('planner independiente, ficha persistente y navegación móvil', async t =>
   assert.equal(saved.body, 'Documentación oficial')
 
   const chrome = ['/usr/bin/google-chrome', '/usr/bin/chromium', 'C:/Program Files/Google/Chrome/Application/chrome.exe'].find(fs.existsSync)
-  await t.test('navegar a la ficha con 360 píxeles', { skip: !chrome }, async () => {
+  await t.test('edición, tablas y gráficos táctiles en pantallas pequeñas', { skip: !chrome }, async () => {
     const { chromium } = await import('playwright-core')
     const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] })
     try {
-      const page = await browser.newPage({ viewport: { width: 360, height: 740 } })
+      const page = await browser.newPage({ hasTouch: true, viewport: { width: 360, height: 740 } })
       await page.goto(base + '/board')
       const sections = page.getByLabel('Ir a sección')
       await sections.selectOption('/brief', { timeout: 10000 })
       await page.getByText('Alcance acordado').waitFor()
       assert.equal(await sections.locator('option[value="/projects"]').count(), 0)
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 360))
+      await page.getByRole('button', { name: 'Editar descripción' }).click()
+      const description = page.locator('.project-brief > section').first()
+      await description.getByRole('button', { name: 'Markdown', exact: true }).click()
+      await description.locator('textarea').fill('## Objetivo del proyecto')
+      await description.getByRole('button', { name: 'Guardar descripción' }).click()
+      await description.getByRole('heading', { name: 'Objetivo del proyecto' }).waitFor()
+      await page.reload()
+      await page.getByRole('heading', { name: 'Objetivo del proyecto' }).waitFor()
+
+      await sections.selectOption('/sprints')
+      await page.getByRole('button', { name: 'Nuevo sprint' }).click()
+      const dialog = page.getByRole('dialog')
+      await dialog.locator('.sprint-description textarea').fill('## Entregables del sprint')
+      await dialog.getByRole('button', { name: 'Vista previa' }).click()
+      await dialog.getByRole('heading', { name: 'Entregables del sprint' }).waitFor()
+      await dialog.getByRole('button', { name: 'Guardar', exact: true }).click()
+      await page.locator('.sprint-card').getByRole('heading', { name: 'Entregables del sprint' }).waitFor()
+      await page.reload()
+      await page.getByRole('heading', { name: 'Entregables del sprint' }).waitFor()
+      const overflows = []
+      for (const width of [320, 360, 390]) {
+        await page.setViewportSize({ width, height: 700 })
+        for (const path of ['/issues', '/backlog', '/reports', '/brief', '/sprints', '/files', '/activity', '/profile', '/settings', '/changelog', '/roadmap', '/board']) {
+          await sections.selectOption(path)
+          const view = page.locator('.view').first()
+          await view.waitFor()
+          if (path === '/issues') {
+            const table = page.getByRole('region', { name: 'Tabla de issues' })
+            await table.waitFor()
+            assert.ok(await table.evaluate(el => { el.scrollLeft = el.scrollWidth; return el.scrollLeft > 0 }))
+          }
+          if (path === '/reports') {
+            const chart = page.locator('.chart svg[role="img"]').first()
+            await chart.tap({ position: { x: 30, y: 30 } })
+            const tip = page.locator('.chart-tip').first()
+            await tip.waitFor()
+            const box = await tip.boundingBox()
+            assert.ok(box.x >= 0 && box.x + box.width <= width + 1, 'Ayuda del gráfico a ' + width)
+            const tableToggle = page.getByRole('button', { name: 'Ver tabla' }).first()
+            await tableToggle.click()
+            await page.locator('.small-table table').first().waitFor()
+          }
+          if (path === '/board') continue // El tablero permite recorrer las columnas horizontalmente.
+          const dimensions = await view.evaluate(el => [el.scrollWidth, el.clientWidth])
+          if (dimensions[0] > dimensions[1] + 1) {
+            const elements = await view.evaluate(el => [...el.querySelectorAll('*')].filter(n => n.getBoundingClientRect().right > el.clientWidth + 1).slice(0, 6).map(n => n.className))
+            overflows.push({path, width, dimensions, elements})
+          }
+        }
+      }
+      assert.deepEqual(overflows, [])
     } finally { await browser.close() }
   })
 })
