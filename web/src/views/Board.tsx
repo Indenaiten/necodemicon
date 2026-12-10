@@ -1,3 +1,5 @@
+import { BoardSelector } from '../boards'
+import { boardKey } from '../../../src/boards'
 import { useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import { Card, rankBetween, useBlocked } from '../card'
@@ -14,6 +16,8 @@ type Lane = { key: string; title: React.ReactNode; field?: 'assignee' | 'parent'
 export function Board({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
   const P = useProject()
   const { config, sprints, patch, byId } = P
+  const [requested, selectBoard] = useParam('board')
+  const key = config.boards?.some(b => b.key === requested) ? requested : config.key
   const L = useLookups()
   const { q, setQ, test } = useFilter()
   const [selected, setSelected] = useParam('selected')
@@ -25,15 +29,15 @@ export function Board({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
   const blocked = useBlocked()
   const useSprint = mode === 'sprint' && !!active
   // Proyecto grande: el servidor da solo lo que se ve en el tablero (con el filtro aplicado).
-  const scope = useIssues(`${useSprint ? 'sprint:' + active!.id : 'is:open'} -is:epic ${P.large ? q : ''}`.trim(), { pageSize: 2000, enabled: P.large })
-  const recent = useIssues(`is:done updated:>-14d -is:epic ${P.large ? q : ''}`.trim(), { pageSize: 300, sort: 'updated', enabled: P.large && !useSprint })
+  const scope = useIssues(`board:${key} ${useSprint ? 'sprint:' + active!.id : 'is:open'} -is:epic ${P.large ? q : ''}`.trim(), { pageSize: 2000, enabled: P.large })
+  const recent = useIssues(`board:${key} is:done updated:>-14d -is:epic ${P.large ? q : ''}`.trim(), { pageSize: 300, sort: 'updated', enabled: P.large && !useSprint })
   const issues = useMemo(() => (P.large ? [...scope.items, ...recent.items] : P.issues), [P.large, P.issues, scope.items, recent.items])
   const visible = useMemo(() => {
     const since = new Date(Date.now() - 14 * 86400e3).toISOString()
     return issues.filter(
-      (i) => !L.isEpic(i) && (useSprint ? i.sprint === active!.id : L.category(i.status) !== 'done' || (i.resolved ?? i.updated) > since) && test(i),
+      (i) => boardKey(config, i.id) === key && !L.isEpic(i) && (useSprint ? i.sprint === active!.id : L.category(i.status) !== 'done' || (i.resolved ?? i.updated) > since) && test(i),
     )
-  }, [issues, useSprint, active, test, L])
+  }, [issues, useSprint, active, test, L, config, key])
 
   const lanes: Lane[] = useMemo(() => {
     if (lanesBy === 'none') return [{ key: 'all', title: null, issues: visible }]
@@ -188,6 +192,7 @@ export function Board({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
   )
   return (
     <div className="view board-view">
+      <BoardSelector selected={key} select={selectBoard} />
       {header}
       <FilterBar q={q} setQ={setQ} count={visible.length} />
       {!visible.length && !q && useSprint ? (
@@ -282,7 +287,7 @@ export function Board({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
                                 type="button"
                                 className="col-add"
                                 onClick={() =>
-                                  onCreate({
+                                  onCreate({ board: key,
                                     status: s.id,
                                     sprint: useSprint ? active!.id : undefined,
                                     ...(lane.field && lane.value ? { [lane.field]: lane.value } : {}),

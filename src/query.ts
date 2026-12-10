@@ -1,3 +1,4 @@
+import { boardKey } from './boards.js'
 import type { Config, FieldDef, Issue, Sprint } from './types.js'
 import { fieldMatches, fieldsSearchText } from './fields.js'
 
@@ -93,6 +94,8 @@ export function matcher(q: string, ctx: Ctx) {
           norm(fieldsSearchText(config, i.fields ?? {})).includes(n)
         )
       }
+      case 'board':
+        return boardKey(config, i.id) === v.toUpperCase()
       case 'status':
       case 'estado':
         return multi(v).some((x) => i.status === byName(config.statuses, x) || cat(i.status) === x)

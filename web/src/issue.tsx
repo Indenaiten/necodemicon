@@ -1,3 +1,6 @@
+import { Participation } from './questions'
+import { boardKey, boardRepos } from '../../src/boards'
+import { useEstimates } from './estimation'
 import { RepoChip } from './repos'
 import { orderProps } from './proporder'
 import { emptyValue, FIELD_TYPES, fieldTypeLabel, hasOptions } from '../../src/fields'
@@ -101,6 +104,8 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
   }, [load, P.version])
 
   const issue = detail?.issue ?? byId.get(id)
+  const availableRepos = boardRepos(config, boardKey(config, id))
+  const estimates = useEstimates(issue?.sprint)
   const tplOrder = useMemo(() => {
     const t = issue?.template ? P.templates.find((x) => x.slug === issue.template) : undefined
     return t?.propOrder?.length ? t : undefined
@@ -233,7 +238,7 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
                 label: 'Duplicar',
                 icon: <I.copy size={15} />,
                 run: async () => {
-                  const c = await P.create({ ...issue, title: issue.title + ' (copia)', status: config.statuses[0].id, links: [] })
+                  const c = await P.create({ ...issue, board: boardKey(config,issue.id), title: issue.title + ' (copia)', status: config.statuses[0].id, links: [] })
                   if (c) go('/issue/' + c.id)
                 },
               },
@@ -287,6 +292,7 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
               </button>
             </div>
 
+            {detail && issue.type === 'question' && <Participation key={issue.id} id={issue.id} spec={issue.question ?? {format:'text'}} answers={detail.answers ?? []} reload={load} />}
             <Description issue={issue} onSave={(body) => set({ body })} onUpload={async (f) => mdFor(await uploadFiles(f))} />
 
             <TaskList tasks={issue.tasks ?? []} onChange={(tasks) => void set({ tasks })} adding={addingTask} onAdding={setAddingTask} />
@@ -571,7 +577,7 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
                         label="Añadir repositorio"
                         className="icon-button tiny"
                         multi
-                        options={config.repos.map((r) => ({ value: r.id, label: r.name, icon: <span className="dot" style={{ background: r.color }} /> }))}
+                        options={availableRepos.map((r) => ({ value: r.id, label: r.name, icon: <span className="dot" style={{ background: r.color }} /> }))}
                         value={issue.repos ?? []}
                         onChange={(v) => {
                           const cur = issue.repos ?? []
@@ -587,17 +593,17 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
                 },
                 {
                   id: 'points',
-                  label: 'Puntos',
+                  label: 'Estimación',
                   body: (
                     <>
                 <PickerButton
                   label="Cambiar puntos"
-                  options={[{ value: '', label: 'Sin estimar' }, ...opts.points]}
+                  options={[{ value: '', label: 'Sin estimar' }, ...estimates.options]}
                   value={issue.points === undefined ? '' : String(issue.points)}
                   onChange={(v) => set({ points: v === '' ? undefined : Number(v) })}
                   create={(q) => !isNaN(Number(q)) && set({ points: Number(q) })}
                 >
-                  {issue.points ?? <span className="muted">Sin estimar</span>}
+                  {estimates.label(issue.points) ?? <span className="muted">Sin estimar</span>}
                 </PickerButton>
               
                     </>
@@ -1355,6 +1361,8 @@ function Activity({
   confirm: (t: string, ok?: string) => Promise<boolean>
 }) {
   const P = useProject()
+  const [duration, setDuration] = useState({ días: 0, horas: 0, minutos: 0 })
+  const [kind, setKind] = useState<'comment' | 'work'>('comment')
   const [draft, setDraft] = useState('')
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null)
   const items = useMemo(() => {
@@ -1365,8 +1373,8 @@ function Activity({
   }, [detail, tab])
   const send = async () => {
     if (!draft.trim()) return
-    const ok = await P.run(() => api(`issues/${issue.id}/comments`, 'POST', { body: draft }))
-    if (ok !== undefined) setDraft('')
+    const ok = await P.run(() => api(`issues/${issue.id}/comments`, 'POST', { body: draft, kind, minutes: kind === 'work' ? (duration.días * 8 * 60 + duration.horas * 60 + duration.minutos || undefined) : undefined }))
+    if (ok !== undefined) { setDraft(''); setDuration({ días: 0, horas: 0, minutos: 0 }) }
     void reload()
   }
   return (
@@ -1375,14 +1383,21 @@ function Activity({
         <div className="comment-new">
           <Avatar id={P.me} size={30} />
           <div className="grow">
+            <div className="seg" role="group" aria-label="Tipo de entrada">
+              <button type="button" aria-pressed={kind === 'comment'} onClick={() => setKind('comment')}>Comentario</button>
+              <button type="button" aria-pressed={kind === 'work'} onClick={() => setKind('work')}>Trabajo realizado</button>
+            </div>
+            {kind === 'work' && <fieldset><legend>Tiempo trabajado (1 día = 8 horas)</legend>
+              {(Object.keys(duration) as (keyof typeof duration)[]).map(unit => <label key={unit}>{unit} <input style={{width: '5em'}} type="number" min="0" step="1" value={duration[unit] || ''} placeholder="0" onChange={e => setDuration({...duration, [unit]: Math.max(0, Math.floor(Number(e.target.value)))})} /> </label>)}
+            </fieldset>}
             <MarkdownEditor
               value={draft}
               onChange={setDraft}
               onSave={send}
               onUpload={onUpload}
-              placeholder="Añade un comentario… (menciona otras issues por su clave, p. ej. LUDO-3)"
+              placeholder={kind === 'work' ? 'Describe el trabajo que has realizado…' : 'Añade un comentario… (menciona otras issues por su clave, p. ej. LUDO-3)'}
               minRows={2}
-              saveLabel="Comentar"
+              saveLabel={kind === 'work' ? 'Registrar trabajo' : 'Comentar'}
             />
           </div>
         </div>
@@ -1397,6 +1412,7 @@ function Activity({
                 <strong>
                   <MemberName id={it.c.author} />
                 </strong>
+                {it.c.kind === 'work' && <span className="pill-soft">Trabajo realizado{it.c.minutes ? ' · ' + [Math.floor(it.c.minutes / 480) && Math.floor(it.c.minutes / 480) + ' d', Math.floor(it.c.minutes % 480 / 60) && Math.floor(it.c.minutes % 480 / 60) + ' h', it.c.minutes % 60 && it.c.minutes % 60 + ' min'].filter(Boolean).join(' ') : ''}</span>}
                 <AgentBadge agent={it.c.agent} forId={it.c.for} />
                 <span className="muted small" title={fmtDateTime(it.c.created)}>
                   {relTime(it.c.created)}
@@ -1411,7 +1427,7 @@ function Activity({
                       type="button"
                       className="link small"
                       onClick={async () => {
-                        if (!(await confirm('¿Borrar este comentario?'))) return
+                        if (!(await confirm(it.c.kind === 'work' ? '¿Borrar este registro de trabajo?' : '¿Borrar este comentario?'))) return
                         await P.run(() => api(`issues/${issue.id}/comments/${it.c.id}`, 'DELETE'))
                         void reload()
                       }}

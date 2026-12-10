@@ -1,3 +1,6 @@
+import { QuestionFields } from './questions'
+import { boardRepos, boardKey } from '../../src/boards'
+import { useEstimates } from './estimation'
 import { RepoChip } from './repos'
 import { useEffect, useState } from 'react'
 import { useIssueOptions } from './data'
@@ -25,6 +28,9 @@ export function CreateIssue({ defaults, onClose }: { defaults: CreateDefaults; o
     body: '',
     ...defaults,
   })
+  const selectedBoard = d.board ?? (d.parent ? boardKey(config,d.parent) : config.boards?.find(b => b.key === new URLSearchParams(location.search).get('board'))?.key) ?? config.key
+  const repos = boardRepos(config, selectedBoard)
+  const estimates = useEstimates(d.sprint)
   const [another, setAnother] = useState(false)
   const [busy, setBusy] = useState(false)
   const set = (p: Partial<typeof d>) => setD((x) => ({ ...x, ...p }))
@@ -47,7 +53,7 @@ export function CreateIssue({ defaults, onClose }: { defaults: CreateDefaults; o
     if (!d.title?.trim()) return toast('Escribe un título.', 'error')
     if (isSub && !d.parent) return toast('Una subtarea necesita una issue padre.', 'error')
     setBusy(true)
-    const created = await P.create({ ...d, title: d.title.trim(), sprint: isEpic ? undefined : d.sprint })
+    const created = await P.create({ ...d, board: selectedBoard, title: d.title.trim(), sprint: isEpic ? undefined : d.sprint })
     setBusy(false)
     if (!created) return
     toast(`${created.id} creada.`, 'ok', { label: 'Abrir', run: () => go('/issue/' + created.id) })
@@ -103,6 +109,10 @@ export function CreateIssue({ defaults, onClose }: { defaults: CreateDefaults; o
           onChange={(e) => set({ title: e.target.value })}
           onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), void submit())}
         />
+        {!!config.boards?.length && <label>Tablero <select value={selectedBoard} onChange={e => set({board:e.target.value,repos:[]})}>
+          <option value={config.key}>{config.name} · {config.key}</option>{config.boards.map(b => <option key={b.key} value={b.key}>{b.name} · {b.key}</option>)}
+        </select></label>}
+        {d.type === 'question' && <QuestionFields spec={d.question ?? {format:'text'}} change={question => set({question})} />}
         <MarkdownEditor
           value={d.body ?? ''}
           onChange={(body) => set({ body })}
@@ -153,13 +163,13 @@ export function CreateIssue({ defaults, onClose }: { defaults: CreateDefaults; o
             </PickerButton>
           )}
           <PickerButton
-            label="Puntos"
+            label="Estimación"
             className="field-button boxed"
-            options={[{ value: '', label: 'Sin estimar' }, ...opts.points]}
+            options={[{ value: '', label: 'Sin estimar' }, ...estimates.options]}
             value={d.points === undefined ? '' : String(d.points)}
             onChange={(v) => set({ points: v === '' ? undefined : Number(v) })}
           >
-            <I.target size={15} /> {d.points ?? 'Puntos'}
+            <I.target size={15} /> {estimates.label(d.points) ?? 'Estimación'}
           </PickerButton>
           <label className="field-button boxed date">
             <I.calendar size={15} />
@@ -176,12 +186,12 @@ export function CreateIssue({ defaults, onClose }: { defaults: CreateDefaults; o
           >
             {d.labels!.length ? d.labels!.map((l) => <LabelChip key={l} id={l} />) : 'Etiquetas'}
           </PickerButton>
-          {config.repos?.length > 0 && (
+          {repos.length > 0 && (
             <PickerButton
               label="Repositorios"
               className="field-button boxed"
               multi
-              options={config.repos.map((r) => ({ value: r.id, label: r.name, icon: <span className="dot" style={{ background: r.color }} /> }))}
+              options={repos.map((r) => ({ value: r.id, label: r.name, icon: <span className="dot" style={{ background: r.color }} /> }))}
               value={d.repos ?? []}
               onChange={(v) => {
                 const cur = d.repos ?? []

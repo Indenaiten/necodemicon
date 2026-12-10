@@ -1,6 +1,6 @@
 // Páginas del día a día del proyecto: sprints, equipo, repositorios, plantillas y vistas.
 // La edición reutiliza los editores de Ajustes; aquí se ve el estado y se llega rápido al trabajo.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Markdown } from '../ui'
 import { api } from '../api'
 import { useCounts, useIssues } from '../data'
@@ -60,6 +60,23 @@ function EditToggle({ open, onToggle, label }: { open: boolean; onToggle: () => 
 
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400e3)
 
+function SprintRanking({id}: {id: string}) {
+  const [result, setResult] = useState<{ranking: { member: string; points: number }[]; reconstructed: boolean}>()
+  const [error, setError] = useState('')
+  const P = useProject()
+  useEffect(() => {
+    let current = true
+    api<{id: string; ranking: {member: string; points: number}[]; reconstructed: boolean}[]>('sprints/rankings').then(rows => {
+      if (current) setResult(rows.find(row => row.id === id))
+    }).catch(e => { if (current) setError(e.message) })
+    return () => { current = false }
+  }, [id, P.version])
+  return <section><h2>Ranking del sprint</h2>{error && <p role="alert">{error}</p>}
+    {result && <>{result.reconstructed && <p className="muted">Reconstruido con las issues disponibles actualmente.</p>}
+    {result.ranking.length ? <ol>{result.ranking.map(r => <li key={r.member}>{P.config.members.find(m => m.id === r.member)?.name ?? r.member} · {r.points} puntos</li>)}</ol> : <p>Sin puntos asignados.</p>}</>}
+  </section>
+}
+
 export function SprintsPage({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
   const P = useProject()
   const { go } = useRouter()
@@ -91,6 +108,7 @@ export function SprintsPage({ onCreate }: { onCreate: (d: Partial<Issue>) => voi
           <dt>Fin</dt><dd>{sprint.end ? fmtDate(sprint.end) : 'Sin definir'}</dd>
           <dt>Progreso</dt><dd>{done[detailId]?.count ?? 0} de {total} issues completadas</dd>
         </dl>
+        {sprint.state === 'closed' && <SprintRanking key={sprint.id} id={sprint.id} />}
         <h2>Descripción detallada</h2>
         <Markdown text={sprint.body ?? ''} empty={<p className="muted">Sin descripción.</p>} />
         {editing && <SprintForm sprint={sprint} onClose={() => setEditing(null)} />}

@@ -95,7 +95,7 @@ export function createServer(o: { root?: string; assets?: string; standalone?: b
         const name = String(f ?? '')
           .split(path.sep)
           .join('/')
-        if (!name || name.startsWith('.git/') || name === '.git' || name.includes('node_modules') || name.endsWith('.tmp')) return
+        if (!name || name.startsWith('.neco/') || name.startsWith('.git/') || name === '.git' || name.includes('node_modules') || name.endsWith('.tmp')) return
         changed.add(name)
         clearTimeout(pending)
         pending = setTimeout(() => {
@@ -357,8 +357,12 @@ export function createServer(o: { root?: string; assets?: string; standalone?: b
           if (b && !c && m === 'GET') return send(200, p.detail(b))
           if (b && !c && m === 'PATCH') return send(200, p.update(b, await body()))
           if (b && !c && m === 'DELETE') return send(200, p.remove(b))
+          if (b && c === 'answer' && m === 'PUT') return send(200, p.answer(b, (await body()).value))
           if (b && c === 'comments') {
-            if (!d && m === 'POST') return send(201, p.addComment(b, (await body()).body))
+            if (!d && m === 'POST') {
+              const input = await body()
+              return send(201, p.addComment(b, input.body, input.kind, input.minutes))
+            }
             if (d && m === 'PATCH') return send(200, p.editComment(b, d, (await body()).body))
             if (d && m === 'DELETE') return send(200, p.deleteComment(b, d))
           }
@@ -418,6 +422,7 @@ export function createServer(o: { root?: string; assets?: string; standalone?: b
           }
         }
         if (a === 'sprints') {
+          if (b === 'rankings' && m === 'GET') return send(200, p.closedRankings())
           if (!b && m === 'GET') return send(200, p.sprints())
           if (!b && m === 'POST') return send(201, p.createSprint(await body()))
           if (b && !c && m === 'PATCH') return send(200, p.updateSprint(b, await body()))
@@ -645,6 +650,9 @@ export function createServer(o: { root?: string; assets?: string; standalone?: b
   })
   server.on('close', () => {
     watcher?.close()
+    clearInterval(fresh)
+    clearTimeout(pending)
+    project?.index?.close()
     for (const c of clients) c.end()
   })
   return server

@@ -77,6 +77,7 @@ export type Appearance = {
 export const DEFAULT_ATTACHMENT_LIMIT_MB = 1024
 
 export type Config = {
+  boards?: { key: string; name: string; description: string; repos: string[] }[]
   attachmentLimitMB?: number
   name: string
   key: string
@@ -91,6 +92,7 @@ export type Config = {
   fields: FieldDef[]
   views: SavedView[]
   /** Puntos de historia admitidos al estimar. */
+  estimation?: string
   points: number[]
   /** Avisos (citas destacadas) que se ofrecen en el editor; sin definir, los de serie. */
   callouts?: CalloutDef[]
@@ -110,6 +112,8 @@ export type Link = { type: LinkType; id: string }
 export type Task = { text: string; done: boolean }
 
 export type Issue = {
+  board?: string
+  question?: import('./questions.js').Question
   id: string
   title: string
   type: string
@@ -158,6 +162,8 @@ export type SearchResult = {
 }
 
 export type Comment = {
+  minutes?: number
+  kind?: 'work'
   id: string
   author: string
   created: string
@@ -189,6 +195,8 @@ export type HistoryEntry = {
 
 export type SprintState = 'planned' | 'active' | 'closed'
 export type Sprint = {
+  estimation?: string
+  ranking?: { member: string; points: number }[]
   id: string
   name: string
   goal?: string
@@ -219,6 +227,7 @@ export type Template = {
 }
 
 export type IssueDetail = {
+  answers?: import('./questions.js').Answer[]
   issue: Issue
   comments: Comment[]
   attachments: Attachment[]

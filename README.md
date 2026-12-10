@@ -22,6 +22,12 @@ Gestor de proyectos estilo **Jira** que guarda todo en **archivos Markdown** den
 - **En vivo**: si editas un archivo con otro editor o haces `git pull`, la interfaz se actualiza sola.
 - Tema claro y oscuro, atajos de teclado y diseño accesible.
 
+## Tableros y preguntas
+
+En **Tablero → Nuevo tablero** puedes crear un tablero con nombre, descripción, repositorios y clave propia. Cada ticket pertenece a un único tablero durante toda su vida. Por ejemplo, `DIS-1` y `DEV-1` son tickets distintos. Los tickets anteriores siguen en el tablero principal. El filtro `board:DIS` también funciona en la lista de issues.
+
+Al crear un ticket de tipo **Pregunta**, elige texto libre, opción única o múltiple, sí/no, nota, número, fecha u orden de preferencia. Cada participante usa su identidad local de Necodemicon (configurada con `NECO_USER` o el usuario de Git). Los participantes que comparten el proyecto por Git sincronizan sus respuestas con el flujo habitual. Cada participante puede enviar y actualizar su respuesta. Los resultados son visibles en el ticket. Cada respuesta se guarda en `issues/<ID>/answers/`.
+
 ## Instalar
 
 Necesitas [Node.js](https://nodejs.org) 20 o posterior (22.5 o posterior para el índice de búsqueda; ver «Rendimiento»). Desde cualquier equipo:
@@ -58,7 +64,7 @@ mi-app/
 ├── issues/
 │   ├── APP-12.md             una issue: frontmatter YAML + descripción Markdown
 │   └── APP-12/
-│       ├── comments/*.md     un archivo por comentario
+│       ├── comments/*.md     un archivo por comentario o registro de trabajo
 │       ├── attachments/*     adjuntos
 │       └── history.jsonl     registro de cambios
 ├── sprints/
@@ -139,9 +145,13 @@ Medido con un millón de issues en un equipo de 2 núcleos:
 
 Con Node 20 todo funciona igual, pero en memoria: va bien hasta unos pocos miles de issues.
 
+En la actividad de un ticket, selecciona **Trabajo realizado**, describe lo que has hecho y pulsa **Registrar trabajo**. La entrada guarda el autor, la fecha y el texto Markdown en la carpeta de comentarios del ticket, con `kind: work` en la cabecera. La duración opcional se introduce en días de 8 horas, horas y minutos. Se guarda como un total de minutos. Los agentes pueden usar `add_comment` con `kind: "work"` y `minutes`.
+
+En **Ajustes → General** puedes elegir puntos ágiles, tallas, tiempo o una escala personalizada con equivalencias en puntos (por ejemplo `Bajo=1, Medio=3, Alto=5`). Cada sprint puede heredar esa escala o elegir otra al crearlo o editarlo. Al cerrar el sprint se guardan por persona los puntos de los tickets completados que tenía asignados. El detalle del sprint muestra el ranking y el perfil acumula los puntos de todos los sprints cerrados del proyecto. Para sprints anteriores sin ranking guardado se usan los tickets disponibles actualmente.
+
 ## Proyecto y sprints
 
-En **Proyecto** puedes mantener la descripción en Markdown, los criterios de aceptación y los enlaces a documentación, repositorios y herramientas. El editor de los tickets también está disponible para las descripciones del proyecto y de los sprints, con modos visual, Markdown y vista previa. La descripción se guarda en `project/README.md`. Los adjuntos (1 GB por archivo por defecto, configurable para proyecto y tickets en **Ajustes → General → Límite por archivo adjunto (MB)**) están en `project/attachments/`.
+En **Proyecto** puedes mantener la descripción en Markdown, los criterios de aceptación y los enlaces a documentación, repositorios y herramientas. El editor de los tickets también está disponible para las descripciones del proyecto y de los sprints, con modos visual, Markdown y vista previa. La descripción se guarda en `project/README.md`. Los adjuntos (1 GB por archivo por defecto, configurable para proyecto y tickets en **Ajustes → General → Límite por archivo adjunto**, con unidades MB, GB o TB) están en `project/attachments/`.
 
 En **Sprints**, crea o edita un sprint para definir sus fechas y su descripción Markdown. Abre **Ver detalle** para consultar el estado, el progreso y la descripción completa. La IA puede leer el contexto con la herramienta MCP `read_brief` y añadir notas con `add_brief_note`. Ambas admiten un identificador de sprint opcional.
 

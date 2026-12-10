@@ -1,3 +1,4 @@
+import { EstimationField } from '../estimation'
 import { DEFAULT_ATTACHMENT_LIMIT_MB } from '../../../src/types'
 import { FIELD_TYPES, hasOptions } from '../../../src/fields'
 import { allProps, orderProps, PropOrderEditor } from '../proporder'
@@ -51,6 +52,10 @@ export function Settings({ tab, embedded, onCreate }: { tab: string; embedded?: 
   const { toast } = useToast()
   const current = TABS.some(([k]) => k === tab) || (embedded && (EMBEDDED as readonly string[]).includes(tab)) ? tab : 'general'
   const [draft, setDraft] = useState<Config>(P.config)
+  const [unit, setUnit] = useState(() => {
+    const mb = P.config.attachmentLimitMB ?? DEFAULT_ATTACHMENT_LIMIT_MB
+    return mb % 1048576 === 0 ? 1048576 : mb % 1024 === 0 ? 1024 : 1
+  })
   const [renames, setRenames] = useState<Record<string, string>>({})
   const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(P.config), [draft, P.config])
   useEffect(() => {
@@ -258,13 +263,16 @@ export function Settings({ tab, embedded, onCreate }: { tab: string; embedded?: 
                 Descripción
                 <textarea rows={3} value={draft.description ?? ''} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
               </label>
-              <label>
-                Límite por archivo adjunto (MB)
-                <input type="number" min="1" step="1" placeholder={String(DEFAULT_ATTACHMENT_LIMIT_MB)}
-                  value={draft.attachmentLimitMB ?? ''}
-                  onChange={e => setDraft({ ...draft, attachmentLimitMB: e.target.value === '' ? undefined : Number(e.target.value) })} />
-                <small className="muted">Proyecto y tickets. Por defecto, 1024 MB (1 GB).</small>
+              <label>Límite por archivo adjunto
+                <input type="number" step="any" min={1/unit} value={(draft.attachmentLimitMB ?? DEFAULT_ATTACHMENT_LIMIT_MB)/unit}
+                  onChange={e => setDraft({...draft, attachmentLimitMB: e.target.value === '' ? undefined : Number(e.target.value)*unit})} />
               </label>
+              <label>Unidad del límite<select value={unit} onChange={e => {
+                const next = Number(e.target.value)
+                setDraft({...draft, attachmentLimitMB: (draft.attachmentLimitMB ?? DEFAULT_ATTACHMENT_LIMIT_MB)/unit*next})
+                setUnit(next)
+              }}><option value={1}>MB</option><option value={1024}>GB</option><option value={1048576}>TB</option></select></label>
+              <EstimationField value={draft.estimation} change={estimation => setDraft({...draft, estimation})} />
               <label className="span2">
                 Puntos de estimación
                 <input

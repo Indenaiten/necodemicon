@@ -5,9 +5,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { initProject, Project } from '../dist/store.js'
 
-function setup(t) {
+function setup(t, beforeRemove = () => {}) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'neco-s-'))
-  t.after(() => fs.rmSync(d, { recursive: true, force: true }))
+  t.after(() => { beforeRemove(); fs.rmSync(d, { recursive: true, force: true, maxRetries: 3 }) })
   const root = initProject(path.join(d, 'p'), { name: 'Demo', user: 'Ana' })
   const p = new Project(root, 'Ana')
   const c = p.config()
@@ -70,12 +70,17 @@ test('búsqueda general en memoria', (t) => {
 })
 
 test('búsqueda general con índice', async (t) => {
-  const { root, ids } = setup(t)
-  const q = new Project(root, 'Ana')
+  let q
+  const { root, ids } = setup(t, () => q?.index?.close())
+  q = new Project(root, 'Ana')
   if (!q.useIndex()) return t.skip('sin node:sqlite')
   await q.ready()
-  t.after(() => q.index?.close?.())
   checks(q, ids)
+  const board = {key:'UX',name:'Diseño',description:'',repos:[]}
+  q.saveConfig({...q.config(),boards:[board]})
+  const design = q.create({title:'Vista',board:'UX'})
+  assert.deepEqual(q.search('board:UX').items.map(i=>i.id),[design.id])
+  assert.ok(!q.search('board:' + q.config().key).items.some(i=>i.id===design.id))
   // Un comentario nuevo se encuentra al momento
   q.addComment(ids.b, 'Falla con Visa electrón')
   assert.equal(q.searchAll('electron').comments.total, 1)
@@ -88,7 +93,7 @@ test('búsqueda general con índice', async (t) => {
 
 test('campos personalizados de todos los tipos: guardar, filtrar y buscar', async (t) => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'neco-f-'))
-  t.after(() => fs.rmSync(d, { recursive: true, force: true }))
+  t.after(() => fs.promises.rm(d, { recursive: true, force: true, maxRetries: 5 }))
   const root = initProject(path.join(d, 'p'), { name: 'Demo', user: 'Ana' })
   const p = new Project(root, 'Ana')
   const c = p.config()
@@ -175,9 +180,10 @@ test('campos personalizados de todos los tipos: guardar, filtrar y buscar', asyn
   check(p)
   const q = new Project(root, 'Ana')
   if (q.useIndex()) {
-    await q.ready()
-    check(q)
-    q.index?.close?.()
+    try {
+      await q.ready()
+      check(q)
+    } finally { q.index.close() }
   }
 })
 

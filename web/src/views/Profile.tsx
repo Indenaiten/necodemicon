@@ -12,7 +12,7 @@ type Brief = { id: string; title: string; type: string; status: string; priority
 type ProfileData = {
   member: { id: string; name: string; email?: string; color?: string }
   me: boolean
-  totals: { open: number; doing: number; overdue: number; done: number; doneRecent: number; reported: number; comments: number; pointsOpen: number; leadDays: number | null; unassignedReported: number }
+  totals: { open: number; doing: number; overdue: number; done: number; doneRecent: number; reported: number; comments: number; pointsOpen: number; earned: number; leadDays: number | null; unassignedReported: number }
   sprint: { id: string; name: string; done: number; total: number; points: number; pointsDone: number } | null
   weekly: { week: string; issues: number; points: number; created: number }[]
   byType: { id: string; n: number }[]
@@ -57,6 +57,7 @@ export function Profile({ id }: { id?: string }) {
     ['Vencidas', d.totals.overdue, `assignee:${who} is:overdue`, d.totals.overdue ? 'danger' : undefined],
     ['Hechas (12 sem.)', d.totals.doneRecent, `assignee:${who} is:done updated:>-84d`],
     ['Hechas en total', d.totals.done, `assignee:${who} is:done`],
+    ['Puntos de sprints cerrados', d.totals.earned, null],
     ['Puntos pendientes', d.totals.pointsOpen, `assignee:${who} is:open`],
     ['Días de media hasta hecha', d.totals.leadDays ?? '—', null],
     ['Comentarios', d.totals.comments, null],

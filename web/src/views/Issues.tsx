@@ -1,3 +1,4 @@
+import { EstimateValue } from '../estimation'
 import { RepoChip } from '../repos'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
@@ -233,7 +234,7 @@ export function Issues() {
       case 'repos':
         return (i.repos ?? []).map((r) => <RepoChip key={r} id={r} link={false} />)
       case 'points':
-        return i.points ?? <span className="muted">—</span>
+        return <EstimateValue points={i.points} sprint={i.sprint} />
       case 'due':
         return i.due ? (
           <span className={L.category(i.status) !== 'done' && i.due < today() ? 'overdue-text' : ''}>

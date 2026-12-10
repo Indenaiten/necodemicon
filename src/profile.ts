@@ -70,6 +70,7 @@ export function profile(p: Project, id: string) {
       doneRecent: recent.length,
       reported: reported.length,
       comments: comments ?? countComments(p, id),
+      earned: p.closedRankings().reduce((sum, s) => sum + (s.ranking.find(r => r.member === id)?.points ?? 0), 0),
       pointsOpen: open.reduce((s, i) => s + (i.points ?? 0), 0),
       leadDays: lead === null ? null : Math.round(lead * 10) / 10,
       unassignedReported: n(`reporter:${id} assignee:none is:open`),

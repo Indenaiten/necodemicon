@@ -1,3 +1,4 @@
+import { EstimationField, EstimateValue } from '../estimation'
 import { RepoChip } from '../repos'
 import { useMemo, useRef, useState } from 'react'
 import { api } from '../api'
@@ -324,7 +325,7 @@ function Row({
       )}
       <StatusPill id={issue.status} />
       <PriorityIcon id={issue.priority} />
-      <span className="points">{issue.points ?? '–'}</span>
+      <span className="points"><EstimateValue points={issue.points} sprint={issue.sprint} /></span>
       <Avatar id={issue.assignee} size={22} title />
     </div>
   )
@@ -385,6 +386,7 @@ export function SprintForm({ sprint, start, onClose }: { sprint?: Sprint; start?
   const plus = (d: string, n: number) => new Date(Date.parse(d) + n * 86400e3).toISOString().slice(0, 10)
   const [f, setF] = useState({
     name: sprint?.name ?? nextSprintName(P.config, P.sprints),
+    estimation: sprint?.estimation ?? '',
     body: sprint?.body ?? '',
     start: sprint?.start ?? (start ? todayStr : ''),
     end: sprint?.end ?? (start ? plus(todayStr, 13) : ''),
@@ -392,7 +394,7 @@ export function SprintForm({ sprint, start, onClose }: { sprint?: Sprint; start?
   const [weeks, setWeeks] = useState(2)
   const submit = async () => {
     const ok = start
-      ? (await P.run(() => api('sprints/' + sprint!.id, 'PATCH', { name: f.name, body: f.body }))) &&
+      ? (await P.run(() => api('sprints/' + sprint!.id, 'PATCH', { name: f.name, estimation: f.estimation, body: f.body }))) &&
         (await P.run(() => api('sprints/' + sprint!.id + '/start', 'POST', f), 'Sprint iniciado.'))
       : sprint
         ? await P.run(() => api('sprints/' + sprint.id, 'PATCH', f), 'Sprint actualizado.')
@@ -449,6 +451,7 @@ export function SprintForm({ sprint, start, onClose }: { sprint?: Sprint; start?
           Fin
           <input type="date" value={f.end} onChange={(e) => (setF({ ...f, end: e.target.value }), setWeeks(0))} />
         </label>
+        <EstimationField inherit value={f.estimation} change={estimation => setF({...f, estimation})} />
         <section className="span2 sprint-description" aria-label="Descripción detallada">
           <h3>Descripción detallada</h3>
           <MarkdownEditor value={f.body} onChange={body => setF(current => ({ ...current, body }))} placeholder="Documenta el alcance, los entregables y los criterios de aceptación…" />

@@ -1,11 +1,13 @@
 import { clip, flushCommits, journalFor, type Commit } from './commits.js'
+import { boardKey, boardRepos } from './boards.js'
+import { answerValue, questionSpec, type Answer } from './questions.js'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { parse, stringify } from 'yaml'
 import { inverseLink, LINK_TYPES, linkLabel } from './links.js'
-import { defaultConfig, fail, keyFrom, normalizeConfig, slug, sprintName, validateConfig } from './config.js'
+import { defaultConfig, fail, keyFrom, normalizeConfig, slug, sprintName, validateConfig, validateEstimation } from './config.js'
 import { IssueIndex, sqlite } from './indexdb.js'
 import { matcher, parseQuery } from './query.js'
 import { emptyValue, fieldText, normalizeFieldValue } from './fields.js'
@@ -827,6 +829,14 @@ export class Project {
   private writeConfig(next: Config, renames: { statuses?: Record<string, string> } = {}) {
     const c = validateConfig(next)
     const prev = this.config()
+    const files = fs.readdirSync(this.p('issues'))
+    const used = (key: string) => files.some(f => f.startsWith(key + '-'))
+    for (const b of c.boards ?? []) {
+      if (!prev.boards?.some(old => old.key === b.key) && used(b.key)) fail(409, 'Esa clave ya tiene tickets.')
+    }
+    for (const b of prev.boards ?? []) {
+      if (!c.boards?.some(next => next.key === b.key) && used(b.key)) fail(409, 'El tablero todavía tiene tickets.')
+    }
     // La foto de perfil se gestiona aparte (setAvatar): un borrador antiguo de Ajustes no debe perderla.
     for (const m of c.members) {
       const old = prev.members.find((x) => x.id === m.id)?.avatar
@@ -978,6 +988,8 @@ export class Project {
     const links: Link[] = Array.isArray(meta.links) ? (meta.links as Link[]).filter((l) => l && typeof l.id === 'string' && typeof l.type === 'string') : []
     const issue: Issue = {
       id,
+      board: boardKey(c, id),
+      question: meta.question as Issue['question'],
       title: str(meta.title) ?? '(sin título)',
       type: str(meta.type) ?? c.types[0].id,
       status: str(meta.status) ?? c.statuses[0].id,
@@ -1029,17 +1041,16 @@ export class Project {
   issue(id: string) {
     return this.parseIssue(this.issueFile(id)) ?? fail(404, 'No existe la issue ' + id + '.')
   }
-  nextId(skip = 0) {
-    const key = this.config().key
-    if (this.index) return key + '-' + (this.index.maxNum() + 1 + skip)
-    let max = skip
+  nextId(skip = 0, key = this.config().key) {
+    if (this.index) return key + '-' + (this.index.maxNum(key) + 1 + skip)
+    let max = 0
     const dir = this.p('issues')
     if (fs.existsSync(dir))
       for (const f of fs.readdirSync(dir)) {
         const m = /^([A-Z][A-Z0-9]*)-(\d+)(\.md)?$/.exec(f)
-        if (m) max = Math.max(max, Number(m[2]))
+        if (m?.[1] === key) max = Math.max(max, Number(m![2]))
       }
-    return key + '-' + (max + 1)
+    return key + '-' + (max + 1 + skip)
   }
 
   private validate(patch: Partial<Issue>, current?: Issue) {
@@ -1054,7 +1065,8 @@ export class Project {
     if (patch.sprint && !this.sprints().some((s) => s.id === patch.sprint)) fail(400, 'Sprint desconocido: ' + patch.sprint)
     if (patch.repos) {
       if (!Array.isArray(patch.repos)) fail(400, 'Los repositorios van en una lista.')
-      for (const r of patch.repos) if (!c.repos.some((x) => x.id === r)) fail(400, 'Repositorio desconocido: ' + r + '. Añádelo en Ajustes → Repositorios.')
+      const available = boardRepos(c, current ? boardKey(c, current.id) : patch.board)
+      for (const r of patch.repos) if (!available.some((x) => x.id === r)) fail(400, 'Repositorio desconocido: ' + r + '. Añádelo en Ajustes → Repositorios.')
       patch.repos = [...new Set(patch.repos)]
     }
     if (patch.parent) {
@@ -1107,10 +1119,12 @@ export class Project {
       'fields',
       'tasks',
       'template',
+      'question',
     ])
     const meta: Record<string, unknown> = {
       id: issue.id,
       title: issue.title,
+      question: issue.question,
       type: issue.type,
       status: issue.status,
       priority: issue.priority,
@@ -1223,10 +1237,13 @@ export class Project {
       ...(input.points === undefined && tpl?.points !== undefined ? { points: tpl.points } : {}),
     }
     if (type?.kind === 'subtask' && !draft.parent) fail(400, 'Una subtarea necesita una issue padre.')
+    draft.board ??= draft.parent ? boardKey(c, draft.parent) : c.key
+    if (draft.board !== c.key && !c.boards?.some(b => b.key === draft.board)) fail(400, 'Tablero desconocido.')
+    const question = typeId === 'question' ? questionSpec(input.question ?? { format: 'text' }) : undefined
     this.validate(draft)
     const maxRank = this.index ? this.index.maxRank() : this.issues().reduce((m, i) => Math.max(m, i.rank), 0)
     for (let attempt = 0; attempt < 20; attempt++) {
-      const id = this.nextId(attempt)
+      const id = this.nextId(attempt, draft.board)
       const file = this.issueFile(id)
       try {
         fs.writeFileSync(file, '', { flag: 'wx' }) // reserva el id
@@ -1238,6 +1255,7 @@ export class Project {
       const issue: Issue = {
         id,
         title: draft.title!,
+        question,
         type: draft.type!,
         status: draft.status!,
         priority: draft.priority!,
@@ -1295,6 +1313,8 @@ export class Project {
   }
   private applyUpdate(id: string, patch: Partial<Issue> & { expected?: string }): { issue: Issue; before: Issue; entries: HistoryEntry[]; rank: boolean } {
     const current = this.issue(id)
+    if (patch.board !== undefined && patch.board !== boardKey(this.config(), id)) fail(400, 'La clave del ticket identifica su tablero.')
+    if (patch.type && patch.type !== 'question' && current.type === 'question' && this.answers(id).length) fail(409, 'La pregunta ya tiene respuestas.')
     if (patch.fields) patch = { ...patch, fields: this.cleanFields(patch.fields) }
     if (patch.expected && patch.expected !== current.updated)
       fail(409, `La issue ${id} cambió mientras la editabas (quizá en otro editor o tras un git pull). Recarga para ver la última versión.`)
@@ -1373,6 +1393,29 @@ export class Project {
     return { id }
   }
 
+  private answers(id: string): Answer[] {
+    const dir = path.join(this.issueDir(id), 'answers')
+    if (!fs.existsSync(dir)) return []
+    return fs.readdirSync(dir).filter(file => file.endsWith('.json')).map(file => JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')) as Answer)
+  }
+
+  answer(id: string, value: unknown) {
+    return this.tx(() => {
+      const issue = this.issue(id)
+      if (issue.type !== 'question') return fail(400, 'Este ticket no es una pregunta.')
+      const member = this.me()
+      const answer = { member, value: answerValue(issue.question ?? { format: 'text' }, value) }
+      const dir = path.join(this.issueDir(id), 'answers')
+      fs.mkdirSync(dir, { recursive: true })
+      const file = path.join(dir, Buffer.from(member).toString('hex') + '.json')
+      const tmp = file + '.' + process.pid + '.tmp'
+      fs.writeFileSync(tmp, JSON.stringify(answer, null, 2) + '\n')
+      fs.renameSync(tmp, file)
+      this.mark(file)
+      return answer
+    }, () => ({ type: 'feat', scope: id, subject: 'responder a la pregunta' }))
+  }
+
   detail(id: string): IssueDetail {
     const issue = this.issue(id)
     const inverse = inverseLink
@@ -1396,6 +1439,7 @@ export class Project {
     }
     return {
       issue,
+      answers: issue.type === 'question' ? this.answers(id) : undefined,
       comments: this.comments(id),
       attachments: this.attachments(id),
       history: this.history(id),
@@ -1415,6 +1459,7 @@ export class Project {
         const { meta, body } = readFrontmatter(fs.readFileSync(path.join(dir, f), 'utf8'))
         return {
           id: f.slice(0, -3),
+          ...(meta.kind === 'work' ? { kind: 'work' as const, minutes: typeof meta.minutes === 'number' ? meta.minutes : undefined } : {}),
           author: str(meta.author) ?? '?',
           created: iso(meta.created) ?? '',
           ...(meta.edited ? { edited: iso(meta.edited) } : {}),
@@ -1424,13 +1469,15 @@ export class Project {
       })
       .sort((a, b) => a.created.localeCompare(b.created) || a.id.localeCompare(b.id))
   }
-  addComment(id: string, body: string) {
+  addComment(id: string, body: string, kind: 'comment' | 'work' = 'comment', minutes?: number) {
+    if (minutes !== undefined && (kind !== 'work' || !Number.isSafeInteger(minutes) || minutes < 0)) fail(400, 'Duración no válida.')
+    if (kind !== 'comment' && kind !== 'work') fail(400, 'Tipo de entrada desconocido.')
     return this.tx(
-      () => this.commentOn(id, body),
-      (c) => ({ type: 'docs', scope: id, subject: 'comentar', body: '> ' + clip(c.body, 200) }),
+      () => this.commentOn(id, body, kind, minutes),
+      (c) => ({ type: 'docs', scope: id, subject: kind === 'work' ? 'registrar trabajo' : 'comentar', body: '> ' + clip(c.body, 200) }),
     )
   }
-  private commentOn(id: string, body: string) {
+  private commentOn(id: string, body: string, kind: 'comment' | 'work', minutes?: number) {
     this.issue(id)
     if (!body?.trim()) fail(400, 'El comentario está vacío.')
     const at = now()
@@ -1438,7 +1485,7 @@ export class Project {
     fs.mkdirSync(dir, { recursive: true })
     const cid = at.replace(/[-:]/g, '').replace('Z', '') + '-' + slug(this.me()).slice(0, 20) + '-' + Math.random().toString(36).slice(2, 6)
     this.mark(path.join(dir, cid + '.md'))
-    fs.writeFileSync(path.join(dir, cid + '.md'), writeFrontmatter({ author: this.me(), created: at, ...(this.agent ? { agent: this.agent.name, for: this.human() } : {}) }, body))
+    fs.writeFileSync(path.join(dir, cid + '.md'), writeFrontmatter({ ...(kind === 'work' ? { kind, minutes } : {}), author: this.me(), created: at, ...(this.agent ? { agent: this.agent.name, for: this.human() } : {}) }, body))
     this.log(path.join(this.issueDir(id), 'history.jsonl'), [{ at, by: this.me(), field: 'comment', to: cid }])
     this.touch(id)
     return this.comments(id).find((c) => c.id === cid)!
@@ -1636,6 +1683,8 @@ export class Project {
           id: f.slice(0, -3),
           name: str(meta.name) ?? f.slice(0, -3),
           goal: str(meta.goal),
+          estimation: str(meta.estimation) || undefined,
+          ranking: Array.isArray(meta.ranking) ? meta.ranking as Sprint['ranking'] : undefined,
           state,
           start: day(meta.start),
           end: day(meta.end),
@@ -1677,7 +1726,7 @@ export class Project {
     this.mark(this.p('sprints', s.id + '.md'))
     fs.writeFileSync(
       this.p('sprints', s.id + '.md'),
-      writeFrontmatter({ name: s.name, goal: s.goal, state: s.state, start: s.start, end: s.end, closed: s.closed }, s.body),
+      writeFrontmatter({ name: s.name, goal: s.goal, ranking: s.ranking, estimation: s.estimation, state: s.state, start: s.start, end: s.end, closed: s.closed }, s.body),
     )
     return this.sprint(s.id)
   }
@@ -1688,6 +1737,7 @@ export class Project {
     )
   }
   private newSprint(input: Partial<Sprint> = {}) {
+    validateEstimation(input.estimation)
     let max = 0
     for (const s of this.sprints()) max = Math.max(max, Number(s.id.split('-')[1]) || 0)
     const id = 'S-' + (max + 1)
@@ -1695,6 +1745,7 @@ export class Project {
       id,
       name: input.name?.trim() || sprintName(this.config(), max + 1),
       goal: input.goal,
+      estimation: input.estimation || undefined,
       state: 'planned',
       start: input.start,
       end: input.end,
@@ -1719,9 +1770,10 @@ export class Project {
     )
   }
   private editSprint(id: string, patch: Partial<Sprint>) {
+    validateEstimation(patch.estimation)
     const cur = this.sprint(id)
     const next = { ...cur }
-    for (const k of ['name', 'goal', 'start', 'end', 'body'] as const) if (k in patch) next[k] = (patch[k] || undefined) as never
+    for (const k of ['name', 'goal', 'start', 'end', 'body', 'estimation'] as const) if (k in patch) next[k] = (patch[k] || undefined) as never
     if (!next.name?.trim()) fail(400, 'El sprint necesita un nombre.')
     for (const d of [next.start, next.end]) if (d && !DATE.test(d)) fail(400, 'Fecha inválida (AAAA-MM-DD).')
     if (next.start && next.end && next.end < next.start) fail(400, 'La fecha de fin es anterior a la de inicio.')
@@ -1762,6 +1814,21 @@ export class Project {
     return this.writeSprint({ ...s, state: 'active', start, end, goal: o.goal ?? s.goal })
   }
   /** Completa el sprint; lo no terminado pasa a otro sprint o al backlog. */
+  sprintRanking(issues: Issue[]) {
+    const totals = new Map<string, number>()
+    for (const issue of issues) {
+      if (issue.assignee && issue.points) totals.set(issue.assignee, (totals.get(issue.assignee) ?? 0) + issue.points)
+    }
+    return [...totals].map(([member, points]) => ({ member, points })).sort((a,b) => b.points - a.points || a.member.localeCompare(b.member))
+  }
+
+  closedRankings() {
+    const closed = this.sprints().filter(s => s.state === 'closed')
+    const done = new Set(this.config().statuses.filter(s => s.category === 'done').map(s => s.id))
+    const legacy = closed.some(s => !s.ranking) ? this.issues().filter(i => done.has(i.status)) : []
+    return closed.map(s => ({ id: s.id, reconstructed: !s.ranking, ranking: s.ranking ?? this.sprintRanking(legacy.filter(i => i.sprint === s.id)) }))
+  }
+
   completeSprint(id: string, moveTo?: string) {
     const c = this.config()
     const before = this.where('sprint', id)
@@ -1802,7 +1869,7 @@ export class Project {
         },
       },
     ])
-    return this.writeSprint({ ...s, state: 'closed', closed: now() })
+    return this.writeSprint({ ...s, state: 'closed', closed: now(), ranking: this.sprintRanking(scope.filter(done)) })
   }
   deleteSprint(id: string) {
     const name = this.sprint(id).name

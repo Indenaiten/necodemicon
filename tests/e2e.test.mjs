@@ -105,13 +105,25 @@ test('flujo completo en el navegador', { skip: !chrome && 'Sin Chrome' }, async 
   await page.locator('.ed-menu').waitFor()
   await page.keyboard.press('Enter')
   await page.keyboard.type('una cita')
-  await panel.getByRole('button', { name: 'Comentar' }).click()
+  await panel.getByRole('button', { name: 'Comentar', exact: true }).click()
   await panel.locator('.comment .issue-ref').waitFor()
   await t.test('el editor visual guarda Markdown (cita incluida)', async () => {
     const dir = path.join(root, 'issues', 'LUDO-27', 'comments')
     const all = fs.readdirSync(dir).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n')
     assert.match(all, /Comentario de prueba con LUDO-2/)
     assert.match(all, /^> una cita/m)
+  })
+  await t.test('registra una jornada, horas y minutos desde el ticket', async () => {
+    await note.getByRole('button', { name: 'Trabajo realizado' }).click()
+    await note.getByLabel('días', { exact: true }).fill('1')
+    await note.getByLabel('horas', { exact: true }).fill('2')
+    await note.getByLabel('minutos', { exact: true }).fill('15')
+    await note.locator('.ProseMirror').fill('Revisión de la importación')
+    await note.getByRole('button', { name: 'Registrar trabajo' }).click()
+    await panel.getByText('Trabajo realizado · 1 d 2 h 15 min', { exact: true }).waitFor()
+    const saved = new Project(root).comments('LUDO-27').find(c => c.kind === 'work')
+    assert.equal(saved.minutes, 615)
+    assert.equal(saved.body.trim(), 'Revisión de la importación')
   })
   await panel
     .locator('.iv-quick input[type=file]')
@@ -181,6 +193,28 @@ test('páginas del proyecto, subida en el editor y Git sin remoto', { skip: !chr
   page.on('pageerror', (e) => errors.push(e.message))
   const p = new Project(root, 'angel')
   const meta = (id) => readFrontmatter(fs.readFileSync(path.join(root, 'issues', id + '.md'), 'utf8')).meta
+
+  // Dos tableros no comparten tarjetas. Una pregunta conserva el voto al recargar.
+  await page.goto(base + '/board')
+  await page.getByRole('button', {name:'Nuevo tablero'}).click()
+  const boardForm = page.locator('.modal')
+  await boardForm.getByLabel('Nombre', {exact:true}).fill('Soporte')
+  await boardForm.getByLabel('Clave de los tickets').fill('SOP')
+  await boardForm.getByLabel('Descripción').fill('Consultas de soporte')
+  await boardForm.getByRole('button', {name:'Guardar tablero'}).click()
+  await page.getByText('Consultas de soporte', {exact:true}).waitFor()
+  assert.equal(await page.locator('.card[data-id]').count(),0)
+  const ticket = await page.request.post(base + '/api/issues', {data:{
+    board:'SOP',title:'¿Qué turno prefieres?',type:'question',question:{format:'single',options:['Mañana','Tarde']}
+  }})
+  assert.equal((await ticket.json()).id,'SOP-1')
+  await page.goto(base + '/issue/SOP-1')
+  await page.getByRole('radio',{name:'Tarde'}).check()
+  await page.getByRole('button',{name:'Enviar respuesta'}).click()
+  await page.getByText('Tarde · 1 votos',{exact:true}).waitFor()
+  await page.reload()
+  await page.getByRole('button',{name:'Actualizar respuesta'}).waitFor()
+  assert.ok(await page.getByRole('radio',{name:'Tarde'}).isChecked())
 
   // Sprints: crear uno desde su página
   await page.goto(base + '/sprints')

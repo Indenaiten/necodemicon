@@ -459,8 +459,8 @@ export class IssueIndex {
   has(id: string) {
     return !!this.st.rid.get(id)
   }
-  maxNum() {
-    return Number((this.db.prepare('select max(num) n from issues').get() as { n: number | null }).n ?? 0)
+  maxNum(key: string) {
+    return Number((this.db.prepare('select max(num) n from issues where id glob ?').get(key + '-*') as { n: number | null }).n ?? 0)
   }
   maxRank() {
     return Number((this.db.prepare('select max(rank) n from issues').get() as { n: number | null }).n ?? 0)
@@ -561,6 +561,13 @@ export class IssueIndex {
       switch (t.key) {
         case 'text':
           return fts(v)
+        case 'board': {
+          const key = v.toUpperCase()
+          const prefix = "substr(id,1,instr(id,'-')-1)"
+          const keys = (c.boards ?? []).map(b => b.key)
+          if (key === c.key) return keys.length ? 'not (' + inList(prefix, keys) + ')' : '1'
+          return keys.includes(key) ? inList(prefix, [key]) : '0'
+        }
         case 'status':
         case 'estado':
           return inList('status', [...new Set(multi(v).flatMap((x) => (['todo', 'doing', 'done'].includes(x) && !c.statuses.some((s) => s.id === x) ? cat(x) : [byName(c.statuses, x)])))])

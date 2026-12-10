@@ -23,6 +23,8 @@ export const defaultStatuses: Status[] = [
   { id: 'done', name: 'Hecho', category: 'done', color: '#1f9d6b' },
 ]
 
+const questionType = { id: 'question', name: 'Pregunta', icon: 'story', color: '#7655bf' }
+
 export function defaultConfig(name: string, key: string): Config {
   return {
     name,
@@ -33,6 +35,7 @@ export function defaultConfig(name: string, key: string): Config {
       { id: 'epic', name: 'Épica', icon: 'epic', color: '#8b5cf6', kind: 'epic' },
       { id: 'story', name: 'Historia', icon: 'story', color: '#22a06b' },
       { id: 'task', name: 'Tarea', icon: 'task', color: '#2f6fed' },
+      questionType,
       { id: 'bug', name: 'Bug', icon: 'bug', color: '#e2483d' },
       { id: 'subtask', name: 'Subtarea', icon: 'subtask', color: '#5e7ba8', kind: 'subtask' },
     ],
@@ -93,7 +96,9 @@ export function normalizeConfig(raw: unknown, fallbackName: string): Config {
   const c: Config = {
     name,
     key,
+    boards: Array.isArray(r.boards) ? r.boards as Config['boards'] : [],
     description: str(r.description),
+    estimation: str(r.estimation) || undefined,
     ...(validAttachmentLimit(r.attachmentLimitMB) ? { attachmentLimitMB: r.attachmentLimitMB } : {}),
     statuses: list(r.statuses, base.statuses),
     types: list(r.types, base.types),
@@ -114,11 +119,35 @@ export function normalizeConfig(raw: unknown, fallbackName: string): Config {
       return Object.keys(out).length ? { git: out } : {}
     })(),
   }
+  if (!c.types.some(t => t.id === 'question')) c.types = [...c.types, questionType]
   return c
+}
+
+export function validateEstimation(scale?: string) {
+  if (!scale || ['points', 'sizes', 'time'].includes(scale)) return
+  const labels = new Set<string>()
+  const values = new Set<number>()
+  if (typeof scale !== 'string' || !scale.startsWith('custom:')) fail(400, 'Escala de estimación desconocida.')
+  for (const entry of scale.slice(7).split(',')) {
+    const [label, raw, extra] = entry.split('=').map(part => part.trim())
+    const points = Number(raw)
+    if (!label || !raw || extra !== undefined || !Number.isFinite(points) || points < 0 ||
+        labels.has(label.toLowerCase()) || values.has(points))
+      fail(400, 'Usa etiquetas y valores únicos, por ejemplo Bajo=1, Medio=3, Alto=5.')
+    labels.add(label.toLowerCase())
+    values.add(points)
+  }
 }
 
 /** Validación estricta antes de guardar la configuración desde la interfaz. */
 export function validateConfig(c: Config): Config {
+  const keys = new Set([c.key])
+  for (const board of c.boards ?? []) {
+    if (!board || !KEY.test(board.key) || keys.has(board.key) || !board.name?.trim()) fail(400, 'Cada tablero necesita un nombre y una clave única en mayúsculas.')
+    if (!Array.isArray(board.repos) || board.repos.some(id => !c.repos.some(r => r.id === id))) fail(400, 'Repositorio de tablero desconocido.')
+    keys.add(board.key)
+  }
+  validateEstimation(c.estimation)
   if (c.attachmentLimitMB !== undefined && !validAttachmentLimit(c.attachmentLimitMB))
     fail(400, 'El límite de adjuntos debe ser un número entero positivo de MB.')
   if (!c.name?.trim()) fail(400, 'El proyecto necesita un nombre.')

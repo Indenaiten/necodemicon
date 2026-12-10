@@ -80,6 +80,8 @@ export async function serveMcp(o: { dir?: string; version: string; agent?: strin
     return {
       ...R.brief(p, d.issue),
       body: d.issue.body,
+      board: d.issue.board,
+      ...(d.issue.type === 'question' ? {question: d.issue.question ?? {format:'text'}, answers:d.answers} : {}),
       checklist: (d.issue.tasks ?? []).map((t, k) => ({ n: k + 1, done: t.done, text: t.text })),
       links: d.issue.links.map((l) => ({ ...l, label: linkLabel(l.type) })),
       file: path.relative(p.root, d.issue.file),
@@ -229,10 +231,10 @@ export async function serveMcp(o: { dir?: string; version: string; agent?: strin
     {
       name: 'create_issue',
       description: 'Crea una issue. Los valores se pueden dar por id o por nombre.',
-      inputSchema: { type: 'object', properties: { ...fieldProps, template: S('Plantilla de templates/') }, required: ['title'] },
+      inputSchema: { type: 'object', properties: { ...fieldProps, board: S('Clave del tablero'), question: {type:'object',properties:{format:{type:'string',enum:['text','single','multiple','yesno','rating','number','date','order']},options:{type:'array',items:{type:'string'}},max:{type:'integer'}},required:['format']}, template: S('Plantilla de templates/') }, required: ['title'] },
       run: (a) => {
         const p = P()
-        const i = p.create({ ...R.fieldsFrom(p, a as R.FieldInput), title: String(a.title), template: a.template ? String(a.template) : undefined })
+        const i = p.create({ ...R.fieldsFrom(p, a as R.FieldInput), title: String(a.title), board: a.board as string | undefined, question: a.question as import('./questions.js').Question | undefined, template: a.template ? String(a.template) : undefined })
         return detail(i.id)
       },
       needsProject: true,
@@ -266,10 +268,10 @@ export async function serveMcp(o: { dir?: string; version: string; agent?: strin
     {
       name: 'add_comment',
       description: 'Añade un comentario en Markdown a una issue. Úsalo para contar avances, decisiones o dudas.',
-      inputSchema: { type: 'object', properties: { id: S('ID'), body: S('Texto en Markdown') }, required: ['id', 'body'] },
+      inputSchema: { type: 'object', properties: { id: S('ID'), body: S('Texto en Markdown'), minutes: { type: 'integer', minimum: 0, description: 'Duración del trabajo en minutos' }, kind: { type: 'string', enum: ['comment', 'work'], description: 'Usa work para registrar el trabajo realizado.' } }, required: ['id', 'body'] },
       run: (a) => {
         const p = P()
-        const c = p.addComment(R.issueId(p, String(a.id)), String(a.body))
+        const c = p.addComment(R.issueId(p, String(a.id)), String(a.body), a.kind as 'comment' | 'work' | undefined, a.minutes as number | undefined)
         return { ok: true, comment: c.id }
       },
       needsProject: true,

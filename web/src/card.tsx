@@ -1,3 +1,4 @@
+import { EstimateValue } from './estimation'
 import { TaskProgress } from './tasks'
 import { RepoChip } from './repos'
 import { memo } from 'react'
@@ -86,7 +87,7 @@ export const Card = memo(function Card({
         <PriorityIcon id={issue.priority} />
         {issue.points !== undefined && (
           <span className="points" title="Puntos de historia">
-            {issue.points}
+            <EstimateValue points={issue.points} sprint={issue.sprint} />
           </span>
         )}
         <Avatar id={issue.assignee} size={22} title />
