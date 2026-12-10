@@ -189,7 +189,6 @@ export function Backlog({ onCreate }: { onCreate: (d: Partial<Issue>) => void })
                     <span className="muted small">
                       {sprint?.start ? `${fmtDate(sprint.start)} – ${fmtDate(sprint.end)} · ` : ''}
                       {list.length} issues
-                      {sprint?.goal ? ' · ' + sprint.goal : ''}
                     </span>
                   </div>
                   <div className="pts" title="Puntos: por hacer · en curso · hechos">
@@ -386,7 +385,6 @@ export function SprintForm({ sprint, start, onClose }: { sprint?: Sprint; start?
   const plus = (d: string, n: number) => new Date(Date.parse(d) + n * 86400e3).toISOString().slice(0, 10)
   const [f, setF] = useState({
     name: sprint?.name ?? nextSprintName(P.config, P.sprints),
-    goal: sprint?.goal ?? '',
     body: sprint?.body ?? '',
     start: sprint?.start ?? (start ? todayStr : ''),
     end: sprint?.end ?? (start ? plus(todayStr, 13) : ''),
@@ -394,7 +392,7 @@ export function SprintForm({ sprint, start, onClose }: { sprint?: Sprint; start?
   const [weeks, setWeeks] = useState(2)
   const submit = async () => {
     const ok = start
-      ? (await P.run(() => api('sprints/' + sprint!.id, 'PATCH', { name: f.name, goal: f.goal, body: f.body }))) &&
+      ? (await P.run(() => api('sprints/' + sprint!.id, 'PATCH', { name: f.name, body: f.body }))) &&
         (await P.run(() => api('sprints/' + sprint!.id + '/start', 'POST', f), 'Sprint iniciado.'))
       : sprint
         ? await P.run(() => api('sprints/' + sprint.id, 'PATCH', f), 'Sprint actualizado.')
@@ -455,10 +453,7 @@ export function SprintForm({ sprint, start, onClose }: { sprint?: Sprint; start?
           <h3>Descripción detallada</h3>
           <MarkdownEditor value={f.body} onChange={body => setF(current => ({ ...current, body }))} placeholder="Documenta el alcance, los entregables y los criterios de aceptación…" />
         </section>
-        <label className="span2">
-          Objetivo del sprint
-          <textarea rows={3} value={f.goal} onChange={(e) => setF({ ...f, goal: e.target.value })} placeholder="¿Qué queremos conseguir en este sprint?" />
-        </label>
+
       </div>
     </Modal>
   )

@@ -1608,14 +1608,14 @@ export class Project {
     }, () => ({ type: 'docs', scope, subject: note ? 'añadir nota' : 'actualizar ficha' }))
   }
 
-  briefAttachment(scope: string, name: string, data?: Buffer) {
+  briefAttachment(scope: string, name: string, uploadedFile?: string) {
     const dir = path.join(this.briefDir(scope), 'attachments')
     const file = path.join(dir, safeName(name))
-    if (data) this.tx(() => {
+    if (uploadedFile) this.tx(() => {
       fs.mkdirSync(dir, { recursive: true })
       if (fs.existsSync(file)) fail(409, 'Ya existe un adjunto con ese nombre.')
       this.mark(file)
-      fs.writeFileSync(file, data, { flag: 'wx' })
+      fs.renameSync(uploadedFile, file)
     }, () => ({ type: 'docs', scope, subject: 'añadir adjunto' }))
     if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) fail(404, 'Adjunto desconocido.')
     return file

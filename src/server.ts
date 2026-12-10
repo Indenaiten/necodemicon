@@ -1,4 +1,6 @@
 import fs from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { DEFAULT_ATTACHMENT_LIMIT_MB } from './types.js'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
@@ -34,6 +36,28 @@ const remember = (p: Project) => register(p.root, { opened: true, name: p.config
 /** Servidor local: API JSON, eventos de cambios (SSE) y la interfaz web. */
 /** A partir de cuántas issues la web deja de cargarlas todas y pide solo lo que muestra. */
 export const LARGE = Number(process.env.NECO_LARGE ?? 3000)
+
+async function receiveAttachment<T>(req: http.IncomingMessage, project: Project, save: (temporary: string) => T): Promise<T> {
+  const mb = project.config().attachmentLimitMB ?? DEFAULT_ATTACHMENT_LIMIT_MB
+  const limit = mb * 1024 * 1024
+  const checkSize = (size: number) => {
+    if (size > limit) fail(413, `El archivo supera el límite de ${mb} MB.`)
+  }
+  checkSize(Number(req.headers['content-length'] ?? 0))
+  const temporary = path.join(project.root, '.neco-upload-' + randomUUID() + '.tmp')
+  const file = await fs.promises.open(temporary, 'wx', 0o600)
+  try {
+    try {
+      let size = 0
+      for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+        size += chunk.length
+        if (size <= limit) await file.writeFile(chunk)
+      }
+      checkSize(size)
+    } finally { await file.close() }
+    return save(temporary)
+  } finally { await fs.promises.rm(temporary, { force: true }) }
+}
 
 export function createServer(o: { root?: string; assets?: string; standalone?: boolean } = {}) {
   let project: Project | undefined = o.root && isProject(o.root) ? new Project(o.root).enableCommits() : undefined
@@ -280,7 +304,7 @@ export function createServer(o: { root?: string; assets?: string; standalone?: b
             return send(200, p.saveBrief(b, input.body, input.previous, c === 'notes'))
           }
           if (c === 'attachments' && d && m === 'PUT') {
-            p.briefAttachment(b, d, await raw(32 * 1024 * 1024))
+            await receiveAttachment(req, p, temporary => p.briefAttachment(b, d, temporary))
             return send(201, { ok: true })
           }
           if (c === 'attachments' && d && m === 'GET') {
@@ -382,23 +406,13 @@ export function createServer(o: { root?: string; assets?: string; standalone?: b
               return fs.createReadStream(file).pipe(res)
             }
             if (m === 'PUT') {
-              const { file, name } = p.attachmentTarget(b, d)
-              const limit = 1024 * 1024 * 1024
-              let size = 0
-              const out = fs.createWriteStream(file, { flags: 'wx' })
-              try {
-                for await (const chunk of req) {
-                  size += (chunk as Buffer).length
-                  if (size > limit) fail(413, 'El archivo supera 1 GB.')
-                  if (!out.write(chunk)) await new Promise<void>((r) => out.once('drain', () => r()))
-                }
-                await new Promise<void>((r, j) => out.end((e?: Error | null) => (e ? j(e) : r())))
-              } catch (e) {
-                out.destroy()
-                fs.rmSync(file, { force: true })
-                throw e
-              }
-              return send(201, p.attached(b, name))
+              p.issue(b)
+              const attachment = await receiveAttachment(req, p, temporary => {
+                const { file, name } = p.attachmentTarget(b, d)
+                fs.renameSync(temporary, file)
+                return p.attached(b, name)
+              })
+              return send(201, attachment)
             }
             if (m === 'DELETE') return send(200, p.deleteAttachment(b, d))
           }

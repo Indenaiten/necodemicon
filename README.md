@@ -62,7 +62,7 @@ mi-app/
 │       ├── attachments/*     adjuntos
 │       └── history.jsonl     registro de cambios
 ├── sprints/
-│   ├── S-3.md                sprint: nombre, objetivo, fechas, estado y notas
+│   ├── S-3.md                sprint: nombre, fechas, estado y descripción
 │   └── history.jsonl
 └── templates/bug.md          plantillas de issue
 ```
@@ -139,11 +139,11 @@ Medido con un millón de issues en un equipo de 2 núcleos:
 
 Con Node 20 todo funciona igual, pero en memoria: va bien hasta unos pocos miles de issues.
 
-## Proyecto y acuerdos
+## Proyecto y sprints
 
-En **Proyecto** puedes mantener la descripción en Markdown, los criterios de aceptación y los enlaces a documentación, repositorios y herramientas. El editor de los tickets también está disponible para descripciones y comentarios de proyectos y sprints, con modos visual, Markdown y vista previa. La descripción se guarda en `project/README.md`. Los adjuntos (hasta 32 MB por archivo) están en `project/attachments/`. Los comentarios quedan fechados y firmados en `project/notes/`.
+En **Proyecto** puedes mantener la descripción en Markdown, los criterios de aceptación y los enlaces a documentación, repositorios y herramientas. El editor de los tickets también está disponible para las descripciones del proyecto y de los sprints, con modos visual, Markdown y vista previa. La descripción se guarda en `project/README.md`. Los adjuntos (1 GB por archivo por defecto, configurable para proyecto y tickets en **Ajustes → General → Límite por archivo adjunto (MB)**) están en `project/attachments/`.
 
-En **Sprints**, crea o edita un sprint para definir su objetivo y su descripción detallada. Despliega **Comentarios y acuerdos** para registrar decisiones durante el trabajo. La IA puede leer el contexto con la herramienta MCP `read_brief` y añadir notas con `add_brief_note`. Ambas admiten un identificador de sprint opcional.
+En **Sprints**, crea o edita un sprint para definir sus fechas y su descripción Markdown. Abre **Ver detalle** para consultar el estado, el progreso y la descripción completa. La IA puede leer el contexto con la herramienta MCP `read_brief` y añadir notas con `add_brief_note`. Ambas admiten un identificador de sprint opcional.
 
 Desde el móvil, el selector de secciones da acceso al tablero, a Proyecto, los sprints y los ajustes. `neco start . --port 4650` abre el Planner local en el puerto indicado si está disponible. Este modo deshabilita el selector global de proyectos y sus operaciones de gestión.
 

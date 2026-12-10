@@ -1,3 +1,4 @@
+import { DEFAULT_ATTACHMENT_LIMIT_MB } from '../../../src/types'
 import { FIELD_TYPES, hasOptions } from '../../../src/fields'
 import { allProps, orderProps, PropOrderEditor } from '../proporder'
 import { GitAccess } from '../gitauth'
@@ -256,6 +257,13 @@ export function Settings({ tab, embedded, onCreate }: { tab: string; embedded?: 
               <label className="span2">
                 Descripción
                 <textarea rows={3} value={draft.description ?? ''} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
+              </label>
+              <label>
+                Límite por archivo adjunto (MB)
+                <input type="number" min="1" step="1" placeholder={String(DEFAULT_ATTACHMENT_LIMIT_MB)}
+                  value={draft.attachmentLimitMB ?? ''}
+                  onChange={e => setDraft({ ...draft, attachmentLimitMB: e.target.value === '' ? undefined : Number(e.target.value) })} />
+                <small className="muted">Proyecto y tickets. Por defecto, 1024 MB (1 GB).</small>
               </label>
               <label className="span2">
                 Puntos de estimación

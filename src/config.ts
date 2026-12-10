@@ -80,6 +80,10 @@ export const DEFAULT_SPRINT_PREFIX = 'SPRINT'
 export const sprintName = (c: Pick<Config, 'sprintPrefix'>, n: number) => `${c.sprintPrefix?.trim() || DEFAULT_SPRINT_PREFIX}-${n}`
 
 /** Completa y valida la configuración leída de necodemicon.yaml. */
+function validAttachmentLimit(value: unknown): value is number {
+  return typeof value === 'number' && value > 0 && Number.isInteger(value) && Number.isSafeInteger(value * 1024 * 1024)
+}
+
 export function normalizeConfig(raw: unknown, fallbackName: string): Config {
   const r = (raw ?? {}) as Record<string, unknown>
   const name = str(r.name, fallbackName) || fallbackName
@@ -90,6 +94,7 @@ export function normalizeConfig(raw: unknown, fallbackName: string): Config {
     name,
     key,
     description: str(r.description),
+    ...(validAttachmentLimit(r.attachmentLimitMB) ? { attachmentLimitMB: r.attachmentLimitMB } : {}),
     statuses: list(r.statuses, base.statuses),
     types: list(r.types, base.types),
     priorities: list(r.priorities, base.priorities),
@@ -114,6 +119,8 @@ export function normalizeConfig(raw: unknown, fallbackName: string): Config {
 
 /** Validación estricta antes de guardar la configuración desde la interfaz. */
 export function validateConfig(c: Config): Config {
+  if (c.attachmentLimitMB !== undefined && !validAttachmentLimit(c.attachmentLimitMB))
+    fail(400, 'El límite de adjuntos debe ser un número entero positivo de MB.')
   if (!c.name?.trim()) fail(400, 'El proyecto necesita un nombre.')
   if (!KEY.test(c.key ?? '')) fail(400, 'La clave debe ser 1-10 letras mayúsculas o números, empezando por letra (p. ej. LUDO).')
   const unique = (what: string, ids: string[]) => {

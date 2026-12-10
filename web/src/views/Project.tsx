@@ -1,13 +1,12 @@
 // Páginas del día a día del proyecto: sprints, equipo, repositorios, plantillas y vistas.
 // La edición reutiliza los editores de Ajustes; aquí se ve el estado y se llega rápido al trabajo.
 import { useState } from 'react'
-import { Brief } from './Brief'
 import { Markdown } from '../ui'
 import { api } from '../api'
 import { useCounts, useIssues } from '../data'
 import { I } from '../icons'
 import { repoWebUrl, RepoUse } from '../repos'
-import { fmtDate, today, useProject, useRouter } from '../state'
+import { fmtDate, today, useParam, useProject, useRouter } from '../state'
 import { Avatar, Empty, Menu, Progress, useConfirm } from '../ui'
 import { CompleteSprint } from './Board'
 import { SprintForm } from './Backlog'
@@ -61,14 +60,6 @@ function EditToggle({ open, onToggle, label }: { open: boolean; onToggle: () => 
 
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400e3)
 
-function SprintDiscussion({ id }: { id: string }) {
-  const [opened, setOpened] = useState(false)
-  return <details onToggle={event => { if (event.currentTarget.open) setOpened(true) }}>
-    <summary>Comentarios y acuerdos</summary>
-    {opened && <Brief scope={id} />}
-  </details>
-}
-
 export function SprintsPage({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
   const P = useProject()
   const { go } = useRouter()
@@ -84,6 +75,29 @@ export function SprintsPage({ onCreate }: { onCreate: (d: Partial<Issue>) => voi
   const hasActive = active.length > 0
   const backlog = all['']?.count ?? 0
 
+  const [detailId, setDetailId] = useParam('detalle')
+  if (detailId) {
+    const sprint = P.sprints.find(s => s.id === detailId)
+    const total = all[detailId]?.count ?? 0
+    return <div className="view page-view">
+      <button className="btn btn-ghost" onClick={() => go('/sprints')}>Volver a Sprints</button>
+      {sprint ? <>
+        <Head title={sprint.name} sub={{ active: 'Activo', planned: 'Planificado', closed: 'Cerrado' }[sprint.state]}>
+          <button className="btn" onClick={() => setEditing(sprint)}>Editar sprint</button>
+          <button className="btn" onClick={() => go(q('sprint:' + sprint.id))}>Ver issues</button>
+        </Head>
+        <dl className="props wide">
+          <dt>Inicio</dt><dd>{sprint.start ? fmtDate(sprint.start) : 'Sin definir'}</dd>
+          <dt>Fin</dt><dd>{sprint.end ? fmtDate(sprint.end) : 'Sin definir'}</dd>
+          <dt>Progreso</dt><dd>{done[detailId]?.count ?? 0} de {total} issues completadas</dd>
+        </dl>
+        <h2>Descripción detallada</h2>
+        <Markdown text={sprint.body ?? ''} empty={<p className="muted">Sin descripción.</p>} />
+        {editing && <SprintForm sprint={sprint} onClose={() => setEditing(null)} />}
+      </> : <p>Sprint no encontrado.</p>}
+    </div>
+  }
+
   const card = (s: Sprint) => {
     const t = all[s.id] ?? { count: 0, points: 0 }
     const d = done[s.id] ?? { count: 0, points: 0 }
@@ -94,7 +108,7 @@ export function SprintsPage({ onCreate }: { onCreate: (d: Partial<Issue>) => voi
         <header>
           <I.sprint size={16} />
           <h3 className="grow ellipsis">
-            <button type="button" className="link-plain" onClick={() => go(q('sprint:' + s.id))}>
+            <button type="button" className="link-plain" onClick={() => setDetailId(s.id, false)}>
               {s.name}
             </button>
           </h3>
@@ -123,9 +137,6 @@ export function SprintsPage({ onCreate }: { onCreate: (d: Partial<Issue>) => voi
           {left !== null && (left >= 0 ? ` · quedan ${left} ${left === 1 ? 'día' : 'días'}` : ` · terminó hace ${-left} ${left === -1 ? 'día' : 'días'}`)}
           {s.state === 'closed' && s.closed ? ` · cerrado el ${fmtDate(s.closed.slice(0, 10))}` : ''}
         </p>
-        {s.goal && <p className="sprint-goal">{s.goal}</p>}
-        {s.body && <Markdown text={s.body} />}
-        <SprintDiscussion id={s.id} />
         <div className="sprint-stats">
           {t.count ? <Progress done={d.count} total={t.count} /> : <span className="muted small">Sin issues todavía</span>}
           {t.points > 0 && (
@@ -135,6 +146,7 @@ export function SprintsPage({ onCreate }: { onCreate: (d: Partial<Issue>) => voi
           )}
         </div>
         <footer>
+          <button className="btn btn-sm" onClick={() => setDetailId(s.id, false)}>Ver detalle</button>
           <button type="button" className="btn btn-sm" onClick={() => go(q('sprint:' + s.id))}>
             Ver issues
           </button>

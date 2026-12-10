@@ -145,12 +145,6 @@ export function Board({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
         <h1>{useSprint ? active!.name : 'Tablero Kanban'}</h1>
         {useSprint && (
           <p className="view-sub">
-            {active!.goal && (
-              <>
-                <I.target size={14} /> {active!.goal}
-                <span className="sep">·</span>
-              </>
-            )}
             {fmtDate(active!.start)} – {fmtDate(active!.end)}
             {days !== null && (
               <span className={'pill-soft' + (days < 0 ? ' danger' : days <= 2 ? ' warn' : '')}>

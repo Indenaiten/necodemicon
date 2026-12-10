@@ -155,7 +155,7 @@ function Shell() {
       case '/projects':
         if (!standalone) return <Launcher embedded />
       case '/brief':
-        return <div className="view project-page"><header className="project-heading"><ProjectIcon a={look} name={P.config.name} code={P.config.key} asset={assetUrl} /><div><h1>Proyecto</h1><p>{P.config.name}</p></div></header><Brief scope="project" /></div>
+        return <div className="view project-page"><header className="project-heading"><ProjectIcon a={look} name={P.config.name} code={P.config.key} asset={assetUrl} /><div><h1>Proyecto</h1><p>{P.config.name}</p></div></header><Brief /></div>
       case '/changelog':
         return <Changelog />
       case '/sprints':

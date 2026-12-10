@@ -74,7 +74,10 @@ export type Appearance = {
   mascot?: boolean
 }
 
+export const DEFAULT_ATTACHMENT_LIMIT_MB = 1024
+
 export type Config = {
+  attachmentLimitMB?: number
   name: string
   key: string
   description?: string

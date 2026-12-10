@@ -278,7 +278,7 @@ export function Roadmap({ onCreate }: { onCreate: (d: Partial<Issue>) => void })
                         type="button"
                         className={'rm-sprint state-' + sp.state}
                         style={{ left: x(a), width: Math.max(pxPerDay, (b - a + 1) * pxPerDay) }}
-                        title={`${sp.name}\n${fmtDate(sp.start)} – ${fmtDate(sp.end)}${sp.goal ? '\n' + sp.goal : ''}`}
+                        title={`${sp.name}\n${fmtDate(sp.start)} – ${fmtDate(sp.end)}`}
                         onClick={() => go('/issues?q=' + encodeURIComponent('sprint:' + sp.id))}
                       >
                         {sp.name}
