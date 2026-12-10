@@ -43,11 +43,27 @@ test('planner independiente, ficha persistente y navegación móvil', async t =>
     try {
       const page = await browser.newPage({ hasTouch: true, viewport: { width: 360, height: 740 } })
       await page.goto(base + '/board')
-      const sections = page.getByLabel('Ir a sección')
-      await sections.selectOption('/brief', { timeout: 10000 })
+      const menu = page.getByRole('button', { name: 'Abrir menú' })
+      const sections = page.getByRole('dialog', { name: 'Menú de navegación' })
+      const navigate = async path => {
+        await menu.tap()
+        await sections.locator('a[href="' + path + '"]').first().tap()
+        await sections.waitFor({ state: 'hidden' })
+      }
+      await menu.tap()
+      await sections.waitFor()
+      assert.equal(await menu.getAttribute('aria-expanded'), 'true')
+      assert.equal(await sections.locator('a[href="/projects"]').count(), 0)
+      assert.equal(await sections.locator('a[href="/board"]').getAttribute('aria-current'), 'page')
+      await page.keyboard.press('Escape')
+      await sections.waitFor({ state: 'hidden' })
+      assert.ok(await menu.evaluate(el => document.activeElement === el))
+      await menu.tap()
+      await page.touchscreen.tap(355, 80)
+      await sections.waitFor({ state: 'hidden' })
+      await navigate('/brief')
       await page.getByRole('heading', { name: 'Adjuntos' }).waitFor()
       assert.equal(await page.getByText('Notas y acuerdos', { exact: true }).count(), 0)
-      assert.equal(await sections.locator('option[value="/projects"]').count(), 0)
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 360))
       await page.getByRole('button', { name: 'Editar descripción' }).click()
       const description = page.locator('.project-brief > section').first()
@@ -58,7 +74,7 @@ test('planner independiente, ficha persistente y navegación móvil', async t =>
       await page.reload()
       await page.getByRole('heading', { name: 'Objetivo del proyecto' }).waitFor()
 
-      await sections.selectOption('/sprints')
+      await navigate('/sprints')
       await page.locator('.sprint-card').first().waitFor()
       assert.equal(await page.getByText('Comentarios y acuerdos', { exact: true }).count(), 0)
       await page.getByRole('button', { name: 'Nuevo sprint' }).click()
@@ -77,7 +93,7 @@ test('planner independiente, ficha persistente y navegación móvil', async t =>
       for (const width of [320, 360, 390]) {
         await page.setViewportSize({ width, height: 700 })
         for (const path of ['/issues', '/backlog', '/reports', '/brief', '/sprints', '/files', '/activity', '/profile', '/settings', '/changelog', '/roadmap', '/board']) {
-          await sections.selectOption(path)
+          await navigate(path)
           const view = page.locator('.view').first()
           await view.waitFor()
           if (path === '/issues') {

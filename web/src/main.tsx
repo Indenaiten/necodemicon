@@ -54,6 +54,19 @@ function Shell() {
   const [palette, setPalette] = useState(false)
   const [help, setHelp] = useState(false)
   const [collapsed, setCollapsed] = useLocalStorage('neco-sidebar', false)
+  const mobileMenu = useRef<HTMLDialogElement>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const closeMenu = () => mobileMenu.current?.close()
+  const openMenu = () => {
+    mobileMenu.current?.showModal()
+    setMenuOpen(true)
+  }
+  useEffect(() => {
+    const viewport = matchMedia('(max-width: 700px)')
+    const resize = () => { if (!viewport.matches) mobileMenu.current?.close() }
+    viewport.addEventListener('change', resize)
+    return () => viewport.removeEventListener('change', resize)
+  }, [])
   // Apariencia del proyecto; el botón de la luna solo cambia el modo en este navegador.
   const look = P.config.appearance
   const [override, setOverride] = useState(() => storedMode(P.root))
@@ -98,6 +111,7 @@ function Shell() {
   const pending = useRef('')
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (mobileMenu.current?.open) return
       const t = e.target as HTMLElement
       const typing = t.closest('input, textarea, select, [contenteditable=true]') || document.querySelector('.modal')
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -164,18 +178,23 @@ function Shell() {
         return <Board onCreate={setCreate} />
     }
   })()
-  return (
-    <div className={'app' + (collapsed ? ' collapsed' : '') + (selected && !path.startsWith('/issue/') ? ' with-panel' : '')}>
-      <aside className="sidebar">
+  const sidebar = (mobile = false) => {
+    const compact = collapsed && !mobile
+    const navigate = (href: string) => {
+      if (mobile) closeMenu()
+      go(href)
+    }
+    return (
+      <>
         <button
           type="button"
           className={'project-switch' + (look.cover && look.cover !== 'none' ? ' with-cover' + coverClass(look.cover) : '')}
           style={coverStyle(look.cover, assetUrl)}
-          onClick={() => go(standalone ? '/brief' : '/projects')}
+          onClick={() => navigate(standalone ? '/brief' : '/projects')}
           title={standalone ? 'Proyecto' : 'Todos los proyectos'}
         >
           <ProjectIcon a={look} name={P.config.name} code={P.config.key} asset={assetUrl} />
-          {!collapsed && (
+          {!compact && (
             <span className="grow">
               <strong>{P.config.name}</strong>
               <small>Proyecto de software</small>
@@ -193,20 +212,20 @@ function Shell() {
                 if (e.ctrlKey || e.metaKey) return
                 e.preventDefault()
                 const q = new URLSearchParams(location.search).get('q')
-                go(href + (q && ['/board', '/backlog', '/issues'].includes(href) ? '?q=' + encodeURIComponent(q) : ''))
+                navigate(href + (q && ['/board', '/backlog', '/issues'].includes(href) ? '?q=' + encodeURIComponent(q) : ''))
               }}
-              title={collapsed ? label : `${label} (g ${k})`}
+              title={compact ? label : `${label} (g ${k})`}
             >
               <Icon size={18} />
-              {!collapsed && <span>{label}</span>}
+              {!compact && <span>{label}</span>}
             </a>
           ))}
         </nav>
-        {!collapsed && P.config.views.length > 0 && (
+        {!compact && P.config.views.length > 0 && (
           <div className="nav-views">
             <div className="nav-views-head">
               <span>Vistas</span>
-              <button type="button" className="icon-button tiny" title="Gestionar las vistas" aria-label="Gestionar las vistas" onClick={() => go('/settings/views')}>
+              <button type="button" className="icon-button tiny" title="Gestionar las vistas" aria-label="Gestionar las vistas" onClick={() => navigate('/settings/views')}>
                 <I.settings size={12} />
               </button>
             </div>
@@ -221,7 +240,7 @@ function Shell() {
                   onClick={(e) => {
                     if (e.ctrlKey || e.metaKey) return
                     e.preventDefault()
-                    go('/issues?q=' + encodeURIComponent(v.query))
+                    navigate('/issues?q=' + encodeURIComponent(v.query))
                   }}
                 >
                   <I.eye size={15} />
@@ -232,8 +251,8 @@ function Shell() {
           </div>
         )}
         </div>
-        {active && !collapsed && (
-          <button type="button" className="sprint-mini" onClick={() => go('/sprints')} title="Ver los sprints">
+        {active && !compact && (
+          <button type="button" className="sprint-mini" onClick={() => navigate('/sprints')} title="Ver los sprints">
             <span className="muted small">Sprint activo</span>
             <strong>{active.name}</strong>
             <Progress done={sprintDone} total={sprintTotal} />
@@ -243,35 +262,60 @@ function Shell() {
           <a
             href="/settings"
             aria-current={path.startsWith('/settings') ? 'page' : undefined}
-            onClick={(e) => (e.preventDefault(), go('/settings'))}
+            onClick={(e) => (e.preventDefault(), navigate('/settings'))}
             className="foot-link"
             title="Ajustes (g s)"
           >
             <I.settings size={18} />
-            {!collapsed && <span>Ajustes</span>}
+            {!compact && <span>Ajustes</span>}
           </a>
-          <div className="foot-row">
-            <FootMenu collapsed={collapsed} theme={theme} toggleTheme={toggleTheme} onHelp={() => setHelp(true)} />
+          {mobile ? <nav aria-label="Cuenta y apariencia">
+            <a href="/profile" aria-current={path === '/profile' ? 'page' : undefined} onClick={e => { e.preventDefault(); navigate('/profile') }}>
+              <I.user size={18} /> <span>Mi perfil</span>
+            </a>
+            <a href="/changelog" aria-current={path === '/changelog' ? 'page' : undefined} onClick={e => { e.preventDefault(); navigate('/changelog') }}>
+              <I.history size={18} /> <span>Novedades</span>
+            </a>
+            <button type="button" className="foot-link" onClick={toggleTheme}>
+              {theme === 'dark' ? <I.sun size={18} /> : <I.moon size={18} />}
+              <span>{theme === 'dark' ? 'Activar tema claro' : 'Activar tema oscuro'}</span>
+            </button>
+          </nav> : <div className="foot-row">
+            <FootMenu collapsed={compact} theme={theme} toggleTheme={toggleTheme} onHelp={() => setHelp(true)} />
             <button
               type="button"
               className="icon-button foot-collapse"
-              onClick={() => setCollapsed(!collapsed)}
-              aria-label={collapsed ? 'Expandir menú' : 'Contraer menú'}
-              title={collapsed ? 'Expandir menú' : 'Contraer menú'}
+              onClick={() => setCollapsed(!compact)}
+              aria-label={compact ? 'Expandir menú' : 'Contraer menú'}
+              title={compact ? 'Expandir menú' : 'Contraer menú'}
             >
-              {collapsed ? <I.chevronRight /> : <I.chevronLeft />}
+              {compact ? <I.chevronRight /> : <I.chevronLeft />}
             </button>
-          </div>
+          </div>}
         </div>
-      </aside>
+      </>
+    )
+  }
+  return (
+    <div className={'app' + (collapsed ? ' collapsed' : '') + (selected && !path.startsWith('/issue/') ? ' with-panel' : '')}>
+      <aside className="sidebar">{sidebar()}</aside>
+      <dialog ref={mobileMenu} id="mobile-navigation" className="mobile-drawer" aria-label="Menú de navegación"
+        onClose={() => setMenuOpen(false)} onClick={e => { if (e.target === e.currentTarget) closeMenu() }}>
+        <div className="sidebar">
+          <div className="mobile-drawer-head">
+            <strong>Menú</strong>
+            <button type="button" className="icon-button" autoFocus aria-label="Cerrar menú" onClick={closeMenu}><I.close size={20} /></button>
+          </div>
+          {sidebar(true)}
+        </div>
+      </dialog>
       <div className="main">
         <header className="topbar">
-          <select className="mobile-sections" aria-label="Ir a sección" value={path} onChange={e => go(e.target.value)}>
-            {!NAV.some(([href]) => href === path) && !['/settings','/profile','/changelog','/projects'].includes(path) && <option value={path}>Vista actual</option>}
-            {NAV.map(([href,label]) => <option key={href} value={href}>{label}</option>)}
-            <option value="/settings">Ajustes</option><option value="/profile">Perfil</option><option value="/changelog">Novedades</option>
-            {!standalone && <option value="/projects">Proyectos</option>}
-          </select>
+          <button type="button" className="icon-button mobile-menu-toggle" aria-label="Abrir menú"
+            aria-haspopup="dialog" aria-controls="mobile-navigation" aria-expanded={menuOpen} onClick={openMenu}>
+            <I.menu size={22} />
+          </button>
+          <span className="mobile-project-name">{P.config.name}</span>
           <button type="button" className="search-trigger" aria-label="Buscar tickets, comentarios y personas" onClick={() => setPalette(true)}>
             <I.search size={16} />
             <span>Buscar tickets, comentarios, personas…</span>

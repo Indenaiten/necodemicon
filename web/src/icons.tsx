@@ -64,6 +64,7 @@ export const I = {
     </>,
   ),
   plus: mk(<path d="M12 5v14M5 12h14" />),
+  menu: mk(<path d="M4 6h16M4 12h16M4 18h16" />),
   close: mk(<path d="M6 6l12 12M18 6 6 18" />),
   check: mk(<path d="m5 12 5 5L20 7" />),
   chevronDown: mk(<path d="m6 9 6 6 6-6" />),
