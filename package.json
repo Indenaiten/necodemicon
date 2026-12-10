@@ -1,6 +1,6 @@
 {
   "name": "necodemicon",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "description": "Gestor de proyectos estilo Jira sobre archivos Markdown: local, ligero y versionable con Git.",
   "license": "MIT",
   "type": "module",
