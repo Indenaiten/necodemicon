@@ -533,7 +533,7 @@ export class IssueIndex {
     }
     const cat = (k: string) => c.statuses.filter((s) => s.category === k).map((s) => s.id)
     const open = c.statuses.filter((s) => s.category !== 'done').map((s) => s.id)
-    const active = sprints.find((s) => s.state === 'active')?.id
+    const active = sprints.filter((s) => s.state === 'active').map(s => s.id)
     const today = new Date().toISOString().slice(0, 10)
     const ops: Record<string, string> = { '<': '<', '>': '>', '<=': '<=', '>=': '>=', '': '=', '=': '=' }
     const dateOf = (v: string) => {
@@ -562,11 +562,15 @@ export class IssueIndex {
         case 'text':
           return fts(v)
         case 'board': {
-          const key = v.toUpperCase()
+          const selected = multi(v).map(key => key.toUpperCase())
           const prefix = "substr(id,1,instr(id,'-')-1)"
           const keys = (c.boards ?? []).map(b => b.key)
-          if (key === c.key) return keys.length ? 'not (' + inList(prefix, keys) + ')' : '1'
-          return keys.includes(key) ? inList(prefix, [key]) : '0'
+          if (selected.includes(c.key)) {
+            const excluded = keys.filter(key => !selected.includes(key))
+            return excluded.length ? 'not (' + inList(prefix, excluded) + ')' : '1'
+          }
+          const included = keys.filter(key => selected.includes(key))
+          return included.length ? inList(prefix, included) : '0'
         }
         case 'status':
         case 'estado':
@@ -606,9 +610,7 @@ export class IssueIndex {
           const parts = multi(v).map((x) => {
             if (x === 'none' || x === 'backlog') return 'sprint is null'
             if (x === 'active' || x === 'activo') {
-              if (!active) return '0'
-              params.push(active)
-              return 'sprint = ?'
+              return active.length ? inList('sprint', active) : '0'
             }
             params.push(sprints.find((s) => s.id === x || norm(s.name) === norm(x))?.id ?? x)
             return 'sprint = ?'
@@ -772,12 +774,11 @@ export class IssueIndex {
   }
 
   /** Actividad reciente de todas las issues (lo más nuevo primero). */
-  activity(limit = 200, issue?: string) {
-    const rows = (
-      issue
-        ? this.db.prepare('select * from history where issue = ? order by at desc, hid desc limit ?').all(issue, limit)
-        : this.db.prepare('select * from history order by at desc, hid desc limit ?').all(limit)
-    ) as Record<string, unknown>[]
+  activity(limit = 200, issue?: string, boards: string[] = []) {
+    const scope = boards.length ? this.compile('board:' + boards.join(',')) : null
+    const where = issue ? 'where issue = ?' : scope ? `where issue in (select id from issues where ${scope.where})` : ''
+    const params = issue ? [issue] : scope?.params ?? []
+    const rows = this.db.prepare(`select * from history ${where} order by at desc, hid desc limit ?`).all(...params, limit) as Record<string, unknown>[]
     return rows.map((r) => {
       const e: HistoryEntry = { at: r.at as string, by: r.by as string, field: r.field as string, issue: r.issue as string }
       if (r.frm !== null) e.from = JSON.parse(r.frm as string)

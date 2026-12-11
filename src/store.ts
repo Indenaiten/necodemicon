@@ -835,7 +835,7 @@ export class Project {
       if (!prev.boards?.some(old => old.key === b.key) && used(b.key)) fail(409, 'Esa clave ya tiene tickets.')
     }
     for (const b of prev.boards ?? []) {
-      if (!c.boards?.some(next => next.key === b.key) && used(b.key)) fail(409, 'El tablero todavía tiene tickets.')
+      if (!c.boards?.some(next => next.key === b.key) && (used(b.key) || this.sprints().some(s => s.board === b.key))) fail(409, 'El workspace todavía tiene tickets o sprints.')
     }
     // La foto de perfil se gestiona aparte (setAvatar): un borrador antiguo de Ajustes no debe perderla.
     for (const m of c.members) {
@@ -1062,7 +1062,9 @@ export class Project {
     for (const k of ['start', 'due'] as const) if (patch[k] && !DATE.test(patch[k]!)) fail(400, 'Fecha inválida (AAAA-MM-DD).')
     if (patch.points !== undefined && patch.points !== null && !(typeof patch.points === 'number' && patch.points >= 0))
       fail(400, 'Los puntos deben ser un número positivo.')
-    if (patch.sprint && !this.sprints().some((s) => s.id === patch.sprint)) fail(400, 'Sprint desconocido: ' + patch.sprint)
+    const workspace = current ? boardKey(c, current.id) : patch.board ?? c.key
+    if (patch.sprint && (this.sprint(patch.sprint).board ?? c.key) !== workspace) fail(400, 'El sprint pertenece a otro workspace.')
+    if (patch.parent && boardKey(c, patch.parent) !== workspace) fail(400, 'La issue padre pertenece a otro workspace.')
     if (patch.repos) {
       if (!Array.isArray(patch.repos)) fail(400, 'Los repositorios van en una lista.')
       const available = boardRepos(c, current ? boardKey(c, current.id) : patch.board)
@@ -1183,10 +1185,13 @@ export class Project {
       .sort((a, b) => a.at.localeCompare(b.at))
   }
   /** Actividad reciente de todo el proyecto (issues y sprints). */
-  activity(limit = 200): HistoryEntry[] {
+  activity(limit = 200, boards: string[] = []): HistoryEntry[] {
+    const config = this.config()
+    const sprintIds = boards.length ? new Set(this.sprints().filter(s => boards.includes(s.board ?? config.key)).map(s => s.id)) : null
+    const history = this.sprintHistory().filter(e => !sprintIds || (e.sprint && sprintIds.has(e.sprint)))
     if (this.index) {
-      const sprints = this.sprintHistory().map((e, n) => ({ ...e, n }))
-      return [...this.index.activity(limit).map((e, n) => ({ ...e, n: -n })), ...sprints]
+      const sprints = history.map((e, n) => ({ ...e, n }))
+      return [...this.index.activity(limit, undefined, boards).map((e, n) => ({ ...e, n: -n })), ...sprints]
         .sort((a, b) => b.at.localeCompare(a.at) || b.n - a.n)
         .slice(0, limit)
         .map(({ n: _, ...e }) => e)
@@ -1195,8 +1200,8 @@ export class Project {
     const dir = this.p('issues')
     if (fs.existsSync(dir))
       for (const d of fs.readdirSync(dir, { withFileTypes: true }))
-        if (d.isDirectory() && /^[A-Z][A-Z0-9]*-\d+$/.test(d.name)) this.history(d.name).forEach((e, n) => out.push({ ...e, issue: d.name, n }))
-    this.sprintHistory().forEach((e, n) => out.push({ ...e, n }))
+        if (d.isDirectory() && /^[A-Z][A-Z0-9]*-\d+$/.test(d.name) && (!boards.length || boards.includes(boardKey(config, d.name)))) this.history(d.name).forEach((e, n) => out.push({ ...e, issue: d.name, n }))
+    history.forEach((e, n) => out.push({ ...e, n }))
     // Mismo segundo: lo escrito después va antes.
     return out
       .sort((a, b) => b.at.localeCompare(a.at) || b.n - a.n)
@@ -1238,7 +1243,7 @@ export class Project {
     }
     if (type?.kind === 'subtask' && !draft.parent) fail(400, 'Una subtarea necesita una issue padre.')
     draft.board ??= draft.parent ? boardKey(c, draft.parent) : c.key
-    if (draft.board !== c.key && !c.boards?.some(b => b.key === draft.board)) fail(400, 'Tablero desconocido.')
+    if (draft.board !== c.key && !c.boards?.some(b => b.key === draft.board)) fail(400, 'Workspace desconocido.')
     const question = typeId === 'question' ? questionSpec(input.question ?? { format: 'text' }) : undefined
     this.validate(draft)
     const maxRank = this.index ? this.index.maxRank() : this.issues().reduce((m, i) => Math.max(m, i.rank), 0)
@@ -1313,7 +1318,7 @@ export class Project {
   }
   private applyUpdate(id: string, patch: Partial<Issue> & { expected?: string }): { issue: Issue; before: Issue; entries: HistoryEntry[]; rank: boolean } {
     const current = this.issue(id)
-    if (patch.board !== undefined && patch.board !== boardKey(this.config(), id)) fail(400, 'La clave del ticket identifica su tablero.')
+    if (patch.board !== undefined && patch.board !== boardKey(this.config(), id)) fail(400, 'La clave del ticket identifica su workspace.')
     if (patch.type && patch.type !== 'question' && current.type === 'question' && this.answers(id).length) fail(409, 'La pregunta ya tiene respuestas.')
     if (patch.fields) patch = { ...patch, fields: this.cleanFields(patch.fields) }
     if (patch.expected && patch.expected !== current.updated)
@@ -1575,16 +1580,18 @@ export class Project {
     return this.attachments(id).find((a) => a.name === name)!
   }
   /** Todos los adjuntos del proyecto (biblioteca de archivos), los más recientes primero. */
-  library(o: { kind?: string; q?: string; limit?: number; offset?: number } = {}) {
+  library(o: { boards?: string[]; kind?: string; q?: string; limit?: number; offset?: number } = {}) {
     const root = this.p('issues')
     const out: (Attachment & { issue: string })[] = []
     let dirs: fs.Dirent[] = []
     try {
       dirs = fs.readdirSync(root, { withFileTypes: true })
     } catch {}
+    const config = this.config()
     const q = o.q?.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     for (const d of dirs) {
       if (!d.isDirectory() || !/^[A-Z][A-Z0-9]*-\d+$/.test(d.name)) continue
+      if (o.boards?.length && !o.boards.includes(boardKey(config, d.name))) continue
       const dir = path.join(root, d.name, 'attachments')
       let files: string[] = []
       try {
@@ -1681,6 +1688,7 @@ export class Project {
         const state = (['planned', 'active', 'closed'].includes(String(meta.state)) ? meta.state : 'planned') as Sprint['state']
         return {
           id: f.slice(0, -3),
+          board: str(meta.board) || undefined,
           name: str(meta.name) ?? f.slice(0, -3),
           goal: str(meta.goal),
           estimation: str(meta.estimation) || undefined,
@@ -1726,7 +1734,7 @@ export class Project {
     this.mark(this.p('sprints', s.id + '.md'))
     fs.writeFileSync(
       this.p('sprints', s.id + '.md'),
-      writeFrontmatter({ name: s.name, goal: s.goal, ranking: s.ranking, estimation: s.estimation, state: s.state, start: s.start, end: s.end, closed: s.closed }, s.body),
+      writeFrontmatter({ board: s.board, name: s.name, goal: s.goal, ranking: s.ranking, estimation: s.estimation, state: s.state, start: s.start, end: s.end, closed: s.closed }, s.body),
     )
     return this.sprint(s.id)
   }
@@ -1740,9 +1748,12 @@ export class Project {
     validateEstimation(input.estimation)
     let max = 0
     for (const s of this.sprints()) max = Math.max(max, Number(s.id.split('-')[1]) || 0)
+    const c = this.config()
+    if (input.board && input.board !== c.key && !c.boards?.some(b => b.key === input.board)) fail(400, 'Workspace desconocido.')
     const id = 'S-' + (max + 1)
     const s: Sprint = {
       id,
+      board: input.board === c.key ? undefined : input.board,
       name: input.name?.trim() || sprintName(this.config(), max + 1),
       goal: input.goal,
       estimation: input.estimation || undefined,
@@ -1795,7 +1806,7 @@ export class Project {
   private beginSprint(id: string, o: { start?: string; end?: string; goal?: string } = {}) {
     const s = this.sprint(id)
     if (s.state !== 'planned') fail(409, 'Solo se puede iniciar un sprint planificado.')
-    const active = this.sprints().find((x) => x.state === 'active')
+    const active = this.sprints().find((x) => x.state === 'active' && x.board === s.board)
     if (active) fail(409, `Ya hay un sprint activo (${active.name}). Complétalo antes de iniciar otro.`)
     const today = new Date().toISOString().slice(0, 10)
     const start = o.start || s.start || today
@@ -1848,7 +1859,7 @@ export class Project {
     if (s.state !== 'active') fail(409, 'Solo se puede completar el sprint activo.')
     if (moveTo) {
       const t = this.sprint(moveTo)
-      if (t.state === 'closed' || t.id === id) fail(400, 'Destino inválido para las issues pendientes.')
+      if (t.board !== s.board || t.state === 'closed' || t.id === id) fail(400, 'Destino inválido para las issues pendientes.')
     }
     const c = this.config()
     const done = (i: Issue) => c.statuses.find((x) => x.id === i.status)?.category === 'done'

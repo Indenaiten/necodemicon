@@ -28,7 +28,8 @@ export function CreateIssue({ defaults, onClose }: { defaults: CreateDefaults; o
     body: '',
     ...defaults,
   })
-  const selectedBoard = d.board ?? (d.parent ? boardKey(config,d.parent) : config.boards?.find(b => b.key === new URLSearchParams(location.search).get('board'))?.key) ?? config.key
+  const selectedBoard = d.board ?? (d.parent ? boardKey(config, d.parent) : sprints.find(s => s.id === d.sprint)?.board)
+    ?? (d.sprint ? config.key : P.workspaces[0] ?? config.key)
   const repos = boardRepos(config, selectedBoard)
   const estimates = useEstimates(d.sprint)
   const [another, setAnother] = useState(false)
@@ -61,7 +62,7 @@ export function CreateIssue({ defaults, onClose }: { defaults: CreateDefaults; o
     else onClose()
   }
   const subtasks = config.types.filter((t) => t.kind === 'subtask').map((t) => t.id)
-  const found = useIssueOptions(isSub ? (subtasks.length ? `-type:${subtasks.join(',')}` : '') : 'is:epic')
+  const found = useIssueOptions('board:' + selectedBoard + ' ' + (isSub ? (subtasks.length ? `-type:${subtasks.join(',')}` : '') : 'is:epic'))
   const parents = found.issues.filter((i) => (isSub ? !L.isSubtask(i) : L.isEpic(i)))
   return (
     <Modal
@@ -109,8 +110,8 @@ export function CreateIssue({ defaults, onClose }: { defaults: CreateDefaults; o
           onChange={(e) => set({ title: e.target.value })}
           onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), void submit())}
         />
-        {!!config.boards?.length && <label>Tablero <select value={selectedBoard} onChange={e => set({board:e.target.value,repos:[]})}>
-          <option value={config.key}>{config.name} · {config.key}</option>{config.boards.map(b => <option key={b.key} value={b.key}>{b.name} · {b.key}</option>)}
+        {!!config.boards?.length && <label>Workspace <select value={selectedBoard} onChange={e => set({board:e.target.value,repos:[],parent:undefined,sprint:undefined})}>
+          {(!P.workspaces.length || P.workspaces.includes(config.key)) && <option value={config.key}>{config.name} · {config.key}</option>}{config.boards.filter(b => !P.workspaces.length || P.workspaces.includes(b.key)).map(b => <option key={b.key} value={b.key}>{b.name} · {b.key}</option>)}
         </select></label>}
         {d.type === 'question' && <QuestionFields spec={d.question ?? {format:'text'}} change={question => set({question})} />}
         <MarkdownEditor
@@ -139,7 +140,7 @@ export function CreateIssue({ defaults, onClose }: { defaults: CreateDefaults; o
             <PickerButton
               label="Sprint"
               className="field-button boxed"
-              options={opts.sprint}
+              options={opts.sprint.filter(o => !o.value || (sprints.find(s => s.id === o.value)?.board ?? config.key) === selectedBoard)}
               value={d.sprint ?? ''}
               onChange={(v) => set({ sprint: v || undefined })}
             >

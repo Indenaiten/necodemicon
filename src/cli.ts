@@ -731,7 +731,7 @@ const commands: Record<string, Cmd> = {
     usage: 'neco sprint [SPRINT-n] | sprint new ["Nombre"] | sprint start SPRINT-n | sprint close SPRINT-n',
     help: 'El sprint activo como tablero en la terminal; y crear, iniciar o completar sprints.',
     more:
-      'neco sprint                       el activo (o: neco sprint SPRINT-4)\nneco sprint ls                    todos los sprints\nneco sprint new [--goal "…"] [--start AAAA-MM-DD] [--end AAAA-MM-DD]   se llama SPRINT-n (el código se cambia en Ajustes → General)\nneco sprint new "Lanzamiento"     con un nombre propio\nneco sprint start SPRINT-5 [--end AAAA-MM-DD] [--goal "…"]\nneco sprint close [SPRINT-4] [--to SPRINT-5|backlog]   lo pendiente pasa al indicado (o al backlog)',
+      'neco sprint                       el activo (o: neco sprint SPRINT-4)\nneco sprint ls                    todos los sprints\nneco sprint new [--board CLAVE] [--goal "…"] [--start AAAA-MM-DD] [--end AAAA-MM-DD]   se llama SPRINT-n (el código se cambia en Ajustes → General)\nneco sprint new "Lanzamiento"     con un nombre propio\nneco sprint start SPRINT-5 [--end AAAA-MM-DD] [--goal "…"]\nneco sprint close [SPRINT-4] [--to SPRINT-5|backlog]   lo pendiente pasa al indicado (o al backlog)',
     run: () => {
       const p = project()
       const cfg = p.config()
@@ -749,7 +749,7 @@ const commands: Record<string, Cmd> = {
         )
       }
       if (sub === 'new' || sub === 'create') {
-        const x = p.createSprint({ name: args.slice(1).join(' ') || undefined, goal: flag('goal'), start: flag('start'), end: flag('end') })
+        const x = p.createSprint({ board: flag('board'), name: args.slice(1).join(' ') || undefined, goal: flag('goal'), start: flag('start'), end: flag('end') })
         return ok(`${c.bold(x.id)} creado: ${x.name}`)
       }
       if (sub === 'start') {

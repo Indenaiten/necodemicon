@@ -134,7 +134,7 @@ export async function serveMcp(o: { dir?: string; version: string; agent?: strin
           members: c.members.map((m) => ({ id: m.id, name: m.name })),
           labels: c.labels.map((l) => l.id),
           repos: c.repos.map((r) => ({ id: r.id, name: r.name, url: r.url, description: r.description })),
-          sprints: p.sprints().filter((s) => s.state !== 'closed').map((s) => ({ id: s.id, name: s.name, state: s.state, start: s.start, end: s.end, goal: s.goal })),
+          sprints: p.sprints().filter((s) => s.state !== 'closed').map((s) => ({ id: s.id, board: s.board ?? c.key, name: s.name, state: s.state, start: s.start, end: s.end, goal: s.goal })),
           counts: { total, open: openN, byStatus: Object.fromEntries(Object.entries(byStatus).map(([k, v]) => [k, v.count])) },
           yourOpenIssues: p.search('assignee:me is:open', { sort: 'status', limit: 50 }).items.map((i) => R.brief(p, i)),
           fields: c.fields.map((f) => ({ id: f.id, name: f.name, type: f.type, ...(f.options ? { options: f.options } : {}), ...(f.description ? { description: f.description } : {}) })),
@@ -231,7 +231,7 @@ export async function serveMcp(o: { dir?: string; version: string; agent?: strin
     {
       name: 'create_issue',
       description: 'Crea una issue. Los valores se pueden dar por id o por nombre.',
-      inputSchema: { type: 'object', properties: { ...fieldProps, board: S('Clave del tablero'), question: {type:'object',properties:{format:{type:'string',enum:['text','single','multiple','yesno','rating','number','date','order']},options:{type:'array',items:{type:'string'}},max:{type:'integer'}},required:['format']}, template: S('Plantilla de templates/') }, required: ['title'] },
+      inputSchema: { type: 'object', properties: { ...fieldProps, board: S('Clave del workspace'), question: {type:'object',properties:{format:{type:'string',enum:['text','single','multiple','yesno','rating','number','date','order']},options:{type:'array',items:{type:'string'}},max:{type:'integer'}},required:['format']}, template: S('Plantilla de templates/') }, required: ['title'] },
       run: (a) => {
         const p = P()
         const i = p.create({ ...R.fieldsFrom(p, a as R.FieldInput), title: String(a.title), board: a.board as string | undefined, question: a.question as import('./questions.js').Question | undefined, template: a.template ? String(a.template) : undefined })
@@ -320,6 +320,7 @@ export async function serveMcp(o: { dir?: string; version: string; agent?: strin
         type: 'object',
         properties: {
           action: { type: 'string', enum: ['list', 'create', 'start', 'complete'] },
+          board: S('Clave del workspace (create)'),
           sprint: S('Sprint al que se refiere (start/complete)'),
           name: S('Nombre (create)'),
           goal: S('Objetivo'),
@@ -333,7 +334,7 @@ export async function serveMcp(o: { dir?: string; version: string; agent?: strin
         const p = P()
         const act = String(a.action)
         if (act === 'list') return p.sprints().map((s) => ({ ...s, issues: p.search('sprint:' + s.id, { limit: 0 }).total }))
-        if (act === 'create') return p.createSprint({ name: a.name ? String(a.name) : undefined, goal: a.goal ? String(a.goal) : undefined, start: a.start as string, end: a.end as string })
+        if (act === 'create') return p.createSprint({ board: a.board as string | undefined, name: a.name ? String(a.name) : undefined, goal: a.goal ? String(a.goal) : undefined, start: a.start as string, end: a.end as string })
         const id = R.sprintOf(p, String(a.sprint ?? 'actual'))
         if (act === 'start') return p.startSprint(id, { start: a.start as string, end: a.end as string, goal: a.goal as string })
         if (act === 'complete') return p.completeSprint(id, a.move_to ? R.sprintOf(p, String(a.move_to)) || undefined : undefined)

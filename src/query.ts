@@ -68,7 +68,7 @@ export function matcher(q: string, ctx: Ctx) {
   if (!terms.length) return () => true
   const { config, me, sprints } = ctx
   const cat = (s: string) => config.statuses.find((x) => x.id === s)?.category
-  const active = sprints.find((s) => s.state === 'active')?.id
+  const active = sprints.filter((s) => s.state === 'active').map(s => s.id)
   const blocked = new Set<string>()
   const open = new Set(ctx.issues.filter((i) => cat(i.status) !== 'done').map((i) => i.id))
   for (const i of ctx.issues) if (open.has(i.id)) for (const l of i.links) if (l.type === 'blocks') blocked.add(l.id)
@@ -95,7 +95,7 @@ export function matcher(q: string, ctx: Ctx) {
         )
       }
       case 'board':
-        return boardKey(config, i.id) === v.toUpperCase()
+        return multi(v).some(key => boardKey(config, i.id) === key.toUpperCase())
       case 'status':
       case 'estado':
         return multi(v).some((x) => i.status === byName(config.statuses, x) || cat(i.status) === x)
@@ -126,7 +126,7 @@ export function matcher(q: string, ctx: Ctx) {
           x === 'none' || x === 'backlog'
             ? !i.sprint
             : x === 'active' || x === 'activo'
-              ? !!active && i.sprint === active
+              ? !!i.sprint && active.includes(i.sprint)
               : i.sprint === x || norm(sprints.find((s) => s.id === i.sprint)?.name ?? '') === norm(x),
         )
       case 'epic':

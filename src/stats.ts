@@ -1,3 +1,4 @@
+import { boardKey } from './boards.js'
 import type { Project } from './store.js'
 import type { Issue } from './types.js'
 
@@ -6,11 +7,11 @@ const dayOf = (iso: string) => iso.slice(0, 10)
 const addDays = (d: string, n: number) => new Date(Date.parse(d + 'T00:00:00Z') + n * DAY).toISOString().slice(0, 10)
 
 /** Estadísticas para los informes: burndown, velocidad, flujo acumulado y tiempos. */
-export function stats(p: Project, sprintId?: string) {
-  if (p.index) return statsFromIndex(p, sprintId)
+export function stats(p: Project, sprintId?: string, boards: string[] = []) {
+  if (p.index) return statsFromIndex(p, sprintId, boards)
   const c = p.config()
-  const issues = p.issues()
-  const sprints = p.sprints()
+  const issues = p.issues().filter(i => !boards.length || boards.includes(boardKey(c, i.id)))
+  const sprints = p.sprints().filter(s => !boards.length || boards.includes(s.board ?? c.key))
   const cat = (s: string) => c.statuses.find((x) => x.id === s)?.category ?? 'todo'
   const histories = new Map(issues.map((i) => [i.id, p.history(i.id)]))
   const today = new Date().toISOString().slice(0, 10)
@@ -159,15 +160,18 @@ export function stats(p: Project, sprintId?: string) {
  * Las mismas estadísticas calculadas con el índice: no carga todas las issues. El pasado (burndown, flujo acumulado)
  * se reconstruye desde los recuentos actuales deshaciendo solo los cambios del periodo.
  */
-function statsFromIndex(p: Project, sprintId?: string) {
+function statsFromIndex(p: Project, sprintId?: string, boards: string[] = []) {
   const ix = p.index!
   const db = ix.db
   const c = p.config()
-  const sprints = p.sprints()
+  const sprints = p.sprints().filter(s => !boards.length || boards.includes(s.board ?? c.key))
   const cat = (s: string) => c.statuses.find((x) => x.id === s)?.category ?? 'todo'
   const today = new Date().toISOString().slice(0, 10)
-  const all = <T>(sql: string, ...a: (string | number)[]) => db.prepare(sql).all(...a) as T[]
-  const one = <T>(sql: string, ...a: (string | number)[]) => db.prepare(sql).get(...a) as T
+  const scope = boards.length ? ix.compile('board:' + boards.join(',')) : null
+  const prefix = scope ? `with issues as (select * from main.issues where ${scope.where}),
+    history as (select h.* from main.history h join issues i on h.issue = i.id) ` : ''
+  const all = <T>(sql: string, ...a: (string | number)[]) => db.prepare(prefix + sql).all(...(scope?.params ?? []), ...a) as T[]
+  const one = <T>(sql: string, ...a: (string | number)[]) => db.prepare(prefix + sql).get(...(scope?.params ?? []), ...a) as T
   const histOf = (ids: string[]) => {
     const m = new Map<string, { at: string; field: string; from?: unknown; to?: unknown }[]>()
     for (let s = 0; s < ids.length; s += 500) {
@@ -313,7 +317,7 @@ function statsFromIndex(p: Project, sprintId?: string) {
   const group = (col: string, onlyOpen: boolean) =>
     all<{ k: string | null; n: number }>(`select ${col} k, count(*) n from issues ${onlyOpen ? 'where ' + inOpen : ''} group by ${col} order by n desc`, ...(onlyOpen ? open : []))
       .map((r) => ({ id: r.k ?? '', n: Number(r.n) }))
-  const total = ix.count()
+  const total = scope ? Number(one<{ n: number }>('select count(*) n from issues').n) : ix.count()
   const openN = Number(one<{ n: number }>(`select count(*) n from issues where ${inOpen}`, ...open).n)
   return {
     sprint: sprint ? { id: sprint.id, name: sprint.name, start: sprint.start, end: sprint.end, state: sprint.state } : null,

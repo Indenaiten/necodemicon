@@ -28,8 +28,8 @@ export function Reports() {
   const [sprint, setSprint] = useState('')
   const [s, setS] = useState<Stats | null>(null)
   useEffect(() => {
-    void api<Stats>('stats' + (sprint ? '?sprint=' + sprint : '')).then(setS)
-  }, [sprint, P.version])
+    void api<Stats>('stats?' + new URLSearchParams({ sprint, boards: P.workspaces.join(',') })).then(setS)
+  }, [sprint, P.version, P.workspaces])
   if (!s)
     return (
       <div className="view">

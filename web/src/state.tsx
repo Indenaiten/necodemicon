@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { boardKey } from '../../src/boards'
 import { api } from './api'
 import type { Config, GitStatus, Issue, Sprint, Template } from '../../src/types'
 
@@ -14,6 +15,11 @@ export function Router({ children }: { children: ReactNode }) {
     return () => removeEventListener('popstate', on)
   }, [])
   const go = useCallback((to: string, replace = false) => {
+    const target = new URL(to, location.href)
+    const board = new URLSearchParams(location.search).get('board')
+    if (board && !target.searchParams.has('board')) target.searchParams.set('board', board)
+    if (target.searchParams.get('board') === '*') target.searchParams.delete('board')
+    to = target.pathname + target.search
     if (to === location.pathname + location.search) return
     if (replace) history.replaceState(null, '', to)
     else history.pushState(null, '', to)
@@ -63,6 +69,7 @@ export const useToast = () => useContext(ToastCtx)
 
 // ───────────── Datos del proyecto ─────────────
 type ProjectState = {
+  workspaces: string[]
   root: string
   config: Config
   me: string
@@ -94,8 +101,16 @@ const ProjectCtx = createContext<ProjectState | null>(null)
 export const useProject = () => useContext(ProjectCtx)!
 
 export function ProjectProvider({ children, onMissing }: { children: ReactNode; onMissing: () => void }) {
-  type Base = Omit<ProjectState, 'byId' | 'reload' | 'reloadGit' | 'patch' | 'create' | 'run' | 'query' | 'counts' | 'lookup'>
+  type Base = Omit<ProjectState, 'workspaces' | 'byId' | 'reload' | 'reloadGit' | 'patch' | 'create' | 'run' | 'query' | 'counts' | 'lookup'>
   const [state, setState] = useState<Base | null>(null)
+  const requested = useRouter().route.params.get('board')
+  const workspaces = useMemo(() => {
+    const config = state?.config
+    if (!requested || !config) return []
+    const keys = [config.key, ...(config.boards ?? []).map(b => b.key)]
+    return keys.filter(key => requested.split(',').includes(key))
+  }, [requested, state?.config])
+  const scopeQuery = useCallback((q: string) => workspaces.length ? `board:${workspaces.join(',')} ${q}`.trim() : q, [workspaces])
   const { toast } = useToast()
   const busy = useRef(0)
   // Caché de issues vistas (modo grande)
@@ -181,16 +196,16 @@ export function ProjectProvider({ children, onMissing }: { children: ReactNode; 
   )
   const query = useCallback(
     async (q: string, o: { sort?: string; order?: 'asc' | 'desc'; limit?: number; offset?: number } = {}) => {
-      const sp = new URLSearchParams({ q, limit: String(o.limit ?? 100), offset: String(o.offset ?? 0) })
+      const sp = new URLSearchParams({ q: scopeQuery(q), limit: String(o.limit ?? 100), offset: String(o.offset ?? 0) })
       if (o.sort) sp.set('sort', o.sort)
       if (o.order) sp.set('order', o.order)
       const r = await api<{ total: number; items: Issue[] }>('issues?' + sp)
       remember(r.items)
       return r
     },
-    [remember],
+    [remember, scopeQuery],
   )
-  const counts = useCallback((q: string, by: string, points?: boolean) => api<Record<string, { count: number; points: number }>>(`issues/_counts?q=${encodeURIComponent(q)}&by=${by}${points ? '&points=1' : ''}`), [])
+  const counts = useCallback((q: string, by: string, points?: boolean) => api<Record<string, { count: number; points: number }>>(`issues/_counts?q=${encodeURIComponent(scopeQuery(q))}&by=${by}${points ? '&points=1' : ''}`), [scopeQuery])
   const lookup = useCallback(
     async (ids: string[]) => {
       const missing = [...new Set(ids)].filter((id) => id && !cache.current.has(id))
@@ -200,10 +215,17 @@ export function ProjectProvider({ children, onMissing }: { children: ReactNode; 
     [remember],
   )
   const create = useCallback((input: Partial<Issue> & { title: string; template?: string }) => run(() => api<Issue>('issues', 'POST', input)), [run])
+  const issues = useMemo(() => workspaces.length && state && !state.large
+    ? state.issues.filter(i => workspaces.includes(boardKey(state.config, i.id))) : state?.issues ?? [], [state, workspaces])
+  const sprints = useMemo(() => workspaces.length && state
+    ? state.sprints.filter(s => workspaces.includes(s.board ?? state.config.key)) : state?.sprints ?? [], [state, workspaces])
   const value = useMemo<ProjectState | null>(
     () =>
       state && {
         ...state,
+        workspaces,
+        issues,
+        sprints,
         byId: state.large ? new Map(cache.current) : new Map(state.issues.map((i) => [i.id, i])),
         reload: load,
         reloadGit,
@@ -214,7 +236,7 @@ export function ProjectProvider({ children, onMissing }: { children: ReactNode; 
         counts,
         lookup,
       },
-    [state, load, reloadGit, patch, create, run, query, counts, lookup, cacheVer], // eslint-disable-line react-hooks/exhaustive-deps
+    [state, workspaces, issues, sprints, load, reloadGit, patch, create, run, query, counts, lookup, cacheVer], // eslint-disable-line react-hooks/exhaustive-deps
   )
   if (!value)
     return (

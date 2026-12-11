@@ -514,7 +514,7 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
                   label: 'Sprint', hidden: !(!L.isEpic(issue)),
                   body: (
                     <>
-                    <PickerButton label="Cambiar sprint" options={opts.sprint} value={issue.sprint ?? ''} onChange={(v) => set({ sprint: v || undefined })}>
+                    <PickerButton label="Cambiar sprint" options={opts.sprint.filter(o => !o.value || (sprints.find(s => s.id === o.value)?.board ?? config.key) === boardKey(config, id))} value={issue.sprint ?? ''} onChange={(v) => set({ sprint: v || undefined })}>
                       {issue.sprint ? (
                         <>
                           <I.sprint size={15} /> {sprints.find((s) => s.id === issue.sprint)?.name ?? issue.sprint}
@@ -852,7 +852,7 @@ function ParentPicker({ issue, onChange }: { issue: Issue; onChange: (v: string)
   const { byId, config } = useProject()
   const L = useLookups()
   const subtasks = config.types.filter((t) => t.kind === 'subtask').map((t) => t.id)
-  const found = useIssueOptions(subtasks.length ? `-type:${subtasks.join(',')}` : '', issue.id)
+  const found = useIssueOptions('board:' + boardKey(config, issue.id) + ' ' + (subtasks.length ? `-type:${subtasks.join(',')}` : ''), issue.id)
   const options: Option[] = [
     { value: '', label: 'Ninguno' },
     ...found.issues

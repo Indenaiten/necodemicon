@@ -89,7 +89,6 @@ export function SprintsPage({ onCreate }: { onCreate: (d: Partial<Issue>) => voi
   const active = P.sprints.filter((s) => s.state === 'active')
   const planned = P.sprints.filter((s) => s.state === 'planned').sort((a, b) => (a.start ?? '9999').localeCompare(b.start ?? '9999'))
   const closed = P.sprints.filter((s) => s.state === 'closed').sort((a, b) => (b.closed ?? b.end ?? '').localeCompare(a.closed ?? a.end ?? ''))
-  const hasActive = active.length > 0
   const backlog = all['']?.count ?? 0
 
   const [detailId, setDetailId] = useParam('detalle')
@@ -117,6 +116,7 @@ export function SprintsPage({ onCreate }: { onCreate: (d: Partial<Issue>) => voi
   }
 
   const card = (s: Sprint) => {
+    const hasActive = active.some(a => a.board === s.board)
     const t = all[s.id] ?? { count: 0, points: 0 }
     const d = done[s.id] ?? { count: 0, points: 0 }
     const now = today()
@@ -151,7 +151,7 @@ export function SprintsPage({ onCreate }: { onCreate: (d: Partial<Issue>) => voi
           />
         </header>
         <p className="muted small">
-          {s.start ? `${fmtDate(s.start)} – ${fmtDate(s.end)}` : 'Sin fechas'}
+          {!!P.config.boards?.length && <>{s.board ?? P.config.key} · </>}{s.start ? `${fmtDate(s.start)} – ${fmtDate(s.end)}` : 'Sin fechas'}
           {left !== null && (left >= 0 ? ` · quedan ${left} ${left === 1 ? 'día' : 'días'}` : ` · terminó hace ${-left} ${left === -1 ? 'día' : 'días'}`)}
           {s.state === 'closed' && s.closed ? ` · cerrado el ${fmtDate(s.closed.slice(0, 10))}` : ''}
         </p>
@@ -204,7 +204,7 @@ export function SprintsPage({ onCreate }: { onCreate: (d: Partial<Issue>) => voi
     )
   return (
     <div className="view page-view">
-      <Head title="Sprints" sub={`Iteraciones del proyecto: la activa, las planificadas y las cerradas. ${backlog} issues en el backlog, sin sprint.`}>
+      <Head title="Sprints" sub={`${backlog} issues en el backlog, sin sprint.`}>
         <button type="button" className="btn btn-primary" onClick={() => setEditing('new')}>
           <I.plus size={15} /> Nuevo sprint
         </button>

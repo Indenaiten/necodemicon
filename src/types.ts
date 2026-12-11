@@ -195,6 +195,7 @@ export type HistoryEntry = {
 
 export type SprintState = 'planned' | 'active' | 'closed'
 export type Sprint = {
+  board?: string
   estimation?: string
   ranking?: { member: string; points: number }[]
   id: string

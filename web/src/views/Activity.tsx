@@ -55,8 +55,8 @@ export function Activity() {
     </div>
   )
   useEffect(() => {
-    void api<HistoryEntry[]>('activity?limit=300').then(setList)
-  }, [P.version])
+    void api<HistoryEntry[]>('activity?limit=300&boards=' + P.workspaces.join(',')).then(setList)
+  }, [P.version, P.workspaces])
   if (commits)
     return (
       <div className="view activity-view">

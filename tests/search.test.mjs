@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { stats } from '../dist/stats.js'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -81,6 +82,8 @@ test('búsqueda general con índice', async (t) => {
   const design = q.create({title:'Vista',board:'UX'})
   assert.deepEqual(q.search('board:UX').items.map(i=>i.id),[design.id])
   assert.ok(!q.search('board:' + q.config().key).items.some(i=>i.id===design.id))
+  assert.equal(stats(q, undefined, ['UX']).totals.issues, 1)
+  assert.equal(q.search('board:UX,' + q.config().key).total, q.search('').total)
   // Un comentario nuevo se encuentra al momento
   q.addComment(ids.b, 'Falla con Visa electrón')
   assert.equal(q.searchAll('electron').comments.total, 1)

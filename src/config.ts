@@ -143,8 +143,8 @@ export function validateEstimation(scale?: string) {
 export function validateConfig(c: Config): Config {
   const keys = new Set([c.key])
   for (const board of c.boards ?? []) {
-    if (!board || !KEY.test(board.key) || keys.has(board.key) || !board.name?.trim()) fail(400, 'Cada tablero necesita un nombre y una clave única en mayúsculas.')
-    if (!Array.isArray(board.repos) || board.repos.some(id => !c.repos.some(r => r.id === id))) fail(400, 'Repositorio de tablero desconocido.')
+    if (!board || !KEY.test(board.key) || keys.has(board.key) || !board.name?.trim()) fail(400, 'Cada workspace necesita un nombre y una clave única en mayúsculas.')
+    if (!Array.isArray(board.repos) || board.repos.some(id => !c.repos.some(r => r.id === id))) fail(400, 'Repositorio de workspace desconocido.')
     keys.add(board.key)
   }
   validateEstimation(c.estimation)

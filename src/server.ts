@@ -297,6 +297,7 @@ export function createServer(o: { root?: string; assets?: string; standalone?: b
         }
 
         const p = need()
+        const boards = (url.searchParams.get('boards') ?? '').split(',').filter(k => /^[A-Z][A-Z0-9]*$/.test(k))
         if (a === 'brief' && b) {
           if (!c && m === 'GET') return send(200, p.brief(b))
           if ((!c && m === 'PUT') || (c === 'notes' && m === 'POST')) {
@@ -439,8 +440,8 @@ export function createServer(o: { root?: string; assets?: string; standalone?: b
           if (!b && m === 'POST') return send(201, p.saveTemplate(await body()))
           if (b && m === 'DELETE') return send(200, p.deleteTemplate(b))
         }
-        if (a === 'activity' && m === 'GET') return send(200, p.activity(Number(url.searchParams.get('limit')) || 200))
-        if (a === 'stats' && m === 'GET') return send(200, stats(p, url.searchParams.get('sprint') ?? undefined))
+        if (a === 'activity' && m === 'GET') return send(200, p.activity(Number(url.searchParams.get('limit')) || 200, boards))
+        if (a === 'stats' && m === 'GET') return send(200, stats(p, url.searchParams.get('sprint') ?? undefined, boards))
         if (a === 'git') {
           if (b === 'branches' && m === 'GET') return send(200, await gitBranches(p.root))
           // Credenciales guardadas (cifradas en .neco/, fuera del repositorio)
@@ -596,6 +597,7 @@ export function createServer(o: { root?: string; assets?: string; standalone?: b
           return send(
             200,
             p.library({
+              boards,
               kind: url.searchParams.get('kind') ?? undefined,
               q: url.searchParams.get('q') ?? undefined,
               limit: Number(url.searchParams.get('limit')) || undefined,

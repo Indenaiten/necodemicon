@@ -1,5 +1,5 @@
 import { authNeedOf, GitAuthDialog, type AuthNeed } from './gitauth'
-import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, StrictMode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './app.css'
 import { api } from './api'
@@ -14,6 +14,7 @@ import { Activity } from './views/Activity'
 import { Brief } from './views/Brief'
 import { Files } from './views/Files'
 import { Backlog } from './views/Backlog'
+import { Workspaces, WorkspaceFilter } from './boards'
 import { Board } from './views/Board'
 import { Issues } from './views/Issues'
 import { Launcher } from './views/Launcher'
@@ -34,6 +35,7 @@ const assetUrl = (f: string) => '/api/assets/' + encodeURIComponent(f)
 const standalone = document.documentElement.dataset.standalone === 'true'
 const NAV = [
   ['/brief', 'Proyecto', I.folderOpen, 'd'],
+  ['/workspaces', 'Workspaces', I.folderOpen, 'w'],
   ['/board', 'Tablero', I.board, 'b'],
   ['/backlog', 'Backlog', I.backlog, 'l'],
   ['/issues', 'Issues', I.list, 'i'],
@@ -143,7 +145,8 @@ function Shell() {
     return () => removeEventListener('keydown', key)
   }, [go, selected, setSelected])
 
-  const active = P.sprints.find((s) => s.state === 'active')
+  const activeSprints = P.sprints.filter(s => s.state === 'active')
+  const active = activeSprints.length === 1 ? activeSprints[0] : undefined
   const L = useLookups()
   const sprintCounts = useCounts(active ? 'sprint:' + active.id : '', 'status', !!active)
   const sprintTotal = Object.values(sprintCounts).reduce((n, x) => n + x.count, 0)
@@ -154,6 +157,8 @@ function Shell() {
     if (path.startsWith('/people/')) return <Profile id={decodeURIComponent(path.slice(8))} />
     if (path.startsWith('/settings')) return <Settings tab={path.split('/')[2] ?? 'general'} onCreate={setCreate} />
     switch (path) {
+      case '/workspaces':
+        return <Workspaces />
       case '/backlog':
         return <Backlog onCreate={setCreate} />
       case '/issues':
@@ -202,6 +207,9 @@ function Shell() {
           )}
         </button>
         <div className="sidebar-scroll">
+        {compact ? <button className="foot-link" title="Seleccionar workspaces" aria-label="Seleccionar workspaces" onClick={() => setCollapsed(false)}>
+          <I.list size={18} />
+        </button> : <WorkspaceFilter />}
         <nav aria-label="Secciones">
           {NAV.map(([href, label, Icon, k]) => (
             <a
@@ -339,7 +347,7 @@ function Shell() {
           </div>
         )}
         <div className="content">
-          {view}
+          <Fragment key={P.workspaces.join(',')}>{view}</Fragment>
           {selected && !path.startsWith('/issue/') && (
             <div className="side-panel" role="complementary" aria-label={'Issue ' + selected}>
               <IssueView key={selected} id={selected} mode="panel" onClose={() => setSelected(null)} />
@@ -687,13 +695,13 @@ function Palette({ onClose, onCreate, toggleTheme }: { onClose: () => void; onCr
     const n = ++seq.current
     const t = setTimeout(
       () =>
-        void api<SearchResult>('search?limit=50&q=' + encodeURIComponent(query))
+        void api<SearchResult>('search?limit=50&q=' + encodeURIComponent([P.workspaces.length ? 'board:' + P.workspaces.join(',') : '', query].join(' ').trim()))
           .then((r) => n === seq.current && setRes({ q: query, r }))
           .catch(() => n === seq.current && setRes({ q: query, r: { issues: { total: 0, items: [] }, comments: { total: 0, items: [] }, people: [] } })),
       110,
     )
     return () => clearTimeout(t)
-  }, [query])
+  }, [query, P.workspaces])
   const loading = !!query && res?.q !== query
   const r = res?.r
   const cmds = useMemo(
@@ -922,7 +930,7 @@ function Palette({ onClose, onCreate, toggleTheme }: { onClose: () => void; onCr
             <Kbd>↑</Kbd>
             <Kbd>↓</Kbd> moverse · <Kbd>Enter</Kbd> abrir · <Kbd>Tab</Kbd> cambiar de pestaña
           </span>
-          <button type="button" className="link small" onClick={() => (onClose(), go('/issues?q=' + encodeURIComponent(query)))}>
+          <button type="button" className="link small" onClick={() => (onClose(), go('/issues?q=' + encodeURIComponent([P.workspaces.length ? 'board:' + P.workspaces.join(',') : '', query].join(' ').trim())))}>
             Ver en la lista
           </button>
           <span className="pal-scope">Busca en título, descripción, checklist, campos, comentarios y personas</span>

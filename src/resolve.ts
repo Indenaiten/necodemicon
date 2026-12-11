@@ -65,7 +65,11 @@ export function memberOf(p: Project, raw: string) {
 export function sprintOf(p: Project, raw: string) {
   const v = norm(raw)
   if (['none', 'ninguno', 'backlog', '-', ''].includes(v)) return ''
-  if (['active', 'activo', 'actual', 'current'].includes(v)) return p.sprints().find((s) => s.state === 'active')?.id ?? fail(400, 'No hay ningún sprint activo.')
+  if (['active', 'activo', 'actual', 'current'].includes(v)) {
+    const active = p.sprints().filter(s => s.state === 'active')
+    if (active.length > 1) fail(400, 'Hay varios sprints activos. Indica el identificador del sprint.')
+    return active[0]?.id ?? fail(400, 'No hay ningún sprint activo.')
+  }
   return pick(p.sprints(), raw, 'Sprint').id
 }
 export function linkTypeOf(raw: string): LinkType {

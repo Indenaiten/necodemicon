@@ -37,10 +37,10 @@ function useLibrary() {
   const P = useProject()
   const load = useCallback(
     async (offset = 0) => {
-      const r = await api<Page>(`files?kind=${kind}&q=${encodeURIComponent(q)}&limit=120&offset=${offset}`)
+      const r = await api<Page>(`files?boards=${P.workspaces.join(',')}&kind=${kind}&q=${encodeURIComponent(q)}&limit=120&offset=${offset}`)
       setPage((p) => (offset && p ? { ...r, files: [...p.files, ...r.files] } : r))
     },
-    [kind, q],
+    [kind, q, P.workspaces],
   )
   useEffect(() => {
     const t = setTimeout(() => void load(), q ? 180 : 0)

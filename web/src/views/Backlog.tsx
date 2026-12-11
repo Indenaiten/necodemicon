@@ -201,8 +201,8 @@ export function Backlog({ onCreate }: { onCreate: (d: Partial<Issue>) => void })
                     <button
                       type="button"
                       className="btn btn-sm"
-                      disabled={sprints.some((s) => s.state === 'active')}
-                      title={sprints.some((s) => s.state === 'active') ? 'Ya hay un sprint activo' : ''}
+                      disabled={sprints.some((s) => s.state === 'active' && s.board === sprint.board)}
+                      title={sprints.some((s) => s.state === 'active' && s.board === sprint.board) ? 'Ya hay un sprint activo' : ''}
                       onClick={() => setStarting(sprint)}
                     >
                       Iniciar sprint
@@ -259,7 +259,9 @@ export function Backlog({ onCreate }: { onCreate: (d: Partial<Issue>) => void })
                         Cargar más ({loose.capped ? 'quedan muchas' : `${(loose.total - loose.items.length).toLocaleString('es')} restantes`})
                       </button>
                     )}
-                    <QuickCreate sprint={sprint?.id} />
+                    {!sprint && !!P.config.boards?.length && P.workspaces.length !== 1
+                      ? <button className="col-add" onClick={() => onCreate({})}><I.plus size={14} /> Crear issue</button>
+                      : <QuickCreate sprint={sprint?.id} />}
                   </div>
                 )}
               </section>
@@ -347,7 +349,7 @@ function QuickCreate({ sprint }: { sprint?: string }) {
       onSubmit={async (e) => {
         e.preventDefault()
         if (!title.trim()) return
-        await P.create({ title: title.trim(), type, sprint })
+        await P.create({ title: title.trim(), type, sprint, board: sprint ? P.sprints.find(s => s.id === sprint)?.board ?? P.config.key : P.workspaces[0] ?? P.config.key })
         setTitle('')
       }}
     >
@@ -385,6 +387,7 @@ export function SprintForm({ sprint, start, onClose }: { sprint?: Sprint; start?
   const todayStr = new Date().toISOString().slice(0, 10)
   const plus = (d: string, n: number) => new Date(Date.parse(d) + n * 86400e3).toISOString().slice(0, 10)
   const [f, setF] = useState({
+    board: sprint ? sprint.board ?? P.config.key : P.workspaces[0] ?? P.config.key,
     name: sprint?.name ?? nextSprintName(P.config, P.sprints),
     estimation: sprint?.estimation ?? '',
     body: sprint?.body ?? '',
@@ -451,6 +454,9 @@ export function SprintForm({ sprint, start, onClose }: { sprint?: Sprint; start?
           Fin
           <input type="date" value={f.end} onChange={(e) => (setF({ ...f, end: e.target.value }), setWeeks(0))} />
         </label>
+        {!sprint && !!P.config.boards?.length && <label>Workspace<select value={f.board} onChange={e => setF({...f, board:e.target.value})}>
+          {[P.config, ...P.config.boards].filter(b => !P.workspaces.length || P.workspaces.includes(b.key)).map(b => <option key={b.key} value={b.key}>{b.name}</option>)}
+        </select></label>}
         <EstimationField inherit value={f.estimation} change={estimation => setF({...f, estimation})} />
         <section className="span2 sprint-description" aria-label="Descripción detallada">
           <h3>Descripción detallada</h3>
