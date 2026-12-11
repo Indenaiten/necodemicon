@@ -1,0 +1,24 @@
+{
+  "name": "necodemicon",
+  "version": "1.14.1",
+  "description": "Gestor de proyectos estilo Jira sobre archivos Markdown: local, ligero y versionable con Git.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "necodemicon": "dist/cli.js",
+    "neco": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Indenaiten/necodemicon.git"
+  },
+  "dependencies": {
+    "yaml": "^2.8.1"
+  }
+}
