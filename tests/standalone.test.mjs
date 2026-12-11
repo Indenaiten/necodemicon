@@ -43,6 +43,11 @@ test('planner independiente, ficha persistente y navegación móvil', async t =>
     try {
       const page = await browser.newPage({ hasTouch: true, viewport: { width: 360, height: 740 } })
       await page.goto(base + '/board')
+      const search = page.getByRole('button', { name: 'Buscar tickets, comentarios y personas' })
+      await search.getByText('Buscar', { exact: true }).waitFor()
+      await search.tap()
+      await page.locator('.palette input').waitFor()
+      await page.keyboard.press('Escape')
       const menu = page.getByRole('button', { name: 'Abrir menú' })
       const sections = page.getByRole('dialog', { name: 'Menú de navegación' })
       const navigate = async path => {
@@ -58,6 +63,14 @@ test('planner independiente, ficha persistente y navegación móvil', async t =>
       await page.keyboard.press('Escape')
       await sections.waitFor({ state: 'hidden' })
       assert.ok(await menu.evaluate(el => document.activeElement === el))
+      await menu.tap()
+      await sections.getByRole('button', { name: 'Seleccionar workspaces (Todos)' }).tap()
+      const workspaceSelector = page.getByRole('dialog', { name: 'Seleccionar workspaces' })
+      await workspaceSelector.getByRole('button', { name: 'Aplicar' }).tap()
+      await workspaceSelector.waitFor({ state: 'hidden' })
+      await sections.getByRole('link', { name: 'Gestionar workspaces' }).tap()
+      await page.getByRole('heading', { name: 'Workspaces', exact: true }).waitFor()
+      await sections.waitFor({ state: 'hidden' })
       await menu.tap()
       await page.touchscreen.tap(355, 80)
       await sections.waitFor({ state: 'hidden' })
@@ -92,6 +105,10 @@ test('planner independiente, ficha persistente y navegación móvil', async t =>
       const overflows = []
       for (const width of [320, 360, 390]) {
         await page.setViewportSize({ width, height: 700 })
+        const title = page.locator('.mobile-project-name')
+        assert.ok(await title.evaluate(el => el.scrollWidth <= el.clientWidth))
+        assert.ok((await search.boundingBox()).height >= 44)
+        assert.ok(await page.locator('.topbar').evaluate(el => el.scrollWidth <= el.clientWidth))
         for (const path of ['/issues', '/backlog', '/reports', '/brief', '/sprints', '/files', '/activity', '/profile', '/settings', '/changelog', '/roadmap', '/board']) {
           await navigate(path)
           const view = page.locator('.view').first()

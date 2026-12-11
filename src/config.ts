@@ -87,6 +87,12 @@ function validAttachmentLimit(value: unknown): value is number {
   return typeof value === 'number' && value > 0 && Number.isInteger(value) && Number.isSafeInteger(value * 1024 * 1024)
 }
 
+function normalizeMainWorkspace(raw: unknown): Config['mainWorkspace'] {
+  const value = raw as Partial<NonNullable<Config['mainWorkspace']>> | null | undefined
+  const name = str(value?.name).trim()
+  return name ? { name, description: str(value?.description).trim() } : undefined
+}
+
 export function normalizeConfig(raw: unknown, fallbackName: string): Config {
   const r = (raw ?? {}) as Record<string, unknown>
   const name = str(r.name, fallbackName) || fallbackName
@@ -96,6 +102,7 @@ export function normalizeConfig(raw: unknown, fallbackName: string): Config {
   const c: Config = {
     name,
     key,
+    mainWorkspace: normalizeMainWorkspace(r.mainWorkspace),
     boards: Array.isArray(r.boards) ? r.boards as Config['boards'] : [],
     description: str(r.description),
     estimation: str(r.estimation) || undefined,
@@ -229,6 +236,7 @@ export function validateConfig(c: Config): Config {
   )
   return {
     ...c,
+    mainWorkspace: normalizeMainWorkspace(c.mainWorkspace),
     labels: c.labels ?? [],
     repos: (c.repos ?? []).map((r) => ({ id: r.id, name: r.name.trim(), color: r.color, url: r.url?.trim() || undefined, description: r.description?.trim() || undefined })),
     members: c.members ?? [],

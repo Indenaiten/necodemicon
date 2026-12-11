@@ -77,6 +77,7 @@ export type Appearance = {
 export const DEFAULT_ATTACHMENT_LIMIT_MB = 1024
 
 export type Config = {
+  mainWorkspace?: { name: string; description: string }
   boards?: { key: string; name: string; description: string; repos: string[] }[]
   attachmentLimitMB?: number
   name: string

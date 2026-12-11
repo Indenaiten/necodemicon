@@ -455,7 +455,7 @@ export function SprintForm({ sprint, start, onClose }: { sprint?: Sprint; start?
           <input type="date" value={f.end} onChange={(e) => (setF({ ...f, end: e.target.value }), setWeeks(0))} />
         </label>
         {!sprint && !!P.config.boards?.length && <label>Workspace<select value={f.board} onChange={e => setF({...f, board:e.target.value})}>
-          {[P.config, ...P.config.boards].filter(b => !P.workspaces.length || P.workspaces.includes(b.key)).map(b => <option key={b.key} value={b.key}>{b.name}</option>)}
+          {[P.config, ...P.config.boards].filter(b => !P.workspaces.length || P.workspaces.includes(b.key)).map(b => <option key={b.key} value={b.key}>{b.key === P.config.key ? P.config.mainWorkspace?.name ?? b.name : b.name}</option>)}
         </select></label>}
         <EstimationField inherit value={f.estimation} change={estimation => setF({...f, estimation})} />
         <section className="span2 sprint-description" aria-label="Descripción detallada">

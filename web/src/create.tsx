@@ -111,7 +111,7 @@ export function CreateIssue({ defaults, onClose }: { defaults: CreateDefaults; o
           onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), void submit())}
         />
         {!!config.boards?.length && <label>Workspace <select value={selectedBoard} onChange={e => set({board:e.target.value,repos:[],parent:undefined,sprint:undefined})}>
-          {(!P.workspaces.length || P.workspaces.includes(config.key)) && <option value={config.key}>{config.name} · {config.key}</option>}{config.boards.filter(b => !P.workspaces.length || P.workspaces.includes(b.key)).map(b => <option key={b.key} value={b.key}>{b.name} · {b.key}</option>)}
+          {(!P.workspaces.length || P.workspaces.includes(config.key)) && <option value={config.key}>{config.mainWorkspace?.name ?? config.name} · {config.key}</option>}{config.boards.filter(b => !P.workspaces.length || P.workspaces.includes(b.key)).map(b => <option key={b.key} value={b.key}>{b.name} · {b.key}</option>)}
         </select></label>}
         {d.type === 'question' && <QuestionFields spec={d.question ?? {format:'text'}} change={question => set({question})} />}
         <MarkdownEditor

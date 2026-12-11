@@ -24,7 +24,7 @@ Gestor de proyectos estilo **Jira** que guarda todo en **archivos Markdown** den
 
 ## Tableros y preguntas
 
-En **Workspaces** puedes crear y editar espacios con nombre, clave de tickets, descripción y repositorios. En el menú lateral, elige **Todos** o marca los workspaces que quieras ver juntos. Cada workspace tiene sus issues, épicas y sprints y puede tener un sprint activo. Los tableros existentes conservan sus claves y tickets. Los sprints anteriores pertenecen al workspace principal. El filtro `board:DIS,DEV` también funciona en la lista de issues.
+En **Workspaces** puedes crear y editar espacios con nombre, clave de tickets, descripción y repositorios. Abre el selector al pie del menú lateral y elige **Todos** o marca los workspaces que quieras ver juntos. Cada workspace tiene sus issues, épicas y sprints y puede tener un sprint activo. La página **Proyecto** muestra la información global. Los tableros existentes conservan sus claves y tickets. Los sprints anteriores pertenecen al workspace principal. El filtro `board:DIS,DEV` también funciona en la lista de issues.
 
 Al crear un ticket de tipo **Pregunta**, elige texto libre, opción única o múltiple, sí/no, nota, número, fecha u orden de preferencia. Cada participante usa su identidad local de Necodemicon (configurada con `NECO_USER` o el usuario de Git). Los participantes que comparten el proyecto por Git sincronizan sus respuestas con el flujo habitual. Cada participante puede enviar y actualizar su respuesta. Los resultados son visibles en el ticket. Cada respuesta se guarda en `issues/<ID>/answers/`.
 

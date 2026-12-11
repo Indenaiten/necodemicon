@@ -35,7 +35,7 @@ const assetUrl = (f: string) => '/api/assets/' + encodeURIComponent(f)
 const standalone = document.documentElement.dataset.standalone === 'true'
 const NAV = [
   ['/brief', 'Proyecto', I.folderOpen, 'd'],
-  ['/workspaces', 'Workspaces', I.folderOpen, 'w'],
+  ['/workspaces', 'Workspaces', I.layers, 'w'],
   ['/board', 'Tablero', I.board, 'b'],
   ['/backlog', 'Backlog', I.backlog, 'l'],
   ['/issues', 'Issues', I.list, 'i'],
@@ -113,7 +113,7 @@ function Shell() {
   const pending = useRef('')
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (mobileMenu.current?.open) return
+      if (mobileMenu.current?.open || document.querySelector('.workspace-dialog[open]')) return
       const t = e.target as HTMLElement
       const typing = t.closest('input, textarea, select, [contenteditable=true]') || document.querySelector('.modal')
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -207,9 +207,6 @@ function Shell() {
           )}
         </button>
         <div className="sidebar-scroll">
-        {compact ? <button className="foot-link" title="Seleccionar workspaces" aria-label="Seleccionar workspaces" onClick={() => setCollapsed(false)}>
-          <I.list size={18} />
-        </button> : <WorkspaceFilter />}
         <nav aria-label="Secciones">
           {NAV.map(([href, label, Icon, k]) => (
             <a
@@ -266,6 +263,7 @@ function Shell() {
             <Progress done={sprintDone} total={sprintTotal} />
           </button>
         )}
+        <WorkspaceFilter compact={compact} onManage={() => navigate('/workspaces')} />
         <div className="sidebar-foot">
           <a
             href="/settings"
@@ -326,7 +324,8 @@ function Shell() {
           <span className="mobile-project-name">{P.config.name}</span>
           <button type="button" className="search-trigger" aria-label="Buscar tickets, comentarios y personas" onClick={() => setPalette(true)}>
             <I.search size={16} />
-            <span>Buscar tickets, comentarios, personas…</span>
+            <span className="search-label-desktop">Buscar tickets, comentarios, personas…</span>
+            <span className="search-label-mobile">Buscar</span>
             <Kbd>Ctrl K</Kbd>
           </button>
           <div className="topbar-right">
@@ -347,7 +346,7 @@ function Shell() {
           </div>
         )}
         <div className="content">
-          <Fragment key={P.workspaces.join(',')}>{view}</Fragment>
+          <Fragment key={path === '/brief' || path.startsWith('/settings') ? path : P.workspaces.join(',')}>{view}</Fragment>
           {selected && !path.startsWith('/issue/') && (
             <div className="side-panel" role="complementary" aria-label={'Issue ' + selected}>
               <IssueView key={selected} id={selected} mode="panel" onClose={() => setSelected(null)} />
