@@ -825,12 +825,14 @@ button.status-pill:hover {
 .search-trigger:hover {
   border-color: var(--border-strong);
 }
-.topbar-right {
-  margin-left: auto;
+.topbar-tools {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 10px;
 }
+.topbar-tools > .search-trigger { margin-inline-end: auto; }
 .sync {
   display: inline-flex;
   position: relative;
@@ -6677,7 +6679,7 @@ body.is-dragging .sortable-props dt {
   .app > .sidebar { display: none; }
   .topbar {
     display: grid;
-    grid-template-columns: 44px minmax(0, 1fr) minmax(7rem, .9fr);
+    grid-template-columns: 44px minmax(0, 1fr);
     gap: .5rem;
     padding: .5rem .75rem;
   }
@@ -6689,22 +6691,26 @@ body.is-dragging .sortable-props dt {
     font-weight: 600;
   }
   .topbar .search-trigger,
-  .topbar-right .btn { min-height: 44px; }
+  .topbar-tools .btn { min-height: 44px; padding-inline: .5rem; }
   .topbar .search-trigger { height: auto; color: var(--text-2); }
   .topbar .search-label-mobile { display: inline; }
   .topbar .search-label-desktop, .topbar .search-trigger kbd { display: none; }
-  .topbar-right {
+  .topbar-tools {
     grid-column: 1 / -1;
-    margin-left: 0;
     align-items: flex-start;
-    justify-content: space-between;
-    gap: .5rem;
+    gap: .375rem;
   }
-  .topbar-right .sync { min-width: 0; flex-wrap: wrap; gap: .35rem; }
-  .topbar-right .sync-branch { min-width: 0; max-width: min(100%, 10rem); }
-  .topbar-right .sync-branch svg,
-  .topbar-right > .btn { flex: none; }
-  .topbar-right > .btn { margin-inline-start: auto; }
+  .topbar-tools > .search-trigger {
+    flex: 1 0 auto;
+    max-width: none;
+    padding-inline: .5rem;
+    margin: 0;
+  }
+  .topbar-tools .sync { min-width: 0; flex-wrap: wrap; gap: .375rem; }
+  .topbar-tools .sync-branch { min-width: 44px; max-width: min(100%, clamp(5rem, 24vw, 10rem)); gap: .25rem; }
+  .topbar-tools .sync-save { margin: 0; }
+  .topbar-tools .sync-branch svg,
+  .topbar-tools > .btn { flex: none; }
   .mobile-drawer {
     margin: 0 auto 0 0;
     padding: 0;

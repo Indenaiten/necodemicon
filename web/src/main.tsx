@@ -322,13 +322,13 @@ function Shell() {
             <I.menu size={22} />
           </button>
           <span className="mobile-project-name">{P.config.name}</span>
-          <button type="button" className="search-trigger" aria-label="Buscar tickets, comentarios y personas" onClick={() => setPalette(true)}>
-            <I.search size={16} />
-            <span className="search-label-desktop">Buscar tickets, comentarios, personas…</span>
-            <span className="search-label-mobile">Buscar</span>
-            <Kbd>Ctrl K</Kbd>
-          </button>
-          <div className="topbar-right">
+          <div className="topbar-tools">
+            <button type="button" className="search-trigger" aria-label="Buscar tickets, comentarios y personas" onClick={() => setPalette(true)}>
+              <I.search size={16} />
+              <span className="search-label-desktop">Buscar tickets, comentarios, personas…</span>
+              <span className="search-label-mobile">Buscar</span>
+              <Kbd>Ctrl K</Kbd>
+            </button>
             <SyncButton />
             <button type="button" className="btn btn-primary" onClick={() => setCreate({})}>
               <I.plus size={16} /> Crear

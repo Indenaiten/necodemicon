@@ -107,7 +107,10 @@ test('planner independiente, ficha persistente y navegación móvil', async t =>
         await page.setViewportSize({ width, height: 700 })
         const title = page.locator('.mobile-project-name')
         assert.ok(await title.evaluate(el => el.scrollWidth <= el.clientWidth))
-        assert.ok((await search.boundingBox()).height >= 44)
+        const searchBox = await search.boundingBox()
+        const titleBox = await title.boundingBox()
+        assert.ok(searchBox.y >= titleBox.y + titleBox.height)
+        assert.ok(searchBox.height >= 44)
         assert.ok(await page.locator('.topbar').evaluate(el => el.scrollWidth <= el.clientWidth))
         for (const path of ['/issues', '/backlog', '/reports', '/brief', '/sprints', '/files', '/activity', '/profile', '/settings', '/changelog', '/roadmap', '/board']) {
           await navigate(path)
