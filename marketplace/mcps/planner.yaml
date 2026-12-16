@@ -1,0 +1,3 @@
+description: Planner del proyecto (tickets, sprints y estados) para agentes de IA.
+command: neco
+args: [planner, mcp]

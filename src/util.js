@@ -1,0 +1,97 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import YAML from 'yaml';
+
+export const KINDS = ['agents', 'skills', 'rules', 'hooks', 'prompts', 'mcps', 'tools'];
+export const KIND_SINGULAR = { agents: 'agent', skills: 'skill', rules: 'rule', hooks: 'hook', prompts: 'prompt', mcps: 'mcp', tools: 'tool' };
+
+export function readText(p, fallback = null) {
+  try { return fs.readFileSync(p, 'utf8'); } catch { return fallback; }
+}
+
+export function writeText(p, content) {
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, content);
+}
+
+export function readYaml(p, fallback = null) {
+  const txt = readText(p);
+  if (txt == null) return fallback;
+  return YAML.parse(txt) ?? fallback;
+}
+
+export function writeYaml(p, data) {
+  writeText(p, YAML.stringify(data, { lineWidth: 0 }));
+}
+
+export function exists(p) { return fs.existsSync(p); }
+
+export function isDir(p) {
+  try { return fs.statSync(p).isDirectory(); } catch { return false; }
+}
+
+export function listDir(p) {
+  try { return fs.readdirSync(p, { withFileTypes: true }); } catch { return []; }
+}
+
+export function walk(dir, base = dir) {
+  const out = [];
+  for (const e of listDir(dir)) {
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) out.push(...walk(full, base));
+    else out.push(path.relative(base, full).split(path.sep).join('/'));
+  }
+  return out;
+}
+
+export function copyDir(src, dst) {
+  fs.mkdirSync(dst, { recursive: true });
+  fs.cpSync(src, dst, { recursive: true });
+}
+
+export function rmrf(p) { fs.rmSync(p, { recursive: true, force: true }); }
+
+/** Parse "---\nfrontmatter\n---\nbody" markdown. */
+export function parseFrontmatter(text) {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text || '');
+  if (!m) return { data: {}, body: text || '' };
+  let data = {};
+  try { data = YAML.parse(m[1]) || {}; } catch { data = {}; }
+  return { data, body: m[2] };
+}
+
+export function withFrontmatter(data, body) {
+  const clean = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined && v !== null && v !== ''));
+  if (!Object.keys(clean).length) return body;
+  return `---\n${YAML.stringify(clean, { lineWidth: 0 }).trimEnd()}\n---\n\n${body.replace(/^\s+/, '')}`;
+}
+
+export function git(cwd, args, opts = {}) {
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, ...opts });
+  return { ok: r.status === 0, out: (r.stdout || '').trim(), raw: r.stdout || '', err: (r.stderr || '').trim() };
+}
+
+export function slug(s) {
+  return String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+export function today() { return new Date().toISOString().slice(0, 10); }
+
+export function tomlString(s) {
+  return JSON.stringify(String(s));
+}
+
+export function tomlMultiline(s) {
+  // TOML literal multi-line string; fall back to basic if it contains '''
+  if (!String(s).includes("'''")) return `'''\n${s}'''`;
+  return JSON.stringify(String(s));
+}
+
+export function uniqBy(arr, key) {
+  const seen = new Map();
+  for (const x of arr) seen.set(key(x), x);
+  return [...seen.values()];
+}
+
+export class NecoError extends Error {}

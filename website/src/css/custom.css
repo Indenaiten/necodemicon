@@ -1,0 +1,32 @@
+/* Colores alineados con la consola web de necodemicon */
+:root {
+  --ifm-color-primary: #0e7490;
+  --ifm-color-primary-dark: #0d6882;
+  --ifm-color-primary-darker: #0c637a;
+  --ifm-color-primary-darkest: #0a5164;
+  --ifm-color-primary-light: #10809e;
+  --ifm-color-primary-lighter: #1185a6;
+  --ifm-color-primary-lightest: #1497bc;
+  --ifm-code-font-size: 92%;
+  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.08);
+}
+[data-theme='dark'] {
+  --ifm-color-primary: #67c6dc;
+  --ifm-color-primary-dark: #4dbcd5;
+  --ifm-color-primary-darker: #40b7d2;
+  --ifm-color-primary-darkest: #2a9bb5;
+  --ifm-color-primary-light: #81d0e3;
+  --ifm-color-primary-lighter: #8ed5e6;
+  --ifm-color-primary-lightest: #b5e4ef;
+  --ifm-background-color: #141414;
+  --ifm-navbar-background-color: #1a1a1a;
+  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.3);
+}
+.hero--necodemicon { background: linear-gradient(135deg, #0b3a46 0%, #0e7490 60%, #1497bc 100%); color: #fff; }
+.hero--necodemicon .hero__subtitle { max-width: 760px; margin: 0 auto 1.5rem; opacity: .92; }
+.terminal-sample { text-align: left; max-width: 640px; margin: 2rem auto 0; background: #111; color: #e8e8e3; border-radius: 10px; padding: 14px 18px; font-family: var(--ifm-font-family-monospace); font-size: 14px; line-height: 1.7; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.terminal-sample .p { color: #67c6dc; user-select: none; }
+.terminal-sample .c { color: #8a8a85; }
+.assistant-row { display: flex; gap: .6rem; justify-content: center; flex-wrap: wrap; margin-top: 1rem; }
+.assistant-row span { border: 1px solid rgba(255,255,255,.35); border-radius: 999px; padding: 2px 12px; font-size: 14px; }
+table code { white-space: nowrap; }

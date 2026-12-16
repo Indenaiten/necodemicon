@@ -1,0 +1,68 @@
+// Registro de sistemas de memoria. Para añadir uno nuevo, crea un módulo con la
+// misma interfaz (id, name, description, init, pages, raw, status, addSource,
+// lint, instructions, prompts, search) y regístralo aquí.
+import path from 'node:path';
+import { NecoError, slug } from '../util.js';
+import { DIR, updateRaw } from '../manifest.js';
+import { resolveResources } from '../resources.js';
+import karpathy from './karpathy.js';
+import notes from './notes.js';
+
+export const SYSTEMS = { [karpathy.id]: karpathy, [notes.id]: notes };
+
+export function getSystem(id) {
+  const s = SYSTEMS[id];
+  if (!s) throw new NecoError(`Sistema de memoria desconocido: ${id}. Disponibles: ${Object.keys(SYSTEMS).join(', ')}`);
+  return s;
+}
+
+export function listSystems() {
+  return Object.values(SYSTEMS).map(({ id, name, description }) => ({ id, name, description }));
+}
+
+/** Build a store descriptor from a manifest memory entry. */
+export function store(root, cfg) {
+  const rel = cfg.path || `${DIR}/memory/${cfg.name}`;
+  return { name: cfg.name, system: cfg.system, dir: path.resolve(root, rel), path: rel, options: cfg.options || {}, fromTemplate: !!cfg.fromTemplate };
+}
+
+/** Memorias del workspace, incluidas las que aportan las plantillas. */
+export function resolvedMemory(root, m) {
+  return resolveResources(root, m).memory;
+}
+
+export function findStore(root, m, name) {
+  const cfg = resolvedMemory(root, m).find((x) => x.name === name);
+  if (!cfg) throw new NecoError(`No hay ninguna memoria llamada "${name}" en el workspace ${m.workspace}`);
+  return store(root, cfg);
+}
+
+export function addMemory(root, ws, { system, name, path: p }) {
+  const sys = getSystem(system);
+  const n = slug(name || (system === 'karpathy' ? 'wiki' : system));
+  if (!n) throw new NecoError('Nombre de memoria inválido');
+  updateRaw(root, ws, (m) => {
+    m.memory = m.memory || [];
+    if (m.memory.some((x) => x.name === n)) throw new NecoError(`Ya existe una memoria "${n}"`);
+    m.memory.push({ name: n, system, ...(p ? { path: p } : {}) });
+  });
+  const st = store(root, { name: n, system, path: p });
+  sys.init(st);
+  return st;
+}
+
+export function removeMemory(root, ws, name) {
+  updateRaw(root, ws, (m) => {
+    const before = (m.memory || []).length;
+    m.memory = (m.memory || []).filter((x) => x.name !== name);
+    if (m.memory.length === before) throw new NecoError(`No existe la memoria "${name}" en ${ws} (si viene de una plantilla, quita la plantilla)`);
+  });
+  // los ficheros de la memoria se conservan a propósito
+}
+
+export function memoryInfo(root, cfg) {
+  const st = store(root, cfg);
+  const sys = getSystem(cfg.system);
+  sys.init(st);
+  return { name: st.name, system: sys.id, systemName: sys.name, path: st.path, fromTemplate: st.fromTemplate, status: sys.status(st) };
+}

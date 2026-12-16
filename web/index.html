@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>necodemicon</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/vendor/xterm/css/xterm.css">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/theme.js"></script>
+</head>
+<body>
+  <header class="banner">
+    <a class="brand" href="/" data-link title="Inicio"><span class="logo">◆</span> necodemicon</a>
+    <label class="ws-switch" title="Cambiar workspace">
+      <span class="label">Workspace</span>
+      <select id="ws-select" aria-label="Cambiar workspace"></select>
+    </label>
+    <div class="project" id="project"></div>
+    <div class="spacer"></div>
+    <button class="ghost" id="btn-sync" title="Sincronización de la configuración del equipo">Config sync <span id="sync-tag" class="tag plain">…</span></button>
+    <button class="ghost" id="btn-theme" title="Tema claro/oscuro" aria-label="Cambiar tema">◐</button>
+  </header>
+
+  <div class="layout">
+    <nav class="sidenav" aria-label="Navegación de secciones">
+      <a href="#dashboard">Dashboard</a>
+      <a href="#assistants">Asistentes</a>
+      <a href="#repositories">Repositorios</a>
+      <a href="#memory">Memoria</a>
+      <span class="navgroup">Recursos</span>
+      <a class="sub" href="#templates">Plantillas</a>
+      <a class="sub" href="#agents">Agentes</a>
+      <a class="sub" href="#skills">Skills</a>
+      <a class="sub" href="#rules">Reglas</a>
+      <a class="sub" href="#hooks">Hooks</a>
+      <a class="sub" href="#prompts">Prompts</a>
+      <a class="sub" href="#mcps">MCPs</a>
+      <a class="sub" href="#tools">Herramientas</a>
+    </nav>
+    <main id="main" tabindex="-1"><p class="muted pad">Cargando…</p></main>
+  </div>
+
+  <footer class="footer">
+    <div class="actions" role="toolbar" aria-label="Vistas y acciones">
+      <button id="btn-terminal" class="ghost" aria-expanded="false" aria-controls="termdrawer">Terminal</button>
+      <button id="btn-diagnostics" class="ghost">Diagnóstico</button>
+      <button id="btn-marketplace" class="ghost">Marketplace</button>
+      <button id="btn-config" class="ghost">Ver config</button>
+      <button id="btn-files" class="ghost">Ficheros generados</button>
+    </div>
+    <div class="spacer"></div>
+    <span id="install-state" class="muted"></span>
+    <button id="btn-install" class="primary">Instalar configuración</button>
+  </footer>
+
+  <section id="termdrawer" hidden aria-label="Terminal integrada">
+    <div class="term-resize" id="term-resize" title="Arrastra para cambiar la altura"></div>
+    <div class="term-bar">
+      <div class="term-tabs" id="term-tabs" role="tablist" aria-label="Terminales"></div>
+      <button class="small" id="term-new" title="Nueva terminal en el runtime del workspace">+ Runtime</button>
+      <button class="small ghost" id="term-new-root" title="Nueva terminal en la raíz del proyecto">+ Proyecto</button>
+      <div class="spacer"></div>
+      <span class="muted" id="term-mode"></span>
+      <button class="small ghost" id="term-max" title="Maximizar" aria-label="Maximizar terminal">⤢</button>
+      <button class="small ghost" id="term-hide" title="Ocultar (las sesiones siguen abiertas)" aria-label="Ocultar terminal">▾</button>
+    </div>
+    <div class="term-body" id="term-body"></div>
+  </section>
+
+  <dialog id="modal"><form method="dialog" class="modal-inner" id="modal-inner"></form></dialog>
+  <div id="toasts" aria-live="polite"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,554 @@
+import path from 'node:path';
+import YAML from 'yaml';
+import { KINDS, KIND_SINGULAR, NecoError, readText, exists } from './util.js';
+import { findProjectRoot, requireProjectRoot, initProject, loadManifest, listWorkspaces, createWorkspace, runtimeDir, ASSISTANT_IDS, ROOT_WS } from './manifest.js';
+import { resolveResources, catalog, previewItem } from './resources.js';
+import { install } from './install.js';
+import { ASSISTANTS } from './assistants.js';
+import * as ops from './ops.js';
+import { addRepo, removeRepo, reposState, repoChanges } from './repos.js';
+import { verifyMcp } from './mcp.js';
+import { listSystems, addMemory, removeMemory, findStore, getSystem, memoryInfo, resolvedMemory } from './memory/index.js';
+import { startServer } from './server.js';
+import { VERSION } from './version.js';
+import * as sync from './sync.js';
+import * as tools from './tools.js';
+import * as planner from './planner.js';
+import * as docs from './docs.js';
+import { runAgent } from './agents.js';
+import { syncRepos } from './repos.js';
+import { updateRaw, toList, entry } from './manifest.js';
+
+const c = process.stdout.isTTY && !process.env.NO_COLOR
+  ? { b: (s) => `\x1b[1m${s}\x1b[0m`, d: (s) => `\x1b[2m${s}\x1b[0m`, g: (s) => `\x1b[32m${s}\x1b[0m`, y: (s) => `\x1b[33m${s}\x1b[0m`, r: (s) => `\x1b[31m${s}\x1b[0m`, c: (s) => `\x1b[36m${s}\x1b[0m` }
+  : { b: (s) => s, d: (s) => s, g: (s) => s, y: (s) => s, r: (s) => s, c: (s) => s };
+
+const HELP = `${c.b('necodemicon')} ${VERSION} — contexto de IA declarativo para Claude Code, OpenCode, Codex y Gemini CLI
+
+${c.b('Uso')}: neco <comando> [opciones]   (globales: -w/--workspace <ws>, --json)
+
+${c.b('Necodemicon')}
+  dashboard                    Abre el dashboard web (planner, asistentes, repos, memoria…)
+  planner [comando]            Tablero, sprints y tickets (\`neco planner help\`)
+  planner import <carpeta>     Trae un tablero de Necodemicon 1.x
+  agent list | run <nombre> [tarea] [--assistant id] [--dry-run]
+  clone <origen>               Clona un repositorio dentro del proyecto
+  docs init | start | build    Documentación con Docusaurus
+
+${c.b('Proyecto')}
+  init [--name N] [--assistants claude,opencode,codex,gemini]   Crea .necodemicon/manifest.yaml
+  status                       Resumen del workspace
+  config                       Muestra el manifiesto resuelto (YAML)
+  install [--dry-run] [--skip-repos]   Genera el runtime para los asistentes activos
+  console [--port P] [--host H] [--no-open]   Abre la consola web de administración
+  workspace list | create <ws>
+
+${c.b('Asistentes')}
+  assistants [list | set a,b | add <a> | remove <a>]
+  run <asistente> [--here]     Lanza el asistente en el runtime (nueva terminal; --here en esta)
+
+${c.b('Recursos')}  (tipos: ${KINDS.join(', ')})
+  list [tipo]                  Recursos resueltos (plantillas incluidas)
+  add <tipo> <nombre> [--from origen]
+  remove <tipo> <nombre>
+  new <tipo> <nombre> [--description D]   Crea un recurso local en .necodemicon/resources
+  marketplace [búsqueda] [--kind tipo] [--refresh]
+  marketplace show <tipo> <nombre> [--from origen]
+  marketplace add|remove <ref>  (builtin | ruta | github:org/repo | URL git)
+  template list | add <ref> | remove <ref>
+
+${c.b('Repositorios')}
+  repo list | add <origen> [--name N] [--ref R] [--mode clone|worktree] [--depth D] | remove <n> | changes <n>
+
+${c.b('Config sync')}  (la configuración del equipo vive en una rama del repo de la aplicación)
+  sync [status] [--no-fetch]   Estado: ahead/behind, cambios, ramas guardadas de los repos
+  sync setup <remoto> [--branch necodemicon] [--mode push|pull-request]   Primera vez: PUBLISH o PULL
+  sync pull                    Fetch y fast-forward
+  sync publish [-m mensaje]    Commit + push (o rama + PR en modo pull-request)
+  sync resolve [--strategy merge|ours|theirs] [--continue | --abort]
+  sync save-branches           Guarda la rama actual de cada repo en el manifiesto
+  sync diff                    Cambios locales sin publicar
+
+${c.b('Herramientas (scripts)')}  (añádelas con \`neco add tool <nombre>\`)
+  tools [list]                 Estado, health y alcance de cada herramienta
+  tools info <n>               Descriptor, comandos y goals
+  tools install|update|uninstall <n>
+  tools health <n>
+  tools goals <n>
+  tools run <n> <goal> [input=valor ...]
+  tools config <n> [clave=valor ...]
+
+${c.b('MCP')}
+  mcp verify [nombre]
+
+${c.b('Memoria')}
+  memory systems               Sistemas disponibles
+  memory list                  Memorias del workspace
+  memory add <sistema> [--name N] [--path P]
+  memory remove <nombre>       (conserva los ficheros)
+  memory status <nombre>
+  memory ingest <nombre> <fichero>      Copia una fuente a raw/ (pendiente de ingest por el LLM)
+  memory note <nombre> "texto" [--title T]
+  memory lint <nombre>
+  memory search <nombre> <texto>
+`;
+
+// opciones booleanas que nunca consumen el siguiente argumento
+const FLAGS = new Set(['no-planner', 'json', 'dry-run', 'skip-repos', 'refresh', 'here', 'force', 'help', 'open', 'version', 'continue', 'abort', 'fetch']);
+
+function parseArgs(argv) {
+  const args = [], opts = {};
+  const short = { w: 'workspace', p: 'port', m: 'message' };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a.startsWith('--')) {
+      const [k, v] = a.slice(2).split(/=(.*)/s);
+      if (v !== undefined) opts[k] = v;
+      else if (k.startsWith('no-')) opts[k.slice(3)] = false;
+      else if (!FLAGS.has(k) && argv[i + 1] !== undefined && !argv[i + 1].startsWith('-')) opts[k] = argv[++i];
+      else opts[k] = true;
+    } else if (a === '-h') opts.help = true;
+    else if (/^-[a-z]$/.test(a) && short[a[1]]) opts[short[a[1]]] = argv[++i];
+    else args.push(a);
+  }
+  return { args, opts };
+}
+
+export async function main(argv) {
+  // El planner tiene sus propias opciones: se le pasan sin interpretar.
+  if (argv[0] === 'planner' && argv[1] !== 'import') {
+    const root = requireProjectRoot();
+    process.exitCode = await planner.runPlanner(root, argv.slice(1), loadManifest(root, ROOT_WS).name);
+    return;
+  }
+  const { args, opts } = parseArgs(argv);
+  const [cmd, ...rest] = args;
+  if (!cmd || opts.help || cmd === 'help') { console.log(HELP); return; }
+  if (cmd === '--version' || cmd === 'version' || opts.version) { console.log(VERSION); return; }
+
+  const json = !!opts.json;
+  const out = (data, human) => { if (json) console.log(JSON.stringify(data, null, 2)); else human(data); };
+  const ws = opts.workspace || ROOT_WS;
+
+  if (cmd === 'init') {
+    const root = process.cwd();
+    const assistants = typeof opts.assistants === 'string' ? opts.assistants.split(',').map((s) => s.trim()) : undefined;
+    if (assistants) { const bad = assistants.filter((a) => !ASSISTANT_IDS.includes(a)); if (bad.length) throw new NecoError(`Asistentes desconocidos: ${bad}`); }
+    const m = initProject(root, { name: opts.name, assistants, force: opts.force });
+    console.log(`${c.g('✔')} Proyecto ${c.b(m.name)} creado en .necodemicon/manifest.yaml`);
+    if (opts.planner !== false) {
+      if (planner.isBuilt()) { if (await planner.initPlanner(root, m.name)) console.log(`${c.g('✔')} Planner creado en .necodemicon/planner`); }
+      else console.log(c.y('! Planner sin compilar: ejecuta `npm run setup` en la carpeta de Necodemicon.'));
+    }
+    console.log(`  Siguiente: ${c.c('neco template add basic')}, ${c.c('neco memory add karpathy')}, ${c.c('neco install')} o ${c.c('neco dashboard')}`);
+    return;
+  }
+
+  const root = requireProjectRoot();
+
+  switch (cmd) {
+    case 'status': {
+      const m = loadManifest(root, ws);
+      const { resources, templates, memory } = resolveResources(root, m);
+      const data = {
+        project: m.name, workspace: ws, root, runtime: runtimeDir(root, m), installed: exists(path.join(runtimeDir(root, m), 'AGENTS.md')),
+        assistants: m.assistants, templates: templates.map((t) => t.name), repos: (m.repos || []).map((r) => r.name),
+        resources: Object.fromEntries(KINDS.map((k) => [k, resources[k].length])), memory: memory.map((x) => `${x.name} (${x.system})`),
+      };
+      out(data, (d) => {
+        console.log(`${c.b(d.project)} · workspace ${c.c(d.workspace)} · ${d.installed ? c.g('instalado') : c.y('sin instalar')}`);
+        console.log(`  runtime     ${d.runtime}`);
+        console.log(`  asistentes  ${d.assistants.join(', ') || '—'}`);
+        console.log(`  plantillas  ${d.templates.join(', ') || '—'}`);
+        console.log(`  repos       ${d.repos.join(', ') || '—'}`);
+        console.log(`  recursos    ${KINDS.map((k) => `${k}:${d.resources[k]}`).join('  ')}`);
+        console.log(`  memoria     ${d.memory.join(', ') || '—'}`);
+      });
+      return;
+    }
+    case 'config': {
+      const m = loadManifest(root, ws);
+      console.log(json ? JSON.stringify(m, null, 2) : YAML.stringify(m));
+      return;
+    }
+    case 'install': {
+      const res = install(root, ws, {
+        dryRun: !!opts['dry-run'], skipRepos: !!opts['skip-repos'],
+        onLog: json ? () => {} : (lvl, msg) => console.log(`${{ warn: c.y('!'), error: c.r('✖'), success: c.g('✔') }[lvl] || c.d('·')} ${msg}`),
+      });
+      if (json) console.log(JSON.stringify(res, null, 2));
+      return;
+    }
+    case 'planner': {
+      const items = planner.importPlanner(root, rest[1]);
+      console.log(`${c.g('✔')} Tablero importado: ${items.join(', ')}`);
+      return;
+    }
+    case 'docs': {
+      const [sub = 'start'] = rest;
+      if (sub === 'init') console.log(`${c.g('✔')} Documentación creada en ${docs.initDocs(root, loadManifest(root, ws).name)}`);
+      else if (sub === 'start' || sub === 'build') process.exitCode = docs.runDocs(root, sub);
+      else throw new NecoError('Uso: neco docs init | start | build');
+      return;
+    }
+    case 'agent': {
+      const [sub, name, ...words] = rest;
+      if (sub === 'list' || !sub) {
+        const list = resolveResources(root, loadManifest(root, ws)).resources.agents;
+        out(list.map((a) => ({ name: a.name, description: a.description })), (l) => { if (!l.length) console.log(c.d('Sin agentes. Añade uno con `neco add agent architect`.')); l.forEach((a) => console.log(`  ${c.b(a.name.padEnd(20))} ${c.d(a.description)}`)); });
+        return;
+      }
+      if (sub !== 'run' || !name) throw new NecoError('Uso: neco agent run <nombre> [tarea] [--assistant claude] [--dry-run]');
+      const r = runAgent(root, ws, name, words.join(' '), { assistant: opts.assistant, dryRun: !!opts['dry-run'] });
+      if (opts['dry-run']) console.log(`${r.command} ${r.args.map((a) => JSON.stringify(a)).join(' ')}   (en ${r.cwd})`);
+      else process.exitCode = r.code;
+      return;
+    }
+    case 'clone': {
+      const [source] = rest;
+      const name = addRepo(root, ws, { source, name: opts.name, ref: opts.ref, mode: opts.mode, depth: opts.depth });
+      const m = loadManifest(root, ws);
+      let failed = false;
+      syncRepos(root, { ...m, repos: m.repos.filter((r) => r.name === name) }, runtimeDir(root, m), { log: (msg, level) => { failed ||= level === 'error'; console.log(msg); } });
+      if (failed) { removeRepo(root, ws, name); process.exitCode = 1; }
+      else console.log(`${c.g('✔')} Proyecto ${name} en ${path.join(runtimeDir(root, m), 'repos', name)}`);
+      return;
+    }
+    case 'dashboard': case 'console': case 'web': case 'ui': {
+      await startServer({ root, workspace: ws, port: opts.port ? Number(opts.port) : 0, host: opts.host || '127.0.0.1', open: opts.open !== false, allowedOrigin: opts['allowed-origin'] });
+      return new Promise(() => {}); // mantener vivo
+    }
+    case 'workspace': case 'workspaces': {
+      const [sub, name] = rest;
+      if (sub === 'create') { createWorkspace(root, name, { description: opts.description }); console.log(`${c.g('✔')} Workspace ${name} creado`); return; }
+      out(listWorkspaces(root), (l) => l.forEach((w) => console.log(w === ws ? `* ${c.b(w)}` : `  ${w}`)));
+      return;
+    }
+    case 'assistants': case 'assistant': {
+      const [sub, val] = rest;
+      const m = loadManifest(root, ws);
+      if (sub === 'set') ops.setAssistants(root, ws, (val || '').split(',').map((s) => s.trim()).filter(Boolean));
+      else if (sub === 'add') ops.setAssistants(root, ws, [...m.assistants, val]);
+      else if (sub === 'remove') ops.setAssistants(root, ws, m.assistants.filter((a) => a !== val));
+      const cur = loadManifest(root, ws).assistants;
+      out(ASSISTANT_IDS.map((id) => ({ id, name: ASSISTANTS[id].name, active: cur.includes(id), available: ops.assistantAvailable(id) })), (l) => {
+        for (const a of l) console.log(`${a.active ? c.g('●') : c.d('○')} ${a.id.padEnd(9)} ${a.name.padEnd(12)} ${a.available ? c.d('instalado') : c.y('no encontrado en PATH')}`);
+        if (sub) console.log(c.d('Ejecuta `neco install` para regenerar el runtime.'));
+      });
+      return;
+    }
+    case 'run': {
+      const id = rest[0];
+      if (!id) throw new NecoError(`Indica el asistente: ${ASSISTANT_IDS.join(', ')}`);
+      const r = ops.launchAssistant(root, ws, id, { inline: !!opts.here });
+      if (!opts.here) console.log(`${c.g('✔')} ${ASSISTANTS[id].name} lanzado en ${r.cwd}`);
+      return;
+    }
+    case 'list': case 'ls': {
+      const m = loadManifest(root, ws);
+      const kinds = rest[0] ? [ops.normKind(rest[0])] : KINDS;
+      const { resources, templates } = resolveResources(root, m, { onWarn: (w) => !json && console.error(c.y(`! ${w}`)) });
+      const data = Object.fromEntries(kinds.map((k) => [k, resources[k].map((r) => ({ name: r.name, description: r.description, origin: r.origin, fromTemplate: !!r.fromTemplate, missing: !!r.missing }))]));
+      out({ templates, ...data }, () => {
+        if (!rest[0]) console.log(`${c.b('TEMPLATES')}  ${templates.map((t) => `${t.name} (${t.resources})`).join(', ') || c.d('—')}`);
+        for (const k of kinds) {
+          console.log(`${c.b(k.toUpperCase())}`);
+          if (!data[k].length) console.log(c.d('  —'));
+          for (const r of data[k]) console.log(`  ${r.missing ? c.r(r.name) : r.name}${r.fromTemplate ? c.c(' [TEMPLATE]') : ''} ${c.d(`· ${r.origin}`)}  ${c.d(r.description.slice(0, 80))}`);
+        }
+      });
+      return;
+    }
+    case 'add': {
+      const [kind, name] = rest;
+      if (!name) throw new NecoError('Uso: neco add <tipo> <nombre> [--from origen]');
+      if (/^templ/.test(kind)) { const r = ops.addTemplate(root, ws, name); console.log(`${c.g('✔')} Plantilla ${r} activada`); return; }
+      const f = ops.addResource(root, ws, kind, name, opts.from);
+      console.log(`${c.g('✔')} ${KIND_SINGULAR[ops.normKind(kind)]} ${c.b(name)} añadido (${f.source}). Ejecuta \`neco install\`.`);
+      return;
+    }
+    case 'remove': case 'rm': {
+      const [kind, name] = rest;
+      if (/^templ/.test(kind || '')) { ops.removeTemplate(root, ws, name); console.log(`${c.g('✔')} Plantilla ${name} eliminada`); return; }
+      if (kind === 'memory') { removeMemory(root, ws, name); console.log(`${c.g('✔')} Memoria ${name} desactivada`); return; }
+      ops.removeResource(root, ws, kind, name);
+      console.log(`${c.g('✔')} ${name} eliminado del workspace ${ws}`);
+      return;
+    }
+    case 'new': {
+      const [kind, name] = rest;
+      const r = ops.newResource(root, ws, kind, name, { description: opts.description });
+      console.log(`${c.g('✔')} Creado ${path.relative(root, r.file)} y activado. Edítalo y ejecuta \`neco install\`.`);
+      return;
+    }
+    case 'marketplace': case 'market': {
+      const [sub, a1, a2] = rest;
+      if (sub === 'add') { ops.addMarketplace(root, ws, a1); catalog(root, loadManifest(root, ws), { refresh: true }); console.log(`${c.g('✔')} Marketplace ${a1} añadido`); return; }
+      if (sub === 'remove') { ops.removeMarketplace(root, ws, a1); console.log(`${c.g('✔')} Marketplace ${a1} eliminado`); return; }
+      const m = loadManifest(root, ws);
+      if (sub === 'show') {
+        const p = previewItem(root, m, { kind: a1 === 'templates' || a1 === 'template' ? 'templates' : ops.normKind(a1), name: a2, source: opts.from || 'builtin' });
+        if (!p) throw new NecoError('No encontrado');
+        console.log(p.text); return;
+      }
+      const items = catalog(root, m, { q: sub || '', kind: opts.kind ? (opts.kind.startsWith('templ') ? 'templates' : ops.normKind(opts.kind)) : '', refresh: !!opts.refresh });
+      out(items, (l) => {
+        let last = '';
+        for (const i of l) {
+          if (i.kind !== last) { console.log(c.b(i.kind.toUpperCase())); last = i.kind; }
+          console.log(`  ${i.name.padEnd(24)} ${c.d(i.source.padEnd(10))} ${i.description.slice(0, 80)}`);
+        }
+        if (!l.length) console.log(c.d('Sin resultados'));
+      });
+      return;
+    }
+    case 'template': case 'templates': {
+      const [sub, ref] = rest;
+      if (sub === 'add') { const r = ops.addTemplate(root, ws, ref); console.log(`${c.g('✔')} Plantilla ${r} activada`); return; }
+      if (sub === 'remove') { ops.removeTemplate(root, ws, ref); console.log(`${c.g('✔')} Plantilla ${ref} eliminada`); return; }
+      const { templates } = resolveResources(root, loadManifest(root, ws));
+      out(templates, (l) => { if (!l.length) console.log(c.d('Sin plantillas activas')); l.forEach((t) => console.log(`  ${c.b(t.name)} ${c.d(t.ref)} · ${t.resources} recursos · ${t.description}`)); });
+      return;
+    }
+    case 'repo': case 'repos': {
+      const [sub, a1] = rest;
+      if (sub === 'add') { const n = addRepo(root, ws, { source: a1, name: opts.name, ref: opts.ref, mode: opts.mode, depth: opts.depth }); console.log(`${c.g('✔')} Repo ${n} añadido. \`neco install\` lo descargará.`); return; }
+      if (sub === 'remove') { removeRepo(root, ws, a1); console.log(`${c.g('✔')} Repo ${a1} quitado del manifiesto (no se borra del disco)`); return; }
+      if (sub === 'changes') { const ch = repoChanges(root, ws, a1); out(ch, (d) => { d.files.forEach((f) => console.log(`${c.y(f.status.padEnd(2))} ${f.file}`)); if (d.diff) console.log('\n' + d.diff); }); return; }
+      out(reposState(root, ws), (l) => {
+        if (!l.length) console.log(c.d('Sin repositorios'));
+        for (const r of l) {
+          if (!r.downloaded) { console.log(`  ${c.b(r.name.padEnd(20))} ${c.y('no descargado')}  ${c.d(r.source)}`); continue; }
+          const sync = r.ahead == null ? '—' : `↑${r.ahead} ↓${r.behind}`;
+          console.log(`  ${c.b(r.name.padEnd(20))} ${r.tags.join(',').padEnd(16)} ${String(r.branch).padEnd(18)} ${r.commit}  ${r.status === 'clean' ? c.g('clean') : c.y(`${r.changes} cambios`)}  ${sync}`);
+        }
+      });
+      return;
+    }
+    case 'mcp': case 'mcps': {
+      const [sub, name] = rest;
+      if (sub !== 'verify') throw new NecoError('Uso: neco mcp verify [nombre]');
+      const { resources } = resolveResources(root, loadManifest(root, ws));
+      const list = resources.mcps.filter((r) => !r.missing && (!name || r.name === name));
+      const results = await Promise.all(list.map(async (r) => ({ name: r.name, ...(await verifyMcp(r.data)) })));
+      out(results, (l) => { if (!l.length) console.log(c.d('Sin MCPs')); l.forEach((r) => console.log(`  ${r.status === 'connected' ? c.g('CONNECTED') : c.r(r.status.toUpperCase())}  ${c.b(r.name)}  ${c.d(r.detail || '')}`)); });
+      return;
+    }
+    case 'memory': case 'mem': return memoryCmd(root, ws, rest, opts, out);
+    case 'sync': return syncCmd(root, rest, opts, out);
+    case 'tools': case 'tool': return toolsCmd(root, ws, rest, opts, out);
+    default:
+      throw new NecoError(`Comando desconocido: ${cmd}. Usa \`neco help\`.`);
+  }
+}
+
+function memoryCmd(root, ws, [sub, name, arg], opts, out) {
+  const m = loadManifest(root, ws);
+  switch (sub) {
+    case 'systems':
+      out(listSystems(), (l) => l.forEach((s) => console.log(`  ${c.b(s.id.padEnd(10))} ${s.name}\n  ${' '.repeat(10)} ${c.d(s.description)}`)));
+      return;
+    case undefined: case 'list': {
+      const l = resolvedMemory(root, m).map((cfg) => memoryInfo(root, cfg));
+      out(l, (x) => { if (!x.length) console.log(c.d('Sin memoria. Añade una con `neco memory add karpathy`.')); x.forEach((i) => console.log(`  ${c.b(i.name)} · ${i.systemName} · ${i.path} · ${i.status.pages} páginas${i.status.pending?.length ? c.y(` · ${i.status.pending.length} fuentes pendientes`) : ''}${i.fromTemplate ? c.c(' [TEMPLATE]') : ''}`)); });
+      return;
+    }
+    case 'add': {
+      const st = addMemory(root, ws, { system: name, name: opts.name, path: opts.path });
+      console.log(`${c.g('✔')} Memoria ${c.b(st.name)} (${getSystem(name).name}) creada en ${st.path}. Ejecuta \`neco install\`.`);
+      return;
+    }
+    case 'remove': removeMemory(root, ws, name); console.log(`${c.g('✔')} Memoria ${name} desactivada (ficheros conservados)`); return;
+  }
+  if (!name) throw new NecoError(`Uso: neco memory ${sub} <nombre>`);
+  const st = findStore(root, m, name);
+  const sys = getSystem(st.system);
+  sys.init(st);
+  switch (sub) {
+    case 'status': {
+      const s = sys.status(st);
+      out(s, (d) => {
+        console.log(`${c.b(st.name)} · ${sys.name} · ${st.path}`);
+        console.log(`  páginas ${d.pages} · fuentes ${d.raw}${d.pending?.length ? c.y(` · pendientes: ${d.pending.join(', ')}`) : ''}`);
+        for (const e of d.lastEntries || []) console.log(`  ${c.d(e.date)} ${c.c(e.op.padEnd(7))} ${e.title}`);
+      });
+      return;
+    }
+    case 'ingest': case 'add-source': {
+      if (!arg || !exists(arg)) throw new NecoError('Indica un fichero existente');
+      const rel = sys.addSource(st, { file: path.resolve(arg) });
+      console.log(`${c.g('✔')} ${rel} añadido. Pídele al asistente \`/${st.name}-ingest\` para procesarlo.`);
+      return;
+    }
+    case 'note': {
+      const rel = sys.addSource(st, { text: arg, title: opts.title });
+      console.log(`${c.g('✔')} Nota guardada en ${rel}`);
+      return;
+    }
+    case 'lint': {
+      const issues = sys.lint(st);
+      out(issues, (l) => { if (!l.length) console.log(c.g('✔ Sin problemas')); l.forEach((i) => console.log(`  ${{ error: c.r('error'), warn: c.y('warn '), info: c.d('info ') }[i.level]} ${i.page}: ${i.message}`)); });
+      if (issues.some((i) => i.level === 'error')) process.exitCode = 1;
+      return;
+    }
+    case 'search': {
+      const hits = sys.search(st, arg || '');
+      out(hits, (l) => l.forEach((h) => console.log(`  ${c.c(`${h.file}:${h.line}`)} ${h.text}`)));
+      return;
+    }
+    case 'show': {
+      console.log(readText(path.join(st.dir, arg || (st.system === 'karpathy' ? 'index.md' : 'MEMORY.md')), ''));
+      return;
+    }
+    default: throw new NecoError(`Subcomando de memoria desconocido: ${sub}`);
+  }
+}
+
+const SYNC_LABEL = {
+  'not-configured': ['SIN CONFIGURAR', 'd'], unpublished: ['SIN PUBLICAR', 'y'], conflict: ['CONFLICTO', 'r'], 'local-changes': ['CAMBIOS LOCALES', 'y'],
+  diverged: ['DIVERGED', 'r'], ahead: ['AHEAD', 'y'], behind: ['BEHIND', 'y'], 'in-sync': ['IN SYNC', 'g'],
+};
+export const syncLabel = (s) => SYNC_LABEL[s]?.[0] || s;
+
+function printSync(st) {
+  const [label, col] = SYNC_LABEL[st.status] || [st.status, 'd'];
+  console.log(`${c.b('Config sync')}  ${c[col](label)}`);
+  console.log(`  path     ${st.path}`);
+  console.log(`  remote   ${st.remote || '—'}`);
+  console.log(`  branch   ${st.branch}   mode ${st.mode}`);
+  if (st.status !== 'not-configured') console.log(`  ahead/behind  ${st.ahead}/${st.behind}${st.fetched === false ? c.y('  (fetch falló: estado posiblemente desactualizado)') : ''}`);
+  if (st.lastCommit) console.log(`  último   ${c.d(st.lastCommit)}`);
+  for (const ch of st.changes || []) console.log(`  ${c.y(ch.status.padEnd(2))} ${ch.file}`);
+  for (const f of st.conflicts || []) console.log(`  ${c.r('U ')} ${f} ${c.r('(conflicto)')}`);
+}
+
+function syncCmd(root, [sub = 'status', a1], opts, out) {
+  switch (sub) {
+    case 'status': {
+      const st = sync.status(root, { doFetch: opts.fetch !== false });
+      const backup = sync.branchBackup(root);
+      out({ ...st, branchBackup: backup }, () => {
+        printSync(st);
+        if (backup.length) {
+          console.log(c.b('Repository branch backup'));
+          for (const b of backup) console.log(`  ${b.workspace}/${b.repo.padEnd(18)} guardada ${String(b.saved || '—').padEnd(16)} → actual ${b.differs ? c.y(b.current) : b.current}${b.inherited ? c.d(' (heredado)') : ''}`);
+        }
+        const hint = { 'not-configured': 'neco sync setup <url-del-repo>', behind: 'neco sync pull', ahead: 'neco sync publish', 'local-changes': 'neco sync publish', unpublished: 'neco sync publish', diverged: 'neco sync resolve', conflict: 'edita los ficheros y `neco sync resolve --continue` (o --abort)' }[st.status];
+        if (hint) console.log(c.d(`→ ${hint}`));
+      });
+      return;
+    }
+    case 'setup': {
+      const r = sync.setup(root, { remote: a1 || opts.remote, branch: opts.branch || sync.DEFAULT_BRANCH, mode: opts.mode || 'push' });
+      out(r, () => {
+        console.log(r.action === 'publish' ? `${c.g('✔')} PUBLISH: configuración publicada en la rama ${r.status.branch}` : `${c.g('✔')} PULL: configuración del equipo descargada (copia de la local en ${r.backup})`);
+        printSync(r.status);
+      });
+      return;
+    }
+    case 'pull': { const r = sync.pull(root); out(r, () => { console.log(r.updated ? `${c.g('✔')} Configuración actualizada. Ejecuta \`neco install\`.` : c.d('Ya estaba al día')); }); return; }
+    case 'publish': case 'push': {
+      const r = sync.publish(root, { message: opts.message });
+      out(r, () => {
+        if (!r.published) console.log(c.d(r.reason));
+        else if (r.mode === 'push') console.log(`${c.g('✔')} Publicado en ${r.status.branch}`);
+        else { console.log(`${c.g('✔')} Rama ${r.branch} publicada`); if (r.prUrl) console.log(`  PR: ${c.c(r.prUrl)}`); if (r.note) console.log(c.y(`  ${r.note}`)); }
+      });
+      return;
+    }
+    case 'resolve': {
+      const r = sync.resolve(root, { strategy: opts.strategy || 'merge', op: opts.continue ? 'continue' : opts.abort ? 'abort' : 'start' });
+      out(r, () => {
+        if (r.conflicts?.length) { console.log(c.y(`Conflictos en: ${r.conflicts.join(', ')}`)); console.log(c.d('Edita .necodemicon/<fichero>, quita las marcas <<<<<<< ======= >>>>>>> y ejecuta `neco sync resolve --continue`.')); }
+        else console.log(`${c.g('✔')} ${opts.abort ? 'Merge cancelado' : 'Integrado'}. Publica con \`neco sync publish\`.`);
+      });
+      return;
+    }
+    case 'save-branches': { const ch = sync.updateSavedBranches(root); out(ch, (l) => { if (!l.length) console.log(c.d('Nada que actualizar')); l.forEach((b) => console.log(`${c.g('✔')} ${b.workspace}/${b.repo}: ${b.saved || '—'} → ${b.current}`)); }); return; }
+    case 'diff': console.log(sync.diff(root)); return;
+    default: throw new NecoError(`Subcomando de sync desconocido: ${sub}`);
+  }
+}
+
+function kv(list) {
+  const o = {};
+  for (const a of list) {
+    const i = a.indexOf('=');
+    if (i < 1) throw new NecoError(`Formato esperado clave=valor: ${a}`);
+    o[a.slice(0, i)] = a.slice(i + 1);
+  }
+  return o;
+}
+
+const STATUS_COL = { installed: (s) => c.g('INSTALLED'), missing: (s) => c.y('MISSING') };
+const HEALTH_COL = { healthy: () => c.g('HEALTHY'), unhealthy: () => c.r('UNHEALTHY'), unknown: () => c.d('—') };
+
+async function toolsCmd(root, ws, [sub = 'list', name, ...rest], opts, out) {
+  const stream = (s, l) => { if (!opts.json) console.log(s === 'stderr' ? c.y(l) : s === 'info' ? c.d(l) : l); };
+  if (sub === 'list' || sub === 'status') {
+    const list = tools.resolveTools(root, ws, { onWarn: (w) => !opts.json && console.error(c.y(`! ${w}`)) });
+    const states = await Promise.all(list.map((t) => tools.fullState(t)));
+    const data = list.map((t, i) => ({ name: t.name, description: t.description, origin: t.origin, fromTemplate: t.fromTemplate, scope: t.scope, goals: t.goals.map((g) => g.name), ...states[i] }));
+    out(data, (l) => {
+      if (!l.length) console.log(c.d('Sin herramientas. Añade una con `neco add tool context-size`.'));
+      for (const t of l) console.log(`  ${c.b(t.name.padEnd(16))} ${STATUS_COL[t.status](t.status).padEnd(18)} ${HEALTH_COL[t.health]().padEnd(18)} ${t.scope.toUpperCase().padEnd(10)} ${c.d(t.origin)}${t.fromTemplate ? c.c(' [TEMPLATE]') : ''}${t.goals.length ? c.d(`  goals: ${t.goals.join(', ')}`) : ''}`);
+    });
+    return;
+  }
+  if (!name) throw new NecoError(`Uso: neco tools ${sub} <nombre>`);
+  if (sub === 'config') {
+    const values = kv(rest);
+    let found = false;
+    updateRaw(root, ws, (m) => {
+      const list = toList(m.tools).map(entry);
+      const e = list.find((x) => x.name === name);
+      if (e) { Object.assign(e, values); found = true; }
+      m.tools = list;
+    });
+    if (!found) throw new NecoError(`"${name}" no está declarada en el workspace ${ws} (si viene de una plantilla, añádela con \`neco add tool ${name}\` para configurarla)`);
+    const t = tools.getTool(root, ws, name);
+    out(t.config, (cfg) => console.log(`${c.g('✔')} Configuración de ${name}: ${JSON.stringify(cfg)}`));
+    return;
+  }
+  const tool = tools.getTool(root, ws, name);
+  switch (sub) {
+    case 'info': {
+      const i = tools.info(tool);
+      out(i, () => {
+        console.log(`${c.b(i.name)} ${i.version ? c.d(i.version) : ''} · ${i.scope.toUpperCase()} · ${i.origin}\n  ${i.description}\n  ${c.d(i.dir)}`);
+        if (Object.keys(i.config).length) console.log(`  config: ${JSON.stringify(i.config)}`);
+        for (const [a, cmd] of Object.entries(i.commands)) console.log(`  ${c.c(a.padEnd(9))} ${cmd ?? c.d('(no disponible en esta plataforma)')}`);
+        for (const g of i.goals) console.log(`  ${c.b('goal')} ${g.name} — ${g.description}${g.inputs.length ? c.d(`  [${g.inputs.map((x) => `${x.name}${x.required ? '*' : ''}${x.default !== undefined ? `=${x.default}` : ''}`).join(' ')}]`) : ''}`);
+      });
+      return;
+    }
+    case 'install': case 'uninstall': case 'update': {
+      const r = await tools.runAction(tool, sub, { onOutput: stream });
+      if (opts.json) console.log(JSON.stringify(r));
+      else console.log(r.ok ? `${c.g('✔')} ${name}: ${sub} completado` : `${c.r('✖')} ${name}: ${sub} falló (exit ${r.code}${r.timedOut ? ', timeout' : ''})`);
+      if (!r.ok) process.exitCode = 1;
+      return;
+    }
+    case 'health': {
+      const h = await tools.health(tool);
+      out(h, (x) => console.log(`${HEALTH_COL[x.health]()} ${c.d(x.detail)}`));
+      if (h.health === 'unhealthy') process.exitCode = 1;
+      return;
+    }
+    case 'goals': {
+      out(tool.goals, (l) => { if (!l.length) console.log(c.d('Sin goals')); l.forEach((g) => console.log(`  ${c.b(g.name.padEnd(14))} ${g.description}${g.inputs.length ? c.d(`  [${g.inputs.map((x) => `${x.name}${x.required ? '*' : ''}`).join(' ')}]`) : ''}`)); });
+      return;
+    }
+    case 'run': {
+      const [goal, ...inputs] = rest;
+      if (!goal) throw new NecoError(`Uso: neco tools run ${name} <goal> [input=valor ...]. Goals: ${tool.goals.map((g) => g.name).join(', ')}`);
+      const r = await tools.runGoal(tool, goal, kv(inputs), { onOutput: stream });
+      if (opts.json) console.log(JSON.stringify(r));
+      if (!r.ok) { if (!opts.json) console.log(c.r(`✖ exit ${r.code}${r.timedOut ? ' (timeout)' : ''}`)); process.exitCode = 1; }
+      return;
+    }
+    default: throw new NecoError(`Subcomando de tools desconocido: ${sub}`);
+  }
+}
+
+export { findProjectRoot };

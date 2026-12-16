@@ -1,0 +1,21 @@
+description: Búsqueda ultrarrápida en código (rg). Muchos asistentes la usan si está disponible.
+version: 14.x
+scope: global
+check: rg --version
+install:
+  windows: winget install --id BurntSushi.ripgrep.MSVC -e --accept-source-agreements --accept-package-agreements
+  posix: (command -v brew >/dev/null && brew install ripgrep) || sudo apt-get install -y ripgrep
+update:
+  windows: winget upgrade --id BurntSushi.ripgrep.MSVC -e --accept-source-agreements --accept-package-agreements
+  posix: (command -v brew >/dev/null && brew upgrade ripgrep) || sudo apt-get install --only-upgrade -y ripgrep
+uninstall:
+  windows: winget uninstall --id BurntSushi.ripgrep.MSVC -e
+  posix: (command -v brew >/dev/null && brew uninstall ripgrep) || sudo apt-get remove -y ripgrep
+health: rg --version
+goals:
+  - name: search
+    description: Busca un patrón en los repos del workspace
+    inputs:
+      - { name: pattern, description: Expresión regular, required: true }
+      - { name: path, description: Carpeta relativa al runtime, default: repos }
+    run: rg -n --max-count 20 {{input.pattern}} {{input.path}}

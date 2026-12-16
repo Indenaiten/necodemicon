@@ -1,0 +1,159 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { writeText, readText, exists, copyDir, rmrf, walk, git } from './util.js';
+import { loadManifest, runtimeDir, ensureGitignore } from './manifest.js';
+import { resolveResources } from './resources.js';
+import { ASSISTANTS } from './assistants.js';
+import { getSystem, store as memStore } from './memory/index.js';
+import { syncRepos } from './repos.js';
+
+const TRACK = '.neco-generated.json';
+
+/**
+ * Genera el runtime de un workspace para todos los asistentes activos.
+ * onLog(level, msg) recibe el progreso (se usa también para SSE en la consola).
+ */
+export function install(root, ws, { onLog = () => {}, skipRepos = false, dryRun = false } = {}) {
+  const log = (msg, level = 'info') => onLog(level, msg);
+  const m = loadManifest(root, ws);
+  const rt = runtimeDir(root, m);
+  log(`Workspace ${ws} → ${path.relative(root, rt) || '.'}`);
+  ensureGitignore(root, m);
+
+  const { resources, templates, memory } = resolveResources(root, m, { onWarn: (w) => log(w, 'warn') });
+  fs.mkdirSync(rt, { recursive: true });
+
+  const written = new Set();
+  const ctx = {
+    root, rt, m, resources, templates,
+    warn: (w) => log(w, 'warn'),
+    write(rel, content) {
+      written.add(rel);
+      if (!dryRun) writeText(path.join(rt, rel), content);
+    },
+    copyDir(src, rel) {
+      for (const f of walk(src)) written.add(`${rel}/${f}`);
+      if (!dryRun) { rmrf(path.join(rt, rel)); copyDir(src, path.join(rt, rel)); }
+    },
+    memories: [],
+  };
+
+  // Memoria: inicializa el almacén y lo enlaza dentro del runtime
+  for (const cfg of memory) {
+    const st = memStore(root, cfg);
+    let sys;
+    try { sys = getSystem(cfg.system); } catch (e) { log(e.message, 'error'); continue; }
+    sys.init(st);
+    const { rel, external } = linkMemory(root, rt, st, log, dryRun);
+    ctx.memories.push({ store: st, sys, rel, external, absDir: st.dir, instructions: sys.instructions(st, rel), prompts: sys.prompts(st, rel) });
+    log(`Memoria ${st.name} (${sys.name}) → ${rel}`);
+  }
+
+  if (!skipRepos && m.repos?.length) syncRepos(root, m, rt, { log, dryRun });
+
+  ctx.write('AGENTS.md', buildAgentsMd(ctx));
+  for (const id of m.assistants) {
+    const a = ASSISTANTS[id];
+    log(`Generando ${a.name}…`);
+    a.generate(ctx);
+  }
+
+  // Limpia ficheros generados en instalaciones anteriores que ya no aplican
+  const prev = JSON.parse(readText(path.join(rt, TRACK), '[]'));
+  let removed = 0;
+  for (const f of prev) {
+    if (!written.has(f) && exists(path.join(rt, f))) { if (!dryRun) fs.rmSync(path.join(rt, f), { force: true }); removed++; }
+  }
+  if (!dryRun) {
+    pruneEmptyDirs(rt, prev);
+    writeText(path.join(rt, TRACK), JSON.stringify([...written].sort(), null, 1));
+  }
+  if (resources.tools.some((t) => !t.missing)) log('Herramientas: revisa su estado con `neco tools` e instala las que falten con `neco tools install <nombre>`.');
+  const counts = Object.fromEntries(Object.entries(resources).map(([k, v]) => [k, v.length]));
+  log(`Listo: ${written.size} ficheros${removed ? `, ${removed} obsoletos eliminados` : ''}.`, 'success');
+  return { runtime: rt, files: [...written].sort(), removed, counts, templates: templates.length, memories: ctx.memories.length };
+}
+
+function pruneEmptyDirs(rt, files) {
+  const dirs = [...new Set(files.map((f) => path.posix.dirname(f)).filter((d) => d !== '.'))].sort((a, b) => b.length - a.length);
+  for (const d of dirs) {
+    try { const p = path.join(rt, d); if (fs.readdirSync(p).length === 0) fs.rmdirSync(p); } catch { /* ignore */ }
+  }
+}
+
+function linkMemory(root, rt, st, log, dryRun) {
+  const relDirect = path.relative(rt, st.dir).split(path.sep).join('/');
+  if (!relDirect.startsWith('..')) return { rel: relDirect, external: false };
+  const link = path.join(rt, '.memory', st.name);
+  if (dryRun) return { rel: `.memory/${st.name}`, external: false };
+  try {
+    fs.mkdirSync(path.dirname(link), { recursive: true });
+    let ok = false;
+    try { ok = fs.realpathSync(link) === fs.realpathSync(st.dir); } catch { /* no existe */ }
+    if (!ok) {
+      try { fs.rmSync(link, { recursive: false, force: true }); } catch { /* ignore */ }
+      fs.symlinkSync(st.dir, link, process.platform === 'win32' ? 'junction' : 'dir');
+    }
+    return { rel: `.memory/${st.name}`, external: false };
+  } catch (e) {
+    log(`No se pudo enlazar la memoria (${e.code || e.message}); se usará la ruta externa`, 'warn');
+    return { rel: relDirect, external: true };
+  }
+}
+
+function buildAgentsMd(ctx) {
+  const { m, resources } = ctx;
+  const out = [`# ${m.name}`, ''];
+  if (m.description) out.push(m.description, '');
+  out.push(`> Generado por **necodemicon** (workspace \`${m.workspace}\`). No lo edites a mano: cambia \`.necodemicon/\` y ejecuta \`neco install\`.`, '');
+
+  if (m.repos?.length) {
+    out.push('## Repositorios', '');
+    for (const r of m.repos) out.push(`- \`repos/${r.name}\` — ${r.source}${r.ref ? ` (${r.ref})` : ''}${r.description ? ` · ${r.description}` : ''}`);
+    out.push('');
+  }
+
+  const rules = resources.rules.filter((r) => !r.missing);
+  if (rules.length) {
+    out.push('## Reglas', '');
+    for (const r of rules) {
+      const body = (r.body || '').trim().replace(/^# .*\r?\n+/, '');
+      out.push(`### ${r.data?.title || r.name}`, '', body, '');
+    }
+  }
+
+  if (ctx.memories.length) {
+    out.push('## Memoria del proyecto', '', 'Este proyecto tiene memoria persistente entre sesiones. Úsala.', '');
+    for (const mm of ctx.memories) out.push(mm.instructions, '');
+  }
+
+  const tools = resources.tools.filter((r) => !r.missing);
+  if (tools.length) {
+    out.push('## Herramientas del proyecto', '', 'Disponibles con `neco tools run <herramienta> <goal> [input=valor ...]` (funciona desde cualquier carpeta del proyecto, también desde el runtime):', '');
+    for (const t of tools) {
+      out.push(`- **${t.name}**: ${t.description}`);
+      for (const g of t.data?.goals || []) {
+        const ins = (g.inputs || []).map((i) => `${i.name}=${i.default !== undefined ? i.default : '…'}`).join(' ');
+        out.push(`  - \`neco tools run ${t.name} ${g.name}${ins ? ` ${ins}` : ''}\` — ${g.description || ''}`);
+      }
+    }
+    out.push('');
+  }
+
+  const agents = resources.agents.filter((r) => !r.missing);
+  if (agents.length && m.assistants.includes('codex')) {
+    out.push('## Agentes especializados', '', 'Si tu herramienta no soporta subagentes, lee el fichero del rol y adóptalo cuando la tarea encaje:', '');
+    for (const a of agents) out.push(`- **${a.name}** (\`.codex/agents/${a.name}.md\`): ${a.description}`);
+    out.push('');
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n');
+}
+
+/** Lista los ficheros generados en la última instalación. */
+export function installedFiles(root, ws) {
+  const m = loadManifest(root, ws);
+  const rt = runtimeDir(root, m);
+  return { runtime: rt, files: JSON.parse(readText(path.join(rt, TRACK), '[]')), installed: exists(path.join(rt, TRACK)) };
+}
+
+export { git };

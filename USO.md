@@ -1,0 +1,206 @@
+# necodemicon — guía de uso
+
+> Documentación completa (Docusaurus) en [`website/`](website/README.md): `npm run docs` la abre en local.
+
+Implementación de la especificación de este directorio (`01`–`05`): una CLI y una consola web local para **declarar una vez el contexto de IA** de un proyecto e instalarlo para **Claude Code, OpenCode, Codex CLI y Gemini CLI**. Además añade **memoria persistente** con varios sistemas enchufables.
+
+## Instalación
+
+```bash
+cd necodemicon
+npm install
+npm link          # deja el comando `neco` disponible globalmente
+```
+Requiere Node ≥ 20 y git.
+
+## Flujo rápido
+
+```bash
+cd mi-proyecto
+neco init --assistants claude,opencode,codex,gemini
+neco template add basic          # reglas + commits convencionales + memoria LLM Wiki
+neco add mcp context7            # recursos sueltos del marketplace
+neco memory add notes --name decisiones
+neco install                     # genera runtimes/root/
+neco run claude                  # lanza el asistente dentro del runtime
+neco console                     # consola web en http://127.0.0.1:<puerto>
+```
+
+## Estructura
+
+```
+mi-proyecto/
+  .necodemicon/
+    manifest.yaml                  # manifiesto root (fuente de verdad, versionar en git)
+    workspaces/<ws>/manifest.yaml  # hereda del root (extends: root)
+    resources/                     # recursos locales (prioridad sobre el marketplace)
+    memory/<nombre>/               # almacenes de memoria (versionar en git)
+    cache/                         # marketplaces git clonados (ignorado)
+  runtimes/<ws>/                   # generado por `neco install` (ignorado)
+    AGENTS.md  CLAUDE.md  GEMINI.md  opencode.json  .mcp.json
+    .claude/  .opencode/  .agents/skills/  .codex/  .gemini/
+    .memory/<nombre> -> ../../.necodemicon/memory/<nombre>   (junction/symlink)
+    repos/<repo>/                  # clone o worktree
+```
+
+Manifiesto de ejemplo:
+
+```yaml
+name: checkout-platform
+assistants: [claude, opencode, codex, gemini]
+runtime: runtimes/{workspace}      # usa "." para generar en la raíz del proyecto
+marketplace: [builtin, github:org/marketplace-repo]
+templates: ["builtin#templates/basic"]
+repos:
+  - { name: spa-checkout, source: github:org/spa-checkout@main, mode: clone, depth: 1 }
+rules: [language-es]
+mcps: [context7, { name: interno, from: github:org/marketplace-repo }]
+memory:
+  - { name: wiki, system: karpathy }
+  - { name: decisiones, system: notes }
+```
+
+## Qué genera cada asistente
+
+| Recurso | Claude Code | OpenCode | Codex CLI | Gemini CLI |
+|---|---|---|---|---|
+| Reglas + memoria | `AGENTS.md` vía `CLAUDE.md` (`@AGENTS.md`) | `AGENTS.md` | `AGENTS.md` | `AGENTS.md` vía `GEMINI.md` (`@./AGENTS.md`) |
+| Agentes | `.claude/agents/` | `.opencode/agents/` (subagent) | `.codex/agents/` + sección en AGENTS.md | `.gemini/agents/` |
+| Skills | `.claude/skills/` | `.opencode/skills/` (o `.agents/skills/` si Codex está activo) | `.agents/skills/` | `.gemini/skills/` |
+| Prompts | `.claude/commands/` | `.opencode/commands/` | skills `prompt-<nombre>` | `.gemini/commands/*.toml` |
+| MCPs | `.mcp.json` | `opencode.json` | `.codex/config.toml` | `.gemini/settings.json` |
+| Hooks | `.claude/settings.json` | plugin `.opencode/plugins/neco-hooks.js` | no soportado (aviso) | `.gemini/settings.json` |
+
+Eventos de hook: `session-start`, `pre-tool`, `post-tool`, `prompt-submit`, `stop`. El `matcher` admite alias comunes (`shell`, `edit`, `read`) que se traducen al nombre de herramienta de cada asistente.
+
+## Memoria
+
+```bash
+neco memory systems                     # sistemas disponibles
+neco memory add karpathy [--name wiki]  # crea .necodemicon/memory/wiki
+neco memory ingest wiki docs/adr-12.md  # copia una fuente a raw/ (pendiente de ingest)
+neco memory note wiki "texto" --title "Reunión"
+neco memory status wiki
+neco memory lint wiki                   # enlaces rotos, huérfanas, frontmatter, fuentes sin ingest
+neco memory search wiki postgres
+```
+
+### `karpathy` — LLM Wiki
+Basado en el patrón *LLM Wiki* de Andrej Karpathy: el LLM mantiene una wiki markdown en lugar de usar RAG.
+
+- `raw/` — fuentes inmutables · `wiki/{sources,entities,concepts}/` — páginas que escribe el LLM
+- `index.md` — catálogo que el LLM lee primero · `log.md` — registro `## [YYYY-MM-DD] op | título`
+- `SCHEMA.md` — convenciones y flujos **ingest / query / lint**
+
+Al instalar se generan para cada asistente: instrucciones en `AGENTS.md`, una skill `memory-<nombre>` y los comandos `/<nombre>-ingest`, `/<nombre>-query`, `/<nombre>-lint` y `/<nombre>-save`.
+
+### `notes` — MEMORY.md
+Un único fichero con hechos fechados por tema; comando `/<nombre>-remember`.
+
+### Añadir un sistema nuevo
+Crea `src/memory/<id>.js` con la interfaz `{ id, name, description, init, pages, raw, status, addSource, lint, instructions, prompts, search }` y regístralo en `src/memory/index.js`. La CLI, la consola web y los generadores lo usan automáticamente.
+
+## Consola web
+
+`neco console [--port 8765] [--host 127.0.0.1] [--no-open] [--allowed-origin URL] [-w ws]`
+
+- Cabecera: selector de workspace (y creación), ruta del proyecto, versión, tema claro/oscuro.
+- **Asistentes**: activar/desactivar y lanzar en una terminal nueva dentro del runtime.
+- **Repositorios**: tabla con tags (WORKTREE/CLONE, FULL/DEPTH), rama, commit, estado, ↑↓; fetch; vista `/changes` con diff.
+- **Memoria**: tarjetas por memoria, explorador de páginas/fuentes con edición, alta de fuentes, lint y búsqueda.
+- **Recursos**: plantillas activas y tablas de agentes, skills, reglas, hooks, prompts y MCPs (etiqueta TEMPLATE, verificación CONNECTED/ERROR, crear recurso local).
+- Pie: Diagnóstico, Marketplace (búsqueda + vista previa + añadir, gestionar marketplaces), Ver config (editor YAML y vista resuelta), Ficheros generados, **Instalar configuración** con log en vivo.
+
+Seguridad: escucha solo en `127.0.0.1`, rechaza cabeceras `Host` no locales (DNS rebinding) y las mutaciones exigen la cabecera `X-Neco` (CSRF).
+
+## Config sync
+
+La configuración del equipo (`.necodemicon/`: manifiestos, recursos locales y memoria) vive en una **rama dedicada del repositorio de la aplicación** (por defecto `neco`). `.necodemicon/` pasa a ser un repo git propio con ese remoto; `cache/` queda ignorado y, si la raíz del proyecto es también un repo git, se añade `.necodemicon/` a su `.gitignore`.
+
+```bash
+neco sync setup https://github.com/org/app.git [--branch necodemicon] [--mode push|pull-request]
+neco sync                 # estado (hace fetch; --no-fetch para no tocar la red)
+neco sync pull            # FETCH AND FAST-FORWARD
+neco sync publish -m "…"  # commit + push, o rama necodemicon-update/<fecha> + PR en modo pull-request
+neco sync resolve [--strategy merge|ours|theirs]   # integra el remoto cuando hay divergencia
+neco sync resolve --continue | --abort             # tras editar los conflictos
+neco sync save-branches   # UPDATE SAVED BRANCHES
+neco sync diff
+```
+
+- **Primera vez**: si la rama no existe en el remoto → **PUBLISH** de la configuración local; si existe → **PULL** (la del equipo sustituye a la local, que se copia a `.necodemicon/cache/pre-sync-*`). El modo definido por el equipo prevalece.
+- **Estados**: `IN SYNC`, `AHEAD`, `BEHIND`, `CAMBIOS LOCALES`, `DIVERGED`, `CONFLICTO`, `SIN PUBLICAR`, `SIN CONFIGURAR`.
+- En modo `push`, publicar se rechaza si el remoto va por delante. En `pull-request` se usa `gh pr create` si está disponible; si no, se devuelve el enlace de comparación de GitHub.
+- **Repository branch backup**: compara la rama guardada (`ref`) de cada repo en cada workspace con la rama actual del runtime; *update saved branches* la guarda en el manifiesto (los repos heredados del root se actualizan desde el root).
+- Rama y modo se guardan también en `.necodemicon/.git/config`, así los comandos de sync funcionan aunque el manifiesto tenga marcas de conflicto.
+- En la consola web: botón **Config sync** en la cabecera con el estado (CHECKING → IN SYNC/DIVERGED…), y panel con los datos, los cambios locales con diff, un editor de conflictos (continuar/abortar el merge), el backup de ramas y las acciones.
+
+## Herramientas (scripts)
+
+Herramientas con ciclo de vida que el equipo declara una vez: se instalan, se actualizan, tienen health check y exponen *goals* (acciones con nombre e inputs). Son un tipo de recurso más (`tools`): vienen del marketplace, de plantillas o de `.necodemicon/resources/tools/<nombre>/`.
+
+```bash
+neco add tool context-size
+neco tools                         # estado (INSTALLED/MISSING), health (HEALTHY/UNHEALTHY) y alcance (WORKSPACE/GLOBAL)
+neco tools info ripgrep
+neco tools install ripgrep         # también update / uninstall
+neco tools health git-stats
+neco tools goals git-stats
+neco tools run git-stats summary days=7
+neco tools config git-stats repos=app,api
+```
+
+Descriptor `tools/<nombre>/tool.yaml`:
+
+```yaml
+description: Búsqueda en código
+version: 14.x
+scope: global                 # global (una vez por máquina) | workspace
+check: rg --version           # exit 0 => INSTALLED (sin check se usa el registro de necodemicon)
+install:                      # string o { windows: …, posix: … }
+  windows: winget install --id BurntSushi.ripgrep.MSVC -e
+  posix: brew install ripgrep
+update: …
+uninstall: …
+health: rg --version          # exit 0 => HEALTHY
+config: { repos: all }        # valores por defecto; se sobrescriben en el manifiesto
+goals:
+  - name: search
+    description: Busca un patrón
+    inputs:
+      - { name: pattern, required: true }
+      - { name: path, default: repos, enum: [repos, .] }
+    run: rg -n {{input.pattern}} {{input.path}}
+```
+
+- Variables: `{{toolDir}}`, `{{root}}`, `{{runtime}}`, `{{workspace}}`, `{{config.X}}`, `{{input.X}}`. Se sustituyen **ya entrecomilladas** (no las pongas entre comillas) y también están en el entorno: `NECO_TOOL_DIR`, `NECO_RUNTIME`, `NECO_CONFIG_X`, `NECO_INPUT_X`… Para valores no fiables es preferible leerlos del entorno.
+- Los comandos se ejecutan en el runtime (alcance workspace) o en la carpeta de la herramienta (global). El registro de instalación está en `.necodemicon/cache/tools-<ws>.json` o en `~/.necodemicon/tools.json` (`NECO_HOME` para cambiarlo).
+- En el manifiesto se admiten la lista (`tools: [git-stats]`) y el formato mapa con configuración (`tools: { git-stats: { repos: all } }`).
+- `neco install` añade a `AGENTS.md` una sección con las herramientas y sus goals para que los asistentes las usen (requiere `neco` en el PATH: `npm link`). **No** ejecuta instaladores: eso siempre lo decides tú con `neco tools install`.
+- Marketplace integrado: `context-size` (tokens aproximados del contexto generado por asistente), `git-stats` (actividad de los repos) y `ripgrep` (global, instaladores winget/brew/apt).
+- Consola web: sección **Herramientas (scripts)** con estado, health y alcance; instalar/actualizar/desinstalar (muestra el comando y pide confirmación antes de ejecutarlo), goals con formulario de inputs y salida en vivo, detalles y edición de la configuración.
+
+## Terminal integrada
+
+La consola incluye una terminal real (botón **Terminal** del pie): un panel inferior con pestañas, redimensionable y maximizable.
+
+- **+ Runtime** abre una shell en el runtime del workspace; **+ Proyecto**, en la raíz. En Windows es PowerShell; en Linux/macOS, `$SHELL`.
+- Lanzar un asistente: el botón **Lanzar ▸** de cada tarjeta lo abre en la terminal integrada; **⌄** permite elegir entre terminal integrada o externa (la elección se recuerda).
+- Las sesiones viven en el servidor: si recargas la página, se reconectan con su historial. Al cerrar la consola (`Ctrl+C`) se terminan todas.
+- `neco` está disponible en el PATH de estas terminales aunque no hayas hecho `npm link`, así los asistentes lanzados ahí pueden usar `neco tools run …`.
+- Doble clic en una pestaña para renombrarla.
+- Usa un PTY real (`@lydell/node-pty`, dependencia opcional con binarios precompilados), así que las interfaces a pantalla completa de los asistentes se ven bien. Si no se puede instalar, hay un modo básico con tuberías (avisa en el panel) en el que las TUI no funcionan bien.
+- Seguridad: el WebSocket (`/api/terminal/<id>`) solo acepta conexiones con `Host` local, `Origin` de la propia consola (o el de `--allowed-origin`) y un token aleatorio que se genera en cada arranque. Sin esto, cualquier web abierta en tu navegador podría obtener una shell.
+
+## Marketplace
+
+Cualquier carpeta o repo git con `agents/ rules/ prompts/ skills/<n>/SKILL.md hooks/*.yaml mcps/*.yaml tools/<n>/tool.yaml templates/<t>/template.yaml`. El integrado está en `marketplace/`.
+
+## Pendiente respecto a la especificación
+- GitHub Copilot como asistente (la petición pedía opencode, codex, claude y gemini).
+
+## Tests
+
+```bash
+npm test
+```

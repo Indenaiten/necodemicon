@@ -1,0 +1,4 @@
+description: Acceso de lectura/escritura al sistema de ficheros del runtime.
+transport: stdio
+command: npx
+args: ["-y", "@modelcontextprotocol/server-filesystem", "."]

@@ -1,0 +1,5 @@
+description: Ejecuta el linter del proyecto tras editar ficheros (si existe npm run lint).
+event: post-tool
+matcher: edit
+command: npm run lint --if-present --silent
+timeout: 60

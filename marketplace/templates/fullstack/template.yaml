@@ -1,0 +1,9 @@
+name: fullstack
+description: Equipo full-stack con revisor, arquitecto, tests y documentación de librerías.
+agents: [code-reviewer, architect]
+skills: [write-tests]
+prompts: [review-pr]
+mcps: [context7]
+tools:
+  context-size: {}
+  git-stats: { repos: all }

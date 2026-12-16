@@ -1,0 +1,68 @@
+---
+title: Instalación
+description: Requisitos e instalación de la CLI necodemicon.
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+# Instalación
+
+## Requisitos
+
+- **Node.js 20** o superior
+- **git** (para repositorios, marketplaces remotos y Config sync)
+- Al menos uno de los asistentes instalado: `claude`, `opencode`, `codex` o `gemini`. neco genera su configuración aunque no estén instalados, pero para lanzarlos necesitas el ejecutable en el `PATH`.
+
+## Instalar la CLI
+
+Desde la carpeta del código de necodemicon:
+
+```bash
+cd necodemicon
+npm install
+npm link        # deja el comando `neco` disponible en cualquier carpeta
+```
+
+Comprueba que funciona:
+
+```bash
+necodemicon --version
+neco help
+```
+
+:::tip[Terminal integrada]
+`npm install` intenta instalar `@lydell/node-pty`, una dependencia **opcional** con binarios precompilados (no necesita herramientas de compilación). Si no se puede instalar, la [terminal integrada](guias/terminal.md) funciona en un modo básico sin PTY.
+:::
+
+## Por sistema operativo
+
+<Tabs groupId="os">
+<TabItem value="win" label="Windows" default>
+
+- La terminal integrada y `neco run` usan **PowerShell** / `cmd.exe`.
+- La memoria se enlaza al runtime con una **junction** (no requiere permisos de administrador).
+- Si `npm link` no deja `neco` en el `PATH`, comprueba que la carpeta global de npm (`npm prefix -g`) está en el `PATH`.
+
+</TabItem>
+<TabItem value="mac" label="macOS">
+
+- `neco run <asistente>` abre una ventana de **Terminal.app** con `osascript`.
+- La memoria se enlaza con un enlace simbólico.
+
+</TabItem>
+<TabItem value="linux" label="Linux">
+
+- `neco run <asistente>` usa `x-terminal-emulator`. Si tu escritorio no lo tiene, usa `neco run <asistente> --here` o la terminal integrada.
+- La memoria se enlaza con un enlace simbólico.
+
+</TabItem>
+</Tabs>
+
+## Desinstalar
+
+```bash
+npm unlink -g necodemicon
+```
+
+Los proyectos no se modifican: `.necodemicon/` y `runtimes/` son ficheros normales que puedes borrar.

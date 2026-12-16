@@ -1,0 +1,10 @@
+description: Mide el tamaño (tokens aproximados) del contexto que neco genera para cada asistente.
+version: 1.0.0
+scope: workspace
+health: node {{toolDir}}/context-size.mjs --health
+goals:
+  - name: report
+    description: Tokens aproximados por asistente y los ficheros más pesados
+    inputs:
+      - { name: top, description: Cuántos ficheros mostrar, default: "10" }
+    run: node {{toolDir}}/context-size.mjs --top {{input.top}}

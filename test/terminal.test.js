@@ -1,0 +1,125 @@
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import WebSocket from 'ws';
+import { initProject } from '../src/manifest.js';
+import { install } from '../src/install.js';
+import * as ops from '../src/ops.js';
+import { startServer } from '../src/server.js';
+
+const servers = [];
+after(() => { for (const s of servers) { s.server.terminals.killAll(); s.server.close(); } });
+
+async function boot(opts = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'neco-term-'));
+  initProject(root, { name: 't', assistants: ['opencode'] });
+  const s = await startServer({ root, port: 0, open: false, quiet: true, ...opts });
+  servers.push(s);
+  const base = `http://127.0.0.1:${s.port}`;
+  const api = async (method, p, body) => {
+    const r = await fetch(base + p, { method, headers: { 'content-type': 'application/json', 'x-neco': '1' }, body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, data: await r.json() };
+  };
+  const info = (await api('GET', '/api/info')).data;
+  return { root, s, base, api, info };
+}
+
+function connect(port, id, { token, origin } = {}) {
+  return new WebSocket(`ws://127.0.0.1:${port}/api/terminal/${id}?token=${token}`, { headers: { origin: origin ?? `http://127.0.0.1:${port}` } });
+}
+
+function waitFor(ws, re, ms = 20000) {
+  return new Promise((resolve, reject) => {
+    let buf = '';
+    const t = setTimeout(() => reject(new Error(`timeout; salida: ${buf.slice(-400)}`)), ms);
+    ws.on('message', (raw) => {
+      const m = JSON.parse(String(raw));
+      if (m.type === 'output') buf += m.data;
+      if (re.test(buf)) { clearTimeout(t); resolve(buf); }
+    });
+  });
+}
+
+const rejected = (ws) => new Promise((resolve) => {
+  ws.on('unexpected-response', (_, res) => resolve(res.statusCode));
+  ws.on('error', () => resolve('error'));
+  ws.on('open', () => resolve('open'));
+});
+
+test('terminal integrada: shell real por WebSocket con eco y reconexión con historial', async () => {
+  const { s, api, info } = await boot();
+  assert.ok(['pty', 'pipe'].includes(info.terminal.mode));
+  const { data: t } = await api('POST', '/api/terminals', { cwd: 'root', cols: 80, rows: 24 });
+  const ws = connect(s.port, t.id, { token: info.terminal.token });
+  await new Promise((r) => ws.on('open', r));
+  const got = waitFor(ws, /necodemicon-ok-42/);
+  ws.send(JSON.stringify({ type: 'input', data: 'echo necodemicon-ok-$((40+2))\r'.replace('$((40+2))', process.platform === 'win32' ? '$(40+2)' : '$((40+2))') }));
+  await got;
+  ws.send(JSON.stringify({ type: 'resize', cols: 120, rows: 40 }));
+  ws.close();
+  // una nueva conexión recibe el historial
+  const ws2 = connect(s.port, t.id, { token: info.terminal.token });
+  await waitFor(ws2, /necodemicon-ok-42/);
+  ws2.close();
+  assert.equal((await api('GET', '/api/terminals')).data.length, 1);
+  assert.equal((await api('DELETE', `/api/terminals/${t.id}`)).status, 200);
+  assert.equal((await api('GET', '/api/terminals')).data.length, 0);
+});
+
+test('el WebSocket exige token y origen propio', async () => {
+  const { s, api, info } = await boot();
+  const { data: t } = await api('POST', '/api/terminals', { cwd: 'root' });
+  assert.equal(await rejected(connect(s.port, t.id, { token: 'malo' })), 401);
+  assert.equal(await rejected(connect(s.port, t.id, { token: info.terminal.token, origin: 'https://evil.example' })), 403);
+  assert.equal(await rejected(connect(s.port, 'abcdef', { token: info.terminal.token })), 404);
+  // la API REST también exige la cabecera anti-CSRF
+  const r = await fetch(`http://127.0.0.1:${s.port}/api/terminals`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  assert.equal(r.status, 403);
+  await api('DELETE', `/api/terminals/${t.id}`);
+});
+
+test('modo de respaldo sin PTY ejecuta comandos', async () => {
+  const { s, api, info } = await boot({ terminals: { forcePipe: true } });
+  assert.equal(info.terminal.mode, 'pipe');
+  const { data: t } = await api('POST', '/api/terminals', { cwd: 'root' });
+  const ws = connect(s.port, t.id, { token: info.terminal.token });
+  await new Promise((r) => ws.on('open', r));
+  const got = waitFor(ws, /pipe-ok/);
+  ws.send(JSON.stringify({ type: 'input', data: 'echo pipe-ok\r' }));
+  await got;
+  ws.close();
+  await api('DELETE', `/api/terminals/${t.id}`);
+});
+
+test('lanzar un asistente en la terminal integrada requiere el runtime instalado', async () => {
+  const { root, api } = await boot();
+  const r = await api('POST', '/api/workspaces/root/assistants/opencode/launch', { mode: 'integrated' });
+  assert.equal(r.status, 400);
+  assert.match(r.data.error, /no está instalado/);
+  install(root, 'root');
+  const ok = await api('POST', '/api/workspaces/root/assistants/opencode/launch', { mode: 'integrated' });
+  assert.equal(ok.status, 200);
+  assert.match(ok.data.title, /OpenCode/);
+  await api('DELETE', `/api/terminals/${ok.data.id}`);
+});
+
+test('el plugin de hooks de OpenCode usa el formato v2 con compatibilidad v1', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'necodemicon-oc-'));
+  initProject(root, { name: 'oc', assistants: ['opencode'] });
+  ops.addResource(root, 'root', 'hook', 'git-status-on-stop');
+  install(root, 'root');
+  const f = path.join(root, 'runtimes', 'root', '.opencode', 'plugins', 'neco-hooks.js');
+  const mod = await import(`file:///${f.replace(/\\/g, '/')}`);
+  assert.equal(mod.default.id, 'neco-hooks');
+  assert.equal(typeof mod.default.setup, 'function');
+  assert.equal(typeof mod.default.server, 'function');
+  const hooks = [];
+  const cleanup = mod.default.setup({ tool: { hook: (n) => hooks.push(n) }, event: { subscribe: () => ({ async *[Symbol.asyncIterator]() {} }) } });
+  assert.deepEqual(hooks, ['execute.before', 'execute.after']);
+  assert.equal(typeof cleanup, 'function');
+  cleanup();
+  const v1 = await mod.default.server();
+  assert.equal(typeof v1['tool.execute.before'], 'function');
+});

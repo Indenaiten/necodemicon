@@ -1,0 +1,8 @@
+name: basic
+description: Reglas básicas, commits convencionales y memoria LLM Wiki.
+rules: [coding-standards, security-basics]
+skills: [conventional-commits]
+hooks: [git-status-on-stop]
+memory:
+  - name: wiki
+    system: karpathy

@@ -1,0 +1,107 @@
+---
+title: Primeros pasos
+description: Un proyecto con contexto de IA para cuatro asistentes en cinco minutos.
+---
+
+# Primeros pasos
+
+Este recorrido crea la configuración de un proyecto, añade reglas, una skill, un MCP y memoria, y lanza un asistente.
+
+## 1. Inicializar el proyecto
+
+En la raíz de tu proyecto:
+
+```bash
+neco init --assistants claude,opencode,codex,gemini
+```
+
+```
+✔ Proyecto mi-proyecto creado en .necodemicon/manifest.yaml
+  Siguiente: neco template add basic, neco memory add karpathy, neco install o neco console
+```
+
+Se crea la carpeta `.necodemicon/` con el manifiesto y se añaden `runtimes/` y `.necodemicon/cache/` al `.gitignore`.
+
+## 2. Añadir una plantilla
+
+Las [plantillas](guias/plantillas-marketplace.md) agrupan recursos listos para usar. `basic` trae reglas de código y seguridad, una skill de commits convencionales, un hook y una memoria tipo wiki:
+
+```bash
+neco template add basic
+```
+
+## 3. Añadir recursos sueltos
+
+```bash
+neco add mcp context7          # documentación de librerías vía MCP
+neco add rule language-es      # responder en español
+neco marketplace               # ver todo lo disponible
+```
+
+## 4. Instalar
+
+```bash
+neco install
+```
+
+```
+· Workspace root → runtimes\root
+· Memoria wiki (LLM Wiki (Karpathy)) → .memory/wiki
+· Generando Claude Code…
+· Generando OpenCode…
+· Generando Codex CLI…
+! [codex] los hooks no se generan para Codex CLI
+· Generando Gemini CLI…
+✔ Listo: 31 ficheros.
+```
+
+El resultado está en `runtimes/root/`. Puedes revisarlo con `neco install --dry-run` antes de escribir nada.
+
+## 5. Comprobar el estado
+
+```bash
+neco status
+```
+
+```
+mi-proyecto · workspace root · instalado
+  runtime     …/mi-proyecto/runtimes/root
+  asistentes  claude, opencode, codex, gemini
+  plantillas  basic
+  repos       —
+  recursos    agents:0  skills:1  rules:2  hooks:1  prompts:0  mcps:1  tools:0
+  memoria     wiki (karpathy)
+```
+
+## 6. Lanzar un asistente
+
+```bash
+neco run claude          # abre una terminal nueva dentro del runtime
+neco run opencode --here # o en la terminal actual
+```
+
+El asistente arranca en `runtimes/root/`, donde encuentra su configuración, las reglas en `AGENTS.md`, las skills, los MCPs y la memoria en `.memory/wiki`.
+
+:::tip[Prueba la memoria]
+Dentro del asistente usa `/wiki-save` al final de una conversación para guardar lo aprendido, o `/wiki-query <pregunta>` para consultar la wiki. Más en [Memoria](guias/memoria.md).
+:::
+
+## 7. O hazlo todo desde la consola web
+
+```bash
+neco console
+```
+
+Se abre `http://127.0.0.1:<puerto>` con todo lo anterior en una interfaz gráfica, incluida una [terminal integrada](guias/terminal.md) para lanzar los asistentes. Ver [Consola web](guias/consola-web.md).
+
+## Qué versionar en git
+
+| Ruta | ¿Versionar? |
+|---|---|
+| `.necodemicon/manifest.yaml`, `.necodemicon/workspaces/` | Sí, es la fuente de verdad |
+| `.necodemicon/resources/` | Sí, recursos propios del proyecto |
+| `.necodemicon/memory/` | Sí, la memoria del proyecto |
+| `.necodemicon/cache/` | No (ignorado automáticamente) |
+| `runtimes/` | No, se regenera con `neco install` |
+
+Si prefieres que la configuración viaje en una rama aparte del repositorio, usa [Config sync](guias/config-sync.md).
