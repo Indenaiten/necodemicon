@@ -18,6 +18,7 @@ import * as docs from './docs.js';
 import { agentInvocation, promptInvocation, listPrompts, runInvocation, shellLine } from './launch.js';
 import { listComponents, getComponent, useComponent, testComponent } from './components.js';
 import { doctor } from './doctor.js';
+import { startSession, endSession, listSessions } from './sessions.js';
 import { syncRepos } from './repos.js';
 import { updateRaw, toList, entry } from './manifest.js';
 
@@ -35,7 +36,9 @@ ${c.b('Necodemicon')}
   doctor                       Comprueba el equipo y el proyecto
   planner [comando]            Tablero, sprints y tickets (\`neco planner help\`)
   planner import <carpeta>     Trae un tablero de Necodemicon 1.x
-  agent list | run <nombre> [tarea] [--assistant id] [--dry-run]
+  work <TICKET> [indicación] [--assistant id] [--agent n]   Trabaja en un ticket con IA (queda registrado en él)
+  session list [--issue ID] | end <id>   Sesiones de IA y su ticket
+  agent list | run <nombre> [tarea] [--assistant id] [--issue ID] [--dry-run]
   prompt list | run <nombre> [argumentos] [--assistant id] [--dry-run]
   component list | show <n> | use <n> [carpeta] [--force] | test [n] [--verbose]
   decide "título" ["decisión"] [--why contexto] [--repos a,b] [--supersedes id]
@@ -124,8 +127,12 @@ export async function main(argv) {
   // El planner tiene sus propias opciones: se le pasan sin interpretar.
   if (argv[0] === 'planner' && argv[1] !== 'import') {
     const root = requireProjectRoot();
-    process.exitCode = await planner.runPlanner(root, argv.slice(1), loadManifest(root, ROOT_WS).name);
-    return;
+    const code = await planner.runPlanner(root, argv.slice(1).filter((a) => !/^--(port|no-open)/.test(a)), loadManifest(root, ROOT_WS).name);
+    if (code !== null) { process.exitCode = code; return; }
+    const { url } = await planner.servePlanner(root, { port: 4647 });
+    console.log(`Planner → \x1b[36m${url}\x1b[0m  (Ctrl+C para salir)`);
+    if (!argv.includes('--no-open')) ops.openUrl(url);
+    return new Promise(() => {});
   }
   const { args, opts } = parseArgs(argv);
   const [cmd, ...rest] = args;
@@ -217,6 +224,7 @@ export async function main(argv) {
       }
       const usage = isAgent ? 'neco agent run <nombre> [tarea] [--assistant id] [--dry-run]' : 'neco prompt run <nombre> [argumentos] [--assistant id] [--dry-run]';
       if (sub !== 'run' || !name) throw new NecoError(`Uso: ${usage}`);
+      if (isAgent && opts.issue) return workOn(root, ws, { issue: opts.issue, task: words.join(' '), assistant: opts.assistant, agent: name }, opts, out);
       const inv = (isAgent ? agentInvocation : promptInvocation)(root, ws, name, words.join(' '), { assistant: opts.assistant });
       if (opts['dry-run']) { out(inv, () => console.log(`${shellLine(inv)}   ${c.d(`(en ${inv.cwd})`)}`)); return; }
       process.exitCode = runInvocation(inv);
@@ -227,7 +235,7 @@ export async function main(argv) {
       if (sub === 'list') {
         out(listComponents(root, ws).map(({ dir, all, ...x }) => x), (l) => {
           if (!l.length) console.log(c.d('Sin componentes. Mira el catálogo con `neco marketplace --kind components`.'));
-          for (const x of l) console.log(`  ${c.b(x.name.padEnd(18))} ${x.type.padEnd(9)} ${c.c(x.stack.join(',').padEnd(22))} ${x.test ? c.g('test') : c.y('sin test')}  ${c.d(x.description.slice(0, 70))}`);
+          for (const x of l) console.log(`  ${c.b(x.name.padEnd(18))} ${x.type.padEnd(9)} ${c.c(x.stack.join(',').slice(0, 22).padEnd(22))} ${x.test ? c.g('test') : c.y('sin test')}  ${c.d(x.description.slice(0, 70))}`);
         });
         return;
       }
@@ -266,6 +274,25 @@ export async function main(argv) {
       const st = findStore(root, m, cfg.name);
       const file = getSystem('decisions').addSource(st, { title, text: words.join(' ') || undefined, context: opts.why, repos: opts.repos ? String(opts.repos).split(',') : undefined, supersedes: opts.supersedes });
       console.log(`${c.g('✔')} Decisión guardada en ${path.join(st.path, file)}`);
+      return;
+    }
+    case 'work': {
+      const [issue, ...words] = rest;
+      if (!issue) throw new NecoError('Uso: neco work <TICKET> [indicación] [--assistant id] [--agent nombre] [--dry-run]');
+      return workOn(root, ws, { issue, task: words.join(' '), assistant: opts.assistant, agent: opts.agent }, opts, out);
+    }
+    case 'session': case 'sessions': {
+      const [sub = 'list', id] = rest;
+      if (sub === 'end') {
+        const s = await endSession(root, id, { code: opts.code });
+        console.log(`${c.g('✔')} Sesión ${s.id} cerrada: ${s.minutes} min y ${s.commits.length} commits registrados en ${s.issue}`);
+        return;
+      }
+      if (sub !== 'list') throw new NecoError('Uso: neco session list [--issue ID] | end <id> [--code N]');
+      out(listSessions(root, { issue: opts.issue?.toUpperCase() }), (l) => {
+        if (!l.length) console.log(c.d('Sin sesiones. Empieza una con `neco work <TICKET>`.'));
+        for (const s of l) console.log(`  ${c.d(s.started.slice(0, 16).replace('T', ' '))} ${c.b(s.issue.padEnd(10))} ${(ASSISTANTS[s.assistant]?.name || s.assistant).padEnd(14)} ${s.ended ? `${s.minutes} min · ${s.commits.length} commits` : c.y('abierta')}  ${c.d(s.title)}${s.resume ? c.c(`  ${s.resume}`) : ''}`);
+      });
       return;
     }
     case 'doctor': {
@@ -629,3 +656,18 @@ async function toolsCmd(root, ws, [sub = 'list', name, ...rest], opts, out) {
 }
 
 export { findProjectRoot };
+
+/** Abre el asistente sobre un ticket en esta terminal y registra la sesión en el ticket al salir. */
+async function workOn(root, ws, o, opts, out) {
+  const { session, inv, env } = await startSession(root, ws, { ...o, dryRun: !!opts['dry-run'] });
+  if (opts['dry-run']) { out(inv, () => console.log(`${shellLine(inv)}   ${c.d(`(en ${inv.cwd})`)}`)); return; }
+  console.log(`${c.g('✔')} ${session.issue} en curso · sesión ${session.id}${session.resume ? c.d(` · reanudar con ${session.resume}`) : ''}`);
+  // Ctrl+C va al asistente: aquí se ignora para poder registrar el final de la sesión.
+  const ignore = () => {};
+  process.on('SIGINT', ignore);
+  let code = 1;
+  try { code = runInvocation(inv, env); } finally { process.off('SIGINT', ignore); }
+  const s = await endSession(root, session.id, { code });
+  console.log(`${c.g('✔')} Registrado en ${s.issue}: ${s.minutes} min, ${s.commits.length} commits`);
+  process.exitCode = code;
+}

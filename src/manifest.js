@@ -73,7 +73,7 @@ export function ensureGitignore(root, m) {
   if (m.gitignore !== 'auto') return;
   const gi = path.join(root, '.gitignore');
   const cur = readText(gi, '');
-  const lines = ['runtimes/', '.necodemicon/cache/', '.necodemicon/planner/.neco/'];
+  const lines = ['runtimes/', '.necodemicon/cache/', '.necodemicon/planner/.neco/', '.necodemicon/sessions/'];
   const missing = lines.filter((l) => !cur.split(/\r?\n/).includes(l));
   if (missing.length) writeText(gi, cur + (cur && !cur.endsWith('\n') ? '\n' : '') + '# necodemicon\n' + missing.join('\n') + '\n');
 }

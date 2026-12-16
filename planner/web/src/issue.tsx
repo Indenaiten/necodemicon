@@ -36,6 +36,7 @@ import {
 import type { Attachment, Comment, FieldDef, FieldType, HistoryEntry, Issue, IssueDetail, LinkType, Task } from '../../src/types'
 import { LINK_TYPES, linkLabel } from '../../src/links'
 import { TaskList, TaskProgress } from './tasks'
+import { AiWorkButton } from './aiwork'
 
 const fieldNames: Record<string, string> = {
   title: 'el título',
@@ -209,6 +210,7 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
           </button>
         </nav>
         <div className="iv-actions">
+          <AiWorkButton issue={issue.id} />
           <button
             type="button"
             className="icon-button"

@@ -6938,3 +6938,10 @@ a.workspace-project-name:hover { color: var(--accent-text); }
   gap: .5rem;
   margin-top: 1rem;
 }
+
+/* Trabajar con IA */
+.ai-work { display: flex; flex-direction: column; gap: 12px; }
+.ai-work label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
+.ai-work select, .ai-work textarea { font: inherit; font-weight: 400; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border, #8884); background: transparent; color: inherit; }
+.ai-work-note { margin: 0; font-size: 12.5px; opacity: .75; }
+.ai-work-warn { margin: 0; padding: 8px 10px; border-radius: 6px; background: #f59e0b22; }

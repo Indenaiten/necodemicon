@@ -59,7 +59,13 @@ async function receiveAttachment<T>(req: http.IncomingMessage, project: Project,
   } finally { await fs.promises.rm(temporary, { force: true }) }
 }
 
-export function createServer(o: { root?: string; assets?: string; standalone?: boolean } = {}) {
+/** Integración con la IA que aporta Necodemicon al servir el planner (sin ella, la interfaz oculta el botón). */
+export type AiBridge = {
+  info: () => unknown | Promise<unknown>
+  work: (b: { issue: string; assistant?: string; agent?: string; task?: string }) => unknown | Promise<unknown>
+}
+
+export function createServer(o: { root?: string; assets?: string; standalone?: boolean; ai?: AiBridge } = {}) {
   let project: Project | undefined = o.root && isProject(o.root) ? new Project(o.root).enableCommits() : undefined
   if (project) remember(project)
   /** Abre el índice del proyecto y lo pone al día en segundo plano (avisando del progreso). */
@@ -191,6 +197,16 @@ export function createServer(o: { root?: string; assets?: string; standalone?: b
         const [, a, b, c, d] = parts
         const m = req.method
         if (a === 'instance' && m === 'GET') return send(200, { current: project?.root ?? null, standalone: !!o.standalone })
+        if (a === 'ai') {
+          if (!o.ai) fail(404, 'La IA solo está disponible al abrir el planner desde Necodemicon.')
+          if (!b && m === 'GET') return send(200, await o.ai!.info())
+          if (b === 'work' && m === 'POST') {
+            const w = await body()
+            if (typeof w.issue !== 'string' || !need().exists(w.issue)) fail(400, 'Ticket desconocido.')
+            return send(200, await o.ai!.work(w))
+          }
+          fail(404, 'Ruta desconocida.')
+        }
         if (o.standalone && ['launcher', 'hub', 'open', 'browse'].includes(a)) fail(404, 'Esta instancia sirve únicamente el Planner del proyecto.')
         // Eventos en vivo
         if (a === 'events') {

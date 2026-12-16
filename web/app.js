@@ -177,7 +177,7 @@ function renderDashboard(d) {
     h('div', { class: 'dash-title' }, title), h('div', { class: 'dash-value' }, value), sub ? h('div', { class: 'dash-sub' }, sub) : null,
     actions.length ? h('div', { class: 'row' }, actions) : null);
   const jump = (id, label) => h('button', { class: 'small', onclick: () => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }) }, label);
-  Promise.all([api('GET', '/api/dashboard'), api('GET', wsUrl('/doctor')).catch(() => [])]).then(([{ planner, docs }, checks]) => {
+  Promise.all([api('GET', '/api/dashboard'), api('GET', wsUrl('/doctor')).catch(() => []), api('GET', '/api/sessions').catch(() => [])]).then(([{ planner, docs }, checks, sessions]) => {
     const states = Object.entries(planner.byStatus).map(([s, n]) => `${s} ${n}`).join(' · ');
     const openPlanner = h('button', { class: 'small primary', disabled: !planner.initialized, onclick: async () => {
       // La pestaña se abre antes de esperar para que el navegador no la bloquee.
@@ -192,6 +192,9 @@ function renderDashboard(d) {
       : h('button', { class: 'small', onclick: async () => { await act(() => api('POST', '/api/docs/init'), 'Documentación creada en .necodemicon/docs'); renderMain(); } }, 'Crear');
     grid.replaceChildren(
       card('Planner', planner.initialized ? planner.total : '—', planner.initialized ? (states || 'sin tickets') : planner.available ? 'Sin crear: neco planner status' : 'Sin compilar: npm run setup', openPlanner),
+      card('Sesiones de IA', sessions.length, sessions[0] ? `Última: ${sessions[0].issue} · ${sessions[0].ended ? `${sessions[0].minutes} min` : 'abierta'}` : 'Enlazadas a los tickets del planner',
+        h('button', { class: 'small primary', disabled: !planner.initialized || !d.installed, title: d.installed ? '' : 'Instala primero la configuración', onclick: () => workModal() }, 'Trabajar en ticket'),
+        sessions.length ? h('button', { class: 'small', onclick: () => sessionsModal(sessions) }, 'Historial') : null),
       card('Agentes', count('agents'), 'Invócalos con la tarea y el asistente', jump('agents', 'Ver')),
       card('Prompts', count('prompts'), 'Lánzalos en un clic', jump('prompts', 'Ver')),
       card('Componentes', count('components'), `${tested} con test`, jump('components', 'Ver')),
@@ -202,6 +205,35 @@ function renderDashboard(d) {
     );
   }).catch((e) => grid.replaceChildren(h('p', {}, e.message)));
   return section('dashboard', 'Dashboard', `${d.name} · workspace ${d.workspace}`, [], grid);
+}
+
+function workModal(issue = '') {
+  const active = state.data.assistants.filter((a) => a.active);
+  if (!active.length) return toast('Activa algún asistente primero', 'error');
+  const agents = state.data.resources.agents.filter((a) => !a.missing);
+  formModal('Trabajar en un ticket con IA', [
+    { name: 'issue', label: 'Ticket', value: issue, placeholder: 'DEMO-12', required: true, hint: 'Pasa a «en curso» y recibe un comentario con la sesión; al salir del asistente se registran el tiempo y los commits.' },
+    { name: 'assistant', label: 'Asistente', type: 'select', value: localStorage.getItem('neco-assistant') || active[0].id, options: active.map((a) => ({ value: a.id, label: a.name + (a.available ? '' : ' (no instalado)') })) },
+    { name: 'agent', label: 'Agente', type: 'select', options: [{ value: '', label: 'Ninguno (el asistente principal)' }, ...agents.map((a) => ({ value: a.name, label: a.name }))] },
+    { name: 'task', label: 'Indicación (opcional)', type: 'textarea', rows: 3 },
+  ], 'Abrir sesión', async (v) => {
+    localStorage.setItem('neco-assistant', v.assistant);
+    const s = await api('POST', wsUrl('/work'), { ...v, issue: v.issue.toUpperCase(), ...termSize() });
+    showTerminal(true);
+    await openTab(s);
+  });
+}
+
+function sessionsModal(sessions) {
+  modal('Sesiones de IA', h('div', { class: 'table-wrap' }, h('table', {},
+    h('thead', {}, h('tr', {}, ['Inicio', 'Ticket', 'Asistente', 'Duración', 'Commits', 'Reanudar'].map((t) => h('th', {}, t)))),
+    h('tbody', {}, sessions.map((s) => h('tr', {},
+      h('td', { class: 'mono' }, s.started.slice(0, 16).replace('T', ' ')),
+      h('td', {}, h('b', {}, s.issue), h('div', { class: 'desc' }, s.title)),
+      h('td', {}, state.data.assistants.find((a) => a.id === s.assistant)?.name || s.assistant, s.agent ? h('div', { class: 'desc mono' }, s.agent) : null),
+      h('td', {}, s.ended ? `${s.minutes} min` : tag('abierta', 'warn')),
+      h('td', {}, s.ended ? String(s.commits.length) : '—'),
+      h('td', { class: 'mono' }, s.resume || '—'))))))), { wide: true });
 }
 
 function doctorModal(checks) {

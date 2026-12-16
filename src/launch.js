@@ -6,15 +6,23 @@ import { loadManifest, runtimeDir } from './manifest.js';
 import { resolveResources } from './resources.js';
 import { NecoError, exists } from './util.js';
 
-/** Argumentos para empezar con un agente. Codex no elige agente por opción: se pide en el texto. */
+/**
+ * Argumentos para empezar con un agente. Codex y OpenCode 2 no eligen agente al abrir la sesión interactiva
+ * (en OpenCode solo `run`, que no es interactivo): se pide en el texto y el asistente delega en el subagente.
+ */
 export function agentArgs(assistant, agent, task) {
-  const ask = task ? `Usa el agente "${agent}" para esta tarea: ${task}` : `Usa el agente "${agent}".`;
+  if (assistant === 'claude') return ['--agent', agent, ...(task ? [task] : [])];
+  if (assistant === 'copilot') return ['--agent', agent, ...(task ? ['-i', task] : [])];
+  return textArgs(assistant, task ? `Usa el agente «${agent}» para esta tarea: ${task}` : `Usa el agente «${agent}».`);
+}
+
+/** Argumentos para empezar una sesión interactiva con un primer mensaje. */
+export function textArgs(assistant, text) {
+  if (!text) return [];
   switch (assistant) {
-    case 'claude': return ['--agent', agent, ...(task ? [task] : [])];
-    case 'opencode': return ['--agent', agent, ...(task ? ['--prompt', task] : [])];
-    case 'copilot': return ['--agent', agent, ...(task ? ['-i', task] : [])];
-    case 'codex': return [ask];
-    case 'gemini': return ['-i', ask];
+    case 'claude': case 'codex': return [text];
+    case 'opencode': return ['--prompt', text];
+    case 'gemini': case 'copilot': return ['-i', text];
     default: throw new NecoError(`Asistente desconocido: ${assistant}`);
   }
 }
@@ -25,19 +33,19 @@ export function agentArgs(assistant, agent, task) {
  */
 export function promptArgs(assistant, name, args) {
   const slash = `/${name}${args ? ` ${args}` : ''}`;
-  const file = { codex: `.agents/skills/prompt-${name}/SKILL.md`, copilot: `.github/prompts/${name}.prompt.md` }[assistant];
+  const file = { codex: `.agents/skills/prompt-${name}/SKILL.md`, copilot: `.github/prompts/${name}.prompt.md`, opencode: `.opencode/commands/${name}.md` }[assistant];
   const read = `Sigue las instrucciones de ${file}${args ? ` con estos datos: ${args}` : '.'}`;
   switch (assistant) {
     case 'claude': return [slash];
     case 'gemini': return ['-i', slash];
-    case 'opencode': return ['--prompt', slash];
+    case 'opencode': return ['--prompt', read];
     case 'codex': return [read];
     case 'copilot': return ['-i', read];
     default: throw new NecoError(`Asistente desconocido: ${assistant}`);
   }
 }
 
-function prepare(root, ws, assistant) {
+export function prepare(root, ws, assistant) {
   const m = loadManifest(root, ws);
   const id = assistant || m.assistants[0];
   if (!id) throw new NecoError('No hay ningún asistente activo. Actívalo con `neco assistants add claude`.');
@@ -79,10 +87,10 @@ function cmdQuote(arg) {
 }
 
 /** Ejecuta la invocación en esta terminal. */
-export function runInvocation(inv) {
+export function runInvocation(inv, env = {}) {
   if (!exists(path.join(inv.cwd, 'AGENTS.md'))) throw new NecoError('El runtime no está instalado. Ejecuta `neco install` primero.');
   const win = process.platform === 'win32';
-  const r = spawnSync(inv.command, win ? inv.args.map(cmdQuote) : inv.args, { cwd: inv.cwd, stdio: 'inherit', shell: win });
+  const r = spawnSync(inv.command, win ? inv.args.map(cmdQuote) : inv.args, { cwd: inv.cwd, stdio: 'inherit', shell: win, env: { ...process.env, ...env } });
   return r.status ?? 1;
 }
 

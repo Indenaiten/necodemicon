@@ -150,6 +150,11 @@ export function launchAssistant(root, ws, id, { inline = false } = {}) {
   return { cwd, command: shellLine(spec) };
 }
 
+export function openUrl(url) {
+  const [cmd, args] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
+  try { spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true }).on('error', () => {}).unref(); } catch { /* sin navegador */ }
+}
+
 export function assistantAvailable(id) {
   const cmd = ASSISTANTS[id]?.command;
   if (!cmd) return false;

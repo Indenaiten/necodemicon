@@ -10,6 +10,10 @@ import { hasDocs } from './docs.js';
 import { getSystem, store } from './memory/index.js';
 import { exists } from './util.js';
 
+const responds = (cmd) => {
+  const r = spawnSync(cmd, ['--version'], { encoding: 'utf8', windowsHide: true, shell: process.platform === 'win32', timeout: 15000 });
+  return r.status === 0 && !/not found|no se encontr/i.test(`${r.stdout}${r.stderr}`);
+};
 const which = (cmd) => spawnSync(process.platform === 'win32' ? 'where' : 'which', [cmd], { encoding: 'utf8', windowsHide: true }).status === 0;
 
 /** Lista de comprobaciones: { level: ok | warn | error, area, message, fix? }. */
@@ -26,7 +30,8 @@ export function doctor(root, ws) {
   const m = loadManifest(root, ws);
   for (const id of m.assistants) {
     const a = ASSISTANTS[id];
-    if (which(a.command)) add('ok', 'asistentes', `${a.name} instalado`);
+    if (which(a.command) && responds(a.command)) add('ok', 'asistentes', `${a.name} instalado`);
+    else if (which(a.command)) add('warn', 'asistentes', `\`${a.command}\` existe pero no responde a --version`, `Comprueba la instalación de ${a.name}`);
     else add('warn', 'asistentes', `${a.name} está activo pero \`${a.command}\` no está en el PATH`, `Instálalo o desactívalo con neco assistants remove ${id}`);
   }
   if (!m.assistants.length) add('warn', 'asistentes', 'Ningún asistente activo', 'neco assistants set claude');

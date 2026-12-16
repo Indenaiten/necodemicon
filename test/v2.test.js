@@ -100,9 +100,10 @@ test('decisiones: crear, sustituir, índice corto y lint', () => {
 
 test('invocaciones de agentes y prompts por asistente', () => {
   assert.deepEqual(agentArgs('claude', 'architect', 'revisa'), ['--agent', 'architect', 'revisa']);
-  assert.deepEqual(agentArgs('opencode', 'architect', 'revisa'), ['--agent', 'architect', '--prompt', 'revisa']);
+  assert.deepEqual(agentArgs('opencode', 'architect', 'revisa'), ['--prompt', 'Usa el agente «architect» para esta tarea: revisa']);
+  assert.deepEqual(promptArgs('opencode', 'review-pr', ''), ['--prompt', 'Sigue las instrucciones de .opencode/commands/review-pr.md.']);
   assert.deepEqual(agentArgs('copilot', 'architect', ''), ['--agent', 'architect']);
-  assert.match(agentArgs('codex', 'architect', 'revisa')[0], /agente "architect".*revisa/);
+  assert.match(agentArgs('codex', 'architect', 'revisa')[0], /agente «architect».*revisa/);
   assert.deepEqual(promptArgs('claude', 'review-pr', 'main'), ['/review-pr main']);
   assert.deepEqual(promptArgs('gemini', 'review-pr', ''), ['-i', '/review-pr']);
   assert.match(promptArgs('codex', 'review-pr', 'main')[0], /\.agents\/skills\/prompt-review-pr\/SKILL\.md con estos datos: main/);
@@ -162,4 +163,72 @@ test('planner integrado en .necodemicon/planner', { skip: !isBuilt() && 'planner
   assert.equal(await initPlanner(root, 'demo'), false);
   assert.ok(fs.existsSync(path.join(root, '.necodemicon', 'planner', 'necodemicon.yaml')));
   assert.deepEqual(plannerSummary(root), { available: true, initialized: true, total: 0, byStatus: {} });
+});
+
+test('sesiones de IA enlazadas a un ticket', { skip: !isBuilt() && 'planner sin compilar' }, async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { startSession, endSession, listSessions } = await import('../src/sessions.js');
+  const { plannerDir } = await import('../src/planner.js');
+  const { DIST } = await import('../src/planner.js');
+  const { pathToFileURL } = await import('node:url');
+  const root = tmpProject(['claude', 'opencode']);
+  const g = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: root });
+  g('init', '-q');
+  ops.addResource(root, 'root', 'agent', 'architect');
+  install(root, 'root');
+  await initPlanner(root, 'demo');
+  const { Project } = await import(pathToFileURL(path.join(DIST, 'store.js')).href);
+  const issue = new Project(plannerDir(root)).create({ title: 'Pantalla de pago' }).id;
+
+  const dry = await startSession(root, 'root', { issue, assistant: 'claude', dryRun: true });
+  assert.equal(listSessions(root).length, 0, 'el ensayo no deja rastro');
+  assert.match(dry.inv.args.at(-1), new RegExp(`ticket ${issue} «Pantalla de pago»`));
+
+  const { session, inv, env } = await startSession(root, 'root', { issue, assistant: 'claude', agent: 'architect', task: 'empieza por los tests' });
+  assert.equal(env.NECO_ISSUE, issue);
+  assert.equal(env.NECO_AGENT, 'Claude Code');
+  assert.equal(inv.args[0], '--session-id');
+  assert.match(session.resume, /^claude --resume [0-9a-f-]{36}$/);
+  assert.deepEqual(inv.args.slice(2, 4), ['--agent', 'architect']);
+  let p = new Project(plannerDir(root));
+  const cfg = p.config();
+  assert.equal(cfg.statuses.find((s) => s.id === p.issue(issue).status).category, 'doing');
+  const started = p.comments(issue).at(-1);
+  assert.match(started.body, /Sesión de IA iniciada\*\* con Claude Code · agente `architect`/);
+  assert.equal(started.agent, 'Claude Code');
+
+  fs.writeFileSync(path.join(root, 'pago.js'), 'export {}\n');
+  g('add', 'pago.js');
+  g('commit', '-qm', 'feat: pantalla de pago');
+  const s = await endSession(root, session.id, { code: 0 });
+  assert.equal(s.minutes, 1);
+  assert.deepEqual(s.commits.map((c) => c.subject), ['feat: pantalla de pago']);
+  p = new Project(plannerDir(root));
+  const work = p.comments(issue).at(-1);
+  assert.equal(work.kind, 'work');
+  assert.equal(work.minutes, 1);
+  assert.match(work.body, /feat: pantalla de pago/);
+  assert.equal((await endSession(root, session.id)).ended, s.ended, 'cerrar dos veces no duplica');
+  assert.equal(listSessions(root, { issue })[0].commits.length, 1);
+
+  const oc = await startSession(root, 'root', { issue, assistant: 'opencode', dryRun: true });
+  assert.equal(oc.inv.args[0], '--session');
+  assert.match(oc.session.resume, /^opencode --session ses_[0-9a-f]{16}$/);
+  await assert.rejects(startSession(root, 'root', { issue: 'NADA-1', assistant: 'claude' }), /No existe el ticket/);
+});
+
+test('el planner servido por Necodemicon ofrece la IA', { skip: !isBuilt() && 'planner sin compilar' }, async () => {
+  const { servePlanner } = await import('../src/planner.js');
+  const root = tmpProject(['claude']);
+  ops.addResource(root, 'root', 'agent', 'architect');
+  await initPlanner(root, 'demo');
+  const { server, url } = await servePlanner(root);
+  try {
+    const info = await (await fetch(url + 'api/ai')).json();
+    assert.equal(info.installed, false);
+    assert.deepEqual(info.assistants.map((a) => a.id), ['claude']);
+    assert.deepEqual(info.agents.map((a) => a.name), ['architect']);
+    const bad = await fetch(url + 'api/ai/work', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ issue: 'NADA-9' }) });
+    assert.equal(bad.status, 400);
+  } finally { server.closeAllConnections(); server.close(); }
 });

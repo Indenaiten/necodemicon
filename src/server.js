@@ -20,6 +20,7 @@ import { hasDocs, initDocs } from './docs.js';
 import { listComponents, getComponent, testComponent } from './components.js';
 import { agentInvocation, promptInvocation, listPrompts, shellLine } from './launch.js';
 import { doctor } from './doctor.js';
+import { startSession, listSessions } from './sessions.js';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { WebSocketServer } from 'ws';
@@ -70,6 +71,13 @@ export function startServer({ root, workspace = 'root', port = 0, host = '127.0.
   route('POST', '/api/workspaces/:ws/agents/:name/run', ({ ws, name }, b) => runInTerminal(ws, agentInvocation(root, ws, name, b.task || '', { assistant: b.assistant }), `${name} · ${b.assistant || 'agente'}`, b));
   route('GET', '/api/workspaces/:ws/prompts', ({ ws }) => listPrompts(root, ws));
   route('POST', '/api/workspaces/:ws/prompts/:name/run', ({ ws, name }, b) => runInTerminal(ws, promptInvocation(root, ws, name, b.args || '', { assistant: b.assistant }), `/${name}`, b));
+  // Trabajar en un ticket en la terminal integrada; al salir del asistente la sesión se registra en el ticket.
+  route('POST', '/api/workspaces/:ws/work', async ({ ws }, b) => {
+    const { session, inv, env } = await startSession(root, ws, { issue: b.issue, assistant: b.assistant, agent: b.agent || undefined, task: b.task || undefined });
+    const end = process.platform === 'win32' ? `; neco session end ${session.id} --code $LASTEXITCODE` : `; neco session end ${session.id} --code $?`;
+    return terms.create({ cwd: inv.cwd, workspace: ws, title: `${session.issue} · IA`, command: shellLine(inv) + end, cols: b.cols, rows: b.rows, env: { NECO_ROOT: root, NECO_WORKSPACE: ws, ...env } });
+  });
+  route('GET', '/api/sessions', (_, __, q) => listSessions(root, { issue: q.get('issue') || undefined, limit: 20 }));
   route('GET', '/api/workspaces/:ws/components', ({ ws }) => listComponents(root, ws).map(({ dir, ...c }) => c));
   route('GET', '/api/workspaces/:ws/components/:name/file', ({ ws, name }, _, q) => {
     const c = getComponent(root, ws, name);
@@ -80,7 +88,7 @@ export function startServer({ root, workspace = 'root', port = 0, host = '127.0.
     return streamRun(res, (onOutput) => testComponent(c, { onOutput }).then((r) => (r.skipped ? { ok: false, code: 'sin test' } : r))).then(() => undefined);
   });
   route('POST', '/api/planner/open', async () => {
-    plannerServer ||= servePlanner(root).catch((e) => { plannerServer = null; throw e; });
+    plannerServer ||= servePlanner(root, { workspace }).catch((e) => { plannerServer = null; throw e; });
     return { url: (await plannerServer).url };
   });
 
