@@ -17,7 +17,7 @@ neco init --assistants claude,opencode,codex,gemini
 
 ```
 ✔ Proyecto mi-proyecto creado en .necodemicon/manifest.yaml
-  Siguiente: neco template add basic, neco memory add karpathy, neco install o neco console
+  Siguiente: neco template add basic, neco memory add karpathy, neco install o neco dashboard
 ```
 
 Se crea la carpeta `.necodemicon/` con el manifiesto y se añaden `runtimes/` y `.necodemicon/cache/` al `.gitignore`.
@@ -86,13 +86,22 @@ El asistente arranca en `runtimes/root/`, donde encuentra su configuración, las
 Dentro del asistente usa `/wiki-save` al final de una conversación para guardar lo aprendido, o `/wiki-query <pregunta>` para consultar la wiki. Más en [Memoria](guias/memoria.md).
 :::
 
-## 7. O hazlo todo desde la consola web
+## 7. Trabajar en un ticket
 
 ```bash
-neco console
+neco planner new "Pantalla de pago"     # crea TIEN-1 (la clave sale del nombre del proyecto)
+neco work TIEN-1 --assistant claude
 ```
 
-Se abre `http://127.0.0.1:<puerto>` con todo lo anterior en una interfaz gráfica, incluida una [terminal integrada](guias/terminal.md) para lanzar los asistentes. Ver [Consola web](guias/consola-web.md).
+El ticket pasa a «en curso», el asistente arranca con él y, al cerrarlo, el ticket recibe el tiempo y los commits de la sesión. Ver [Sesiones de IA](guias/sesiones-ia.md).
+
+## 8. O hazlo todo desde el dashboard
+
+```bash
+neco
+```
+
+Se abre `http://127.0.0.1:<puerto>` con todo lo anterior en una interfaz gráfica, incluida una [terminal integrada](guias/terminal.md) para lanzar los asistentes. Ver [Dashboard](guias/consola-web.md).
 
 ## Qué versionar en git
 
@@ -101,6 +110,8 @@ Se abre `http://127.0.0.1:<puerto>` con todo lo anterior en una interfaz gráfic
 | `.necodemicon/manifest.yaml`, `.necodemicon/workspaces/` | Sí, es la fuente de verdad |
 | `.necodemicon/resources/` | Sí, recursos propios del proyecto |
 | `.necodemicon/memory/` | Sí, la memoria del proyecto |
+| `.necodemicon/planner/` | Sí, los tickets (sin `.neco/`, que es caché) |
+| `.necodemicon/sessions/` | No (lo importante queda en el ticket) |
 | `.necodemicon/cache/` | No (ignorado automáticamente) |
 | `runtimes/` | No, se regenera con `neco install` |
 

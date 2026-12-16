@@ -4,18 +4,18 @@ import Heading from '@theme/Heading';
 import styles from './styles.module.css';
 
 const FeatureList = [
-  { title: 'Un manifiesto, cuatro asistentes', to: '/docs/guias/asistentes',
-    text: 'Agentes, skills, reglas, hooks, prompts y MCPs se declaran una vez en YAML y neco genera el formato nativo de Claude Code, OpenCode, Codex y Gemini.' },
-  { title: 'Memoria persistente', to: '/docs/guias/memoria',
-    text: 'Sistemas de memoria enchufables: una LLM Wiki al estilo Karpathy que el asistente mantiene, o un MEMORY.md sencillo. Versionada con el proyecto.' },
-  { title: 'Consola web y terminal', to: '/docs/guias/consola-web',
-    text: 'Administra todo desde el navegador: recursos, marketplace, repositorios, memoria, herramientas, y lanza los asistentes en una terminal integrada.' },
-  { title: 'Workspaces y repositorios', to: '/docs/guias/workspaces-repos',
-    text: 'Cada workspace hereda del root y monta sus repos (clone o worktree) en un runtime aislado donde trabaja el asistente.' },
-  { title: 'Herramientas con goals', to: '/docs/guias/herramientas',
-    text: 'Scripts con ciclo de vida: instalar, health check y acciones con inputs que los asistentes pueden invocar.' },
-  { title: 'Config sync para el equipo', to: '/docs/guias/config-sync',
-    text: 'La configuración vive en una rama del repo de la aplicación: publish, pull, resolución de conflictos y modo pull request.' },
+  { title: 'Un manifiesto, cinco asistentes', to: '/docs/guias/asistentes',
+    text: 'Agentes, skills, reglas, hooks, prompts y MCPs se declaran una vez y se generan para Claude Code, OpenCode, Codex, Gemini CLI y GitHub Copilot.' },
+  { title: 'Planner con sesiones de IA', to: '/docs/guias/sesiones-ia',
+    text: 'Tickets y sprints en Markdown dentro del proyecto. «Trabajar con IA» abre el asistente sobre un ticket y deja en él el tiempo y los commits.' },
+  { title: 'Componentes probados', to: '/docs/guias/componentes',
+    text: 'Snippets y componentes con test y vista previa que la IA copia con neco component use en lugar de reescribirlos.' },
+  { title: 'Memoria y decisiones', to: '/docs/guias/memoria',
+    text: 'Una LLM Wiki que mantiene el asistente, notas sencillas y un registro de decisiones que la IA respeta.' },
+  { title: 'Dashboard y terminal', to: '/docs/guias/consola-web',
+    text: 'Planner, sesiones, agentes, prompts, componentes, memoria, repos, documentación y salud del proyecto en una sola pantalla.' },
+  { title: 'Workspaces, repos y equipo', to: '/docs/guias/workspaces-repos',
+    text: 'Varios repositorios montados en runtimes aislados, y la configuración compartida en una rama del repo.' },
 ];
 
 function Feature({title, text, to}) {

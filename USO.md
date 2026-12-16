@@ -1,14 +1,14 @@
-# necodemicon — guía de uso
+# Necodemicon — guía de uso
 
 > Documentación completa (Docusaurus) en [`website/`](website/README.md): `npm run docs` la abre en local.
 
-Implementación de la especificación de este directorio (`01`–`05`): una CLI y una consola web local para **declarar una vez el contexto de IA** de un proyecto e instalarlo para **Claude Code, OpenCode, Codex CLI y Gemini CLI**. Además añade **memoria persistente** con varios sistemas enchufables.
+Framework de desarrollo con IA: una CLI y un dashboard local para **declarar una vez el contexto de IA** de un proyecto e instalarlo para **Claude Code, OpenCode, Codex CLI, Gemini CLI y GitHub Copilot**, con **planner** (tickets y sprints), **sesiones de IA enlazadas a los tickets**, **componentes probados**, **memoria** y **decisiones**.
 
 ## Instalación
 
 ```bash
-cd necodemicon
-npm install
+cd necodemicon-v2
+npm run setup     # dependencias y compilación del planner
 npm link          # deja el comando `neco` disponible globalmente
 ```
 Requiere Node ≥ 20 y git.
@@ -17,13 +17,15 @@ Requiere Node ≥ 20 y git.
 
 ```bash
 cd mi-proyecto
-neco init --assistants claude,opencode,codex,gemini
+neco init --assistants claude,opencode,copilot   # incluye el planner
 neco template add basic          # reglas + commits convencionales + memoria LLM Wiki
 neco add mcp context7            # recursos sueltos del marketplace
 neco memory add notes --name decisiones
 neco install                     # genera runtimes/root/
 neco run claude                  # lanza el asistente dentro del runtime
-neco console                     # consola web en http://127.0.0.1:<puerto>
+neco planner new "Pantalla de pago"
+neco work TIEN-1                 # la IA trabaja en el ticket y deja en él tiempo y commits
+neco                             # dashboard en http://127.0.0.1:<puerto>
 ```
 
 ## Estructura
@@ -35,6 +37,9 @@ mi-proyecto/
     workspaces/<ws>/manifest.yaml  # hereda del root (extends: root)
     resources/                     # recursos locales (prioridad sobre el marketplace)
     memory/<nombre>/               # almacenes de memoria (versionar en git)
+    planner/                       # tickets, sprints y tablero (versionar en git)
+    sessions/                      # sesiones de IA (ignorado)
+    docs/                          # sitio Docusaurus (opcional)
     cache/                         # marketplaces git clonados (ignorado)
   runtimes/<ws>/                   # generado por `neco install` (ignorado)
     AGENTS.md  CLAUDE.md  GEMINI.md  opencode.json  .mcp.json
@@ -102,7 +107,7 @@ Crea `src/memory/<id>.js` con la interfaz `{ id, name, description, init, pages,
 
 ## Consola web
 
-`neco console [--port 8765] [--host 127.0.0.1] [--no-open] [--allowed-origin URL] [-w ws]`
+`neco dashboard [--port 8765] [--host 127.0.0.1] [--no-open] [--allowed-origin URL] [-w ws]` (o solo `neco`)
 
 - Cabecera: selector de workspace (y creación), ruta del proyecto, versión, tema claro/oscuro.
 - **Asistentes**: activar/desactivar y lanzar en una terminal nueva dentro del runtime.

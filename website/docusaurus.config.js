@@ -3,8 +3,8 @@ import {themes as prismThemes} from 'prism-react-renderer';
 
 /** @type {import('@docusaurus/types').Config} */
 const config = {
-  title: 'necodemicon',
-  tagline: 'Declara una vez el contexto de IA de tu proyecto e instálalo para Claude Code, OpenCode, Codex CLI y Gemini CLI',
+  title: 'Necodemicon',
+  tagline: 'Framework de desarrollo con IA: contexto para cinco asistentes, planner con sesiones enlazadas a tickets, componentes probados y dashboard',
   favicon: 'img/logo.svg',
   future: { v4: true },
 
@@ -36,7 +36,7 @@ const config = {
       colorMode: { defaultMode: 'dark', respectPrefersColorScheme: true },
       docs: { sidebar: { hideable: true } },
       navbar: {
-        title: 'necodemicon',
+        title: 'Necodemicon',
         logo: { alt: 'necodemicon', src: 'img/logo.svg' },
         items: [
           { type: 'docSidebar', sidebarId: 'guia', position: 'left', label: 'Guía' },
@@ -57,8 +57,10 @@ const config = {
           {
             title: 'Funciones',
             items: [
-              { label: 'Memoria', to: '/docs/guias/memoria' },
-              { label: 'Consola web', to: '/docs/guias/consola-web' },
+              { label: 'Planner', to: '/docs/guias/planner' },
+              { label: 'Sesiones de IA', to: '/docs/guias/sesiones-ia' },
+              { label: 'Componentes', to: '/docs/guias/componentes' },
+              { label: 'Dashboard', to: '/docs/guias/consola-web' },
               { label: 'Config sync', to: '/docs/guias/config-sync' },
             ],
           },
@@ -71,7 +73,7 @@ const config = {
             ],
           },
         ],
-        copyright: `necodemicon · documentación generada con Docusaurus`,
+        copyright: `Necodemicon · documentación generada con Docusaurus`,
       },
       prism: {
         theme: prismThemes.github,

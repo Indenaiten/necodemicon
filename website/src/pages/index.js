@@ -15,16 +15,17 @@ function HomepageHeader() {
         <p className="hero__subtitle">{siteConfig.tagline}</p>
         <div className={styles.buttons}>
           <Link className="button button--secondary button--lg" to="/docs/primeros-pasos">Primeros pasos · 5 min</Link>
-          <Link className="button button--outline button--lg" style={{color: '#fff', borderColor: '#fff'}} to="/docs/intro">¿Qué es necodemicon?</Link>
+          <Link className="button button--outline button--lg" style={{color: '#fff', borderColor: '#fff'}} to="/docs/intro">¿Qué es Necodemicon?</Link>
         </div>
         <div className="assistant-row">
-          <span>Claude Code</span><span>OpenCode</span><span>Codex CLI</span><span>Gemini CLI</span>
+          <span>Claude Code</span><span>OpenCode</span><span>Codex CLI</span><span>Gemini CLI</span><span>GitHub Copilot</span>
         </div>
         <div className="terminal-sample" aria-label="Ejemplo de uso">
-          <div><span className="p">$ </span>neco init --assistants claude,opencode,codex,gemini</div>
+          <div><span className="p">$ </span>neco init --assistants claude,opencode,copilot <span className="c"># con planner</span></div>
           <div><span className="p">$ </span>neco template add basic <span className="c"># reglas, skills y memoria</span></div>
           <div><span className="p">$ </span>neco install <span className="c"># genera runtimes/root/</span></div>
-          <div><span className="p">$ </span>neco console <span className="c"># consola web local</span></div>
+          <div><span className="p">$ </span>neco work TIEN-12 <span className="c"># la IA trabaja en el ticket y lo registra</span></div>
+          <div><span className="p">$ </span>neco <span className="c"># dashboard</span></div>
         </div>
       </div>
     </header>

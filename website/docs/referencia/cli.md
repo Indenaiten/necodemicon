@@ -1,6 +1,6 @@
 ---
 title: Referencia de la CLI
-description: Todos los comandos de necodemicon.
+description: Todos los comandos de Necodemicon.
 ---
 
 # Referencia de la CLI
@@ -18,17 +18,33 @@ neco <comando> [opciones]
 | `-h, --help` | Ayuda |
 | `--version` | Versión |
 
-neco busca el proyecto subiendo desde la carpeta actual hasta encontrar `.necodemicon/`, así que los comandos funcionan desde cualquier subcarpeta, incluido el runtime.
+`neco` sin argumentos, dentro de un proyecto, abre el dashboard. Busca el proyecto subiendo desde la carpeta actual hasta encontrar `.necodemicon/`, así que los comandos funcionan desde cualquier subcarpeta, incluido el runtime.
+
+## Necodemicon
+
+| Comando | Descripción |
+|---|---|
+| `dashboard [--port P] [--no-open]` | [Dashboard](../guias/consola-web.md) (alias `console`, `web`, `ui`) |
+| `doctor` | Comprueba el equipo y el proyecto (también fuera de un proyecto) |
+| `planner [comando]` | [Planner](../guias/planner.md); sin comando abre el tablero web (`--no-open`) |
+| `planner import <carpeta>` | Trae un tablero de Necodemicon 1.x |
+| `work <TICKET> [indicación] [--assistant id] [--agent n] [--dry-run]` | [Sesión de IA](../guias/sesiones-ia.md) sobre un ticket |
+| `session list [--issue ID]` · `session end <id> [--code N]` | Sesiones de IA |
+| `agent list` · `agent run <n> [tarea] [--assistant id] [--issue ID] [--dry-run]` | [Invocar agentes](../guias/agentes-prompts.md) |
+| `prompt list` · `prompt run <n> [args] [--assistant id] [--dry-run]` | Invocar prompts |
+| `component list` · `show <n>` · `use <n> [carpeta] [--force]` · `test [n] [--verbose]` | [Componentes](../guias/componentes.md) |
+| `decide "título" ["decisión"] [--why C] [--repos a,b] [--supersedes id] [--memory n]` | [Registrar una decisión](../guias/decisiones.md) |
+| `clone <origen> [--name N] [--ref R]` | Clona un repositorio dentro del proyecto |
+| `docs init` · `docs start` · `docs build` | [Documentación](../guias/documentacion.md) con Docusaurus |
 
 ## Proyecto
 
 | Comando | Descripción |
 |---|---|
-| `init [--name N] [--assistants a,b]` | Crea `.necodemicon/manifest.yaml` |
+| `init [--name N] [--assistants a,b] [--no-planner]` | Crea `.necodemicon/` con el manifiesto y el planner |
 | `status` | Resumen del workspace |
 | `config` | Manifiesto resuelto (YAML) |
 | `install [--dry-run] [--skip-repos]` | Genera el runtime para los asistentes activos |
-| `console [--port P] [--host H] [--no-open] [--allowed-origin URL]` | Consola web |
 | `workspace list` · `workspace create <ws>` | Workspaces |
 
 ## Asistentes
@@ -41,7 +57,7 @@ neco busca el proyecto subiendo desde la carpeta actual hasta encontrar `.necode
 
 ## Recursos
 
-Tipos: `agents`, `skills`, `rules`, `hooks`, `prompts`, `mcps`, `tools` (singular o plural).
+Tipos: `agents`, `skills`, `rules`, `hooks`, `prompts`, `mcps`, `tools`, `components` (singular o plural).
 
 | Comando | Descripción |
 |---|---|

@@ -1,47 +1,41 @@
 ---
-title: ¿Qué es necodemicon?
-description: Contexto de IA declarativo para Claude Code, OpenCode, Codex CLI y Gemini CLI.
+title: ¿Qué es Necodemicon?
+description: Framework de desarrollo con IA para Claude Code, OpenCode, Codex CLI, Gemini CLI y GitHub Copilot, con planner, componentes y dashboard.
 ---
 
-# ¿Qué es necodemicon?
+# ¿Qué es Necodemicon?
 
-**necodemicon** es una CLI y una consola web local para **declarar una vez el contexto de IA de un proyecto** y generarlo en el formato nativo de cada asistente de programación:
+**Necodemicon** es un framework de desarrollo con IA. Lo inicias en una carpeta y desde ahí organizas todo el trabajo de un proyecto (aunque abarque varios repositorios):
 
-- **Claude Code**
-- **OpenCode**
-- **Codex CLI**
-- **Gemini CLI**
+- **Contexto de IA declarativo**: agentes, skills, reglas, hooks, prompts y MCPs se declaran una vez y se generan en el formato nativo de **Claude Code**, **OpenCode**, **Codex CLI**, **Gemini CLI** y **GitHub Copilot**.
+- **[Planner](guias/planner.md)**: tablero, sprints y tickets en Markdown dentro del propio proyecto.
+- **[Sesiones de IA enlazadas a tickets](guias/sesiones-ia.md)**: `neco work TIEN-12` abre el asistente con el ticket y deja en él el tiempo y los commits de la sesión.
+- **[Agentes y prompts invocables](guias/agentes-prompts.md)** desde la CLI o el dashboard, con el asistente que elijas.
+- **[Componentes y snippets probados](guias/componentes.md)** que la IA reutiliza en vez de reescribir.
+- **[Memoria](guias/memoria.md)** y **[registro de decisiones](guias/decisiones.md)** que sobreviven entre sesiones.
+- **[Documentación con Docusaurus](guias/documentacion.md)** y un **[dashboard](guias/consola-web.md)** local que lo reúne todo.
 
-En lugar de mantener a mano `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.mcp.json`, `opencode.json`, `.codex/config.toml`, carpetas de skills, comandos y hooks para cada herramienta, describes lo que quieres en un **manifiesto YAML** y ejecutas `neco install`.
-
-## Qué resuelve
-
-| Problema | Cómo lo resuelve necodemicon |
-|---|---|
-| Cada asistente usa ficheros y formatos distintos | Un manifiesto común y un generador por asistente |
-| El equipo copia reglas y prompts de proyecto en proyecto | Marketplace y plantillas reutilizables (locales o en git) |
-| El asistente "olvida" entre sesiones | [Memoria persistente](guias/memoria.md) con sistemas enchufables |
-| El contexto de varios repos está disperso | [Workspaces](guias/workspaces-repos.md) que montan los repos en un runtime aislado |
-| Cada persona tiene una configuración distinta | [Config sync](guias/config-sync.md) en una rama del repo de la aplicación |
-| Scripts de apoyo sin documentar | [Herramientas](guias/herramientas.md) con instalación, health check y goals |
-
-## Cómo funciona, en una imagen
+## Cómo funciona
 
 ```
-.necodemicon/manifest.yaml  ──►  neco install  ──►  runtimes/<workspace>/
-  (fuente de verdad)                              AGENTS.md  CLAUDE.md  GEMINI.md
-  plantillas, recursos,                           .claude/  .opencode/  .codex/  .gemini/
-  repos, memoria, tools                           .memory/<nombre>  repos/<repo>
-                                                        ▲
-                                         aquí lanzas el asistente (neco run claude)
+proyecto/
+├─ .necodemicon/
+│  ├─ manifest.yaml      ← asistentes, recursos, repos y memoria (fuente de verdad)
+│  ├─ planner/           ← tickets, sprints y tablero (Markdown, versionado)
+│  ├─ resources/         ← agentes, skills, componentes… propios
+│  ├─ docs/              ← sitio Docusaurus (opcional)
+│  └─ sessions/          ← sesiones de IA (local, no se versiona)
+└─ runtimes/<workspace>/ ← lo que genera `neco install`; aquí trabaja el asistente
+   AGENTS.md  CLAUDE.md  GEMINI.md  .claude/  .opencode/  .codex/  .github/  repos/
 ```
 
-1. **Declaras** en `.necodemicon/` qué asistentes usas, qué recursos (agentes, skills, reglas, hooks, prompts, MCPs, herramientas), qué repositorios y qué memoria.
-2. **Instalas**: neco resuelve plantillas y marketplaces y genera un **runtime** por workspace.
-3. **Trabajas** lanzando el asistente dentro del runtime, desde la terminal o desde la [consola web](guias/consola-web.md).
+1. **Inicias** el proyecto: `neco init` crea `.necodemicon/` con su planner.
+2. **Declaras** asistentes, recursos, repositorios y memoria, desde la CLI o el dashboard.
+3. **Instalas**: `neco install` genera un runtime por workspace con la configuración de cada asistente.
+4. **Trabajas**: `neco` abre el dashboard; `neco work <ticket>` lanza la IA sobre un ticket.
 
 ## Siguientes pasos
 
 - [Instalación](instalacion.mdx)
-- [Primeros pasos](primeros-pasos.md): un proyecto funcionando en 5 minutos
-- [Conceptos](conceptos.md): manifiesto, workspaces, runtime, recursos
+- [Primeros pasos](primeros-pasos.md)
+- [Conceptos](conceptos.md)
