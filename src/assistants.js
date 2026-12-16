@@ -1,5 +1,6 @@
 // Generadores por asistente. Cada uno recibe el contexto resuelto y escribe
 // sus ficheros en el runtime mediante ctx.write(rel, contenido).
+import fs from 'node:fs';
 import path from 'node:path';
 import { withFrontmatter, tomlString, tomlMultiline } from './util.js';
 
@@ -29,7 +30,20 @@ export const ASSISTANTS = {
     files: ['GEMINI.md', '.gemini/'],
     generate: genGemini,
   },
+  copilot: {
+    id: 'copilot', name: 'GitHub Copilot', command: 'copilot',
+    files: ['.github/', '.vscode/mcp.json', '.copilot/mcp-config.json'],
+    generate: genCopilot,
+    // Copilot CLI no lee los MCP del proyecto: se le pasan al lanzarlo.
+    launchArgs: (rt) => (fs.existsSync(path.join(rt, '.copilot', 'mcp-config.json')) ? ['--additional-mcp-config', '@.copilot/mcp-config.json'] : []),
+  },
 };
+
+/** Comando y argumentos para lanzar un asistente en el runtime. */
+export function launchSpec(id, rt) {
+  const a = ASSISTANTS[id];
+  return { command: a.command, args: a.launchArgs ? a.launchArgs(rt) : [] };
+}
 
 /* ---------- helpers ---------- */
 
@@ -245,3 +259,39 @@ function genGemini(ctx) {
 
 export function launchCommand(id) { return ASSISTANTS[id]?.command; }
 export { path };
+
+/* ---------- GitHub Copilot (VS Code y Copilot CLI) ---------- */
+function genCopilot(ctx) {
+  // Copilot lee AGENTS.md; este fichero solo apunta a él para no duplicar tokens.
+  ctx.write('.github/copilot-instructions.md', `# ${ctx.m.name}\n\nSigue las instrucciones de [AGENTS.md](../AGENTS.md).\n`);
+  for (const r of ctx.resources.agents.filter((a) => !a.missing)) {
+    ctx.write(`.github/agents/${r.name}.agent.md`, withFrontmatter({ name: r.name, description: r.description, ...(r.data?.copilot || {}) }, agentBody(r)));
+  }
+  // Copilot también lee .claude/skills: si Claude está activo no se duplican.
+  if (!ctx.m.assistants.includes('claude')) {
+    for (const r of ctx.resources.skills.filter((s) => !s.missing)) copySkill(ctx, r, '.github/skills');
+    for (const s of memorySkills(ctx)) copySkill(ctx, s, '.github/skills');
+  }
+  for (const p of allPrompts(ctx)) {
+    const body = (p.body || '').replace(/\$ARGUMENTS/g, '${input:args}');
+    ctx.write(`.github/prompts/${p.name}.prompt.md`, withFrontmatter({ description: p.description, 'argument-hint': p.data?.['argument-hint'] }, body));
+  }
+  const mcps = mcpList(ctx);
+  if (mcps.length) {
+    const vscode = {}, cli = {};
+    for (const s of mcps) {
+      if (s.url) {
+        const remote = { type: s.transport === 'sse' ? 'sse' : 'http', url: s.url, ...(s.headers ? { headers: s.headers } : {}) };
+        vscode[s.name] = remote;
+        cli[s.name] = { ...remote, tools: ['*'] };
+      } else {
+        const local = { command: s.command, args: s.args || [], ...(s.env ? { env: s.env } : {}) };
+        vscode[s.name] = { type: 'stdio', ...local };
+        cli[s.name] = { type: 'local', ...local, tools: ['*'] };
+      }
+    }
+    ctx.write('.vscode/mcp.json', JSON.stringify({ servers: vscode }, null, 2) + '\n');
+    ctx.write('.copilot/mcp-config.json', JSON.stringify({ mcpServers: cli }, null, 2) + '\n');
+  }
+  if (hookList(ctx).length) ctx.warn('[copilot] los hooks no se generan para GitHub Copilot');
+}

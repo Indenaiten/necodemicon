@@ -7,8 +7,9 @@ import { DIR, updateRaw } from '../manifest.js';
 import { resolveResources } from '../resources.js';
 import karpathy from './karpathy.js';
 import notes from './notes.js';
+import decisions from './decisions.js';
 
-export const SYSTEMS = { [karpathy.id]: karpathy, [notes.id]: notes };
+export const SYSTEMS = { [karpathy.id]: karpathy, [notes.id]: notes, [decisions.id]: decisions };
 
 export function getSystem(id) {
   const s = SYSTEMS[id];
@@ -39,7 +40,7 @@ export function findStore(root, m, name) {
 
 export function addMemory(root, ws, { system, name, path: p }) {
   const sys = getSystem(system);
-  const n = slug(name || (system === 'karpathy' ? 'wiki' : system));
+  const n = slug(name || ({ karpathy: 'wiki', decisions: 'decisiones' }[system] || system));
   if (!n) throw new NecoError('Nombre de memoria inválido');
   updateRaw(root, ws, (m) => {
     m.memory = m.memory || [];

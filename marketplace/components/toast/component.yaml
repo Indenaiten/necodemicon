@@ -1,0 +1,12 @@
+description: Avisos emergentes (éxito, error, info) como Web Component <neco-toast>; funciona igual en Vue, React o HTML.
+type: component
+stack: [web-component, vue, react, html]
+tags: [ui, feedback]
+files: [toast.js]
+preview: preview.html
+test: node --test
+usage: |
+  import './toast.js'                 // registra <neco-toast>
+  // <neco-toast></neco-toast> una vez en la página (App.vue, layout de React…)
+  document.querySelector('neco-toast').show('Guardado', { type: 'success' })
+  // Colores: variables CSS --toast-bg, --toast-fg, --toast-success, --toast-error, --toast-info

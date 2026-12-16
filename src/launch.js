@@ -1,0 +1,96 @@
+// Invocar agentes y prompts del proyecto con el asistente elegido.
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { ASSISTANTS, launchSpec } from './assistants.js';
+import { loadManifest, runtimeDir } from './manifest.js';
+import { resolveResources } from './resources.js';
+import { NecoError, exists } from './util.js';
+
+/** Argumentos para empezar con un agente. Codex no elige agente por opción: se pide en el texto. */
+export function agentArgs(assistant, agent, task) {
+  const ask = task ? `Usa el agente "${agent}" para esta tarea: ${task}` : `Usa el agente "${agent}".`;
+  switch (assistant) {
+    case 'claude': return ['--agent', agent, ...(task ? [task] : [])];
+    case 'opencode': return ['--agent', agent, ...(task ? ['--prompt', task] : [])];
+    case 'copilot': return ['--agent', agent, ...(task ? ['-i', task] : [])];
+    case 'codex': return [ask];
+    case 'gemini': return ['-i', ask];
+    default: throw new NecoError(`Asistente desconocido: ${assistant}`);
+  }
+}
+
+/**
+ * Argumentos para empezar con un prompt del proyecto. Donde el prompt es un comando del asistente
+ * se invoca como /nombre; en el resto se le indica el fichero generado, que es corto.
+ */
+export function promptArgs(assistant, name, args) {
+  const slash = `/${name}${args ? ` ${args}` : ''}`;
+  const file = { codex: `.agents/skills/prompt-${name}/SKILL.md`, copilot: `.github/prompts/${name}.prompt.md` }[assistant];
+  const read = `Sigue las instrucciones de ${file}${args ? ` con estos datos: ${args}` : '.'}`;
+  switch (assistant) {
+    case 'claude': return [slash];
+    case 'gemini': return ['-i', slash];
+    case 'opencode': return ['--prompt', slash];
+    case 'codex': return [read];
+    case 'copilot': return ['-i', read];
+    default: throw new NecoError(`Asistente desconocido: ${assistant}`);
+  }
+}
+
+function prepare(root, ws, assistant) {
+  const m = loadManifest(root, ws);
+  const id = assistant || m.assistants[0];
+  if (!id) throw new NecoError('No hay ningún asistente activo. Actívalo con `neco assistants add claude`.');
+  if (!m.assistants.includes(id)) throw new NecoError(`${ASSISTANTS[id]?.name || id} no está activo en este workspace (activos: ${m.assistants.join(', ')}).`);
+  return { m, id, cwd: runtimeDir(root, m) };
+}
+
+/** Prepara la invocación de un agente: { assistant, cwd, command, args }. */
+export function agentInvocation(root, ws, name, task, { assistant } = {}) {
+  const { m, id, cwd } = prepare(root, ws, assistant);
+  if (!resolveResources(root, m).resources.agents.some((a) => a.name === name && !a.missing)) throw new NecoError(`No existe el agente ${name}. Míralos con \`neco agent list\`.`);
+  const spec = launchSpec(id, cwd);
+  return { assistant: id, cwd, command: spec.command, args: [...spec.args, ...agentArgs(id, name, task)] };
+}
+
+/** Prepara la invocación de un prompt (también los de memoria, como wiki-ingest). */
+export function promptInvocation(root, ws, name, args, { assistant } = {}) {
+  const { id, cwd } = prepare(root, ws, assistant);
+  const known = listPrompts(root, ws).some((p) => p.name === name);
+  if (!known) throw new NecoError(`No existe el prompt ${name}. Míralos con \`neco prompt list\`.`);
+  const spec = launchSpec(id, cwd);
+  return { assistant: id, cwd, command: spec.command, args: [...spec.args, ...promptArgs(id, name, args)] };
+}
+
+/** Prompts del workspace, incluidos los que añade cada memoria. */
+export function listPrompts(root, ws) {
+  const m = loadManifest(root, ws);
+  const { resources, memory } = resolveResources(root, m);
+  const own = resources.prompts.filter((p) => !p.missing).map((p) => ({ name: p.name, description: p.description, hint: p.data?.['argument-hint'] || '' }));
+  const mem = memory.flatMap((cfg) => MEMORY_PROMPTS[cfg.system]?.map((op) => ({ name: `${cfg.name}-${op}`, description: `Memoria ${cfg.name}: ${op}`, hint: '' })) || []);
+  return [...own, ...mem];
+}
+const MEMORY_PROMPTS = { karpathy: ['ingest', 'query', 'lint', 'save'], notes: ['remember'], decisions: ['decide'] };
+
+// En Windows los CLI son .cmd y necesitan la shell: se entrecomilla y se rechaza lo que cmd interpretaría.
+function cmdQuote(arg) {
+  if (/["%!^\r\n]/.test(arg)) throw new NecoError('En Windows el texto no puede llevar comillas dobles, %, !, ^ ni saltos de línea. Usa el dashboard o la terminal integrada.');
+  return /[\s&|<>()]/.test(arg) ? `"${arg}"` : arg;
+}
+
+/** Ejecuta la invocación en esta terminal. */
+export function runInvocation(inv) {
+  if (!exists(path.join(inv.cwd, 'AGENTS.md'))) throw new NecoError('El runtime no está instalado. Ejecuta `neco install` primero.');
+  const win = process.platform === 'win32';
+  const r = spawnSync(inv.command, win ? inv.args.map(cmdQuote) : inv.args, { cwd: inv.cwd, stdio: 'inherit', shell: win });
+  return r.status ?? 1;
+}
+
+/** La invocación como línea de shell (PowerShell en Windows, sh en el resto), para la terminal integrada. */
+export function shellLine(inv, platform = process.platform) {
+  const q = platform === 'win32'
+    ? (a) => (/^[\w./:=-]+$/.test(a) ? a : `'${a.replace(/'/g, "''").replace(/[\r\n]+/g, ' ')}'`)
+    : (a) => (/^[\w./:=-]+$/.test(a) ? a : `'${a.replace(/'/g, "'\\''")}'`);
+  // En PowerShell "&" permite que el comando vaya seguido de argumentos entrecomillados.
+  return `${platform === 'win32' ? '& ' : ''}${[inv.command, ...inv.args].map(q).join(' ')}`;
+}

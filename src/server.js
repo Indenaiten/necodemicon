@@ -16,7 +16,10 @@ import { VERSION } from './version.js';
 import * as sync from './sync.js';
 import * as tools from './tools.js';
 import { plannerSummary, servePlanner } from './planner.js';
-import { hasDocs } from './docs.js';
+import { hasDocs, initDocs } from './docs.js';
+import { listComponents, getComponent, testComponent } from './components.js';
+import { agentInvocation, promptInvocation, listPrompts, shellLine } from './launch.js';
+import { doctor } from './doctor.js';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { WebSocketServer } from 'ws';
@@ -52,6 +55,30 @@ export function startServer({ root, workspace = 'root', port = 0, host = '127.0.
   /* ----- dashboard y planner ----- */
   let plannerServer = null;
   route('GET', '/api/dashboard', () => ({ planner: plannerSummary(root), docs: hasDocs(root) }));
+  route('GET', '/api/workspaces/:ws/doctor', ({ ws }) => doctor(root, ws));
+  route('POST', '/api/docs/init', () => ({ path: path.relative(root, initDocs(root, safeName(root))) }));
+  route('POST', '/api/docs/start', (_, b) => {
+    if (!hasDocs(root)) throw new NecoError('No hay documentación. Créala primero.');
+    return terms.create({ cwd: root, title: 'docs', command: 'neco docs start', cols: b.cols, rows: b.rows, env: { NECO_ROOT: root } });
+  });
+
+  /* ----- agentes, prompts y componentes ----- */
+  const runInTerminal = (ws, inv, title, b) => {
+    if (!exists(path.join(inv.cwd, 'AGENTS.md'))) throw new NecoError('El runtime no está instalado. Instala la configuración primero.');
+    return terms.create({ cwd: inv.cwd, workspace: ws, title, command: shellLine(inv), cols: b.cols, rows: b.rows, env: { NECO_ROOT: root, NECO_WORKSPACE: ws } });
+  };
+  route('POST', '/api/workspaces/:ws/agents/:name/run', ({ ws, name }, b) => runInTerminal(ws, agentInvocation(root, ws, name, b.task || '', { assistant: b.assistant }), `${name} · ${b.assistant || 'agente'}`, b));
+  route('GET', '/api/workspaces/:ws/prompts', ({ ws }) => listPrompts(root, ws));
+  route('POST', '/api/workspaces/:ws/prompts/:name/run', ({ ws, name }, b) => runInTerminal(ws, promptInvocation(root, ws, name, b.args || '', { assistant: b.assistant }), `/${name}`, b));
+  route('GET', '/api/workspaces/:ws/components', ({ ws }) => listComponents(root, ws).map(({ dir, ...c }) => c));
+  route('GET', '/api/workspaces/:ws/components/:name/file', ({ ws, name }, _, q) => {
+    const c = getComponent(root, ws, name);
+    return { path: q.get('path'), content: readText(safeJoin(c.dir, q.get('path')), '') };
+  });
+  route('POST', '/api/workspaces/:ws/components/:name/test', ({ ws, name }, _, __, res) => {
+    const c = getComponent(root, ws, name);
+    return streamRun(res, (onOutput) => testComponent(c, { onOutput }).then((r) => (r.skipped ? { ok: false, code: 'sin test' } : r))).then(() => undefined);
+  });
   route('POST', '/api/planner/open', async () => {
     plannerServer ||= servePlanner(root).catch((e) => { plannerServer = null; throw e; });
     return { url: (await plannerServer).url };
@@ -81,7 +108,7 @@ export function startServer({ root, workspace = 'root', port = 0, host = '127.0.
       workspace: ws, name: m.name, description: m.description, runtime: rt, installed: exists(path.join(rt, '.neco-generated.json')),
       assistants: ASSISTANT_IDS.map((id) => ({ id, name: ASSISTANTS[id].name, command: ASSISTANTS[id].command, active: m.assistants.includes(id), available: isAvailable(id) })),
       templates, marketplace: m.marketplace,
-      resources: Object.fromEntries(KINDS.map((k) => [k, resources[k].map((r) => ({ name: r.name, description: r.description, origin: r.origin, fromTemplate: !!r.fromTemplate, missing: !!r.missing, data: k === 'mcps' || k === 'hooks' ? r.data : undefined }))])),
+      resources: Object.fromEntries(KINDS.map((k) => [k, resources[k].map((r) => ({ name: r.name, description: r.description, origin: r.origin, fromTemplate: !!r.fromTemplate, missing: !!r.missing, data: k === 'mcps' || k === 'hooks' || k === 'components' ? r.data : undefined }))])),
       memory: memory.map((cfg) => { try { return memoryInfo(root, cfg); } catch (e) { return { name: cfg.name, system: cfg.system, error: e.message }; } }),
       repos: m.repos || [],
       warnings,
@@ -193,14 +220,14 @@ export function startServer({ root, workspace = 'root', port = 0, host = '127.0.
     if (!found) throw new NecoError(`"${name}" viene de una plantilla o del root: añádela a este workspace para configurarla`);
     return { ok: true };
   });
-  const streamRun = async (res, fn) => {
+  async function streamRun(res, fn) {
     const send = ndjson(res);
     try {
       const r = await fn((stream, line) => send({ stream, line }));
       send({ done: true, ok: r.ok, code: r.code, timedOut: r.timedOut });
     } catch (e) { send({ stream: 'stderr', line: e.message }); send({ done: true, ok: false }); }
     res.end();
-  };
+  }
   route('POST', '/api/workspaces/:ws/tools/:name/action', ({ ws, name }, b, _, res) => {
     const t = tools.getTool(root, ws, name);
     return streamRun(res, (onOutput) => tools.runAction(t, b.action, { onOutput })).then(() => undefined);
@@ -236,6 +263,24 @@ export function startServer({ root, workspace = 'root', port = 0, host = '127.0.
     res.setHeader('content-security-policy', `default-src 'self'; connect-src 'self' ws://${req.headers.host}; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'${allowedOrigin ? ' ' + allowedOrigin : ''}`);
     if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
 
+    const pv = /^\/api\/workspaces\/([^/]+)\/components\/([^/]+)\/preview\/(.+)$/.exec(url.pathname);
+    if (pv && req.method === 'GET') {
+      try {
+        const c = getComponent(root, decodeURIComponent(pv[1]), decodeURIComponent(pv[2]));
+        const file = safeJoin(c.dir, decodeURIComponent(pv[3]));
+        if (!exists(file)) { res.writeHead(404); res.end(); return; }
+        const self = `http://${req.headers.host}`;
+        res.writeHead(200, {
+          'content-type': MIME[path.extname(file)] || 'application/octet-stream',
+          'x-content-type-options': 'nosniff',
+          // Origen opaco: los módulos se piden con Origin: null.
+          'access-control-allow-origin': '*',
+          'content-security-policy': `default-src 'none'; script-src ${self} 'unsafe-inline'; style-src ${self} 'unsafe-inline'; img-src ${self} data:; font-src ${self}; sandbox allow-scripts`,
+        });
+        fs.createReadStream(file).pipe(res);
+      } catch (e) { json(res, 404, { error: e.message }); }
+      return;
+    }
     if (url.pathname.startsWith('/api/')) {
       // CSRF: las mutaciones exigen la cabecera X-Neco (fuerza preflight CORS)
       if (req.method !== 'GET' && req.headers['x-neco'] !== '1') { json(res, 403, { error: 'Falta cabecera X-Neco' }); return; }

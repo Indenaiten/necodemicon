@@ -1,0 +1,11 @@
+description: fetch con JSON, tiempo límite y errores claros (status y mensaje del servidor). Para cualquier llamada a una API.
+type: snippet
+stack: [js, ts, vue, react]
+tags: [api, red]
+files: [fetch-json.js]
+test: node --test
+usage: |
+  import { fetchJson, HttpError } from './fetch-json.js'
+  const user = await fetchJson('/api/users/1')
+  await fetchJson('/api/users', { method: 'POST', body: { name: 'Ana' }, timeout: 5000 })
+  // Errores: HttpError (err.status, err.body) o Error con name 'TimeoutError'

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { writeText, readText, exists, copyDir, rmrf, walk, git } from './util.js';
+import { writeText, readText, exists, copyDir, rmrf, walk, git, sha1 } from './util.js';
+import { describe as describeComponent, agentsSection as componentsSection } from './components.js';
 import { loadManifest, runtimeDir, ensureGitignore } from './manifest.js';
 import { resolveResources } from './resources.js';
 import { ASSISTANTS } from './assistants.js';
@@ -51,6 +52,17 @@ export function install(root, ws, { onLog = () => {}, skipRepos = false, dryRun 
 
   if (!skipRepos && m.repos?.length) syncRepos(root, m, rt, { log, dryRun });
 
+  // Lo editado a mano en el runtime se guarda antes de regenerarlo.
+  const edited = dryRun ? [] : driftFiles(rt);
+  if (edited.length) {
+    const backup = path.join(rt, '.neco-backup', new Date().toISOString().replace(/[:.]/g, '-'));
+    for (const f of edited) { fs.mkdirSync(path.dirname(path.join(backup, f)), { recursive: true }); fs.copyFileSync(path.join(rt, f), path.join(backup, f)); }
+    log(`${edited.length} ficheros generados se habían editado a mano (${edited.slice(0, 5).join(', ')}${edited.length > 5 ? '…' : ''}). Copia en ${path.relative(root, backup)}; para conservar los cambios, llévalos a .necodemicon/.`, 'warn');
+  }
+
+  ctx.components = resources.components.filter((c) => !c.missing).map(describeComponent);
+  for (const c of resources.components.filter((x) => !x.missing)) ctx.copyDir(c.dir, `components/${c.name}`);
+
   ctx.write('AGENTS.md', buildAgentsMd(ctx));
   for (const id of m.assistants) {
     const a = ASSISTANTS[id];
@@ -59,14 +71,16 @@ export function install(root, ws, { onLog = () => {}, skipRepos = false, dryRun 
   }
 
   // Limpia ficheros generados en instalaciones anteriores que ya no aplican
-  const prev = JSON.parse(readText(path.join(rt, TRACK), '[]'));
+  const prev = Object.keys(readTrack(rt));
   let removed = 0;
   for (const f of prev) {
     if (!written.has(f) && exists(path.join(rt, f))) { if (!dryRun) fs.rmSync(path.join(rt, f), { force: true }); removed++; }
   }
   if (!dryRun) {
     pruneEmptyDirs(rt, prev);
-    writeText(path.join(rt, TRACK), JSON.stringify([...written].sort(), null, 1));
+    const track = {};
+    for (const f of [...written].sort()) { try { track[f] = sha1(fs.readFileSync(path.join(rt, f))); } catch { /* no se escribió */ } }
+    writeText(path.join(rt, TRACK), JSON.stringify({ version: 2, files: track }, null, 1));
   }
   if (resources.tools.some((t) => !t.missing)) log('Herramientas: revisa su estado con `neco tools` e instala las que falten con `neco tools install <nombre>`.');
   const counts = Object.fromEntries(Object.entries(resources).map(([k, v]) => [k, v.length]));
@@ -140,6 +154,8 @@ function buildAgentsMd(ctx) {
     out.push('');
   }
 
+  out.push(...componentsSection(ctx.components || []));
+
   const agents = resources.agents.filter((r) => !r.missing);
   if (agents.length && m.assistants.includes('codex')) {
     out.push('## Agentes especializados', '', 'Si tu herramienta no soporta subagentes, lee el fichero del rol y adóptalo cuando la tarea encaje:', '');
@@ -153,7 +169,25 @@ function buildAgentsMd(ctx) {
 export function installedFiles(root, ws) {
   const m = loadManifest(root, ws);
   const rt = runtimeDir(root, m);
-  return { runtime: rt, files: JSON.parse(readText(path.join(rt, TRACK), '[]')), installed: exists(path.join(rt, TRACK)) };
+  return { runtime: rt, files: Object.keys(readTrack(rt)), installed: exists(path.join(rt, TRACK)), edited: driftFiles(rt) };
+}
+
+/** Ficheros generados y su huella (sha1). Las instalaciones antiguas solo guardaban la lista. */
+function readTrack(rt) {
+  let t;
+  try { t = JSON.parse(readText(path.join(rt, TRACK), '{}')); } catch { t = {}; }
+  if (Array.isArray(t)) return Object.fromEntries(t.map((f) => [f, null]));
+  return t.files || {};
+}
+
+/** Ficheros generados que alguien ha cambiado después de la última instalación. */
+export function driftFiles(rt) {
+  const out = [];
+  for (const [f, hash] of Object.entries(readTrack(rt))) {
+    if (!hash) continue;
+    try { if (sha1(fs.readFileSync(path.join(rt, f))) !== hash) out.push(f); } catch { /* borrado: se regenera */ }
+  }
+  return out;
 }
 
 export { git };

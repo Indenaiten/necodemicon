@@ -4,7 +4,7 @@ import { KINDS, readYaml, writeYaml, exists, listDir, NecoError, uniqBy, writeTe
 
 export const DIR = '.necodemicon';
 export const ROOT_WS = 'root';
-export const ASSISTANT_IDS = ['claude', 'opencode', 'codex', 'gemini'];
+export const ASSISTANT_IDS = ['claude', 'opencode', 'codex', 'gemini', 'copilot'];
 
 export function findProjectRoot(start = process.cwd()) {
   let dir = path.resolve(start);
@@ -48,7 +48,7 @@ export function defaultManifest(name) {
     marketplace: ['builtin'],
     templates: [],
     repos: [],
-    agents: [], skills: [], rules: [], hooks: [], prompts: [], mcps: [], tools: [],
+    agents: [], skills: [], rules: [], hooks: [], prompts: [], mcps: [], tools: [], components: [],
     memory: [],
   };
 }
@@ -63,7 +63,8 @@ export function initProject(root, { name, assistants, force } = {}) {
   writeText(path.join(root, DIR, 'resources', 'README.md'),
     '# Recursos locales\n\nRecursos propios del proyecto. Tienen prioridad sobre el marketplace.\n\n' +
     '- `agents/<nombre>.md`, `rules/<nombre>.md`, `prompts/<nombre>.md` (markdown con frontmatter `description`)\n' +
-    '- `skills/<nombre>/SKILL.md`\n- `hooks/<nombre>.yaml`, `mcps/<nombre>.yaml`\n');
+    '- `skills/<nombre>/SKILL.md`\n- `hooks/<nombre>.yaml`, `mcps/<nombre>.yaml`\n' +
+    '- `components/<nombre>/component.yaml` y sus ficheros (componentes y snippets probados)\n');
   ensureGitignore(root, m);
   return m;
 }

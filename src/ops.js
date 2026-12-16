@@ -4,7 +4,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { KINDS, KIND_SINGULAR, NecoError, writeText, writeYaml, exists, slug, withFrontmatter } from './util.js';
 import { loadManifest, updateRaw, runtimeDir, entry, toList, ASSISTANT_IDS, ROOT_WS } from './manifest.js';
 import { resolveResources, catalog, localBase, loadResource } from './resources.js';
-import { ASSISTANTS } from './assistants.js';
+import { ASSISTANTS, launchSpec } from './assistants.js';
+import { shellLine } from './launch.js';
 
 export function normKind(k) {
   if (!k) throw new NecoError('Falta el tipo de recurso');
@@ -104,6 +105,14 @@ export function newResource(root, ws, kind, name, { description = '', body = '' 
         goals: [{ name: 'hola', description: 'Ejemplo de goal con un input', inputs: [{ name: 'nombre', default: 'mundo' }], run: 'node -e "console.log(\'hola \' + process.env.NECO_INPUT_NOMBRE)"' }],
       });
       break;
+    case 'components':
+      writeYaml(path.join(base, 'components', n, 'component.yaml'), {
+        description: desc, type: 'snippet', stack: ['js'], tags: [], files: [`${n}.js`], test: 'node --test',
+        usage: `import { ${n.replace(/-(.)/g, (_, x) => x.toUpperCase())} } from './${n}.js'\n`,
+      });
+      writeText(path.join(base, 'components', n, `${n}.js`), `// Código probado que la IA integrará tal cual.\nexport function ${n.replace(/-(.)/g, (_, x) => x.toUpperCase())}() {\n  return true;\n}\n`);
+      writeText(path.join(base, 'components', n, `${n}.test.mjs`), `import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { ${n.replace(/-(.)/g, (_, x) => x.toUpperCase())} } from './${n}.js';\n\ntest('funciona', () => assert.equal(${n.replace(/-(.)/g, (_, x) => x.toUpperCase())}(), true));\n`);
+      break;
     case 'agents':
       writeText(path.join(base, 'agents', `${n}.md`), withFrontmatter({ description: desc }, body || `Eres un agente especializado en ${n}.\n`));
       break;
@@ -121,23 +130,24 @@ export function launchAssistant(root, ws, id, { inline = false } = {}) {
   const m = loadManifest(root, ws);
   const cwd = runtimeDir(root, m);
   if (!exists(path.join(cwd, 'AGENTS.md'))) throw new NecoError('El runtime no está instalado. Ejecuta `neco install` primero.');
+  const spec = launchSpec(id, cwd);
   if (inline) {
-    const r = spawnSync(a.command, [], { cwd, stdio: 'inherit', shell: process.platform === 'win32' });
+    const r = spawnSync(spec.command, spec.args, { cwd, stdio: 'inherit', shell: process.platform === 'win32' });
     return { cwd, code: r.status };
   }
   const opts = { cwd, detached: true, stdio: 'ignore', windowsHide: false };
   let child;
   if (process.platform === 'win32') {
-    child = spawn('cmd.exe', ['/c', 'start', `"${a.name}"`, 'cmd.exe', '/k', a.command], { ...opts, shell: false, windowsVerbatimArguments: true });
+    child = spawn('cmd.exe', ['/c', 'start', `"${a.name}"`, 'cmd.exe', '/k', [spec.command, ...spec.args].join(' ')], { ...opts, shell: false, windowsVerbatimArguments: true });
   } else if (process.platform === 'darwin') {
-    const script = `tell application "Terminal" to do script "cd ${cwd.replace(/"/g, '\\"')} && ${a.command}"`;
+    const script = `tell application "Terminal" to do script "cd ${cwd.replace(/"/g, '\\"')} && ${[spec.command, ...spec.args].join(' ')}"`;
     child = spawn('osascript', ['-e', script], opts);
   } else {
-    child = spawn('x-terminal-emulator', ['-e', `bash -lc 'cd "${cwd}" && ${a.command}; exec bash'`], opts);
+    child = spawn('x-terminal-emulator', ['-e', `bash -lc 'cd "${cwd}" && ${[spec.command, ...spec.args].join(' ')}; exec bash'`], opts);
   }
   child.on('error', () => {});
   child.unref();
-  return { cwd, command: a.command };
+  return { cwd, command: shellLine(spec) };
 }
 
 export function assistantAvailable(id) {

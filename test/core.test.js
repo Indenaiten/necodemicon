@@ -124,7 +124,7 @@ test('memoria notes y varias memorias a la vez', () => {
 
 test('asistentes desconocidos se rechazan', () => {
   const root = tmpProject();
-  assert.throws(() => ops.setAssistants(root, 'root', ['copilot']), /desconocidos/);
+  assert.throws(() => ops.setAssistants(root, 'root', ['cursor']), /desconocidos/);
   updateRaw(root, 'root', (m) => { m.assistants = ['gemini']; });
   assert.deepEqual(loadManifest(root, 'root').assistants, ['gemini']);
 });

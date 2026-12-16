@@ -15,7 +15,9 @@ import * as sync from './sync.js';
 import * as tools from './tools.js';
 import * as planner from './planner.js';
 import * as docs from './docs.js';
-import { runAgent } from './agents.js';
+import { agentInvocation, promptInvocation, listPrompts, runInvocation, shellLine } from './launch.js';
+import { listComponents, getComponent, useComponent, testComponent } from './components.js';
+import { doctor } from './doctor.js';
 import { syncRepos } from './repos.js';
 import { updateRaw, toList, entry } from './manifest.js';
 
@@ -23,24 +25,28 @@ const c = process.stdout.isTTY && !process.env.NO_COLOR
   ? { b: (s) => `\x1b[1m${s}\x1b[0m`, d: (s) => `\x1b[2m${s}\x1b[0m`, g: (s) => `\x1b[32m${s}\x1b[0m`, y: (s) => `\x1b[33m${s}\x1b[0m`, r: (s) => `\x1b[31m${s}\x1b[0m`, c: (s) => `\x1b[36m${s}\x1b[0m` }
   : { b: (s) => s, d: (s) => s, g: (s) => s, y: (s) => s, r: (s) => s, c: (s) => s };
 
-const HELP = `${c.b('necodemicon')} ${VERSION} — contexto de IA declarativo para Claude Code, OpenCode, Codex y Gemini CLI
+const HELP = `${c.b('Necodemicon')} ${VERSION} — framework de desarrollo con IA (Claude Code, OpenCode, Codex, Gemini CLI y GitHub Copilot)
 
 ${c.b('Uso')}: neco <comando> [opciones]   (globales: -w/--workspace <ws>, --json)
 
 ${c.b('Necodemicon')}
-  dashboard                    Abre el dashboard web (planner, asistentes, repos, memoria…)
+  (sin comando)                Dentro de un proyecto, abre el dashboard
+  dashboard [--port P] [--no-open]   Dashboard web: planner, agentes, prompts, componentes, memoria…
+  doctor                       Comprueba el equipo y el proyecto
   planner [comando]            Tablero, sprints y tickets (\`neco planner help\`)
   planner import <carpeta>     Trae un tablero de Necodemicon 1.x
   agent list | run <nombre> [tarea] [--assistant id] [--dry-run]
-  clone <origen>               Clona un repositorio dentro del proyecto
+  prompt list | run <nombre> [argumentos] [--assistant id] [--dry-run]
+  component list | show <n> | use <n> [carpeta] [--force] | test [n] [--verbose]
+  decide "título" ["decisión"] [--why contexto] [--repos a,b] [--supersedes id]
+  clone <origen> [--name N] [--ref R]   Clona un repositorio dentro del proyecto
   docs init | start | build    Documentación con Docusaurus
 
 ${c.b('Proyecto')}
-  init [--name N] [--assistants claude,opencode,codex,gemini]   Crea .necodemicon/manifest.yaml
+  init [--name N] [--assistants claude,opencode,codex,gemini,copilot] [--no-planner]   Crea .necodemicon/
   status                       Resumen del workspace
   config                       Muestra el manifiesto resuelto (YAML)
   install [--dry-run] [--skip-repos]   Genera el runtime para los asistentes activos
-  console [--port P] [--host H] [--no-open]   Abre la consola web de administración
   workspace list | create <ws>
 
 ${c.b('Asistentes')}
@@ -94,7 +100,7 @@ ${c.b('Memoria')}
 `;
 
 // opciones booleanas que nunca consumen el siguiente argumento
-const FLAGS = new Set(['no-planner', 'json', 'dry-run', 'skip-repos', 'refresh', 'here', 'force', 'help', 'open', 'version', 'continue', 'abort', 'fetch']);
+const FLAGS = new Set(['no-planner', 'verbose', 'json', 'dry-run', 'skip-repos', 'refresh', 'here', 'force', 'help', 'open', 'version', 'continue', 'abort', 'fetch']);
 
 function parseArgs(argv) {
   const args = [], opts = {};
@@ -123,6 +129,7 @@ export async function main(argv) {
   }
   const { args, opts } = parseArgs(argv);
   const [cmd, ...rest] = args;
+  if (!cmd && !opts.help && findProjectRoot()) return main(['dashboard', ...argv]);
   if (!cmd || opts.help || cmd === 'help') { console.log(HELP); return; }
   if (cmd === '--version' || cmd === 'version' || opts.version) { console.log(VERSION); return; }
 
@@ -144,6 +151,10 @@ export async function main(argv) {
     return;
   }
 
+  if (cmd === 'doctor' && !findProjectRoot()) {
+    for (const x of doctor(null, ws)) console.log(`  ${{ ok: c.g('✔'), warn: c.y('!'), error: c.r('✖') }[x.level]} ${x.message}${x.fix && x.level !== 'ok' ? c.d(`  → ${x.fix}`) : ''}`);
+    return;
+  }
   const root = requireProjectRoot();
 
   switch (cmd) {
@@ -191,17 +202,83 @@ export async function main(argv) {
       else throw new NecoError('Uso: neco docs init | start | build');
       return;
     }
-    case 'agent': {
+    case 'agent': case 'agents': case 'prompt': case 'prompts': {
+      const isAgent = cmd.startsWith('agent');
       const [sub, name, ...words] = rest;
       if (sub === 'list' || !sub) {
-        const list = resolveResources(root, loadManifest(root, ws)).resources.agents;
-        out(list.map((a) => ({ name: a.name, description: a.description })), (l) => { if (!l.length) console.log(c.d('Sin agentes. Añade uno con `neco add agent architect`.')); l.forEach((a) => console.log(`  ${c.b(a.name.padEnd(20))} ${c.d(a.description)}`)); });
+        const list = isAgent
+          ? resolveResources(root, loadManifest(root, ws)).resources.agents.filter((a) => !a.missing).map((a) => ({ name: a.name, description: a.description }))
+          : listPrompts(root, ws);
+        out(list, (l) => {
+          if (!l.length) console.log(c.d(isAgent ? 'Sin agentes. Añade uno con `neco add agent architect`.' : 'Sin prompts. Añade uno con `neco add prompt review-pr`.'));
+          l.forEach((a) => console.log(`  ${c.b(a.name.padEnd(22))} ${c.d(a.description)}${a.hint ? c.c(` ${a.hint}`) : ''}`));
+        });
         return;
       }
-      if (sub !== 'run' || !name) throw new NecoError('Uso: neco agent run <nombre> [tarea] [--assistant claude] [--dry-run]');
-      const r = runAgent(root, ws, name, words.join(' '), { assistant: opts.assistant, dryRun: !!opts['dry-run'] });
-      if (opts['dry-run']) console.log(`${r.command} ${r.args.map((a) => JSON.stringify(a)).join(' ')}   (en ${r.cwd})`);
-      else process.exitCode = r.code;
+      const usage = isAgent ? 'neco agent run <nombre> [tarea] [--assistant id] [--dry-run]' : 'neco prompt run <nombre> [argumentos] [--assistant id] [--dry-run]';
+      if (sub !== 'run' || !name) throw new NecoError(`Uso: ${usage}`);
+      const inv = (isAgent ? agentInvocation : promptInvocation)(root, ws, name, words.join(' '), { assistant: opts.assistant });
+      if (opts['dry-run']) { out(inv, () => console.log(`${shellLine(inv)}   ${c.d(`(en ${inv.cwd})`)}`)); return; }
+      process.exitCode = runInvocation(inv);
+      return;
+    }
+    case 'component': case 'components': {
+      const [sub = 'list', name, dest] = rest;
+      if (sub === 'list') {
+        out(listComponents(root, ws).map(({ dir, all, ...x }) => x), (l) => {
+          if (!l.length) console.log(c.d('Sin componentes. Mira el catálogo con `neco marketplace --kind components`.'));
+          for (const x of l) console.log(`  ${c.b(x.name.padEnd(18))} ${x.type.padEnd(9)} ${c.c(x.stack.join(',').padEnd(22))} ${x.test ? c.g('test') : c.y('sin test')}  ${c.d(x.description.slice(0, 70))}`);
+        });
+        return;
+      }
+      if (sub === 'test') {
+        const list = name ? [getComponent(root, ws, name)] : listComponents(root, ws);
+        let failed = 0;
+        for (const x of list) {
+          const r = await testComponent(x, { onOutput: (st, l) => !json && opts.verbose && console.log(c.d(`    ${l}`)) });
+          if (r.skipped) console.log(`${c.y('–')} ${x.name}: sin test`);
+          else { console.log(`${r.ok ? c.g('✔') : c.r('✖')} ${x.name}${r.ok ? '' : ` (exit ${r.code}${r.timedOut ? ', timeout' : ''}; --verbose para ver la salida)`}`); if (!r.ok) failed++; }
+        }
+        if (failed) process.exitCode = 1;
+        return;
+      }
+      if (!name) throw new NecoError('Uso: neco component list | show <n> | use <n> [carpeta] [--force] | test [n]');
+      if (sub === 'show') {
+        const x = getComponent(root, ws, name);
+        console.log(`${c.b(x.name)} · ${x.type} · ${x.stack.join(', ')}\n${x.description}\n`);
+        if (x.usage) console.log(`${c.b('Uso')}\n${x.usage}`);
+        console.log(`${c.b('Ficheros')} ${x.files.join(', ')}${x.preview ? `   ${c.b('Vista previa')} ${x.preview}` : ''}${x.design ? `   ${c.b('Diseño')} ${x.design}` : ''}`);
+        return;
+      }
+      if (sub === 'use') {
+        const r = useComponent(root, ws, name, dest, { force: !!opts.force });
+        console.log(`${c.g('✔')} ${r.files.join(', ')} → ${r.target}`);
+        return;
+      }
+      throw new NecoError(`Subcomando desconocido: ${sub}`);
+    }
+    case 'decide': {
+      const [title, ...words] = rest;
+      if (!title) throw new NecoError('Uso: neco decide "título" ["decisión"] [--why contexto] [--repos a,b] [--supersedes 0003] [--memory nombre]');
+      const m = loadManifest(root, ws);
+      const cfg = resolvedMemory(root, m).find((x) => (opts.memory ? x.name === opts.memory : x.system === 'decisions'));
+      if (!cfg) throw new NecoError('No hay memoria de decisiones. Créala con `neco memory add decisions`.');
+      const st = findStore(root, m, cfg.name);
+      const file = getSystem('decisions').addSource(st, { title, text: words.join(' ') || undefined, context: opts.why, repos: opts.repos ? String(opts.repos).split(',') : undefined, supersedes: opts.supersedes });
+      console.log(`${c.g('✔')} Decisión guardada en ${path.join(st.path, file)}`);
+      return;
+    }
+    case 'doctor': {
+      const checks = doctor(root, ws);
+      out(checks, (l) => {
+        let area = '';
+        for (const x of l) {
+          if (x.area !== area) { console.log(c.b(x.area)); area = x.area; }
+          const icon = { ok: c.g('✔'), warn: c.y('!'), error: c.r('✖'), info: c.d('·') }[x.level];
+          console.log(`  ${icon} ${x.message}${x.fix && x.level !== 'ok' ? c.d(`  → ${x.fix}`) : ''}`);
+        }
+      });
+      if (checks.some((x) => x.level === 'error')) process.exitCode = 1;
       return;
     }
     case 'clone': {

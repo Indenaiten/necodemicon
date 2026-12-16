@@ -34,9 +34,9 @@ export function loadResource(base, kind, name) {
   if (kind === 'skills') {
     dir = path.join(base, 'skills', name);
     file = path.join(dir, 'SKILL.md');
-  } else if (kind === 'tools') {
-    dir = path.join(base, 'tools', name);
-    file = path.join(dir, 'tool.yaml');
+  } else if (kind === 'tools' || kind === 'components') {
+    dir = path.join(base, kind, name);
+    file = path.join(dir, kind === 'tools' ? 'tool.yaml' : 'component.yaml');
     if (!exists(file)) return null;
     const data = readYaml(file) || {};
     return { kind, name, description: data.description || '', data, file, dir };
@@ -65,6 +65,7 @@ export function listNames(base, kind) {
   const d = path.join(base, kind);
   if (kind === 'skills') return listDir(d).filter((e) => e.isDirectory() && exists(path.join(d, e.name, 'SKILL.md'))).map((e) => e.name);
   if (kind === 'tools') return listDir(d).filter((e) => e.isDirectory() && exists(path.join(d, e.name, 'tool.yaml'))).map((e) => e.name);
+  if (kind === 'components') return listDir(d).filter((e) => e.isDirectory() && exists(path.join(d, e.name, 'component.yaml'))).map((e) => e.name);
   const exts = kind === 'hooks' || kind === 'mcps' ? /\.(ya?ml|json)$/ : /\.md$/;
   return listDir(d).filter((e) => e.isFile() && exts.test(e.name) && e.name !== 'README.md').map((e) => e.name.replace(exts, ''));
 }

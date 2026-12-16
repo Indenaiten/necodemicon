@@ -2,9 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import YAML from 'yaml';
+import crypto from 'node:crypto';
 
-export const KINDS = ['agents', 'skills', 'rules', 'hooks', 'prompts', 'mcps', 'tools'];
-export const KIND_SINGULAR = { agents: 'agent', skills: 'skill', rules: 'rule', hooks: 'hook', prompts: 'prompt', mcps: 'mcp', tools: 'tool' };
+export const KINDS = ['agents', 'skills', 'rules', 'hooks', 'prompts', 'mcps', 'tools', 'components'];
+export const KIND_SINGULAR = { agents: 'agent', skills: 'skill', rules: 'rule', hooks: 'hook', prompts: 'prompt', mcps: 'mcp', tools: 'tool', components: 'component' };
+
+export function sha1(buf) { return crypto.createHash('sha1').update(buf).digest('hex'); }
 
 export function readText(p, fallback = null) {
   try { return fs.readFileSync(p, 'utf8'); } catch { return fallback; }

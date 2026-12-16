@@ -3,7 +3,7 @@ const $ = (s) => document.querySelector(s);
 const KINDS = [
   ['agents', 'Agentes', 'agente'], ['skills', 'Skills', 'skill'], ['rules', 'Reglas', 'regla'],
   ['hooks', 'Hooks', 'hook'], ['prompts', 'Prompts', 'prompt'], ['mcps', 'Servidores MCP', 'MCP'],
-  ['tools', 'Herramientas (scripts)', 'herramienta'],
+  ['tools', 'Herramientas (scripts)', 'herramienta'], ['components', 'Componentes y snippets', 'componente'],
 ];
 const state = { info: null, ws: 'root', data: null, repos: null, mcpStatus: {} };
 
@@ -163,7 +163,7 @@ function renderMain() {
     h('div', { class: 'group-title' }, 'Recursos'),
     h('p', {}, 'Habilidades, reglas y herramientas disponibles para el LLM.'),
     renderTemplates(d),
-    ...KINDS.map(([k, title, single]) => k === 'tools' ? h('div', { id: 'tools-slot' }) : renderKind(d, k, title, single)),
+    ...KINDS.map(([k, title, single]) => k === 'tools' ? h('div', { id: 'tools-slot' }) : k === 'components' ? renderComponents(d) : renderKind(d, k, title, single)),
   );
   renderRepos();
   renderTools();
@@ -171,23 +171,114 @@ function renderMain() {
 }
 
 function renderDashboard(d) {
-  const body = h('div', { class: 'form' }, h('p', { class: 'muted' }, 'Cargando…'));
-  api('GET', '/api/dashboard').then(({ planner, docs }) => {
-    const count = (k) => d.resources[k].length;
-    const open = h('button', { class: 'primary', disabled: !planner.available || !planner.initialized, onclick: async () => {
+  const grid = h('div', { class: 'dash' }, h('p', { class: 'muted' }, 'Cargando…'));
+  const count = (k) => d.resources[k].filter((r) => !r.missing).length;
+  const card = (title, value, sub, ...actions) => h('div', { class: 'dash-card' },
+    h('div', { class: 'dash-title' }, title), h('div', { class: 'dash-value' }, value), sub ? h('div', { class: 'dash-sub' }, sub) : null,
+    actions.length ? h('div', { class: 'row' }, actions) : null);
+  const jump = (id, label) => h('button', { class: 'small', onclick: () => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }) }, label);
+  Promise.all([api('GET', '/api/dashboard'), api('GET', wsUrl('/doctor')).catch(() => [])]).then(([{ planner, docs }, checks]) => {
+    const states = Object.entries(planner.byStatus).map(([s, n]) => `${s} ${n}`).join(' · ');
+    const openPlanner = h('button', { class: 'small primary', disabled: !planner.initialized, onclick: async () => {
       // La pestaña se abre antes de esperar para que el navegador no la bloquee.
       const tab = window.open('', '_blank');
       try { const { url } = await act(() => api('POST', '/api/planner/open')); tab.location = url; } catch { tab?.close(); }
     } }, 'Abrir planner');
-    const states = Object.entries(planner.byStatus).map(([s, n]) => `${s}: ${n}`).join(' · ');
-    body.replaceChildren(
-      h('p', {}, h('strong', {}, 'Planner: '), planner.initialized ? `${planner.total} tickets${states ? ` (${states})` : ''}` : 'sin crear (neco planner status)'),
-      h('p', {}, h('strong', {}, 'Proyecto: '), `${d.repos.length} repositorios · ${d.memory.length} memorias · ${count('agents')} agentes · ${count('skills')} skills · ${count('mcps')} MCPs · ${count('prompts')} prompts`),
-      h('p', {}, h('strong', {}, 'Documentación: '), docs ? 'creada (neco docs start)' : 'sin crear (neco docs init)'),
-      h('p', {}, open),
+    const tested = d.resources.components.filter((c) => c.data?.test).length;
+    const decisions = d.memory.filter((m) => m.system === 'decisions').reduce((n, m) => n + (m.status?.facts || 0), 0);
+    const problems = checks.filter((x) => x.level === 'error' || x.level === 'warn');
+    const docsBtn = docs
+      ? h('button', { class: 'small', onclick: async () => { const s = await act(() => api('POST', '/api/docs/start', termSize())); showTerminal(true); await openTab(s); } }, 'Arrancar')
+      : h('button', { class: 'small', onclick: async () => { await act(() => api('POST', '/api/docs/init'), 'Documentación creada en .necodemicon/docs'); renderMain(); } }, 'Crear');
+    grid.replaceChildren(
+      card('Planner', planner.initialized ? planner.total : '—', planner.initialized ? (states || 'sin tickets') : planner.available ? 'Sin crear: neco planner status' : 'Sin compilar: npm run setup', openPlanner),
+      card('Agentes', count('agents'), 'Invócalos con la tarea y el asistente', jump('agents', 'Ver')),
+      card('Prompts', count('prompts'), 'Lánzalos en un clic', jump('prompts', 'Ver')),
+      card('Componentes', count('components'), `${tested} con test`, jump('components', 'Ver')),
+      card('Memoria', d.memory.length, decisions ? `${decisions} decisiones vigentes` : 'Decisiones, wiki o notas', jump('memory', 'Ver')),
+      card('Repositorios', d.repos.length, 'Clonados en el runtime', jump('repositories', 'Ver')),
+      card('Documentación', docs ? 'Sí' : 'No', 'Docusaurus en .necodemicon/docs', docsBtn),
+      card('Salud', problems.length ? `${problems.length} avisos` : 'OK', problems[0]?.message || 'Todo en orden', h('button', { class: 'small', onclick: () => doctorModal(checks) }, 'Detalle')),
     );
-  }).catch((e) => body.replaceChildren(h('p', {}, e.message)));
-  return section('dashboard', 'Dashboard', 'Vista general del proyecto', [], body);
+  }).catch((e) => grid.replaceChildren(h('p', {}, e.message)));
+  return section('dashboard', 'Dashboard', `${d.name} · workspace ${d.workspace}`, [], grid);
+}
+
+function doctorModal(checks) {
+  const icon = { ok: '✔', warn: '!', error: '✖', info: '·' };
+  modal('Salud del proyecto', h('table', {}, h('tbody', {}, checks.map((x) => h('tr', {},
+    h('td', {}, tag(icon[x.level], x.level === 'ok' ? 'ok' : x.level === 'error' ? 'err' : x.level === 'warn' ? 'warn' : 'plain')),
+    h('td', { class: 'muted' }, x.area), h('td', {}, x.message, x.fix && x.level !== 'ok' ? h('div', { class: 'mono muted' }, `→ ${x.fix}`) : null))))), { wide: true });
+}
+
+/** Invoca un agente o lanza un prompt en la terminal integrada. */
+function invokeModal(kind, name, description) {
+  const active = state.data.assistants.filter((a) => a.active);
+  if (!active.length) return toast('Activa algún asistente primero', 'error');
+  const isAgent = kind === 'agents';
+  formModal(isAgent ? `Invocar agente ${name}` : `Lanzar /${name}`, [
+    { name: 'assistant', label: 'Asistente', type: 'select', value: localStorage.getItem('neco-assistant') || active[0].id, options: active.map((a) => ({ value: a.id, label: a.name + (a.available ? '' : ' (no instalado)') })) },
+    { name: 'text', label: isAgent ? 'Tarea' : 'Argumentos', type: 'textarea', rows: 4, placeholder: isAgent ? 'Revisa el diseño del módulo de pagos…' : 'Opcional', hint: description },
+  ], isAgent ? 'Invocar' : 'Lanzar', async (v) => {
+    localStorage.setItem('neco-assistant', v.assistant);
+    const s = await api('POST', wsUrl(`/${kind}/${encodeURIComponent(name)}/run`), { assistant: v.assistant, [isAgent ? 'task' : 'args']: v.text, ...termSize() });
+    showTerminal(true);
+    await openTab(s);
+  });
+}
+
+/* ---------------- componentes ---------------- */
+function renderComponents(d) {
+  const list = d.resources.components;
+  const tools = [h('button', { onclick: () => newLocalModal('components', 'componente') }, 'Nuevo local'), h('button', { class: 'primary', onclick: () => marketplace('components') }, '+ Componente')];
+  const body = !list.length
+    ? h('div', { class: 'empty' }, h('b', {}, 'Sin componentes'), ' · Código probado que la IA integra en vez de escribirlo: añádelo desde el marketplace o crea uno local.')
+    : h('div', { class: 'cards' }, list.map((c) => h('div', { class: 'card' },
+      h('div', { class: 'title' }, c.name, c.missing ? tag('NO ENCONTRADO', 'err') : tag(c.data?.type === 'snippet' ? 'snippet' : 'componente', 'plain'), c.fromTemplate ? tag('TEMPLATE') : null),
+      h('div', { class: 'meta' }, c.description),
+      h('div', { class: 'meta' }, [].concat(c.data?.stack || []).map((x) => [tag(x), ' ']), c.data?.test ? tag('con test', 'ok') : tag('sin test', 'warn')),
+      h('div', { class: 'row' },
+        c.missing ? null : h('button', { class: 'small', onclick: () => componentModal(c.name) }, 'Ver'),
+        h('div', { class: 'spacer' }),
+        c.fromTemplate ? null : h('button', { class: 'small danger', onclick: async () => { await act(() => api('DELETE', wsUrl(`/resources/components/${encodeURIComponent(c.name)}`)), `${c.name} eliminado`); reload(); } }, 'Quitar')),
+    )));
+  return section('components', 'Componentes y snippets', 'Código probado que los asistentes reutilizan en lugar de escribirlo de nuevo.', tools, body);
+}
+
+async function componentModal(name) {
+  const all = await act(() => api('GET', wsUrl('/components')));
+  const c = all.find((x) => x.name === name);
+  if (!c) return;
+  const viewer = h('div');
+  const list = h('div', { class: 'list' });
+  const base = wsUrl(`/components/${encodeURIComponent(name)}`);
+  const showFile = async (file) => {
+    list.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.file === file));
+    const r = await act(() => api('GET', `${base}/file?path=${encodeURIComponent(file)}`));
+    viewer.replaceChildren(h('div', { class: 'toolbar' }, h('span', { class: 'mono' }, file)), h('textarea', { rows: 22, readonly: true }, r.content));
+  };
+  const showPreview = () => {
+    list.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.file === '__preview'));
+    viewer.replaceChildren(h('iframe', { class: 'preview', title: `Vista previa de ${name}`, sandbox: 'allow-scripts', src: `${base}/preview/${c.preview.split('/').map(encodeURIComponent).join('/')}` }));
+  };
+  const runTest = () => {
+    const log = h('div', { class: 'log', style: 'min-height:160px' });
+    viewer.replaceChildren(h('h3', { class: 'label' }, `Test · ${c.test}`), log);
+    streamInto(`${base}/test`, {}, log).catch((e) => log.append(h('div', { class: 'error' }, e.message)));
+  };
+  if (c.preview) list.append(h('button', { type: 'button', 'data-file': '__preview', onclick: showPreview }, h('b', {}, 'Vista previa')));
+  list.append(h('div', { class: 'kindhdr' }, 'Ficheros'));
+  for (const f of c.all) list.append(h('button', { type: 'button', 'data-file': f, onclick: () => showFile(f) }, f, c.files.includes(f) ? [' ', tag('integra', 'plain')] : null));
+  const head = h('div', {},
+    h('p', {}, c.description),
+    h('div', { class: 'toolbar' },
+      h('span', { class: 'mono' }, `neco component use ${name} <carpeta>`),
+      h('div', { class: 'spacer' }),
+      c.design ? h('a', { href: c.design, target: '_blank', rel: 'noopener noreferrer' }, 'Diseño') : null,
+      h('button', { type: 'button', disabled: !c.test, title: c.test ? '' : 'Este componente no declara test', onclick: runTest }, 'Probar')),
+    c.usage ? h('pre', { class: 'mono usage' }, c.usage) : null);
+  modal(`${c.type === 'snippet' ? 'Snippet' : 'Componente'} · ${name}`, h('div', {}, head, h('div', { class: 'split' }, list, viewer)), { wide: true });
+  if (c.preview) showPreview(); else if (c.files[0]) showFile(c.files[0]);
 }
 
 function renderAssistants(d) {
@@ -262,7 +353,7 @@ function renderMemory(d) {
       m.error ? h('div', { class: 'meta' }, tag('ERROR', 'err'), ' ', m.error) : h('div', { class: 'stats' },
         h('span', {}, h('b', {}, m.status.pages), ' páginas'),
         m.status.raw != null && m.system === 'karpathy' ? h('span', {}, h('b', {}, m.status.raw), ' fuentes') : null,
-        m.status.facts != null ? h('span', {}, h('b', {}, m.status.facts), ' hechos') : null,
+        m.status.facts != null ? h('span', {}, h('b', {}, m.status.facts), m.system === 'decisions' ? ' vigentes' : ' hechos') : null,
         m.status.pending?.length ? tag(`${m.status.pending.length} pendientes`, 'warn') : null),
       h('div', { class: 'row' },
         h('button', { class: 'small', onclick: () => memoryBrowser(m.name) }, 'Abrir'),
@@ -327,17 +418,30 @@ async function memoryBrowser(name, selected) {
         h('td', {}, tag(i.level, i.level === 'error' ? 'err' : i.level === 'warn' ? 'warn' : 'plain')), h('td', { class: 'mono' }, i.page), h('td', {}, i.message))))) : h('p', {}, '✔ Sin problemas'),
       h('p', { class: 'muted' }, `La revisión semántica (contradicciones, afirmaciones dudosas) la hace el asistente con /${name}-lint.`));
     } }, 'Lint'),
-    h('button', { type: 'button', class: 'primary', onclick: () => addSourceModal(name, info) }, info.system === 'karpathy' ? '+ Fuente' : '+ Hecho'),
+    h('button', { type: 'button', class: 'primary', onclick: () => addSourceModal(name, info) }, { karpathy: '+ Fuente', decisions: '+ Decisión' }[info.system] || '+ Hecho'),
   );
   const recent = h('div', { class: 'list' }, h('div', { class: 'kindhdr' }, 'Actividad reciente'), (s.lastEntries || []).map((e) => h('div', { style: 'padding:5px 10px;border-bottom:1px solid var(--border)' }, h('span', { class: 'mono muted' }, `${e.date} `), tag(e.op, 'plain'), ' ', e.title)));
-  viewer.replaceChildren(recent, h('p', { class: 'muted' }, info.system === 'karpathy'
-    ? `Flujo: añade fuentes a raw/ y pide al asistente /${name}-ingest. Consulta con /${name}-query, revisa con /${name}-lint y guarda lo aprendido con /${name}-save.`
-    : `Los asistentes leen MEMORY.md al empezar y añaden hechos con /${name}-remember.`));
+  viewer.replaceChildren(recent, h('p', { class: 'muted' }, {
+    karpathy: `Flujo: añade fuentes a raw/ y pide al asistente /${name}-ingest. Consulta con /${name}-query, revisa con /${name}-lint y guarda lo aprendido con /${name}-save.`,
+    decisions: `Los asistentes leen INDEX.md (solo las vigentes) y abren cada decisión cuando les afecta. Registran nuevas con /${name}-decide o tú con neco decide.`,
+  }[info.system] || `Los asistentes leen MEMORY.md al empezar y añaden hechos con /${name}-remember.`));
   modal(`Memoria · ${name} · ${info.systemName}`, h('div', {}, summary, h('div', { class: 'split' }, list, viewer)), { wide: true });
   if (selected) open(selected);
 }
 
 function addSourceModal(name, info) {
+  if (info.system === 'decisions') {
+    return formModal(`Nueva decisión en ${name}`, [
+      { name: 'title', label: 'Título', placeholder: 'Usar pnpm en todos los repos', required: true },
+      { name: 'context', label: 'Contexto (por qué)', type: 'textarea', rows: 3 },
+      { name: 'text', label: 'Decisión (qué)', type: 'textarea', rows: 3 },
+      { name: 'consequences', label: 'Consecuencias (qué implica, qué se descartó)', type: 'textarea', rows: 3 },
+    ], 'Guardar', async (v) => {
+      const r = await api('POST', wsUrl(`/memory/${encodeURIComponent(name)}/source`), v);
+      toast('Decisión guardada');
+      setTimeout(() => memoryBrowser(name, r.path), 50);
+    });
+  }
   const k = info.system === 'karpathy';
   formModal(k ? `Nueva fuente en ${name}/raw` : `Nuevo hecho en ${name}`, [
     { name: 'title', label: k ? 'Título' : 'Tema', placeholder: k ? 'Reunión de arquitectura 12/12' : 'decisiones' },
@@ -381,7 +485,9 @@ function renderKind(d, kind, title, single) {
           h('td', { class: 'desc' }, r.description, isMcp && r.data ? h('div', { class: 'mono' }, r.data.url || [r.data.command, ...(r.data.args || [])].join(' ')) : null),
           h('td', { class: 'mono' }, r.origin),
           isMcp ? h('td', {}, st ? (st === 'pending' ? tag('…', 'plain') : h('span', { title: st.detail || '' }, tag(st.status === 'connected' ? 'CONNECTED' : st.status.toUpperCase(), st.status === 'connected' ? 'ok' : st.status === 'auth' ? 'warn' : 'err'))) : tag('—', 'plain')) : null,
-          h('td', { class: 'actions' }, r.fromTemplate ? h('span', { class: 'muted', title: 'Quita la plantilla para eliminarlo' }, '—') : h('button', { class: 'small danger', onclick: async () => {
+          h('td', { class: 'actions' },
+            (kind === 'agents' || kind === 'prompts') && !r.missing ? [h('button', { class: 'small', disabled: !d.installed, title: d.installed ? '' : 'Instala primero la configuración', onclick: () => invokeModal(kind, r.name, r.description) }, kind === 'agents' ? 'Invocar' : 'Lanzar'), ' '] : null,
+            r.fromTemplate ? h('span', { class: 'muted', title: 'Quita la plantilla para eliminarlo' }, '—') : h('button', { class: 'small danger', onclick: async () => {
             await act(() => api('DELETE', wsUrl(`/resources/${kind}/${encodeURIComponent(r.name)}`)), `${r.name} eliminado`); reload();
           } }, 'Quitar')),
         );
