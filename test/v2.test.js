@@ -184,7 +184,14 @@ test('sesiones de IA enlazadas a un ticket', { skip: !isBuilt() && 'planner sin 
   assert.equal(listSessions(root).length, 0, 'el ensayo no deja rastro');
   assert.match(dry.inv.args.at(-1), new RegExp(`ticket ${issue} «Pantalla de pago»`));
 
-  const { session, inv, env } = await startSession(root, 'root', { issue, assistant: 'claude', agent: 'architect', task: 'empieza por los tests' });
+  // Un «claude» falso en el PATH para recorrer el flujo real.
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'neco-bin-'));
+  fs.writeFileSync(path.join(bin, process.platform === 'win32' ? 'claude.cmd' : 'claude'), process.platform === 'win32' ? '@exit /b 0\r\n' : '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const PATH = process.env.PATH;
+  process.env.PATH = bin + path.delimiter + PATH;
+  let res;
+  try { res = await startSession(root, 'root', { issue, assistant: 'claude', agent: 'architect', task: 'empieza por los tests' }); } finally { process.env.PATH = PATH; }
+  const { session, inv, env } = res;
   assert.equal(env.NECO_ISSUE, issue);
   assert.equal(env.NECO_AGENT, 'Claude Code');
   assert.equal(inv.args[0], '--session-id');

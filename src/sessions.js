@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { DIR } from './manifest.js';
 import { ASSISTANTS, launchSpec } from './assistants.js';
 import { agentArgs, textArgs, prepare } from './launch.js';
+import { assistantAvailable } from './ops.js';
 import { plannerDir, hasPlanner, isBuilt, DIST as PLANNER_DIST } from './planner.js';
 import { resolveResources } from './resources.js';
 import { NecoError, exists, git, listDir, readText, writeText } from './util.js';
@@ -58,6 +59,7 @@ export async function startSession(root, ws, { issue, assistant, agent, task, dr
   const key = String(issue || '').toUpperCase();
   if (!key || !p.exists(key)) throw new NecoError(`No existe el ticket ${issue}. Míralos con \`neco planner ls\`.`);
   const ticket = p.issue(key);
+  if (!dryRun && !assistantAvailable(asst)) throw new NecoError(`${name} no está instalado (\`${launchSpec(asst, cwd).command}\` no está en el PATH).`);
 
   const text = `Trabaja en el ticket ${key} «${ticket.title}» del planner. Léelo entero con la herramienta planner (MCP) o con neco planner show ${key}. `
     + `Al terminar, deja en el ticket un comentario breve con lo hecho y marca su checklist.${task ? ` Indicación: ${task}` : ''}`;
@@ -79,7 +81,7 @@ export async function startSession(root, ws, { issue, assistant, agent, task, dr
   p.addComment(key, [
     `**Sesión de IA iniciada** con ${name}${agent ? ` · agente \`${agent}\`` : ''}.`,
     task ? `Indicación: ${task}` : null,
-    r.resume ? `Reanudar: \`${r.resume}\` (en \`${path.relative(root, cwd) || '.'}\`)` : null,
+    r.resume ? `Reanudar: \`${r.resume}\` (en \`${path.relative(root, cwd).split(path.sep).join('/') || '.'}\`)` : null,
     `Sesión \`${session.id}\``,
   ].filter(Boolean).join('\n\n'));
   await flush();

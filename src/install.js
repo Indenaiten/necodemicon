@@ -156,6 +156,16 @@ function buildAgentsMd(ctx) {
 
   out.push(...componentsSection(ctx.components || []));
 
+  // Tickets: el planner del proyecto, accesible por MCP o por la CLI.
+  if (exists(path.join(ctx.root, '.necodemicon', 'planner', 'necodemicon.yaml'))) {
+    const mcp = resources.mcps.some((r) => r.name === 'planner' && !r.missing);
+    out.push('## Tickets (planner)', '',
+      `El trabajo se organiza en tickets del planner del proyecto. ${mcp ? 'Usa la herramienta MCP \`planner\`' : 'Usa \`neco planner\` (\`ls\`, \`show <ID>\`, \`check <ID>\`, \`comment <ID> "texto"\`, \`move <ID> <estado>\`)'} para leerlos y actualizarlos.`,
+      'Si la sesión tiene la variable de entorno `NECO_ISSUE`, estás trabajando en ese ticket: léelo al empezar,',
+      'marca su checklist a medida que avances y deja al final un comentario breve con lo hecho y lo pendiente.',
+      'Pon la clave del ticket en los mensajes de commit (por ejemplo `feat(TIEN-12): …`). No cierres tickets sin que te lo pidan.', '');
+  }
+
   const agents = resources.agents.filter((r) => !r.missing);
   if (agents.length && m.assistants.includes('codex')) {
     out.push('## Agentes especializados', '', 'Si tu herramienta no soporta subagentes, lee el fichero del rol y adóptalo cuando la tarea encaje:', '');

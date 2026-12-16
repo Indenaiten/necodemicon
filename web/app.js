@@ -213,7 +213,7 @@ function workModal(issue = '') {
   const agents = state.data.resources.agents.filter((a) => !a.missing);
   formModal('Trabajar en un ticket con IA', [
     { name: 'issue', label: 'Ticket', value: issue, placeholder: 'DEMO-12', required: true, hint: 'Pasa a «en curso» y recibe un comentario con la sesión; al salir del asistente se registran el tiempo y los commits.' },
-    { name: 'assistant', label: 'Asistente', type: 'select', value: localStorage.getItem('neco-assistant') || active[0].id, options: active.map((a) => ({ value: a.id, label: a.name + (a.available ? '' : ' (no instalado)') })) },
+    { name: 'assistant', label: 'Asistente', type: 'select', value: active.find((a) => a.id === localStorage.getItem('neco-assistant'))?.id || (active.find((a) => a.available) || active[0]).id, options: active.map((a) => ({ value: a.id, label: a.name + (a.available ? '' : ' (no instalado)') })) },
     { name: 'agent', label: 'Agente', type: 'select', options: [{ value: '', label: 'Ninguno (el asistente principal)' }, ...agents.map((a) => ({ value: a.name, label: a.name }))] },
     { name: 'task', label: 'Indicación (opcional)', type: 'textarea', rows: 3 },
   ], 'Abrir sesión', async (v) => {
@@ -228,12 +228,12 @@ function sessionsModal(sessions) {
   modal('Sesiones de IA', h('div', { class: 'table-wrap' }, h('table', {},
     h('thead', {}, h('tr', {}, ['Inicio', 'Ticket', 'Asistente', 'Duración', 'Commits', 'Reanudar'].map((t) => h('th', {}, t)))),
     h('tbody', {}, sessions.map((s) => h('tr', {},
-      h('td', { class: 'mono' }, s.started.slice(0, 16).replace('T', ' ')),
+      h('td', { class: 'mono' }, new Date(s.started).toLocaleString('sv').slice(0, 16)),
       h('td', {}, h('b', {}, s.issue), h('div', { class: 'desc' }, s.title)),
       h('td', {}, state.data.assistants.find((a) => a.id === s.assistant)?.name || s.assistant, s.agent ? h('div', { class: 'desc mono' }, s.agent) : null),
       h('td', {}, s.ended ? `${s.minutes} min` : tag('abierta', 'warn')),
       h('td', {}, s.ended ? String(s.commits.length) : '—'),
-      h('td', { class: 'mono' }, s.resume || '—'))))))), { wide: true });
+      h('td', { class: 'mono' }, s.resume || '—')))))), { wide: true });
 }
 
 function doctorModal(checks) {

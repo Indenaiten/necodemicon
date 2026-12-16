@@ -45,7 +45,7 @@ textarea { font-family: var(--mono); font-size: 12.5px; width: 100%; resize: ver
 .project .path { color: var(--muted); font-family: var(--mono); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
 
 /* layout */
-.layout { flex: 1; display: flex; min-height: 0; }
+.layout { flex: 1 0 auto; display: flex; }
 .sidenav { width: 180px; flex-shrink: 0; padding: 20px 12px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--border); position: sticky; top: 49px; align-self: flex-start; }
 .sidenav a { text-decoration: none; color: var(--text); padding: 4px 10px; border-radius: 6px; }
 .sidenav a:hover { background: var(--panel-2); }

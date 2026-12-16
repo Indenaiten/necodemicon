@@ -291,7 +291,7 @@ export async function main(argv) {
       if (sub !== 'list') throw new NecoError('Uso: neco session list [--issue ID] | end <id> [--code N]');
       out(listSessions(root, { issue: opts.issue?.toUpperCase() }), (l) => {
         if (!l.length) console.log(c.d('Sin sesiones. Empieza una con `neco work <TICKET>`.'));
-        for (const s of l) console.log(`  ${c.d(s.started.slice(0, 16).replace('T', ' '))} ${c.b(s.issue.padEnd(10))} ${(ASSISTANTS[s.assistant]?.name || s.assistant).padEnd(14)} ${s.ended ? `${s.minutes} min · ${s.commits.length} commits` : c.y('abierta')}  ${c.d(s.title)}${s.resume ? c.c(`  ${s.resume}`) : ''}`);
+        for (const s of l) console.log(`  ${c.d(new Date(s.started).toLocaleString('sv').slice(0, 16))} ${c.b(s.issue.padEnd(10))} ${(ASSISTANTS[s.assistant]?.name || s.assistant).padEnd(14)} ${s.ended ? `${s.minutes} min · ${s.commits.length} commits` : c.y('abierta')}  ${c.d(s.title)}${s.resume ? c.c(`  ${s.resume}`) : ''}`);
       });
       return;
     }

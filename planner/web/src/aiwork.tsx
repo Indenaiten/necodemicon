@@ -34,7 +34,10 @@ export function AiWorkButton({ issue }: { issue: string }) {
 
 function AiWorkDialog({ issue, info, onClose }: { issue: string; info: Info; onClose: () => void }) {
   const { toast } = useToast()
-  const [assistant, setAssistant] = useState(localStorage.getItem('neco-assistant') ?? info.assistants[0]?.id ?? '')
+  const [assistant, setAssistant] = useState(() => {
+    const saved = localStorage.getItem('neco-assistant')
+    return info.assistants.find((x) => x.id === saved)?.id ?? (info.assistants.find((x) => x.available) ?? info.assistants[0])?.id ?? ''
+  })
   const [agent, setAgent] = useState('')
   const [task, setTask] = useState('')
   const [busy, setBusy] = useState(false)
