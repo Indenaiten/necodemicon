@@ -1,0 +1,198 @@
+# Repositorios open source útiles para desarrollar con IA, revisados en
+# https://nexo.indenaiten.com/directorio?tipo=software (dic 2026).
+# Clonar uno en el workspace:  neco repo add <source> [--name N] [--depth 1]
+# Antes de usarlo, revisa su licencia y lo que ejecuta: aquí solo se cataloga.
+repos:
+  # --- Agentes de programación y CLIs ---
+  - { name: claude-code, category: agentes, source: "github:anthropics/claude-code", description: "Agente de programación de Anthropic para la terminal (documentación y recursos)." }
+  - { name: gemini-cli, category: agentes, source: "github:google-gemini/gemini-cli", description: "Agente de código abierto que lleva Gemini a la terminal." }
+  - { name: qwen-code, category: agentes, source: "github:QwenLM/qwen-code", description: "Agente de programación de Qwen para la terminal." }
+  - { name: grok-build, category: agentes, source: "github:xai-org/grok-build", description: "Agente de programación con interfaz de terminal para trabajar en repositorios." }
+  - { name: agents-cli, category: agentes, source: "github:google/agents-cli", description: "CLI y skills de Google para organizar el desarrollo de agentes." }
+  - { name: thinkrail, category: agentes, source: "github:JetBrains/thinkrail", description: "Incubación de JetBrains: editor, conversaciones y contexto persistente." }
+  - { name: freehand, category: agentes, source: "github:microsoft/FreeHand", description: "Entorno experimental de Microsoft que delega en el modelo tareas y contexto." }
+  - { name: deer-flow, category: agentes, source: "github:bytedance/deer-flow", description: "Superagente abierto para investigación, programación y tareas largas." }
+  - { name: copilot-sdk, category: agentes, source: "github:github/copilot-sdk", description: "SDK de GitHub para integrar agentes de Copilot en aplicaciones." }
+
+  # --- Especificación, planificación y flujo ---
+  - { name: openspec, category: flujo, source: "github:Fission-AI/OpenSpec", description: "Especificaciones y seguimiento de cambios para trabajar con agentes de código." }
+  - { name: spec-kit, category: flujo, source: "github:github/spec-kit", description: "Desarrollo guiado por especificaciones (GitHub)." }
+  - { name: aidlc-workflows, category: flujo, source: "github:awslabs/aidlc-workflows", description: "Metodología de AWS para el ciclo de desarrollo con IA." }
+  - { name: gsd-core, category: flujo, source: "github:open-gsd/gsd-core", description: "Instrucciones y planificación para desarrollar software con agentes." }
+  - { name: plannotator, category: flujo, source: "github:backnotprop/plannotator", description: "Anota planes, especificaciones y diffs en local y devuelve comentarios al agente." }
+  - { name: qa-framework, category: flujo, source: "github:keber/qa-framework", description: "Enlaza especificaciones, casos de prueba y automatización asistida por agentes." }
+  - { name: no-mistakes, category: flujo, source: "github:kunchenguid/no-mistakes", description: "Comprobaciones de los cambios antes de enviarlos al remoto." }
+  - { name: sphinx, category: flujo, source: "github:parthh01/sphinx", description: "Hook de aprendizaje con revisor independiente (envía código fuera; no es barrera de seguridad)." }
+
+  # --- Configuración, skills y recursos para asistentes ---
+  - { name: awesome-claude-code, category: recursos, source: "github:hesreallyhim/awesome-claude-code", description: "Colección comunitaria de herramientas y configuraciones para Claude Code." }
+  - { name: awesome-copilot, category: recursos, source: "github:github/awesome-copilot", description: "Instrucciones y recursos comunitarios para GitHub Copilot." }
+  - { name: claude-code-templates, category: recursos, source: "github:davila7/claude-code-templates", description: "Configuraciones, agentes e instrucciones para Claude Code." }
+  - { name: better-claude, category: recursos, source: "github:midudev/better-claude", description: "Complementos de MiduDev: ver archivos, consumo y contexto de la sesión." }
+  - { name: gentle-ai, category: recursos, source: "github:Gentleman-Programming/gentle-ai", description: "Herramientas e instrucciones para trabajar con agentes de programación." }
+  - { name: autoskills, category: recursos, source: "github:midudev/autoskills", description: "Detecta las tecnologías del proyecto y propone skills." }
+  - { name: skillevaluator, category: recursos, source: "github:NVIDIA/SkillEvaluator", description: "Evalúa la calidad de las skills, sus solapamientos y su efecto real." }
+  - { name: diagram-design, category: recursos, source: "github:cathrynlavery/diagram-design", description: "Instrucciones para crear diagramas con agentes." }
+  - { name: spritecast, category: recursos, source: "github:Sunghwan0112/spritecast", description: "Complemento de Claude Code para generar sprites coherentes con guías 3D." }
+  - { name: ai-agents-for-beginners, category: recursos, source: "github:microsoft/ai-agents-for-beginners", description: "Curso de Microsoft para aprender a construir agentes." }
+  - { name: llms-from-scratch, category: recursos, source: "github:rasbt/LLMs-from-scratch", description: "Código educativo para construir y entrenar un LLM paso a paso." }
+  - { name: google-mcp, category: recursos, source: "github:google/mcp", description: "Información y ejemplos de servidores MCP de Google." }
+
+  # --- Memoria, contexto y comprensión de código ---
+  - { name: claude-mem, category: memoria, source: "github:thedotmack/claude-mem", description: "Conserva y recupera contexto entre sesiones de agentes." }
+  - { name: brain.md, category: memoria, source: "github:mindmuxai/brain.md", description: "Memoria de proyecto en Markdown: decisiones, restricciones y contexto." }
+  - { name: cognee, category: memoria, source: "github:topoteretes/cognee", description: "Convierte documentos y sesiones en memoria consultable para agentes." }
+  - { name: codebase-memory-mcp, category: memoria, source: "github:DeusData/codebase-memory-mcp", description: "Servidor MCP con relaciones y contexto del código de un repositorio." }
+  - { name: graphify, category: memoria, source: "github:Graphify-Labs/graphify", description: "Grafo de código y documentación para entender dependencias." }
+  - { name: gitnexus, category: memoria, source: "github:abhigyanpatwari/GitNexus", description: "Explora repositorios y relaciones del código mediante un grafo." }
+  - { name: understand-anything, category: memoria, source: "github:Lum1104/Understand-Anything", description: "Exploración visual de repositorios y su estructura." }
+  - { name: openwiki, category: memoria, source: "github:langchain-ai/openwiki", description: "Genera y mantiene wikis Markdown a partir de código y fuentes." }
+  - { name: buggo, category: memoria, source: "github:moraxh/Buggo", description: "Localiza archivos y símbolos implicados en un informe de error." }
+  - { name: tgrep, category: memoria, source: "github:microsoft/tgrep", description: "Búsqueda en repositorios de código (Microsoft)." }
+  - { name: harness2, category: memoria, source: "github:google-research/harness2", description: "Google Research: optimiza instrucciones, memoria y herramientas del agente." }
+
+  # --- Frameworks de agentes y RAG ---
+  - { name: langchain, category: frameworks, source: "github:langchain-ai/langchain", description: "Framework para aplicaciones y agentes con LLMs, herramientas y datos." }
+  - { name: deepagents, category: frameworks, source: "github:langchain-ai/deepagents", description: "Agentes con planificación y herramientas (LangChain)." }
+  - { name: crewai, category: frameworks, source: "github:crewAIInc/crewAI", description: "Coordinación de agentes en equipos y flujos (Python)." }
+  - { name: haystack, category: frameworks, source: "github:deepset-ai/haystack", description: "RAG y agentes con componentes y flujos explícitos (Python)." }
+  - { name: lightrag, category: frameworks, source: "github:HKUDS/LightRAG", description: "RAG que combina documentos y grafo de conocimiento." }
+  - { name: ragflow, category: frameworks, source: "github:infiniflow/ragflow", description: "Motor de RAG con procesamiento de documentos y citas." }
+  - { name: pageindex, category: frameworks, source: "github:VectifyAI/PageIndex", description: "Recuperación en documentos largos recorriendo su estructura." }
+  - { name: pixelrag, category: frameworks, source: "github:StarTrail-org/PixelRAG", description: "Recuperación que representa documentos mediante capturas visuales." }
+  - { name: onyx, category: frameworks, source: "github:onyx-dot-app/onyx", description: "Búsqueda y contexto sobre la información conectada de un equipo." }
+  - { name: trigger.dev, category: frameworks, source: "github:triggerdotdev/trigger.dev", description: "Tareas de fondo y flujos de IA definidos en código." }
+  - { name: webwright, category: frameworks, source: "github:microsoft/Webwright", description: "Investigación de Microsoft: agentes que resuelven tareas con navegador." }
+
+  # --- Vectores y datos ---
+  - { name: faiss, category: datos, source: "github:facebookresearch/faiss", description: "Indexado de vectores y búsqueda de vecinos próximos." }
+  - { name: pgvector, category: datos, source: "github:pgvector/pgvector", description: "Vectores y búsqueda por similitud en PostgreSQL." }
+  - { name: turbovec, category: datos, source: "github:RyanCodrai/turbovec", description: "Índice vectorial en Rust con interfaz Python." }
+  - { name: duckdb, category: datos, source: "github:duckdb/duckdb", description: "Base de datos analítica embebida con SQL." }
+  - { name: marimo, category: datos, source: "github:marimo-team/marimo", description: "Cuadernos Python reactivos que se convierten en apps." }
+  - { name: docling, category: datos, source: "github:docling-project/docling", description: "Convierte documentos en contenido estructurado para IA." }
+  - { name: anydoc, category: datos, source: "github:firecrawl/anydoc", description: "Extrae y convierte distintos tipos de documentos." }
+  - { name: pdf-inspector, category: datos, source: "github:firecrawl/pdf-inspector", description: "Texto y estructura de PDF con conversión a Markdown." }
+
+  # --- Navegador y scraping ---
+  - { name: browser-use, category: navegador, source: "github:browser-use/browser-use", description: "Agentes de IA que operan un navegador." }
+  - { name: stagehand, category: navegador, source: "github:browserbase/stagehand", description: "SDK que combina código de navegador con acciones guiadas por IA." }
+  - { name: skyvern, category: navegador, source: "github:Skyvern-AI/skyvern", description: "Automatización visual de tareas web con IA." }
+  - { name: steel-browser, category: navegador, source: "github:steel-dev/steel-browser", description: "API para gestionar sesiones de Chrome para automatizaciones." }
+  - { name: lightpanda, category: navegador, source: "github:lightpanda-io/browser", description: "Navegador headless ligero para automatización." }
+  - { name: nanobrowser, category: navegador, source: "github:nanobrowser/nanobrowser", description: "Extensión de navegador con agentes de IA." }
+  - { name: firecrawl, category: navegador, source: "github:firecrawl/firecrawl", description: "Rastrea webs y las convierte en datos listos para IA." }
+  - { name: crawl4ai, category: navegador, source: "github:unclecode/crawl4ai", description: "Rastreador web abierto para flujos de IA." }
+  - { name: crawlee, category: navegador, source: "github:apify/crawlee", description: "Scraping y automatización web en JavaScript/TypeScript." }
+  - { name: scrapy, category: navegador, source: "github:scrapy/scrapy", description: "Framework de scraping en Python." }
+  - { name: autoscraper, category: navegador, source: "github:alirezamika/autoscraper", description: "Aprende patrones de extracción a partir de ejemplos (Python)." }
+
+  # --- Ejecución, sandbox y despliegue ---
+  - { name: opensandbox, category: infra, source: "github:opensandbox-group/OpenSandbox", description: "Entornos de ejecución temporales con límites para agentes." }
+  - { name: computerplease, category: infra, source: "github:southpolesteve/computerplease", description: "Alpine Linux en Cloudflare con ficheros persistidos en SQLite." }
+  - { name: floci, category: infra, source: "github:floci-io/floci", description: "Emulador local de servicios de AWS." }
+  - { name: coolify, category: infra, source: "github:coollabsio/coolify", description: "PaaS autoalojable para apps, bases de datos y servicios." }
+  - { name: openship, category: infra, source: "github:oblien/openship", description: "Despliegue y gestión de apps en un servidor propio." }
+  - { name: cloud-in-a-bottle, category: infra, source: "github:cloud-in-a-bottle/cloud-in-a-bottle", description: "Despliega y comparte apps web en tu servidor." }
+  - { name: infracost, category: infra, source: "github:infracost/infracost", description: "Coste cloud de los cambios de Terraform antes de desplegar." }
+  - { name: opencost, category: infra, source: "github:opencost/opencost", description: "Costes de Kubernetes por app, equipo y servicio." }
+  - { name: tailcat, category: infra, source: "github:tailscale/tailcat", description: "Túneles cifrados entre dos equipos sin plano de control de Tailscale." }
+  - { name: headscale-easy, category: infra, source: "github:insanerask77/headscale-easy", description: "Despliegue y gestión de Headscale." }
+  - { name: vaults3, category: infra, source: "github:Kodiqa-Solutions/VaultS3", description: "Almacenamiento de objetos con interfaz compatible con S3." }
+  - { name: gitea, category: infra, source: "github:go-gitea/gitea", description: "Forja Git autoalojada con revisión de código e incidencias." }
+  - { name: forgejo, category: infra, source: "https://codeberg.org/forgejo/forgejo.git", description: "Forja Git comunitaria." }
+  - { name: gh-secure, category: infra, source: "github:GitHubSecurityLab/gh-secure", description: "Extensión de gh para revisar y activar protecciones de seguridad." }
+
+  # --- Backend, datos y paneles ---
+  - { name: supabase, category: backend, source: "github:supabase/supabase", description: "Plataforma sobre PostgreSQL con auth, almacenamiento y APIs." }
+  - { name: pocketbase, category: backend, source: "github:pocketbase/pocketbase", description: "Backend en un único ejecutable con BD, auth y tiempo real." }
+  - { name: appwrite, category: backend, source: "github:appwrite/appwrite", description: "Backend con auth, datos, almacenamiento y funciones." }
+  - { name: directus, category: backend, source: "github:directus/directus", description: "APIs e interfaz de gestión sobre una base de datos existente." }
+  - { name: nocodb, category: backend, source: "github:nocodb/nocodb", description: "Interfaz de hoja de cálculo sobre bases de datos." }
+  - { name: baserow, category: backend, source: "github:baserow/baserow", description: "Base de datos visual sin código." }
+  - { name: appsmith, category: backend, source: "github:appsmithorg/appsmith", description: "Paneles y herramientas internas con poco código." }
+  - { name: react-admin, category: backend, source: "github:marmelab/react-admin", description: "Interfaces de administración en React conectadas a APIs." }
+  - { name: adminjs, category: backend, source: "github:SoftwareBrothers/adminjs", description: "Panel de administración generado desde los modelos de datos (Node)." }
+  - { name: filament, category: backend, source: "github:filamentphp/filament", description: "Paneles y aplicaciones sobre Laravel." }
+  - { name: open-admin, category: backend, source: "github:open-admin-org/open-admin", description: "Constructor de paneles para Laravel." }
+  - { name: node-red, category: backend, source: "github:node-red/node-red", description: "Programación visual para conectar servicios y automatizar." }
+  - { name: twenty, category: backend, source: "github:twentyhq/twenty", description: "CRM open source con modelo de datos personalizable." }
+  - { name: dub, category: backend, source: "github:dubinc/dub", description: "Enlaces cortos y atribución autoalojables." }
+  - { name: instatic, category: backend, source: "github:CoreBunch/Instatic", description: "CMS con editor visual autoalojable." }
+  - { name: open-seo, category: backend, source: "github:every-app/open-seo", description: "Investigación SEO con despliegue propio." }
+  - { name: univer, category: backend, source: "github:dream-num/univer", description: "SDK para integrar hojas de cálculo, documentos y presentaciones." }
+
+  # --- Herramientas de desarrollo ---
+  - { name: oxc, category: herramientas, source: "github:oxc-project/oxc", description: "Toolchain JS/TS en Rust: Oxlint y Oxfmt." }
+  - { name: react-doctor, category: herramientas, source: "github:millionco/react-doctor", description: "Detecta problemas de calidad y rendimiento en React." }
+  - { name: e2e, category: herramientas, source: "github:tester-army/e2e", description: "Pruebas de extremo a extremo para web y móvil." }
+  - { name: bruno, category: herramientas, source: "github:usebruno/bruno", description: "Cliente de APIs con colecciones junto al código." }
+  - { name: hoppscotch, category: herramientas, source: "github:hoppscotch/hoppscotch", description: "Cliente de APIs REST, GraphQL y WebSocket." }
+  - { name: dbeaver, category: herramientas, source: "github:dbeaver/dbeaver", description: "Cliente universal de bases de datos." }
+  - { name: tabularis, category: herramientas, source: "github:TabularisDB/tabularis", description: "Cliente de bases de datos de escritorio." }
+  - { name: npkill, category: herramientas, source: "github:voidcosmos/npkill", description: "Localiza y elimina carpetas node_modules." }
+  - { name: port-killer, category: herramientas, source: "github:productdevbook/port-killer", description: "Identifica puertos en uso y sus procesos." }
+  - { name: witr, category: herramientas, source: "github:pranshuparmar/witr", description: "Investiga el origen y relaciones de procesos en ejecución." }
+  - { name: pake, category: herramientas, source: "github:tw93/Pake", description: "Convierte una web en app de escritorio con Rust y Tauri." }
+  - { name: pandoc, category: herramientas, source: "github:jgm/pandoc", description: "Conversor universal de documentos." }
+  - { name: quarto-cli, category: herramientas, source: "github:quarto-dev/quarto-cli", description: "Publicación técnica desde Markdown y código." }
+  - { name: drawio, category: herramientas, source: "github:jgraph/drawio", description: "Editor de diagramas (diagrams.net)." }
+  - { name: penpot, category: herramientas, source: "github:penpot/penpot", description: "Diseño y prototipado open source, autoalojable." }
+  - { name: open-pencil, category: herramientas, source: "github:open-pencil/open-pencil", description: "Editor de diseño de interfaces con integración de agentes." }
+  - { name: artemis, category: herramientas, source: "github:google/artemis", description: "Automatiza tareas y pruebas en Android con lenguaje natural." }
+  - { name: openclaw-windows-node, category: herramientas, source: "github:openclaw/openclaw-windows-node", description: "Nodo de OpenClaw para equipos Windows." }
+  - { name: tenacitos, category: herramientas, source: "github:carlosazaustre/tenacitOS", description: "Panel de actividad y consumo de agentes de OpenClaw." }
+
+  # --- Componentes y librerías web ---
+  - { name: three.js, category: ui, source: "github:mrdoob/three.js", description: "3D en el navegador con WebGL y WebGPU." }
+  - { name: pragmatic-drag-and-drop, category: ui, source: "github:atlassian/pragmatic-drag-and-drop", description: "Arrastrar y soltar para cualquier framework (Atlassian)." }
+  - { name: tanstack-charts, category: ui, source: "github:TanStack/charts", description: "Gráficas accesibles en TypeScript." }
+  - { name: icones, category: ui, source: "github:antfu-collective/icones", description: "Explorador de iconos de Iconify." }
+  - { name: morphicons, category: ui, source: "github:guillermolg00/morphicons", description: "Iconos animados para interfaces web." }
+  - { name: reicon, category: ui, source: "github:dqev/reicon", description: "Biblioteca de iconos para apps web." }
+  - { name: boneyard, category: ui, source: "github:0xGF/boneyard", description: "Estados de carga (skeletons) para React." }
+  - { name: hiraki, category: ui, source: "github:ddoemonn/hiraki", description: "Paneles deslizantes (drawers) para React." }
+  - { name: cally, category: ui, source: "github:WickyNilliams/cally", description: "Calendario y selector de fechas como Web Components." }
+  - { name: mapcn, category: ui, source: "github:AnmolSaini16/mapcn", description: "Componentes de mapas para apps web." }
+  - { name: tegaki, category: ui, source: "github:KurtGokhan/tegaki", description: "Animación de escritura y trazos." }
+  - { name: blobatar, category: ui, source: "github:Alain00/blobatar", description: "Avatares reproducibles a partir de parámetros." }
+  - { name: cuelume, category: ui, source: "github:danielwh2/cuelume", description: "Sonidos de interacción sintetizados con Web Audio." }
+  - { name: pdfslick, category: ui, source: "github:pdfslick/pdfslick", description: "Visor de PDF para interfaces web." }
+  - { name: pdf-reader-js, category: ui, source: "github:suhasTeju/pdf-reader-js", description: "Visor de PDF para React con búsqueda y anotaciones." }
+  - { name: pdfx, category: ui, source: "github:akii09/pdfx", description: "Componentes React para generar PDF." }
+  - { name: hyperframes, category: ui, source: "github:heygen-com/hyperframes", description: "Convierte composiciones HTML/CSS/JS en vídeo." }
+  - { name: runonweb.ai, category: ui, source: "github:midudev/runonweb.ai", description: "Módulos de IA en el navegador (transcripción, embeddings…)." }
+
+  # --- Modelos locales ---
+  - { name: llama.cpp, category: modelos, source: "github:ggml-org/llama.cpp", description: "Inferencia ligera de LLMs (GGUF)." }
+  - { name: mlx-lm, category: modelos, source: "github:ml-explore/mlx-lm", description: "LLMs con MLX en Apple Silicon." }
+  - { name: exo, category: modelos, source: "github:exo-explore/exo", description: "Inferencia distribuida entre varios dispositivos." }
+  - { name: odysseus, category: modelos, source: "github:odysseus-dev/odysseus", description: "Espacio de trabajo de IA autoalojable." }
+  - { name: nightrun, category: modelos, source: "github:hardrave/nightrun", description: "Runtime experimental de LLMs que arranca por UEFI." }
+  - { name: deepseek-v3, category: modelos, source: "github:deepseek-ai/DeepSeek-V3", description: "Repositorio del modelo DeepSeek-V3." }
+
+  # --- Voz y audio ---
+  - { name: whisper.cpp, category: voz, source: "github:ggml-org/whisper.cpp", description: "Whisper en C/C++ para transcribir audio." }
+  - { name: buzz, category: voz, source: "github:chidiwilliams/buzz", description: "Transcripción y traducción de audio con Whisper." }
+  - { name: hex, category: voz, source: "github:anomalyco/hex", description: "Dictado por voz con modelos locales que pega en la app activa." }
+  - { name: meetily, category: voz, source: "github:Zackriya-Solutions/meetily", description: "Transcripción y resumen de reuniones en local." }
+  - { name: smart-turn, category: voz, source: "github:pipecat-ai/smart-turn", description: "Detecta el fin de turno en conversaciones de voz." }
+  - { name: chatterbox, category: voz, source: "github:resemble-ai/chatterbox", description: "Síntesis de voz de Resemble AI." }
+  - { name: kittentts, category: voz, source: "github:KittenML/KittenTTS", description: "Síntesis de voz ligera con ONNX." }
+  - { name: vibevoice, category: voz, source: "github:microsoft/VibeVoice", description: "Modelos de voz de Microsoft (síntesis y reconocimiento)." }
+  - { name: openvoice, category: voz, source: "github:myshell-ai/OpenVoice", description: "Síntesis y transferencia de estilo de voz." }
+  - { name: coqui-tts, category: voz, source: "github:coqui-ai/TTS", description: "Síntesis de voz con entrenamiento y ajuste de modelos." }
+  - { name: voice-pro, category: voz, source: "github:abus-aikorea/voice-pro", description: "Transcripción, traducción y doblaje." }
+  - { name: voicestudio, category: voz, source: "github:debpalash/VoiceStudio", description: "Generación y procesamiento de voz de escritorio." }
+  - { name: duplexjev, category: voz, source: "github:adventists-ai/duplexjev", description: "Agentes de voz (código y pesos con licencias distintas)." }
+
+  # --- Imagen y vídeo ---
+  - { name: video-use, category: imagen, source: "github:browser-use/video-use", description: "Edición de vídeo mediante agentes de IA." }
+  - { name: stable-diffusion-webui, category: imagen, source: "github:AUTOMATIC1111/stable-diffusion-webui", description: "Interfaz web para Stable Diffusion." }
+  - { name: invokeai, category: imagen, source: "github:invoke-ai/InvokeAI", description: "Creación y edición de imágenes con modelos generativos." }
+  - { name: krita-ai-diffusion, category: imagen, source: "github:Acly/krita-ai-diffusion", description: "Generación y retoque con IA dentro de Krita." }
+  - { name: iopaint, category: imagen, source: "github:Sanster/IOPaint", description: "Eliminar objetos, reconstruir y ampliar imágenes." }
+  - { name: inpaint-anything, category: imagen, source: "github:geekyutao/inpaint-anything", description: "Segmentación más reconstrucción generativa de objetos." }
+  - { name: intrapaint, category: imagen, source: "github:centuryglass/IntraPaint", description: "Pintura digital con herramientas generativas." }
+  - { name: rmbg-2-studio, category: imagen, source: "github:pinokiofactory/RMBG-2-Studio", description: "Eliminación de fondos con BRIA RMBG 2.0." }
+  - { name: spritefusion-sprite-normals, category: imagen, source: "github:Hugo-Dz/spritefusion-sprite-normals", description: "Mapas de normales para sprites 2D (Rust/WASM)." }

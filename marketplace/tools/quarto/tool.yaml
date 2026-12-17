@@ -1,0 +1,14 @@
+description: "Quarto: publicación técnica (documentos, sitios y libros) desde Markdown y código."
+scope: global
+check: "quarto --version"
+install: 
+    windows: "winget install --id Posit.Quarto -e --accept-source-agreements --accept-package-agreements"
+    posix: "brew install quarto"
+update: 
+    windows: "winget upgrade --id Posit.Quarto -e --accept-source-agreements --accept-package-agreements"
+    posix: "brew upgrade quarto"
+uninstall: 
+    windows: "winget uninstall --id Posit.Quarto -e"
+    posix: "brew uninstall quarto"
+health: "quarto --version"
+info: https://nexo.indenaiten.com/p/quarto-publicacion-tecnica-reproducible

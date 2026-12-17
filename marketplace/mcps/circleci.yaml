@@ -1,0 +1,7 @@
+description: "CircleCI: fallos de build, logs, tests inestables y estado de pipelines."
+transport: stdio
+command: npx
+args: ["-y", "@circleci/mcp-server-circleci@latest"]
+requires: "Node.js. CIRCLECI_TOKEN en el entorno"
+license: "Apache-2.0 (servidor)"
+info: https://nexo.indenaiten.com/p/circleci-mcp-alojado-ejecuciones

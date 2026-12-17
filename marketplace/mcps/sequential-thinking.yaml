@@ -1,0 +1,7 @@
+description: "Razonamiento paso a paso con revisiones y ramas (servidor de referencia)."
+transport: stdio
+command: npx
+args: ["-y", "@modelcontextprotocol/server-sequential-thinking"]
+requires: Node.js
+license: MIT
+info: https://nexo.indenaiten.com/p/sequential-thinking-mcp

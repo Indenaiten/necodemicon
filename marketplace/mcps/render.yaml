@@ -1,0 +1,6 @@
+description: "Render: estado de servicios, despliegues, logs y métricas."
+transport: http
+url: https://mcp.render.com/mcp
+requires: "API key de Render en cabecera Authorization"
+license: "Apache-2.0 (servidor)"
+info: https://nexo.indenaiten.com/p/render-mcp-servicios-registros

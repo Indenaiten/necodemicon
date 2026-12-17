@@ -1,0 +1,6 @@
+description: "Webflow: sitios, colecciones del CMS y diseño."
+transport: http
+url: https://mcp.webflow.com/mcp
+requires: "Cuenta de Webflow (OAuth)"
+license: "Servicio alojado propietario"
+info: https://nexo.indenaiten.com/p/mcp-webflow-diseno-cms

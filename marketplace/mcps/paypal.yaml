@@ -1,0 +1,6 @@
+description: "PayPal: facturas, pedidos y transacciones (mejor en sandbox)."
+transport: http
+url: https://mcp.paypal.com/mcp
+requires: "Cuenta de PayPal"
+license: "Apache-2.0 (Agent Toolkit); servicio PayPal"
+info: https://nexo.indenaiten.com/p/paypal-mcp-facturas-pedidos-sandbox

@@ -1,0 +1,6 @@
+description: "PagerDuty: incidentes, servicios y guardias."
+transport: http
+url: https://mcp.pagerduty.com/mcp
+requires: "Token de PagerDuty"
+license: "Servicio alojado"
+info: https://nexo.indenaiten.com/p/pagerduty-mcp-remoto-incidentes-guardias

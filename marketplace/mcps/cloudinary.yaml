@@ -1,0 +1,6 @@
+description: "Cloudinary: gestión de imágenes y vídeos (subir, buscar, transformar)."
+transport: sse
+url: https://asset-management.mcp.cloudinary.com/sse
+requires: "Cuenta de Cloudinary"
+license: "MIT (servidor); servicio Cloudinary"
+info: https://nexo.indenaiten.com/p/cloudinary-asset-management-mcp

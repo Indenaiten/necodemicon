@@ -1,0 +1,5 @@
+description: "Documentación de Cloudflare para consultar desde el asistente (sin cuenta)."
+transport: http
+url: https://docs.mcp.cloudflare.com/mcp
+license: Apache-2.0
+info: https://nexo.indenaiten.com/p/cloudflare-mcp

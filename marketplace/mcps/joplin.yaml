@@ -1,0 +1,7 @@
+description: "Joplin: buscar, leer y editar notas (API local de Joplin)."
+transport: stdio
+command: uvx
+args: ["--from", "joplin-mcp", "joplin-mcp-server"]
+requires: "uv (Python), Joplin con Web Clipper activo y JOPLIN_TOKEN en el entorno"
+license: MIT
+info: https://nexo.indenaiten.com/p/joplin-mcp-alondmnt-notas-permisos

@@ -1,0 +1,7 @@
+description: "Autoskills: detecta las tecnologías del proyecto y propone skills para los agentes."
+scope: global
+info: https://nexo.indenaiten.com/p/autoskills
+goals:
+  - name: run
+    description: "Analiza el proyecto actual"
+    run: npx -y autoskills

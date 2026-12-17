@@ -1,0 +1,9 @@
+description: "Anytype: objetos, espacios y tipos mediante su API local."
+transport: stdio
+command: npx
+args: ["-y", "@anyproto/anytype-mcp"]
+env:
+  OPENAPI_MCP_HEADERS: "{\"Authorization\":\"Bearer <API_KEY>\",\"Anytype-Version\":\"2025-05-20\"}"
+requires: "Node.js y la app de Anytype con una API key"
+license: MIT
+info: https://nexo.indenaiten.com/p/anytype-mcp-oficial-objetos-api

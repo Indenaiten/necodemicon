@@ -1,0 +1,10 @@
+description: "Qdrant: memoria semántica sobre una colección vectorial."
+transport: stdio
+command: uvx
+args: ["mcp-server-qdrant"]
+env:
+  QDRANT_URL: "http://localhost:6333"
+  COLLECTION_NAME: "neco"
+requires: "uv (Python) y un Qdrant accesible"
+license: Apache-2.0
+info: https://nexo.indenaiten.com/p/qdrant-mcp-server

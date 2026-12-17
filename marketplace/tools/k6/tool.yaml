@@ -1,0 +1,20 @@
+description: "Grafana k6: pruebas de carga y rendimiento escritas en JavaScript."
+scope: global
+check: "k6 version"
+install: 
+    windows: "winget install --id GrafanaLabs.k6 -e --accept-source-agreements --accept-package-agreements"
+    posix: "brew install k6"
+update: 
+    windows: "winget upgrade --id GrafanaLabs.k6 -e --accept-source-agreements --accept-package-agreements"
+    posix: "brew upgrade k6"
+uninstall: 
+    windows: "winget uninstall --id GrafanaLabs.k6 -e"
+    posix: "brew uninstall k6"
+health: "k6 version"
+info: https://nexo.indenaiten.com/p/grafana-k6
+goals:
+  - name: run
+    description: "Ejecuta un script de carga"
+    inputs:
+      - { name: script, description: "Ruta del script", required: true }
+    run: k6 run {{input.script}}

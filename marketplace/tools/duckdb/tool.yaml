@@ -1,0 +1,20 @@
+description: "DuckDB: base de datos analítica embebida para consultar CSV, Parquet y JSON con SQL."
+scope: global
+check: "duckdb --version"
+install: 
+    windows: "winget install --id DuckDB.cli -e --accept-source-agreements --accept-package-agreements"
+    posix: "brew install duckdb"
+update: 
+    windows: "winget upgrade --id DuckDB.cli -e --accept-source-agreements --accept-package-agreements"
+    posix: "brew upgrade duckdb"
+uninstall: 
+    windows: "winget uninstall --id DuckDB.cli -e"
+    posix: "brew uninstall duckdb"
+health: "duckdb --version"
+info: https://nexo.indenaiten.com/p/duckdb
+goals:
+  - name: query
+    description: "Ejecuta una consulta SQL"
+    inputs:
+      - { name: sql, description: "Consulta", required: true }
+    run: duckdb -c {{input.sql}}

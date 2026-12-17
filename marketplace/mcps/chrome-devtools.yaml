@@ -1,0 +1,7 @@
+description: "Chrome DevTools: inspeccionar, depurar y medir rendimiento de páginas en Chrome."
+transport: stdio
+command: npx
+args: ["-y", "chrome-devtools-mcp@latest"]
+requires: "Node.js y Chrome"
+license: Apache-2.0
+info: https://nexo.indenaiten.com/p/chrome-devtools-mcp

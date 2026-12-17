@@ -1,0 +1,7 @@
+description: "Xero: contabilidad, contactos, facturas y pagos."
+transport: stdio
+command: npx
+args: ["-y", "@xeroapi/xero-mcp-server@latest"]
+requires: "Node.js y XERO_CLIENT_ID y XERO_CLIENT_SECRET en el entorno (custom connection)"
+license: MIT
+info: https://nexo.indenaiten.com/p/xero-mcp-contabilidad-permisos

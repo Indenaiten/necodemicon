@@ -1,0 +1,7 @@
+description: "DeepL: traducir y reformular textos y documentos."
+transport: stdio
+command: npx
+args: ["-y", "deepl-mcp-server"]
+requires: "Node.js. DEEPL_API_KEY en el entorno"
+license: MIT
+info: https://nexo.indenaiten.com/p/deepl-mcp-traduccion-documentos

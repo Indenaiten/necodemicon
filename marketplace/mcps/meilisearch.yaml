@@ -1,0 +1,9 @@
+description: "Meilisearch: índices, documentos, búsquedas y ajustes."
+transport: stdio
+command: uvx
+args: ["-n", "meilisearch-mcp"]
+env:
+  MEILI_HTTP_ADDR: "http://localhost:7700"
+requires: "uv (Python) y un Meilisearch accesible"
+license: MIT
+info: https://nexo.indenaiten.com/p/meilisearch-mcp-nativo

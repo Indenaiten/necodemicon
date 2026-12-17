@@ -1,0 +1,6 @@
+description: "incident.io: alertas, incidentes y guardias."
+transport: http
+url: https://mcp.incident.io/mcp
+requires: "Cuenta de incident.io"
+license: "Servicio alojado"
+info: https://nexo.indenaiten.com/p/incident-io-mcp-remoto-alertas-guardias

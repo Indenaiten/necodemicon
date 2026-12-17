@@ -1,0 +1,7 @@
+description: "MCP Inspector: probar y depurar servidores MCP desde una interfaz web."
+scope: global
+info: https://nexo.indenaiten.com/p/mcp-inspector
+goals:
+  - name: open
+    description: "Abre el inspector (npx, sin instalar)"
+    run: npx -y @modelcontextprotocol/inspector

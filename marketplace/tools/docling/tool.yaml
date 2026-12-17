@@ -1,0 +1,14 @@
+description: "Docling: convierte PDF, DOCX y otros documentos en Markdown/JSON estructurado para IA."
+scope: global
+check: "docling --version"
+install: "uv tool install docling"
+update: "uv tool upgrade docling"
+uninstall: "uv tool uninstall docling"
+health: "docling --version"
+info: https://nexo.indenaiten.com/p/docling
+goals:
+  - name: convert
+    description: "Convierte un documento a Markdown"
+    inputs:
+      - { name: file, description: "Fichero o URL", required: true }
+    run: docling {{input.file}}

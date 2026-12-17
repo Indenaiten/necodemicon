@@ -1,0 +1,6 @@
+description: "Square: API de comercio (pagos, catálogo, clientes)."
+transport: http
+url: https://mcp.squareup.com/mcp
+requires: "Cuenta de Square (OAuth)"
+license: "Apache-2.0 (servidor local)"
+info: https://nexo.indenaiten.com/p/square-mcp-api-comercio-sandbox

@@ -1,0 +1,6 @@
+description: "Sanity: esquemas, documentos y consultas GROQ del CMS."
+transport: http
+url: https://mcp.sanity.io
+requires: "Cuenta de Sanity (OAuth)"
+license: "Servicio alojado"
+info: https://nexo.indenaiten.com/p/mcp-sanity-cms-esquemas-contenido

@@ -1,0 +1,8 @@
+description: "Claude Code: agente de programación de Anthropic para la terminal."
+scope: global
+check: "claude --version"
+install: "npm install -g @anthropic-ai/claude-code"
+update: "npm install -g @anthropic-ai/claude-code@latest"
+uninstall: "npm uninstall -g @anthropic-ai/claude-code"
+health: "claude --version"
+info: https://nexo.indenaiten.com/p/claude-code

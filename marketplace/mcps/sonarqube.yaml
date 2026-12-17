@@ -1,0 +1,7 @@
+description: "SonarQube Server/Cloud: incidencias, métricas, quality gates y análisis de fragmentos."
+transport: stdio
+command: docker
+args: ["run", "-i", "--rm", "--init", "-e", "SONARQUBE_TOKEN", "-e", "SONARQUBE_ORG", "-e", "SONARQUBE_URL", "-e", "SONARQUBE_READ_ONLY=true", "sonarsource/sonarqube-mcp"]
+requires: "Docker y SONARQUBE_TOKEN en el entorno (+ SONARQUBE_ORG para Cloud o SONARQUBE_URL para Server)"
+license: "SONAR Source-Available (no libre)"
+info: https://nexo.indenaiten.com/p/sonarqube-mcp-calidad-codigo-permisos

@@ -1,0 +1,6 @@
+description: "LaunchDarkly: revisar feature flags y entornos."
+transport: http
+url: https://mcp.launchdarkly.com/mcp
+requires: "Cuenta de LaunchDarkly"
+license: "Servicio alojado propietario"
+info: https://nexo.indenaiten.com/p/launchdarkly-mcp-flags-entornos

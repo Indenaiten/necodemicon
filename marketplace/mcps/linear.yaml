@@ -1,0 +1,6 @@
+description: "Linear: consultar y gestionar incidencias, proyectos y ciclos."
+transport: http
+url: https://mcp.linear.app/mcp
+requires: "Cuenta de Linear (OAuth)"
+license: "Servicio alojado propietario"
+info: https://nexo.indenaiten.com/p/mcp-linear-proyectos-incidencias

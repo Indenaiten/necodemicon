@@ -1,0 +1,7 @@
+description: "Leer y operar repositorios Git locales: log, diff, ramas, commits (servidor de referencia)."
+transport: stdio
+command: uvx
+args: ["mcp-server-git"]
+requires: "uv (Python)"
+license: MIT
+info: https://nexo.indenaiten.com/p/git-mcp

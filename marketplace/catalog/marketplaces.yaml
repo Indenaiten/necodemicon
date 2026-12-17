@@ -1,0 +1,25 @@
+# Marketplaces externos compatibles con necodemicon (repos con skills/<nombre>/SKILL.md).
+# Añadir uno:  neco marketplace add <source>   (--global para todos los proyectos)
+# Revisados en https://nexo.indenaiten.com/directorio?tipo=skill (dic 2026).
+# Lee las skills antes de activarlas: son instrucciones que el asistente seguirá.
+marketplaces:
+  # --- Desarrollo general ---
+  - { name: anthropic-skills, source: "github:anthropics/skills", license: "Apache-2.0 por skill (docx/pdf/pptx/xlsx: source-available)", description: "Skills oficiales de Anthropic: frontend-design, documentos Office/PDF, MCP builder, pruebas web…" }
+  - { name: superpowers, source: "github:obra/superpowers", license: MIT, description: "Flujo de trabajo disciplinado: brainstorming, planes, TDD, depuración sistemática y revisión." }
+  - { name: matt-pocock-skills, source: "github:mattpocock/skills", license: MIT, description: "Colección de skills de Matt Pocock para programar con agentes." }
+  - { name: addy-agent-skills, source: "github:addyosmani/agent-skills", license: MIT, description: "Skills de ingeniería de Addy Osmani, con agentes, comandos y hooks." }
+  - { name: web-quality-skills, source: "github:addyosmani/web-quality-skills", license: MIT, description: "Auditorías web: accesibilidad, Core Web Vitals, rendimiento, SEO y buenas prácticas." }
+  - { name: sentry-skills, source: "github:getsentry/skills", license: Apache-2.0, description: "Skills del equipo de Sentry: code review, find-bugs, commits, PRs, revisión de seguridad." }
+  - { name: vercel-agent-skills, source: "github:vercel-labs/agent-skills", license: "Consultar en el repo", description: "Skills de Vercel (incluye web-design-guidelines) para React, Next.js y la web." }
+  - { name: google-skills, source: "github:google/skills", license: Apache-2.0, description: "Skills de Google para sus productos y APIs." }
+  - { name: huggingface-skills, source: "github:huggingface/skills", license: Apache-2.0, description: "Skills de Hugging Face: modelos, datasets, entrenamiento y Hub." }
+  # --- Frameworks y plataformas ---
+  - { name: vue-skills, source: "github:vuejs-ai/skills", license: MIT, description: "Pautas comunitarias para Vue 3." }
+  - { name: nuxt-skills, source: "github:onmax/nuxt-skills", license: "MIT (según SKILL.md)", description: "Skills para Nuxt y su ecosistema (incluye Nuxt Content)." }
+  - { name: antfu-skills, source: "github:antfu/skills", license: MIT, description: "Skills de Anthony Fu sobre tooling y ecosistema TypeScript." }
+  - { name: supabase-skills, source: "github:supabase/agent-skills", license: MIT, description: "Skills oficiales de Supabase y buenas prácticas de Postgres." }
+  - { name: resend-skills, source: "github:resend/resend-skills", license: MIT, description: "Correo transaccional con Resend y React Email." }
+  - { name: gsap-skills, source: "github:greensock/gsap-skills", license: MIT, description: "Animación web con GSAP." }
+  - { name: wordpress-skills, source: "github:WordPress/agent-skills", license: GPL-2.0-or-later, description: "Skills oficiales para desarrollo WordPress (bloques, temas, plugins)." }
+  # --- Ciencia y datos ---
+  - { name: kdense-scientific-skills, source: "github:K-Dense-AI/scientific-agent-skills", license: "MIT (colección); cada skill indica la suya", description: "Más de cien skills científicas: scikit-learn, Polars, Dask, PyMC, RDKit, Scanpy, Astropy…" }

@@ -1,0 +1,7 @@
+description: "Argo CD: aplicaciones, sincronización y estado de despliegues."
+transport: stdio
+command: npx
+args: ["-y", "argocd-mcp@latest", "stdio"]
+requires: "Node.js. ARGOCD_BASE_URL y ARGOCD_API_TOKEN en el entorno"
+license: Apache-2.0
+info: https://nexo.indenaiten.com/p/argocd-mcp-argoproj-labs-consulta-despliegues

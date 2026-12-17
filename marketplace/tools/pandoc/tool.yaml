@@ -1,0 +1,14 @@
+description: "Pandoc: conversor universal entre formatos de documentos (Markdown, DOCX, HTML, PDF…)."
+scope: global
+check: "pandoc --version"
+install: 
+    windows: "winget install --id JohnMacFarlane.Pandoc -e --accept-source-agreements --accept-package-agreements"
+    posix: "(command -v brew >/dev/null && brew install pandoc) || sudo apt-get install -y pandoc"
+update: 
+    windows: "winget upgrade --id JohnMacFarlane.Pandoc -e --accept-source-agreements --accept-package-agreements"
+    posix: "(command -v brew >/dev/null && brew upgrade pandoc) || sudo apt-get install --only-upgrade -y pandoc"
+uninstall: 
+    windows: "winget uninstall --id JohnMacFarlane.Pandoc -e"
+    posix: "(command -v brew >/dev/null && brew uninstall pandoc) || sudo apt-get remove -y pandoc"
+health: "pandoc --version"
+info: https://nexo.indenaiten.com/p/pandoc-conversion-documentos-formatos

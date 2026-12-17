@@ -1,0 +1,17 @@
+description: "OpenSpec: especificaciones y propuestas de cambio para trabajar con agentes de código."
+scope: global
+check: "openspec --version"
+install: "npm install -g @fission-ai/openspec"
+update: "npm install -g @fission-ai/openspec@latest"
+uninstall: "npm uninstall -g @fission-ai/openspec"
+health: "openspec --version"
+info: https://nexo.indenaiten.com/p/openspec
+goals:
+  - name: init
+    description: "Inicializa OpenSpec en el repo indicado"
+    inputs:
+      - { name: path, description: "Carpeta relativa al runtime", default: "." }
+    run: openspec init {{input.path}}
+  - name: list
+    description: "Lista los cambios en curso"
+    run: openspec list

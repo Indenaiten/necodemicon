@@ -1,0 +1,6 @@
+description: "Hugging Face Hub: buscar modelos, datasets, Spaces y artículos."
+transport: http
+url: https://huggingface.co/mcp
+requires: "Token opcional para funciones con cuenta"
+license: "Servicio Hugging Face"
+info: https://nexo.indenaiten.com/p/hugging-face-mcp

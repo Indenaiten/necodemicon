@@ -1,0 +1,6 @@
+description: "Intercom: conversaciones, contactos y artículos de ayuda."
+transport: http
+url: https://mcp.intercom.com/mcp
+requires: "Cuenta de Intercom (región US)"
+license: "Servicio alojado propietario"
+info: https://nexo.indenaiten.com/p/intercom-mcp-conversaciones-articulos-regiones

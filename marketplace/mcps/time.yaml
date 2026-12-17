@@ -1,0 +1,7 @@
+description: "Hora actual y conversión entre zonas horarias (servidor de referencia)."
+transport: stdio
+command: uvx
+args: ["mcp-server-time"]
+requires: "uv (Python)"
+license: MIT
+info: https://nexo.indenaiten.com/p/time-mcp-server

@@ -1,0 +1,20 @@
+description: "Infracost: estima el coste cloud de cambios de Terraform antes de desplegar."
+scope: global
+check: "infracost --version"
+install: 
+    windows: "winget install --id Infracost.Infracost -e --accept-source-agreements --accept-package-agreements"
+    posix: "brew install infracost"
+update: 
+    windows: "winget upgrade --id Infracost.Infracost -e --accept-source-agreements --accept-package-agreements"
+    posix: "brew upgrade infracost"
+uninstall: 
+    windows: "winget uninstall --id Infracost.Infracost -e"
+    posix: "brew uninstall infracost"
+health: "infracost --version"
+info: https://nexo.indenaiten.com/p/infracost
+goals:
+  - name: breakdown
+    description: "Desglose de costes de una carpeta Terraform"
+    inputs:
+      - { name: path, description: "Carpeta", required: true }
+    run: infracost breakdown --path {{input.path}}

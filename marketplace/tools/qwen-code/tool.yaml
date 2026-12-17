@@ -1,0 +1,8 @@
+description: "Qwen Code: agente de programación de Qwen para la terminal."
+scope: global
+check: "qwen --version"
+install: "npm install -g @qwen-code/qwen-code"
+update: "npm install -g @qwen-code/qwen-code@latest"
+uninstall: "npm uninstall -g @qwen-code/qwen-code"
+health: "qwen --version"
+info: https://nexo.indenaiten.com/p/qwen-code

@@ -1,0 +1,6 @@
+description: "GitHub: repos, issues, pull requests, Actions y seguridad (servidor remoto oficial)."
+transport: http
+url: https://api.githubcopilot.com/mcp/
+requires: "OAuth de GitHub o token en cabecera Authorization"
+license: "MIT (servidor)"
+info: https://nexo.indenaiten.com/p/mcp-github

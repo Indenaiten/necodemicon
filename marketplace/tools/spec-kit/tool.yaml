@@ -1,0 +1,12 @@
+description: "Spec Kit (specify): desarrollo guiado por especificaciones de GitHub."
+scope: global
+check: "specify --help"
+install: "uv tool install specify-cli --from git+https://github.com/github/spec-kit.git"
+update: "uv tool upgrade specify-cli"
+uninstall: "uv tool uninstall specify-cli"
+health: "specify --help"
+info: https://nexo.indenaiten.com/p/spec-kit
+goals:
+  - name: check
+    description: "Comprueba las herramientas necesarias"
+    run: specify check

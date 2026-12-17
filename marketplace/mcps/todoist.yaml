@@ -1,0 +1,6 @@
+description: "Todoist: tareas, proyectos y etiquetas (oficial)."
+transport: http
+url: https://ai.todoist.net/mcp
+requires: "Cuenta de Todoist (OAuth)"
+license: "MIT (servidor)"
+info: https://nexo.indenaiten.com/p/todoist-mcp-oficial-tareas-oauth

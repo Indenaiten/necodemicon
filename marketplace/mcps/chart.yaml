@@ -1,0 +1,7 @@
+description: "AntV: genera gráficos (barras, líneas, mapas, diagramas…) a partir de datos."
+transport: stdio
+command: npx
+args: ["-y", "@antv/mcp-server-chart"]
+requires: Node.js
+license: "MIT (servidor); render en servicio de AntV"
+info: https://nexo.indenaiten.com/p/antv-mcp-server-chart-graficos-datos

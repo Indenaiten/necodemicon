@@ -1,0 +1,6 @@
+description: "Vercel: proyectos, despliegues y registros de build."
+transport: http
+url: https://mcp.vercel.com
+requires: "Cuenta de Vercel (OAuth)"
+license: "Servicio alojado propietario"
+info: https://nexo.indenaiten.com/p/vercel-mcp-inspeccionar-despliegues

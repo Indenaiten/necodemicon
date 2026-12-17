@@ -1,0 +1,9 @@
+description: "React Doctor: detecta problemas de calidad y rendimiento en proyectos React."
+scope: global
+info: https://nexo.indenaiten.com/p/react-doctor
+goals:
+  - name: check
+    description: "Analiza un proyecto React"
+    inputs:
+      - { name: path, description: "Carpeta del proyecto", default: "." }
+    run: npx -y react-doctor@latest {{input.path}}

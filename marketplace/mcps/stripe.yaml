@@ -1,0 +1,6 @@
+description: "Stripe: clientes, pagos, productos y documentación de la API."
+transport: http
+url: https://mcp.stripe.com
+requires: "Cuenta de Stripe (OAuth); usa claves restringidas o modo test"
+license: "Servicio alojado propietario"
+info: https://nexo.indenaiten.com/p/stripe-mcp-api-permisos-entornos
