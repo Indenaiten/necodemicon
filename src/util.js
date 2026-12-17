@@ -21,7 +21,8 @@ export function writeText(p, content) {
 export function readYaml(p, fallback = null) {
   const txt = readText(p);
   if (txt == null) return fallback;
-  return YAML.parse(txt) ?? fallback;
+  try { return YAML.parse(txt) ?? fallback; }
+  catch (e) { e.file = p; throw e; } // el mensaje de error dirá qué archivo falla
 }
 
 export function writeYaml(p, data) {

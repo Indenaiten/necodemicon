@@ -304,7 +304,7 @@ export function startServer({ root, workspace = 'root', port = 0, host = '127.0.
         } catch (e) {
           if (res.headersSent) { res.end(); return; }
           const known = e instanceof NecoError || e?.name === 'YAMLParseError';
-          json(res, known ? 400 : 500, { error: e?.name === 'YAMLParseError' ? `YAML inválido en el manifiesto (¿conflicto de sync sin resolver?): ${e.message.split('\n')[0]}` : e.message, code: e?.name === 'YAMLParseError' ? 'yaml' : undefined });
+          json(res, known ? 400 : 500, { error: e?.name === 'YAMLParseError' ? `YAML inválido en ${e.file || 'el manifiesto'} (¿conflicto de sync sin resolver o un error de sintaxis?): ${e.message.split('\n')[0]}` : e.message, code: e?.name === 'YAMLParseError' ? 'yaml' : undefined });
           if (!known && !quiet) console.error(e);
         }
         return;
