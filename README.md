@@ -20,6 +20,7 @@ npm link
 | Comando | Qué hace |
 |---|---|
 | `neco init` | Crea `.necodemicon/` (manifiesto y planner) |
+| `neco summon <qué> …` | Invoca cualquier cosa: `planner .`, `app --web-viaje .`, `service postgres`, `component toast`, `claude`, `code`… |
 | `neco` o `neco dashboard` | Dashboard web |
 | `neco planner` | Abre el planner; `neco planner help` para sus comandos |
 | `neco planner import <carpeta>` | Trae un tablero de Necodemicon 1.x sin tocar el original |
@@ -33,6 +34,13 @@ npm link
 | `neco decide "Usar Vite"` | Registra una decisión |
 | `neco doctor` | Comprueba el equipo y el proyecto |
 | `neco docs init`, `neco docs start` | Documentación con Docusaurus |
+| `neco service up postgres` | Servicios de desarrollo con Docker (sin contraseñas en el compose) |
+| `neco secrets set TOKEN`, `neco secrets protect` | Secretos cifrados fuera del repo; pre-commit que impide versionarlos |
+| `neco code` | VS Code en el navegador (no hace falta tenerlo instalado) |
+
+El dashboard tiene además vistas de **Código** (VS Code web), **Git** (commits, amend, reword, squash, ramas, rebase, conflictos, stash, push/pull, fork), **IA** (instalar y configurar harnesses, chat web de OpenCode), **Servicios** y **Secretos**, una terminal integrada y editor de hooks.
+
+**Pendiente**: automatizaciones del proyecto (disparadores → acciones), probablemente con Node-RED embebido o un formato YAML propio. Ver [USO.md](USO.md#automatizaciones-pendiente).
 
 Guía del resto de comandos: [USO.md](USO.md) y la documentación en `website/` (`npm run docs`).
 

@@ -1,0 +1,9 @@
+description: MongoDB 8
+image: mongo:8
+ports: ["27017:27017"]
+env:
+  MONGO_INITDB_ROOT_USERNAME: app
+  MONGO_INITDB_ROOT_PASSWORD: "{{secret:MONGO_PASSWORD|app}}"
+volumes: ["data:/data/db"]
+secrets: [MONGO_PASSWORD]
+connection: "mongodb://app:{{secret:MONGO_PASSWORD|app}}@localhost:27017"

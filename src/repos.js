@@ -101,3 +101,22 @@ export function fetchRepos(root, ws) {
     return { name: r.name, ok: exists(dir) ? git(dir, ['fetch', '--quiet']).ok : false };
   });
 }
+
+/** Carpeta de un repositorio del workspace (exista o no). */
+export function repoDir(root, ws, name) {
+  const m = loadManifest(root, ws);
+  if (!(m.repos || []).some((x) => x.name === name)) throw new NecoError(`No existe el repositorio ${name}`);
+  return path.join(runtimeDir(root, m), 'repos', name);
+}
+
+/** Todas las carpetas de repos descargados, de todos los workspaces. */
+export function allRepoDirs(root, workspaces) {
+  const out = new Set();
+  for (const ws of workspaces) {
+    try {
+      const m = loadManifest(root, ws);
+      for (const r of m.repos || []) { const d = path.join(runtimeDir(root, m), 'repos', r.name); if (exists(path.join(d, '.git'))) out.add(d); }
+    } catch { /* workspace roto */ }
+  }
+  return [...out];
+}

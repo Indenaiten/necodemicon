@@ -5,6 +5,7 @@ import { describe as describeComponent, agentsSection as componentsSection } fro
 import { loadManifest, runtimeDir, ensureGitignore } from './manifest.js';
 import { resolveResources } from './resources.js';
 import { ASSISTANTS } from './assistants.js';
+import { agentsSection as servicesSection } from './services.js';
 import { getSystem, store as memStore } from './memory/index.js';
 import { syncRepos } from './repos.js';
 
@@ -159,6 +160,10 @@ function buildAgentsMd(ctx) {
   }
 
   out.push(...componentsSection(ctx.components || []));
+
+  const svc = servicesSection(ctx.root);
+  if (svc) out.push(svc);
+  out.push('## Secretos', '', 'Las claves, tokens y contraseñas los guarda Necodemicon fuera del repositorio (`neco secrets`). No los pidas, no los imprimas y no los escribas en ficheros: en configuración usa `{{secret:NOMBRE}}` o variables de entorno, y ejecuta lo que los necesite con `neco secrets exec -- <comando>`. Nunca crees ni edites ficheros `.env` con valores reales.', '');
 
   // Tickets: el planner del proyecto, accesible por MCP o por la CLI.
   if (exists(path.join(ctx.root, '.necodemicon', 'planner', 'necodemicon.yaml'))) {

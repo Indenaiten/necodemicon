@@ -1,0 +1,8 @@
+description: Meilisearch — buscador full-text
+image: getmeili/meilisearch:v1.15
+ports: ["7700:7700"]
+env:
+  MEILI_MASTER_KEY: "{{secret:MEILI_MASTER_KEY|dev-master-key-change-me}}"
+volumes: ["data:/meili_data"]
+secrets: [MEILI_MASTER_KEY]
+connection: "http://localhost:7700"

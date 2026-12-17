@@ -2,6 +2,7 @@ description: "Kagi: búsqueda web y resumen de páginas."
 transport: stdio
 command: uvx
 args: ["kagimcp"]
-requires: "uv (Python). KAGI_API_KEY en el entorno"
+requires: "uv (Python). KAGI_API_KEY (guárdalos con neco secrets set)"
+secrets: [KAGI_API_KEY]
 license: MIT
 info: https://nexo.indenaiten.com/p/kagi-mcp-busqueda-extraccion

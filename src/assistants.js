@@ -3,6 +3,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { withFrontmatter, tomlString, tomlMultiline } from './util.js';
+import { placeholders } from './secrets.js';
+
+const SECRET_DENY = ['Read(**/.env)', 'Read(**/.env.*)', 'Read(~/.necodemicon/secrets/**)', 'Bash(cat ~/.necodemicon/secrets*)'];
 
 const HOOK_EVENTS = {
   claude: { 'session-start': 'SessionStart', 'pre-tool': 'PreToolUse', 'post-tool': 'PostToolUse', 'prompt-submit': 'UserPromptSubmit', stop: 'Stop' },
@@ -77,7 +80,26 @@ function hookList(ctx) { return ctx.resources.hooks.filter((h) => !h.missing).ma
 function mcpList(ctx) {
   // En Windows «neco» es un .cmd: los asistentes necesitan lanzarlo a través de cmd.
   const win = (d) => (process.platform === 'win32' && d.command === 'neco' ? { ...d, command: 'cmd', args: ['/c', 'neco', ...(d.args || [])] } : d);
-  return ctx.resources.mcps.filter((r) => !r.missing).map((r) => win({ name: r.name, ...r.data }));
+  return ctx.resources.mcps.filter((r) => !r.missing).map((r) => win(withSecrets({ name: r.name, ...r.data })));
+}
+
+/**
+ * MCP que usan secretos ({{secret:X}} en args/env/headers o `secrets: [X]`): se lanzan con
+ * `neco secrets exec`, que los inyecta solo en ese proceso. El fichero generado (que la IA puede
+ * leer) lleva el nombre, nunca el valor. Los remotos con cabeceras secretas pasan por mcp-remote.
+ */
+export function withSecrets(d) {
+  const names = [...new Set([...(d.secrets || []), ...placeholders([d.args, d.env, d.headers])])];
+  if (!names.length) return d;
+  const { secrets: _s, ...rest } = d;
+  const only = ['--only', names.join(',')];
+  if (d.url) {
+    if (!d.headers) return rest;
+    const hdr = Object.entries(d.headers).flatMap(([k, v]) => ['--header', `${k}:${v}`]);
+    const { url, headers, transport, ...base } = rest;
+    return { ...base, command: 'neco', args: ['secrets', 'exec', ...only, '--', 'npx', '-y', 'mcp-remote', url, ...hdr] };
+  }
+  return { ...rest, command: 'neco', args: ['secrets', 'exec', ...only, '--', rest.command, ...(rest.args || [])] };
 }
 
 function jsonHooks(ctx, assistant) {
@@ -126,7 +148,8 @@ function genClaude(ctx) {
   if (Object.keys(hooks).length) settings.hooks = hooks;
   if (mcps.length) settings.enableAllProjectMcpServers = true;
   const extra = ctx.memories.filter((mm) => mm.external).map((mm) => mm.absDir);
-  if (extra.length) settings.permissions = { additionalDirectories: extra };
+  // Que la IA no lea secretos: ni ficheros .env ni el almacén de Necodemicon.
+  settings.permissions = { ...(extra.length ? { additionalDirectories: extra } : {}), deny: SECRET_DENY };
   if (Object.keys(settings).length) ctx.write('.claude/settings.json', JSON.stringify(settings, null, 2) + '\n');
 }
 

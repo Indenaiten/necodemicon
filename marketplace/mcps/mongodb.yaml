@@ -2,6 +2,7 @@ description: "MongoDB y Atlas: explorar colecciones y consultar datos (solo lect
 transport: stdio
 command: npx
 args: ["-y", "mongodb-mcp-server@latest", "--readOnly"]
-requires: "Node.js. MDB_MCP_CONNECTION_STRING en el entorno"
+requires: "Node.js. MDB_MCP_CONNECTION_STRING (guárdalos con neco secrets set)"
+secrets: [MDB_MCP_CONNECTION_STRING]
 license: Apache-2.0
 info: https://nexo.indenaiten.com/p/mongodb-mcp-server

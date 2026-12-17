@@ -7,5 +7,6 @@ env:
   LOG_LEVEL: "error"
   DISABLE_CONSOLE_OUTPUT: "true"
 requires: "Node.js. N8N_API_URL y N8N_API_KEY opcionales para gestionar workflows"
+secrets: [N8N_API_KEY]
 license: MIT
 info: https://nexo.indenaiten.com/p/n8n-mcp

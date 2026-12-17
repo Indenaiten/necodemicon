@@ -1,0 +1,4 @@
+description: Mailpit — servidor SMTP de pruebas con bandeja web en http://localhost:8025
+image: axllent/mailpit:latest
+ports: ["1025:1025", "8025:8025"]
+connection: "smtp://localhost:1025"

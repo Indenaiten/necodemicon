@@ -168,3 +168,30 @@ body.term-open main { padding-bottom: calc(var(--term-h, 340px) + 80px); }
 /* componentes */
 iframe.preview { width: 100%; height: 420px; border: 1px solid var(--border); border-radius: var(--radius); background: #fff; }
 pre.usage { background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; white-space: pre-wrap; margin: 8px 0; }
+
+/* vistas de trabajo */
+.sidenav a.active { background: var(--accent-2); color: var(--text); }
+.view-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+.view-head h2 { margin: 0; }
+.view-head p { margin: 2px 0 0; max-width: 760px; }
+.view-head .tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.view-iframe { width: 100%; height: calc(100vh - 210px); min-height: 420px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+body.term-open .view-iframe { height: calc(100vh - 230px - var(--term-h, 340px)); }
+.logbox { font-family: var(--mono); font-size: 12px; max-height: 240px; overflow: auto; white-space: pre-wrap; color: var(--muted); }
+.opbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; margin-bottom: 10px; border: 1px solid var(--warn); background: var(--warn-bg); border-radius: 6px; }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
+.tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 6px 12px; }
+.tabs button.active { border-bottom-color: var(--accent); font-weight: 600; }
+.git-split { display: grid; grid-template-columns: minmax(300px, 42%) 1fr; gap: 14px; }
+.git-left { border: 1px solid var(--border); border-radius: 6px; overflow: auto; max-height: calc(100vh - 250px); }
+.git-right { min-width: 0; overflow: auto; max-height: calc(100vh - 250px); }
+.git-left .kindhdr { padding: 6px 10px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); background: var(--panel-2); font-weight: 600; }
+.git-file, .git-commit { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-bottom: 1px solid var(--border); }
+.git-file.active, .git-commit.active { background: var(--accent-2); }
+.git-file .link, .git-commit .link { text-align: left; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.git-commit .link { white-space: normal; }
+.commitbox { padding: 10px; display: flex; flex-direction: column; gap: 6px; position: sticky; bottom: 0; background: var(--panel); border-top: 1px solid var(--border); }
+.commitbox .row { display: flex; gap: 6px; align-items: center; }
+.commitbox textarea { width: 100%; }
+details.help { margin-top: 18px; }
+details.help li { margin: 4px 0; }

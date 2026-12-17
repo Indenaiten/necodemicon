@@ -116,7 +116,8 @@ Crea `src/memory/<id>.js` con la interfaz `{ id, name, description, init, pages,
 - **Asistentes**: activar/desactivar y lanzar en una terminal nueva dentro del runtime.
 - **Repositorios**: tabla con tags (WORKTREE/CLONE, FULL/DEPTH), rama, commit, estado, ↑↓; fetch; vista `/changes` con diff.
 - **Memoria**: tarjetas por memoria, explorador de páginas/fuentes con edición, alta de fuentes, lint y búsqueda.
-- **Recursos**: plantillas activas y tablas de agentes, skills, reglas, hooks, prompts y MCPs (etiqueta TEMPLATE, verificación CONNECTED/ERROR, crear recurso local).
+- **Recursos**: plantillas activas y tablas de agentes, skills, reglas, hooks, prompts y MCPs (etiqueta TEMPLATE, verificación CONNECTED/ERROR, crear recurso local, editor de hooks).
+- **Trabajo**: vistas Código (VS Code web), Git, IA (harnesses y chat de OpenCode), Servicios y Secretos (ver sus secciones).
 - Pie: Diagnóstico, Marketplace (búsqueda + vista previa + añadir, gestionar marketplaces), Ver config (editor YAML y vista resuelta), Ficheros generados, **Instalar configuración** con log en vivo.
 
 Seguridad: escucha solo en `127.0.0.1`, rechaza cabeceras `Host` no locales (DNS rebinding) y las mutaciones exigen la cabecera `X-Neco` (CSRF).
@@ -213,11 +214,91 @@ neco create web-cv mi-web nombre="Ana García" dominio=anagarcia.dev --git
 
 Detalles (variables, filtros, renombres, cómo hacer una plantilla): `website/docs/guias/plantillas-apps.md`.
 
+## Invocar: `neco summon`
+
+Un solo verbo para traer cualquier cosa de Necodemicon. Traduce a los comandos de siempre, así que todo se puede hacer también a mano.
+
+```bash
+neco summon                        # lista de lo que se puede invocar
+neco summon planner .              # proyecto con planner en la carpeta (la crea si no existe)
+neco summon app --web-viaje .      # app nueva desde una plantilla (= neco summon app web-viaje .)
+neco summon service postgres redis # servicios de desarrollo con Docker
+neco summon component toast src/ui # componente o snippet de la biblioteca
+neco summon agent architect "tarea"
+neco summon mcp sentry             # añade un recurso (skill, mcp, rule, hook, tool)
+neco summon memory karpathy        # memoria para la IA
+neco summon claude                 # abre un harness (claude, opencode, codex, gemini, copilot)
+neco summon code                   # VS Code en el navegador
+neco summon secret GITHUB_TOKEN    # guarda un secreto (lo pide sin mostrarlo)
+```
+
+## Servicios (Docker)
+
+Bases de datos, colas y observabilidad para desarrollar. Catálogo en `marketplace/services/*.yaml` (postgres, mysql, mongodb, redis, valkey, mailpit, minio, rabbitmq, qdrant, meilisearch, grafana-lgtm, keycloak) o propios en `.necodemicon/resources/services/`.
+
+```bash
+neco service catalog
+neco service up postgres          # lo añade al manifiesto (services:) y lo arranca
+neco service list                 # estado, puertos y cadena de conexión
+neco service logs postgres
+neco service down                 # para todos (los datos quedan en volúmenes)
+```
+
+Se genera `.necodemicon/services/compose.yaml` (versionable: no contiene contraseñas). Las contraseñas son secretos `{{secret:POSTGRES_PASSWORD|valor-de-desarrollo}}`: si no los guardas se usa el valor de desarrollo. Los puertos solo escuchan en `127.0.0.1`. AGENTS.md lista los servicios y cómo conectarse, sin contraseñas.
+
+## Secretos
+
+Claves, tokens y contraseñas cifrados (AES-256-GCM) **fuera del repositorio**, en `~/.necodemicon/secrets/`. La IA ve el nombre, nunca el valor.
+
+```bash
+neco secrets set GRAFANA_TOKEN            # lo pide sin eco (o: echo valor | neco secrets set X)
+neco secrets set OPENAI_API_KEY --global  # compartido por todos tus proyectos
+neco secrets list                         # nombres, nunca valores
+neco secrets exec -- npm run deploy       # el comando recibe los secretos como variables de entorno
+neco secrets exec --only A,B -- cmd "{{secret:A}}"
+neco secrets scan --staged                # busca secretos en lo preparado para commit
+neco secrets protect                      # pre-commit en el repo del proyecto y en los de los workspaces
+```
+
+- **MCP**: `secrets: [GRAFANA_SERVICE_ACCOUNT_TOKEN]` o `{{secret:X}}` en `args`, `env` o `headers`. `neco install` los lanza con `neco secrets exec --only …`, así el `.mcp.json` generado (que la IA puede leer) no lleva el valor. Los remotos con cabeceras secretas pasan por `mcp-remote`.
+- **Para que no se versionen**: `neco init` e `install` añaden `.env`, `.env.*` (salvo `.env.example`) y `*.pem` al `.gitignore`; el pre-commit bloquea claves conocidas (AWS, GitHub, GitLab, Anthropic, OpenAI, Google, Slack, Stripe, JWT, claves privadas, URLs con contraseña), ficheros `.env` y los valores exactos de tus secretos. Falso positivo: `git commit --no-verify`.
+- **Para que la IA no los lea**: AGENTS.md le dice cómo trabajar con secretos y Claude Code recibe reglas `deny` para `.env` y el almacén.
+- Límite honesto: protege de commits accidentales y de que la IA lea un valor en un fichero; un proceso con tu usuario que lea la clave a propósito podría descifrarlos.
+
+## Código (VS Code web)
+
+`neco code` (o la vista **Código** del dashboard) abre VS Code en el navegador sobre el proyecto: explorador, búsqueda, editor, Git, editor de conflictos y extensiones. Usa `code serve-web`; si el equipo no tiene VS Code, descarga una vez el CLI oficial (~10 MB) en `~/.necodemicon/vscode` y este baja el servidor web la primera vez. En el dashboard se sirve a través del propio servidor (`/code/`), solo en `127.0.0.1` y con token aleatorio.
+
+## Git en el dashboard
+
+Vista **Git**, para el repo del proyecto y los de cada workspace:
+
+- **Cambios**: preparar, quitar, descartar, ver el diff de cada fichero, commit y **amend**, stash.
+- **Historial**: diff de cada commit; **reword** de cualquier commit (no solo el último), **squash** hasta HEAD, cherry-pick, revert, reset soft/mixed/hard, crear rama o checkout en un commit.
+- **Ramas**: crear, checkout (también de remotas), **renombrar**, merge, **rebase**, borrar (local y remota).
+- **Conflictos**: durante un merge, rebase o cherry-pick, por fichero: «Nuestra», «Suya» o «Resuelto» tras editarlo en Código; continuar, saltar o abortar.
+- **Remotos**: fetch, pull (merge o rebase), push / publicar rama, force push con `--force-with-lease`, añadir/quitar remotos y **fork** en GitHub (`gh repo fork`).
+
+## IA: harnesses y chat
+
+Vista **IA**: cada harness (Claude Code, OpenCode, Codex CLI, Gemini CLI, GitHub Copilot) con su versión, instalar/actualizar (npm global, en la terminal integrada), activarlo y abrir su TUI. Muestra qué ficheros de configuración genera Necodemicon para cada uno (agentes, skills, prompts, MCPs y hooks traducidos a su formato).
+
+**Chat web de OpenCode**: arranca `opencode serve` en el runtime del workspace (solo local, con contraseña aleatoria) y lo muestra dentro del dashboard; entra con un enlace de emparejamiento de un solo uso, sin escribir la contraseña. Abre el dashboard en `127.0.0.1` (lo hace solo si entras por `localhost`).
+
+## Hooks
+
+En **Recursos → Hooks**, «Nuevo hook» y «Editar» abren un formulario: cuándo (`session-start`, `prompt-submit`, `pre-tool`, `post-tool`, `stop`), sobre qué herramientas (`edit`, `shell`, `read`… se traducen al nombre de cada harness), comando y timeout. Se guarda en `.necodemicon/resources/hooks/<nombre>.yaml`; editar uno del marketplace crea una copia local que lo sustituye.
+
+## Automatizaciones (pendiente)
+
+La intención es añadir automatizaciones del proyecto: disparadores (cron, cambios en ficheros, eventos de git, estado de un ticket, fin de una sesión de IA) que lancen acciones (comandos, agentes, prompts, hooks, servicios). Candidatos open source a integrar: Node-RED (Apache-2.0, se puede embeber en el servidor de Necodemicon con nodos propios) o un formato YAML propio versionable; n8n y Activepieces como servicios aparte. Aún no está implementado.
+
 ## Marketplace
 
 Cualquier carpeta o repo git con `agents/ rules/ prompts/ skills/<n>/SKILL.md hooks/*.yaml mcps/*.yaml tools/<n>/tool.yaml templates/<t>/template.yaml`. El integrado está en `marketplace/`.
 
 ## Pendiente respecto a la especificación
+- Automatizaciones del proyecto (ver «Automatizaciones (pendiente)»).
 - GitHub Copilot como asistente (la petición pedía opencode, codex, claude y gemini).
 
 ## Tests

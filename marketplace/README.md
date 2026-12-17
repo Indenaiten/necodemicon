@@ -14,6 +14,10 @@ templates/<t>/template.yaml
 - `tools/`: herramientas con ciclo de vida (`neco tools install|update|uninstall`): agentes CLI (Gemini CLI, Qwen Code, Claude Code), OpenSpec, Spec Kit, Oxlint, pnpm, uv, Ollama, llama.cpp, DuckDB, Pandoc, Quarto, Bruno, k6, Infracost, Docling y utilidades que se ejecutan con `npx` (MCP Inspector, npkill, React Doctor, Autoskills).
 - `skills/frontend-design`: skill de Anthropic (Apache-2.0, ver su `LICENSE.txt`).
 
+## Servicios (`services/`)
+
+Servicios de desarrollo para `neco service up <nombre>` (Docker Compose): postgres, mysql, mongodb, redis, valkey, mailpit, minio, rabbitmq, qdrant, meilisearch, grafana-lgtm y keycloak. Las contraseñas se declaran como `{{secret:NOMBRE|valor-de-desarrollo}}` y nunca se escriben en el compose generado.
+
 ## Catálogo (`catalog/`)
 
 No son recursos que se activen solos, sino puntos de partida revisados en Nexo IA:

@@ -161,3 +161,22 @@ export function assistantAvailable(id) {
   const r = spawnSync(process.platform === 'win32' ? 'where' : 'which', [cmd], { encoding: 'utf8', windowsHide: true });
   return r.status === 0;
 }
+
+export const HOOK_EVENT_IDS = ['session-start', 'prompt-submit', 'pre-tool', 'post-tool', 'stop'];
+/** Crea o edita un hook local (si venía del marketplace, la copia local lo sustituye). */
+export function saveHook(root, ws, name, data = {}) {
+  const n = slug(name);
+  if (!n) throw new NecoError('Nombre inválido');
+  if (!HOOK_EVENT_IDS.includes(data.event)) throw new NecoError(`Evento no válido: ${data.event} (${HOOK_EVENT_IDS.join(', ')})`);
+  if (!String(data.command || '').trim()) throw new NecoError('Falta el comando');
+  const base = localBase(root);
+  const isNew = !loadResource(base, 'hooks', n);
+  const doc = { ...(data.description ? { description: String(data.description) } : {}), event: data.event };
+  if (data.matcher) doc.matcher = String(data.matcher);
+  doc.command = String(data.command);
+  if (data.timeout) doc.timeout = Number(data.timeout);
+  if (data.commands && Object.keys(data.commands).length) doc.commands = data.commands;
+  writeYaml(path.join(base, 'hooks', `${n}.yaml`), doc);
+  try { addResource(root, ws, 'hooks', n, 'local'); } catch (e) { if (isNew) throw e; }
+  return { name: n, created: isNew };
+}

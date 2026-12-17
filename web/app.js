@@ -1,4 +1,6 @@
 // Consola web de necodemicon (SPA sin build). Todo el texto se inserta con textContent.
+// Siempre en 127.0.0.1: OpenCode y VS Code escuchan ahí y, con «localhost», sus cookies serían de otro sitio.
+if (location.hostname === 'localhost') location.replace(location.href.replace('//localhost', '//127.0.0.1'));
 const $ = (s) => document.querySelector(s);
 const KINDS = [
   ['agents', 'Agentes', 'agente'], ['skills', 'Skills', 'skill'], ['rules', 'Reglas', 'regla'],
@@ -91,7 +93,9 @@ async function route() {
   if (!state.data) return;
   renderHeader();
   if (r.view === 'changes') renderChanges(new URLSearchParams(location.search).get('repo'));
+  else if (VIEWS[r.view]) VIEWS[r.view]();
   else renderMain();
+  paintNav();
 }
 
 async function load() {
@@ -513,7 +517,7 @@ function renderKind(d, kind, title, single) {
   const isMcp = kind === 'mcps';
   const tools = [];
   if (isMcp && list.length) tools.push(h('button', { onclick: verifyMcps }, 'Verificar'));
-  tools.push(h('button', { onclick: () => newLocalModal(kind, single) }, 'Nuevo local'));
+  tools.push(h('button', { onclick: () => (kind === 'hooks' ? hookModal() : newLocalModal(kind, single)) }, kind === 'hooks' ? 'Nuevo hook' : 'Nuevo local'));
   tools.push(h('button', { class: 'primary', onclick: () => marketplace(kind) }, `+ ${single[0].toUpperCase()}${single.slice(1)}`));
   const body = !list.length
     ? h('div', { class: 'empty' }, h('b', {}, `Sin ${title.toLowerCase()}`), ' · Añádelos desde el marketplace o crea uno local.')
@@ -527,6 +531,7 @@ function renderKind(d, kind, title, single) {
           h('td', { class: 'mono' }, r.origin),
           isMcp ? h('td', {}, st ? (st === 'pending' ? tag('…', 'plain') : h('span', { title: st.detail || '' }, tag(st.status === 'connected' ? 'CONNECTED' : st.status.toUpperCase(), st.status === 'connected' ? 'ok' : st.status === 'auth' ? 'warn' : 'err'))) : tag('—', 'plain')) : null,
           h('td', { class: 'actions' },
+            kind === 'hooks' && !r.missing ? [h('button', { class: 'small', onclick: () => hookModal(r) }, 'Editar'), ' '] : null,
             (kind === 'agents' || kind === 'prompts') && !r.missing ? [h('button', { class: 'small', disabled: !d.installed, title: d.installed ? '' : 'Instala primero la configuración', onclick: () => invokeModal(kind, r.name, r.description) }, kind === 'agents' ? 'Invocar' : 'Lanzar'), ' '] : null,
             r.fromTemplate ? h('span', { class: 'muted', title: 'Quita la plantilla para eliminarlo' }, '—') : h('button', { class: 'small danger', onclick: async () => {
             await act(() => api('DELETE', wsUrl(`/resources/${kind}/${encodeURIComponent(r.name)}`)), `${r.name} eliminado`); reload();
@@ -1139,3 +1144,317 @@ async function syncPanel() {
   if (location.pathname === '/' || !location.pathname.startsWith('/workspace/')) history.replaceState({}, '', `/workspace/${encodeURIComponent(state.info.defaultWorkspace)}`);
   route();
 })();
+
+/* ================= vistas de trabajo: código, git, IA, servicios y secretos ================= */
+const viewUrl = (v, qs = '') => `/workspace/${encodeURIComponent(state.ws)}/${v}${qs}`;
+const VIEWS = { code: renderCodeView, git: renderGitView, ai: renderAiView, services: renderServicesView, secrets: renderSecretsView };
+function viewHead(title, desc, ...tools) {
+  return h('header', { class: 'view-head' }, h('div', {}, h('h2', {}, title), desc ? h('p', { class: 'muted' }, desc) : null), h('div', { class: 'spacer' }), h('div', { class: 'tools' }, tools));
+}
+function paintNav() {
+  const v = parseRoute().view;
+  document.querySelectorAll('.sidenav a[data-view]').forEach((a) => a.classList.toggle('active', a.dataset.view === v));
+}
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('.sidenav a');
+  if (!a) return;
+  if (a.dataset.view) { e.preventDefault(); go(viewUrl(a.dataset.view)); return; }
+  if (parseRoute().view !== 'main' && a.getAttribute('href')?.startsWith('#')) { e.preventDefault(); go(`/workspace/${encodeURIComponent(state.ws)}${a.getAttribute('href')}`); }
+});
+const logBox = () => h('pre', { class: 'logbox' });
+
+/* ---------- Código (VS Code web) ---------- */
+async function renderCodeView() {
+  const main = $('#main');
+  const body = h('div', { class: 'view-body' });
+  const log = logBox();
+  const stopBtn = h('button', { class: 'danger', hidden: true, onclick: async () => { await act(() => api('POST', '/api/code/stop'), 'VS Code parado'); renderCodeView(); } }, 'Parar');
+  const tabBtn = h('button', { hidden: true }, 'Abrir en pestaña');
+  main.replaceChildren(viewHead('Código', 'VS Code en el navegador sobre la carpeta del proyecto: explorador, búsqueda, editor, Git y extensiones.', tabBtn, stopBtn), body);
+  const show = (info) => {
+    stopBtn.hidden = false; tabBtn.hidden = false;
+    tabBtn.onclick = () => window.open(info.url, '_blank');
+    body.replaceChildren(h('iframe', { class: 'view-iframe', src: info.url, title: 'VS Code', allow: 'clipboard-read; clipboard-write' }));
+  };
+  const info = await act(() => api('GET', '/api/code'));
+  if (info.state === 'running') return show(info);
+  const start = async () => {
+    btn.disabled = true;
+    const poll = setInterval(async () => { const i = await api('GET', '/api/code').catch(() => null); if (i) log.textContent = i.log.join('\n'); }, 1000);
+    try { show(await act(() => api('POST', '/api/code/start'))); } catch { btn.disabled = false; } finally { clearInterval(poll); }
+  };
+  const btn = h('button', { class: 'primary', onclick: start }, 'Arrancar VS Code');
+  body.replaceChildren(h('div', { class: 'pad' },
+    h('p', {}, info.cli ? `Se usará VS Code (${info.cli.source}).` : 'Este equipo no tiene VS Code: Necodemicon descargará una vez el CLI oficial (≈10 MB) en ~/.necodemicon/vscode. No hace falta instalar nada más.'),
+    h('p', { class: 'muted' }, 'La primera vez descarga el servidor web de VS Code y puede tardar un poco. Solo escucha en este equipo y con un token aleatorio.'),
+    btn, log));
+  if (info.state === 'starting' || info.state === 'installing') start();
+}
+
+/* ---------- Git ---------- */
+const gitUi = { repo: localStorage.getItem('neco-git-repo') || 'project', tab: 'changes', sel: null };
+function diffView(text) {
+  if (!text) return h('p', { class: 'muted pad' }, 'Sin diferencias.');
+  const el = h('div', { class: 'diff' });
+  for (const line of text.split('\n')) {
+    const cls = /^(diff --git|commit )/.test(line) ? 'file' : line.startsWith('@@') ? 'hunk' : line.startsWith('+') && !line.startsWith('+++') ? 'add' : line.startsWith('-') && !line.startsWith('---') ? 'del' : '';
+    el.append(h('div', { class: cls }, line || ' '));
+  }
+  return el;
+}
+async function renderGitView() {
+  const main = $('#main');
+  const repos = await act(() => api('GET', wsUrl('/git')));
+  if (!repos.length) {
+    main.replaceChildren(viewHead('Git', 'El proyecto no es un repositorio git y el workspace no tiene repos descargados.'),
+      h('button', { class: 'primary', onclick: async () => { await act(() => api('POST', '/api/git/init'), 'Repositorio creado'); renderGitView(); } }, 'git init en el proyecto'));
+    return;
+  }
+  if (!repos.some((r) => r.id === gitUi.repo)) gitUi.repo = repos[0].id;
+  const g = (p = '') => wsUrl(`/git/${encodeURIComponent(gitUi.repo)}${p}`);
+  const st = await act(() => api('GET', g('/status')));
+  const run = async (action, body = {}, ok) => {
+    try { const r = await api('POST', g(`/${action}`), body); toast(ok || (r.output || 'Hecho').split('\n').slice(-2).join(' ').slice(0, 200)); }
+    catch (e) { toast(e.message, 'error'); }
+    renderGitView();
+  };
+  const ask = (q, def = '') => { const v = prompt(q, def); return v == null ? null : v.trim() || null; };
+  const repoSel = h('select', { 'aria-label': 'Repositorio', onchange: (e) => { gitUi.repo = e.target.value; localStorage.setItem('neco-git-repo', gitUi.repo); gitUi.sel = null; renderGitView(); } },
+    repos.map((r) => h('option', { value: r.id, selected: r.id === gitUi.repo }, `${r.name} · ${r.path}`)));
+  const branchInfo = h('span', { class: 'mono' }, '⎇ ', h('b', {}, st.branch || '(sin rama)'), st.upstream ? h('span', { class: 'muted' }, ` → ${st.upstream} ↑${st.ahead} ↓${st.behind}`) : h('span', { class: 'muted' }, ' (sin upstream)'));
+  const tools = [
+    repoSel, branchInfo,
+    h('button', { onclick: () => run('fetch') }, 'Fetch'),
+    h('button', { onclick: () => run('pull', { rebase: false }) }, 'Pull'),
+    h('button', { title: 'Pull con rebase', onclick: () => run('pull', { rebase: true }) }, 'Pull --rebase'),
+    h('button', { class: 'primary', onclick: () => run('push') }, st.upstream ? `Push${st.ahead ? ` (${st.ahead})` : ''}` : 'Publicar rama'),
+    h('button', { title: 'push --force-with-lease', onclick: () => confirm('¿Forzar el push (--force-with-lease)? Sobrescribe la rama remota si nadie más ha subido cambios.') && run('push', { force: true }) }, 'Force push'),
+    h('button', { title: 'Refrescar', 'aria-label': 'Refrescar', onclick: () => renderGitView() }, '↻'),
+  ];
+  const nConf = st.files.filter((f) => f.conflict).length;
+  const opBar = st.operation ? h('div', { class: 'opbar' }, h('b', {}, `${st.operation} en curso`), ` · ${nConf} conflicto${nConf === 1 ? '' : 's'}`, h('div', { class: 'spacer' }),
+    h('button', { class: 'primary', disabled: nConf > 0, onclick: () => run('continue') }, 'Continuar'),
+    st.operation === 'rebase' || st.operation === 'cherry-pick' ? h('button', { onclick: () => run('skip') }, 'Saltar commit') : null,
+    h('button', { class: 'danger', onclick: () => confirm(`¿Abortar el ${st.operation}?`) && run('abort') }, 'Abortar')) : null;
+  const tabs = [['changes', `Cambios (${st.files.length})`], ['history', 'Historial'], ['branches', 'Ramas'], ['stash', `Stash (${st.stashes.length})`], ['remotes', 'Remotos']];
+  const tabBar = h('div', { class: 'tabs', role: 'tablist' }, tabs.map(([id, label]) => h('button', { role: 'tab', 'aria-selected': String(gitUi.tab === id), class: gitUi.tab === id ? 'active' : '', onclick: () => { gitUi.tab = id; gitUi.sel = null; renderGitView(); } }, label)));
+  const body = h('div', {});
+  main.replaceChildren(viewHead('Git', null, ...tools), opBar || '', tabBar, body);
+  const right = h('div', { class: 'git-right' }, h('p', { class: 'muted pad' }, 'Selecciona un fichero o un commit para ver el diff.'));
+  const showDiff = async (q) => { right.replaceChildren(h('p', { class: 'muted pad' }, 'Cargando…')); const d = await act(() => api('GET', g(`/diff?${q}`))); right.replaceChildren(diffView(d.diff)); };
+
+  if (gitUi.tab === 'changes') {
+    const conflicts = st.files.filter((f) => f.conflict), staged = st.files.filter((f) => f.staged), unstaged = st.files.filter((f) => f.unstaged && !f.conflict);
+    const row = (f, kind) => h('div', { class: `git-file ${gitUi.sel === kind + f.path ? 'active' : ''}` },
+      h('button', { class: 'link mono', title: f.from ? `${f.from} → ${f.path}` : f.path, onclick: (e) => { gitUi.sel = kind + f.path; e.target.closest('.git-left').querySelectorAll('.git-file').forEach((x) => x.classList.remove('active')); e.target.closest('.git-file').classList.add('active'); showDiff(`file=${encodeURIComponent(f.path)}${kind === 's' ? '&staged=1' : ''}`); } },
+        tag(kind === 'c' ? 'U' : f.untracked ? 'N' : (kind === 's' ? f.x : f.y), kind === 'c' ? 'err' : 'plain'), ' ', f.path),
+      kind === 'c' ? [h('button', { class: 'small', title: 'Quedarse con nuestra versión', onclick: () => run('resolve', { path: f.path, side: 'ours' }) }, 'Nuestra'), h('button', { class: 'small', title: 'Quedarse con la versión que llega', onclick: () => run('resolve', { path: f.path, side: 'theirs' }) }, 'Suya'), h('button', { class: 'small', title: 'Ya lo he editado: marcar resuelto', onclick: () => run('resolve', { path: f.path }) }, 'Resuelto')]
+        : kind === 's' ? h('button', { class: 'small', title: 'Quitar de preparados', 'aria-label': `Quitar ${f.path} de preparados`, onclick: () => run('unstage', { paths: [f.path] }) }, '−')
+          : [h('button', { class: 'small danger', title: 'Descartar cambios', 'aria-label': `Descartar ${f.path}`, onclick: () => confirm(`¿Descartar los cambios de ${f.path}? No se puede deshacer.`) && run('discard', { paths: [f.path] }) }, '↺'), h('button', { class: 'small', title: 'Preparar', 'aria-label': `Preparar ${f.path}`, onclick: () => run('stage', { paths: [f.path] }) }, '+')]);
+    const msg = h('textarea', { rows: 3, placeholder: 'Mensaje del commit', 'aria-label': 'Mensaje del commit' });
+    const amend = h('input', { type: 'checkbox' });
+    const left = h('div', { class: 'git-left' },
+      conflicts.length ? [h('div', { class: 'kindhdr' }, 'Conflictos — edítalos en Código o elige una versión'), conflicts.map((f) => row(f, 'c'))] : null,
+      h('div', { class: 'kindhdr' }, `Preparados (${staged.length}) `, staged.length ? h('button', { class: 'small link', onclick: () => run('unstage', { paths: staged.map((f) => f.path) }) }, 'quitar todos') : null), staged.map((f) => row(f, 's')),
+      h('div', { class: 'kindhdr' }, `Cambios (${unstaged.length}) `, unstaged.length ? h('button', { class: 'small link', onclick: () => run('stage', { paths: unstaged.map((f) => f.path) }) }, 'preparar todos') : null), unstaged.map((f) => row(f, 'u')),
+      h('div', { class: 'commitbox' }, msg,
+        h('div', { class: 'row' }, h('label', { class: 'switch' }, amend, ' Amend (rehacer el último commit)'), h('div', { class: 'spacer' }),
+          h('button', { onclick: () => run('stash-push', { untracked: true, message: msg.value.trim() || undefined }, 'Cambios guardados en el stash') }, 'Stash'),
+          h('button', { class: 'primary', onclick: () => { if (!msg.value.trim() && !amend.checked) return toast('Escribe el mensaje', 'error'); run('commit', { message: msg.value.trim(), amend: amend.checked }); } }, 'Commit'))));
+    body.replaceChildren(h('div', { class: 'git-split' }, left, right));
+  } else if (gitUi.tab === 'history') {
+    const commits = await act(() => api('GET', g('/log?limit=200')));
+    const menu = (c, i) => h('select', { class: 'small', 'aria-label': `Acciones de ${c.short}`, onchange: (e) => {
+      const a = e.target.value; e.target.value = '';
+      if (a === 'reword') { const m = ask(`Nuevo mensaje para ${c.short}`, c.subject); if (m) run('reword', { hash: c.hash, message: m }, 'Mensaje cambiado'); }
+      else if (a === 'squash') { const m = ask(`Juntar ${i + 1} commits (de ${c.short} hasta HEAD) en uno. Mensaje:`, c.subject); if (m) run('squash', { hash: c.hash, message: m }, 'Commits juntados'); }
+      else if (a === 'branch') { const n = ask('Nombre de la rama nueva'); if (n) run('branch-create', { name: n, from: c.hash }, `Rama ${n} creada`); }
+      else if (a === 'checkout') run('checkout', { name: c.hash });
+      else if (a.startsWith('reset-')) { const mode = a.slice(6); if (confirm(`¿Reset ${mode} a ${c.short}?${mode === 'hard' ? ' Se pierden los cambios sin commit.' : ''}`)) run('reset', { hash: c.hash, mode }); }
+      else if (a) run(a, { hash: c.hash });
+    } }, h('option', { value: '' }, '⋯'), h('option', { value: 'reword' }, 'Renombrar (reword)'), h('option', { value: 'squash' }, 'Squash hasta HEAD'), h('option', { value: 'cherry-pick' }, 'Cherry-pick'),
+    h('option', { value: 'revert' }, 'Revert'), h('option', { value: 'branch' }, 'Crear rama aquí'), h('option', { value: 'checkout' }, 'Checkout (detached)'),
+    h('option', { value: 'reset-soft' }, 'Reset soft'), h('option', { value: 'reset-mixed' }, 'Reset mixed'), h('option', { value: 'reset-hard' }, 'Reset hard'));
+    const left = h('div', { class: 'git-left' }, commits.length ? commits.map((c, i) => h('div', { class: 'git-commit' },
+      h('button', { class: 'link', onclick: (e) => { e.target.closest('.git-left').querySelectorAll('.git-commit').forEach((x) => x.classList.remove('active')); e.target.closest('.git-commit').classList.add('active'); showDiff(`commit=${c.hash}`); } },
+        h('span', { class: 'mono muted' }, c.short), ' ', c.parents.length > 1 ? [tag('merge', 'plain'), ' '] : null, c.refs.map((r) => [tag(r.replace('HEAD -> ', '→ '), r.startsWith('tag:') ? 'warn' : 'ok'), ' ']), c.subject,
+        h('div', { class: 'desc muted' }, `${c.author} · ${new Date(c.date).toLocaleString()}`)),
+      menu(c, i))) : h('p', { class: 'empty pad' }, 'Sin commits todavía.'));
+    body.replaceChildren(h('div', { class: 'git-split' }, left, right));
+  } else if (gitUi.tab === 'branches') {
+    const list = await act(() => api('GET', g('/branches')));
+    const local = list.filter((b) => !b.remote), remote = list.filter((b) => b.remote);
+    body.replaceChildren(
+      h('div', { class: 'toolbar' }, h('button', { class: 'primary', onclick: () => { const n = ask('Nombre de la rama nueva (desde la actual)'); if (n) run('checkout', { name: n, create: true }, `Rama ${n} creada`); } }, '+ Rama')),
+      h('div', { class: 'table-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['Rama', 'Upstream', 'Último commit', ''].map((t) => h('th', {}, t)))),
+        h('tbody', {}, local.map((b) => h('tr', {},
+          h('td', {}, b.current ? [tag('actual', 'ok'), ' '] : null, h('b', { class: 'mono' }, b.name)),
+          h('td', { class: 'mono' }, b.upstream || '—', b.track ? h('span', { class: 'muted' }, ` [${b.track}]`) : null),
+          h('td', { class: 'desc' }, `${b.commit} · ${b.subject} · ${b.when}`),
+          h('td', { class: 'actions' },
+            b.current ? null : [h('button', { class: 'small', onclick: () => run('checkout', { name: b.name }) }, 'Checkout'), ' '],
+            h('button', { class: 'small', onclick: () => { const n = ask(`Nuevo nombre para ${b.name}`, b.name); if (n && n !== b.name) run('branch-rename', { from: b.name, to: n }); } }, 'Renombrar'), ' ',
+            b.current ? null : [h('button', { class: 'small', title: `Merge de ${b.name} en ${st.branch}`, onclick: () => run('merge', { name: b.name }) }, 'Merge'), ' ',
+              h('button', { class: 'small', title: `Rebase de ${st.branch} sobre ${b.name}`, onclick: () => confirm(`¿Rebase de ${st.branch} sobre ${b.name}?`) && run('rebase', { onto: b.name }) }, 'Rebase sobre'), ' ',
+              h('button', { class: 'small danger', onclick: () => confirm(`¿Borrar la rama ${b.name}?`) && run('branch-delete', { name: b.name, force: confirm('¿Borrarla aunque no esté fusionada? Aceptar = forzar, Cancelar = solo si está fusionada') }) }, 'Borrar')]),
+        ))))),
+      remote.length ? [h('h3', {}, 'Remotas'),
+        h('div', { class: 'table-wrap' }, h('table', {}, h('tbody', {}, remote.map((b) => h('tr', {},
+          h('td', { class: 'mono' }, b.name), h('td', { class: 'desc' }, `${b.commit} · ${b.subject} · ${b.when}`),
+          h('td', { class: 'actions' }, h('button', { class: 'small', onclick: () => run('checkout', { name: b.name, remote: true }) }, 'Checkout'), ' ',
+            h('button', { class: 'small', onclick: () => run('merge', { name: b.name }) }, 'Merge'), ' ',
+            h('button', { class: 'small danger', onclick: () => confirm(`¿Borrar ${b.name} del remoto?`) && run('branch-delete-remote', { name: b.name }) }, 'Borrar')))))))] : null);
+  } else if (gitUi.tab === 'stash') {
+    body.replaceChildren(
+      h('div', { class: 'toolbar' }, h('button', { class: 'primary', onclick: () => { const m = prompt('Mensaje del stash (opcional)', ''); if (m !== null) run('stash-push', { message: m.trim() || undefined, untracked: true }); } }, 'Guardar cambios en stash')),
+      st.stashes.length ? h('div', { class: 'table-wrap' }, h('table', {}, h('tbody', {}, st.stashes.map((s) => h('tr', {},
+        h('td', { class: 'mono' }, s.ref), h('td', {}, s.message), h('td', { class: 'muted' }, s.when),
+        h('td', { class: 'actions' }, h('button', { class: 'small', onclick: () => run('stash-apply', { ref: s.ref }) }, 'Aplicar'), ' ', h('button', { class: 'small', onclick: () => run('stash-pop', { ref: s.ref }) }, 'Pop'), ' ',
+          h('button', { class: 'small danger', onclick: () => confirm(`¿Borrar ${s.ref}?`) && run('stash-drop', { ref: s.ref }) }, 'Borrar'))))))) : h('p', { class: 'empty' }, 'No hay stashes.'));
+  } else {
+    body.replaceChildren(
+      h('div', { class: 'toolbar' },
+        h('button', { onclick: () => formModal('Añadir remoto', [{ name: 'name', label: 'Nombre', value: st.remotes.length ? 'upstream' : 'origin' }, { name: 'url', label: 'URL', placeholder: 'https://github.com/org/repo.git' }], 'Añadir', async (v) => { await api('POST', g('/remote-add'), v); renderGitView(); }) }, '+ Remoto'),
+        h('button', { title: 'Crea tu fork en GitHub con gh y lo pone como origin (el original pasa a upstream)', onclick: () => confirm('¿Crear un fork en tu cuenta de GitHub (gh repo fork)?') && run('fork', {}) }, 'Fork en GitHub')),
+      st.remotes.length ? h('div', { class: 'table-wrap' }, h('table', {}, h('tbody', {}, st.remotes.map((r) => h('tr', {}, h('td', {}, h('b', {}, r.name)), h('td', { class: 'mono' }, r.url),
+        h('td', { class: 'actions' }, h('button', { class: 'small danger', onclick: () => confirm(`¿Quitar el remoto ${r.name}?`) && run('remote-remove', { name: r.name }) }, 'Quitar')))))))
+        : h('p', { class: 'empty' }, 'Sin remotos.'));
+  }
+}
+
+/* ---------- IA: harnesses y chat de OpenCode ---------- */
+async function renderAiView(refresh) {
+  const main = $('#main');
+  const head = viewHead('IA', 'Harnesses de este equipo. Al instalar la configuración, Necodemicon genera para cada harness activo sus agentes, skills, prompts, MCPs y hooks.',
+    h('button', { onclick: () => renderAiView(true) }, 'Comprobar de nuevo'),
+    h('button', { class: 'primary', onclick: () => $('#btn-install').click() }, 'Instalar configuración'));
+  main.replaceChildren(head, h('p', { class: 'muted' }, 'Comprobando versiones…'));
+  const list = await act(() => api('GET', wsUrl(`/harnesses${refresh === true ? '?refresh=1' : ''}`)));
+  const inTerminal = async (id, action) => { const s = await act(() => api('POST', wsUrl(`/harnesses/${id}/${action}`), termSize())); showTerminal(true); await openTab(s); };
+  const toggle = async (id, on) => {
+    const active = list.filter((a) => a.active).map((a) => a.id);
+    await act(() => api('POST', wsUrl('/assistants'), { assistants: on ? [...active, id] : active.filter((x) => x !== id) }), `${on ? 'Activado' : 'Desactivado'} ${id}. Instala la configuración para aplicarlo.`);
+    await load(); renderHeader(); renderAiView();
+  };
+  const cards = h('div', { class: 'cards' }, list.map((a) => h('div', { class: `card ${a.active ? '' : 'inactive'}` },
+    h('div', { class: 'title' }, a.name, a.available ? tag(a.version ? `v${a.version}` : 'instalado', 'ok') : tag('no instalado', 'warn')),
+    h('div', { class: 'meta mono' }, a.package ? `npm ${a.package}` : a.command),
+    a.files.length ? h('details', {}, h('summary', { class: 'muted' }, `${a.files.length} fichero${a.files.length === 1 ? '' : 's'} de configuración`), h('div', { class: 'mono desc' }, a.files.slice(0, 60).map((f) => h('div', {}, h('button', { class: 'link', onclick: () => viewGenerated(f) }, f)))))
+      : h('div', { class: 'meta' }, a.active ? 'Sin generar: instala la configuración' : 'Inactivo'),
+    h('div', { class: 'row' },
+      h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: a.active, onchange: (e) => toggle(a.id, e.target.checked) }), 'Activo'),
+      h('div', { class: 'spacer' }),
+      a.available ? [h('button', { class: 'small', onclick: () => inTerminal(a.id, 'update') }, 'Actualizar'),
+        h('button', { class: 'small primary', disabled: !a.active || !state.data.installed, title: 'Abre su interfaz de terminal (TUI) en la terminal integrada', onclick: () => launchAssistant(a, 'integrated') }, 'Abrir ▸')]
+        : h('button', { class: 'small primary', onclick: () => inTerminal(a.id, 'install') }, 'Instalar')),
+  )));
+  const oc = list.find((a) => a.id === 'opencode');
+  const chat = h('div', {});
+  main.replaceChildren(head, cards, h('h3', { style: 'margin-top:24px' }, 'Chat web de OpenCode'), chat);
+  const renderChat = async () => {
+    const info = await api('GET', wsUrl('/opencode')).catch(() => ({ state: 'stopped' }));
+    if (info.state !== 'running') {
+      chat.replaceChildren(h('p', { class: 'muted' }, 'La interfaz web de OpenCode con su servidor en el runtime del workspace: los mismos agentes, skills y MCPs que en la terminal.'),
+        h('button', { class: 'primary', disabled: !oc?.available || !state.data.installed, onclick: async (e) => { e.target.disabled = true; e.target.textContent = 'Arrancando…'; try { await act(() => api('POST', wsUrl('/opencode/start'))); } catch { /* toast */ } renderChat(); } }, 'Arrancar OpenCode web'),
+        !oc?.available ? h('span', { class: 'muted' }, ' · instala OpenCode primero') : !state.data.installed ? h('span', { class: 'muted' }, ' · instala la configuración primero') : '');
+      return;
+    }
+    const pw = h('code', { class: 'mono' }, '••••••••');
+    // Enlace de un solo uso: OpenCode deja una cookie de sesión y entra sin pedir contraseña.
+    const pair = await api('POST', wsUrl('/opencode/pair')).catch(() => ({ url: info.url }));
+    chat.replaceChildren(
+      h('div', { class: 'toolbar' }, h('span', { class: 'muted' }, 'Contraseña del servidor (usuario opencode), por si la pide:'), pw,
+        h('button', { class: 'small', onclick: () => { pw.textContent = pw.textContent.startsWith('•') ? info.password : '••••••••'; } }, 'Ver'),
+        h('button', { class: 'small', onclick: () => navigator.clipboard.writeText(info.password).then(() => toast('Contraseña copiada')) }, 'Copiar'),
+        h('div', { class: 'spacer' }),
+        h('button', { class: 'small', onclick: async () => { const p = await api('POST', wsUrl('/opencode/pair')).catch(() => ({ url: info.url })); window.open(p.url, '_blank'); } }, 'Abrir en pestaña'),
+        h('button', { class: 'small danger', onclick: async () => { await act(() => api('POST', wsUrl('/opencode/stop'))); renderChat(); } }, 'Parar')),
+      h('iframe', { class: 'view-iframe', src: pair.url, title: 'OpenCode', allow: 'clipboard-read; clipboard-write' }));
+  };
+  renderChat();
+}
+async function viewGenerated(file) {
+  const f = await act(() => api('GET', wsUrl(`/file?path=${encodeURIComponent(file)}`)));
+  modal(file, h('pre', { class: 'diff', style: 'padding:10px' }, f.content), { wide: true });
+}
+
+/* ---------- Servicios ---------- */
+async function renderServicesView() {
+  const main = $('#main');
+  const head = viewHead('Servicios', 'Bases de datos, colas y observabilidad para desarrollar, con Docker. Las contraseñas son secretos: no se escriben en el compose.');
+  main.replaceChildren(head, h('p', { class: 'muted' }, 'Cargando…'));
+  const d = await act(() => api('GET', '/api/services'));
+  const run = async (p, method = 'POST', ok) => { try { await api(method, p); if (ok) toast(ok); } catch (e) { toast(e.message, 'error'); } renderServicesView(); };
+  const stTag = (s) => tag(s.state === 'running' ? (s.health ? `running · ${s.health}` : 'running') : s.state || 'parado', s.state === 'running' ? 'ok' : s.state === 'exited' ? 'err' : 'plain');
+  main.replaceChildren(head,
+    d.docker ? '' : h('div', { class: 'opbar' }, 'Docker no está disponible. Instala Docker Desktop (o Docker Engine con compose) y arráncalo para usar servicios.'),
+    d.services.length ? h('div', { class: 'table-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['Servicio', 'Estado', 'Puertos', 'Conexión', ''].map((t) => h('th', {}, t)))),
+      h('tbody', {}, d.services.map((s) => h('tr', {},
+        h('td', {}, h('b', {}, s.name), h('div', { class: 'desc' }, s.description)),
+        h('td', {}, stTag(s)), h('td', { class: 'mono' }, (s.ports || []).join(' ')),
+        h('td', { class: 'mono desc' }, (s.connection || '').replace(/\{\{\s*secret:([A-Za-z0-9_]+)(\|[^}]*)?\s*\}\}/g, '$$$1'), s.secrets?.length ? h('div', {}, 'Secretos: ', s.secrets.join(', ')) : null),
+        h('td', { class: 'actions' },
+          s.state === 'running' ? h('button', { class: 'small', onclick: () => run(`/api/services/${s.name}/stop`) }, 'Parar') : h('button', { class: 'small primary', disabled: !d.docker, onclick: () => run(`/api/services/${s.name}/up`, 'POST', `${s.name} arrancado`) }, 'Arrancar'), ' ',
+          h('button', { class: 'small', onclick: async () => { const r = await act(() => api('GET', `/api/services/${s.name}/logs`)); modal(`Logs · ${s.name}`, h('pre', { class: 'diff', style: 'padding:10px' }, r.log || '(vacío)'), { wide: true }); } }, 'Logs'), ' ',
+          h('button', { class: 'small danger', onclick: () => confirm(`¿Quitar ${s.name}? (los datos quedan en su volumen de Docker)`) && run(`/api/services/${s.name}`, 'DELETE') }, 'Quitar'))))))) : h('p', { class: 'empty' }, h('b', {}, 'Sin servicios'), ' · Añade uno del catálogo.'),
+    h('h3', { style: 'margin-top:24px' }, 'Catálogo'),
+    h('div', { class: 'cards' }, d.catalog.filter((c) => !d.services.some((s) => s.name === c.name)).map((c) => h('div', { class: 'card' },
+      h('div', { class: 'title' }, c.name), h('div', { class: 'meta' }, c.description), h('div', { class: 'meta mono' }, c.image),
+      h('div', { class: 'row' }, h('div', { class: 'spacer' }), h('button', { class: 'small primary', disabled: !d.docker, onclick: (e) => { e.target.disabled = true; e.target.textContent = 'Arrancando…'; run(`/api/services/${c.name}/add`, 'POST', `${c.name} añadido y arrancado`); } }, 'Añadir y arrancar'))))));
+}
+
+/* ---------- Secretos ---------- */
+async function renderSecretsView() {
+  const main = $('#main');
+  const list = await act(() => api('GET', '/api/secrets'));
+  const setModal = (name = '', global = false) => {
+    const n = h('input', { value: name, placeholder: 'GITHUB_TOKEN', disabled: !!name, 'aria-label': 'Nombre' });
+    const v = h('input', { type: 'password', autocomplete: 'new-password', placeholder: 'valor (no se volverá a mostrar)', 'aria-label': 'Valor' });
+    const desc = h('input', { placeholder: 'Para qué es (opcional)', 'aria-label': 'Descripción' });
+    const g = h('input', { type: 'checkbox', checked: global });
+    const btn = h('button', { class: 'primary', type: 'button', onclick: async () => {
+      try { await api('PUT', `/api/secrets/${encodeURIComponent(n.value.trim())}`, { value: v.value, global: g.checked, description: desc.value.trim() || undefined }); closeModal(); toast('Secreto guardado'); renderSecretsView(); }
+      catch (e) { toast(e.message, 'error'); }
+    } }, 'Guardar');
+    modal(name ? `Cambiar ${name}` : 'Nuevo secreto', h('div', { class: 'form' }, h('label', {}, 'Nombre'), n, h('label', {}, 'Valor'), v, h('label', {}, 'Descripción'), desc,
+      h('label', {}, 'Ámbito'), h('label', { class: 'switch' }, g, ' Global (compartido con todos tus proyectos)')), { foot: [h('button', { value: 'cancel' }, 'Cancelar'), btn] });
+    setTimeout(() => (name ? v : n).focus(), 30);
+  };
+  const scanBtn = h('button', { onclick: async () => {
+    const hits = await act(() => api('POST', '/api/secrets/scan'));
+    modal('Escaneo de cambios preparados', hits.length ? h('div', {}, hits.map((x) => h('div', { class: 'mono' }, `${x.file}${x.line ? ':' + x.line : ''} · ${x.kind}`))) : h('p', {}, '✔ Sin secretos en los cambios preparados del proyecto.'));
+  } }, 'Escanear cambios');
+  main.replaceChildren(
+    viewHead('Secretos', 'Claves, tokens y contraseñas cifrados fuera del repositorio (~/.necodemicon/secrets). La IA solo ve el nombre: los MCP, servicios y comandos los reciben al arrancar.', scanBtn, h('button', { class: 'primary', onclick: () => setModal() }, '+ Secreto')),
+    list.length ? h('div', { class: 'table-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['Nombre', 'Ámbito', 'Actualizado', 'Uso', ''].map((t) => h('th', {}, t)))),
+      h('tbody', {}, list.map((s) => h('tr', {},
+        h('td', {}, h('b', { class: 'mono' }, s.name), s.description ? h('div', { class: 'desc' }, s.description) : null),
+        h('td', {}, tag(s.scope === 'global' ? 'global' : 'proyecto', 'plain')), h('td', { class: 'muted' }, (s.updated || '').slice(0, 16).replace('T', ' ')),
+        h('td', { class: 'mono desc' }, `{{secret:${s.name}}}`),
+        h('td', { class: 'actions' }, h('button', { class: 'small', onclick: () => setModal(s.name, s.scope === 'global') }, 'Cambiar'), ' ',
+          h('button', { class: 'small danger', onclick: async () => { if (!confirm(`¿Borrar el secreto ${s.name}? No se puede recuperar.`)) return; await act(() => api('DELETE', `/api/secrets/${encodeURIComponent(s.name)}${s.scope === 'global' ? '?global=1' : ''}`), 'Secreto borrado'); renderSecretsView(); } }, 'Borrar'))))))) : h('p', { class: 'empty' }, h('b', {}, 'Sin secretos'), ' · Guarda aquí los tokens de tus MCP y servicios en vez de ponerlos en ficheros.'),
+    h('details', { class: 'help', open: !list.length }, h('summary', {}, 'Cómo se usan'),
+      h('ul', {},
+        h('li', {}, 'En un MCP: ', h('code', {}, 'secrets: [GRAFANA_TOKEN]'), ' o ', h('code', {}, 'env: { TOKEN: "{{secret:GRAFANA_TOKEN}}" }'), '. Necodemicon lo lanza con ', h('code', {}, 'neco secrets exec'), ' y el fichero generado no contiene el valor.'),
+        h('li', {}, 'En un servicio de Docker: ', h('code', {}, '{{secret:POSTGRES_PASSWORD|valor-de-desarrollo}}'), '.'),
+        h('li', {}, 'En la terminal: ', h('code', {}, 'neco secrets exec -- npm run deploy'), ' recibe los secretos como variables de entorno.'),
+        h('li', {}, 'Antes de cada commit: ', h('code', {}, 'neco secrets protect'), ' instala un pre-commit que bloquea claves conocidas, ficheros .env y los valores de tus secretos.'))));
+}
+
+/* ---------- Hooks ---------- */
+const HOOK_EVENTS = [['session-start', 'Al empezar la sesión'], ['prompt-submit', 'Al enviar un mensaje'], ['pre-tool', 'Antes de usar una herramienta'], ['post-tool', 'Después de usar una herramienta'], ['stop', 'Al terminar cada respuesta']];
+function hookModal(r) {
+  const d = r?.data || {};
+  formModal(r ? `Editar hook ${r.name}` : 'Nuevo hook', [
+    { name: 'name', label: 'Nombre', value: r?.name || '', required: true, placeholder: 'formatear-al-editar' },
+    { name: 'description', label: 'Descripción', value: d.description || r?.description || '' },
+    { name: 'event', label: 'Cuándo', type: 'select', value: d.event || 'post-tool', options: HOOK_EVENTS.map(([value, label]) => ({ value, label: `${label} (${value})` })) },
+    { name: 'matcher', label: 'Herramientas', value: d.matcher || '', placeholder: 'edit · shell · read · edit|shell (vacío = todas)', hint: 'Solo para pre-tool y post-tool. Se traduce al nombre de cada harness (Edit|Write en Claude, edit|write|patch en OpenCode…).' },
+    { name: 'command', label: 'Comando', type: 'textarea', rows: 3, value: d.command || '', placeholder: 'npm run lint --if-present', hint: 'Se ejecuta en el runtime. Si necesita un secreto: neco secrets exec -- <comando>.' },
+    { name: 'timeout', label: 'Timeout (s)', value: d.timeout ? String(d.timeout) : '', placeholder: '60' },
+  ], 'Guardar', async (v) => {
+    const r2 = await api('PUT', wsUrl(`/hooks/${encodeURIComponent(v.name)}`), v);
+    toast(`${r2.created ? 'Hook creado' : 'Hook guardado'}${r?.origin && r.origin !== 'local' ? ' (copia local: sustituye a la del marketplace)' : ''}. Instala la configuración para aplicarlo.`);
+    reload();
+  });
+}

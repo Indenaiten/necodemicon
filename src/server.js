@@ -1,4 +1,5 @@
 import http from 'node:http';
+import net from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -25,6 +26,11 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { WebSocketServer } from 'ws';
 import { TerminalManager } from './terminal.js';
+import { CodeServer } from './vscode.js';
+import * as gitops from './gitops.js';
+import { HARNESS_PACKAGES, installCommand, harnessVersion, OpencodeWeb } from './harness.js';
+import * as secrets from './secrets.js';
+import * as services from './services.js';
 
 const requireCjs = createRequire(import.meta.url);
 function pkgDir(name) { try { return path.dirname(requireCjs.resolve(`${name}/package.json`)); } catch { return null; } }
@@ -39,6 +45,9 @@ const MIME = { '.mjs': 'text/javascript; charset=utf-8', '.html': 'text/html; ch
 
 export function startServer({ root, workspace = 'root', port = 0, host = '127.0.0.1', open = true, allowedOrigin, quiet = false, terminals: termOpts = {} } = {}) {
   const terms = new TerminalManager(termOpts);
+  // VS Code se sirve a través de este servidor (/code/): mismo origen, así se puede incrustar.
+  const code = new CodeServer(root, { basePath: '/code' });
+  const ocweb = new OpencodeWeb();
   const terminalToken = crypto.randomBytes(24).toString('hex');
   const availability = new Map();
   const isAvailable = (id) => { if (!availability.has(id)) availability.set(id, ops.assistantAvailable(id)); return availability.get(id); };
@@ -245,6 +254,67 @@ export function startServer({ root, workspace = 'root', port = 0, host = '127.0.
     return streamRun(res, (onOutput) => tools.runGoal(t, goal, b.inputs || {}, { onOutput })).then(() => undefined);
   });
 
+  /* ----- harnesses de IA ----- */
+  const rtOf = (ws) => runtimeDir(root, loadManifest(root, ws));
+  route('GET', '/api/workspaces/:ws/harnesses', ({ ws }, _, q) => {
+    const m = loadManifest(root, ws);
+    const { files } = installedFiles(root, ws);
+    return ASSISTANT_IDS.map((id) => {
+      const a = ASSISTANTS[id];
+      const available = q.get('refresh') === '1' ? (availability.delete(id), isAvailable(id)) : isAvailable(id);
+      return { id, name: a.name, command: a.command, active: m.assistants.includes(id), available, version: available ? harnessVersion(id, { refresh: q.get('refresh') === '1' }) : null,
+        package: HARNESS_PACKAGES[id]?.npm, docs: HARNESS_PACKAGES[id]?.docs,
+        files: files.filter((f) => a.files.some((p) => (p.endsWith('/') ? f.startsWith(p) : f === p))) };
+    });
+  });
+  route('POST', '/api/workspaces/:ws/harnesses/:id/:action', ({ ws, id, action }, b) => {
+    if (!['install', 'update', 'uninstall'].includes(action)) throw new NecoError('Acción no válida');
+    availability.delete(id);
+    return terms.create({ cwd: root, workspace: ws, title: `${action} · ${ASSISTANTS[id]?.name || id}`, command: installCommand(id, action), cols: b.cols, rows: b.rows });
+  });
+  route('GET', '/api/workspaces/:ws/opencode', ({ ws }) => ocweb.info(ws));
+  route('POST', '/api/workspaces/:ws/opencode/start', ({ ws }) => {
+    if (!isAvailable('opencode')) throw new NecoError('OpenCode no está instalado. Instálalo desde el panel de IA.');
+    const rt = rtOf(ws);
+    if (!exists(path.join(rt, 'AGENTS.md'))) throw new NecoError('El runtime no está instalado. Instala la configuración primero.');
+    return ocweb.start(ws, rt);
+  });
+  route('POST', '/api/workspaces/:ws/opencode/pair', ({ ws }) => ocweb.pairUrl(ws));
+  route('POST', '/api/workspaces/:ws/opencode/stop', ({ ws }) => { ocweb.stop(ws); return ocweb.info(ws); });
+
+  /* ----- git ----- */
+  route('GET', '/api/workspaces/:ws/git', ({ ws }) => gitops.gitRepos(root, ws).map(({ id, name, dir }) => ({ id, name, path: path.relative(root, dir) || '.' })));
+  const gdir = (ws, repo) => gitops.repoPath(root, ws, repo);
+  route('GET', '/api/workspaces/:ws/git/:repo/status', ({ ws, repo }) => gitops.status(gdir(ws, repo)));
+  route('GET', '/api/workspaces/:ws/git/:repo/log', ({ ws, repo }, _, q) => gitops.log(gdir(ws, repo), { ref: q.get('ref') || 'HEAD', limit: q.get('limit') || 150, all: q.get('all') === '1' }));
+  route('GET', '/api/workspaces/:ws/git/:repo/branches', ({ ws, repo }) => gitops.branches(gdir(ws, repo)));
+  route('GET', '/api/workspaces/:ws/git/:repo/diff', ({ ws, repo }, _, q) => ({ diff: gitops.diff(gdir(ws, repo), { file: q.get('file') || undefined, staged: q.get('staged') === '1', commit: q.get('commit') || undefined }) }));
+  route('POST', '/api/workspaces/:ws/git/:repo/:action', ({ ws, repo, action }, b) => gitops.act(gdir(ws, repo), action, b));
+  route('POST', '/api/git/init', () => gitops.act(root, 'init'));
+
+  /* ----- hooks ----- */
+  route('PUT', '/api/workspaces/:ws/hooks/:name', ({ ws, name }, b) => ops.saveHook(root, ws, name, b));
+
+  /* ----- VS Code web ----- */
+  route('GET', '/api/code', () => code.info());
+  route('POST', '/api/code/start', async () => code.start());
+  route('POST', '/api/code/stop', () => { code.stop(); return code.info(); });
+
+  /* ----- secretos (nunca se devuelven valores) ----- */
+  route('GET', '/api/secrets', () => secrets.listSecrets(root));
+  route('PUT', '/api/secrets/:name', ({ name }, b) => secrets.setSecret(root, name, b.value, { global: !!b.global, description: b.description }));
+  route('DELETE', '/api/secrets/:name', ({ name }, _, q) => { secrets.removeSecret(root, name, { global: q.get('global') === '1' }); return { ok: true }; });
+  route('POST', '/api/secrets/scan', () => secrets.scan(root, root, { staged: true }));
+
+  /* ----- servicios ----- */
+  route('GET', '/api/services', () => ({ docker: services.dockerAvailable(), catalog: services.serviceCatalog(root).map(({ name, description, image, ports }) => ({ name, description, image, ports })), services: services.servicesStatus(root) }));
+  const svcRun = (args) => { const r = services.compose(root, args, { stdio: 'pipe' }); if (!r.ok) throw new NecoError((r.err || r.out).trim().split('\n').slice(-4).join('\n') || 'docker compose falló'); return { ok: true, out: r.out + r.err }; };
+  route('POST', '/api/services/:name/add', ({ name }) => { services.addServices(root, [name]); return svcRun(['up', '-d', name]); });
+  route('POST', '/api/services/:name/up', ({ name }) => svcRun(['up', '-d', name]));
+  route('POST', '/api/services/:name/stop', ({ name }) => svcRun(['stop', name]));
+  route('DELETE', '/api/services/:name', ({ name }) => { try { svcRun(['rm', '-sf', name]); } catch { /* sin docker */ } services.removeService(root, name); return { ok: true }; });
+  route('GET', '/api/services/:name/logs', ({ name }) => ({ log: services.compose(root, ['logs', '--tail', '300', '--no-color', name], { stdio: 'pipe' }).out }));
+
   /* ----- config sync ----- */
   const withBackup = (st) => ({ ...st, branchBackup: sync.branchBackup(root) });
   route('GET', '/api/sync', (_, __, q) => withBackup(sync.status(root, { doFetch: q.get('fetch') === '1' })));
@@ -268,9 +338,19 @@ export function startServer({ root, workspace = 'root', port = 0, host = '127.0.
       res.setHeader('access-control-allow-headers', 'content-type, x-neco');
       res.setHeader('access-control-allow-methods', 'GET, POST, PUT, DELETE');
     }
-    res.setHeader('content-security-policy', `default-src 'self'; connect-src 'self' ws://${req.headers.host}; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'${allowedOrigin ? ' ' + allowedOrigin : ''}`);
     if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
 
+    if (url.pathname === '/code' || url.pathname.startsWith('/code/')) {
+      if (code.state !== 'running') { res.writeHead(302, { location: `/workspace/${workspace}/code` }); res.end(); return; }
+      const up = http.request({ host: '127.0.0.1', port: code.port, method: req.method, path: req.url, headers: req.headers }, (r) => {
+        res.writeHead(r.statusCode, r.headers);
+        r.pipe(res);
+      });
+      up.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end('VS Code no responde'); });
+      req.pipe(up);
+      return;
+    }
+    res.setHeader('content-security-policy', `default-src 'self'; connect-src 'self' ws://${req.headers.host}; style-src 'self' 'unsafe-inline'; frame-src 'self' http://127.0.0.1:* http://localhost:*; frame-ancestors 'self'${allowedOrigin ? ' ' + allowedOrigin : ''}`);
     const pv = /^\/api\/workspaces\/([^/]+)\/components\/([^/]+)\/preview\/(.+)$/.exec(url.pathname);
     if (pv && req.method === 'GET') {
       try {
@@ -333,6 +413,19 @@ export function startServer({ root, workspace = 'root', port = 0, host = '127.0.
   server.on('upgrade', (req, socket, head) => {
     const deny = (code, msg) => { socket.write(`HTTP/1.1 ${code} ${msg}\r\nConnection: close\r\n\r\n`); socket.destroy(); };
     const url = new URL(req.url, 'http://x');
+    if (url.pathname.startsWith('/code/') && code.state === 'running') {
+      const hostOk = ['127.0.0.1', 'localhost', '[::1]', host].includes((req.headers.host || '').replace(/:\d+$/, ''));
+      if (!hostOk || (req.headers.origin && req.headers.origin !== `http://${req.headers.host}`)) return deny(403, 'Forbidden');
+      const up = net.connect(code.port, '127.0.0.1', () => {
+        const hdrs = Object.entries(req.headers).map(([k, v]) => `${k}: ${v}`).join('\r\n');
+        up.write(`${req.method} ${req.url} HTTP/1.1\r\n${hdrs}\r\n\r\n`);
+        if (head?.length) up.write(head);
+        up.pipe(socket); socket.pipe(up);
+      });
+      up.on('error', () => socket.destroy());
+      socket.on('error', () => up.destroy());
+      return;
+    }
     const m = /^\/api\/terminal\/([a-f0-9]+)$/.exec(url.pathname);
     if (!m) return deny(404, 'Not Found');
     const hostHdr = req.headers.host || '';
@@ -345,7 +438,7 @@ export function startServer({ root, workspace = 'root', port = 0, host = '127.0.
     if (!terms.sessions.has(m[1])) return deny(404, 'Not Found');
     wss.handleUpgrade(req, socket, head, (ws) => terms.attach(m[1], ws));
   });
-  const cleanup = () => terms.killAll();
+  const cleanup = () => { terms.killAll(); code.stop(); ocweb.stopAll(); };
   process.once('exit', cleanup);
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(sig, () => { cleanup(); process.exit(0); });
   server.on('close', cleanup);

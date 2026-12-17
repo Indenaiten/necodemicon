@@ -19,11 +19,15 @@ import { agentInvocation, promptInvocation, listPrompts, runInvocation, shellLin
 import { listComponents, getComponent, useComponent, testComponent } from './components.js';
 import { doctor } from './doctor.js';
 import { startSession, endSession, listSessions } from './sessions.js';
-import { syncRepos } from './repos.js';
+import { syncRepos, allRepoDirs } from './repos.js';
 import { updateRaw, toList, entry } from './manifest.js';
 import { listApps, getApp, createApp, resolveVars, addGlobalMarketplace, removeGlobalMarketplace, globalMarketplaces } from './apps.js';
 import { spawnSync } from 'node:child_process';
 import readline from 'node:readline/promises';
+import { summon, SUMMONABLE } from './summon.js';
+import { CodeServer } from './vscode.js';
+import * as secrets from './secrets.js';
+import * as services from './services.js';
 
 const c = process.stdout.isTTY && !process.env.NO_COLOR
   ? { b: (s) => `\x1b[1m${s}\x1b[0m`, d: (s) => `\x1b[2m${s}\x1b[0m`, g: (s) => `\x1b[32m${s}\x1b[0m`, y: (s) => `\x1b[33m${s}\x1b[0m`, r: (s) => `\x1b[31m${s}\x1b[0m`, c: (s) => `\x1b[36m${s}\x1b[0m` }
@@ -47,6 +51,8 @@ ${c.b('Necodemicon')}
   decide "título" ["decisión"] [--why contexto] [--repos a,b] [--supersedes id]
   clone <origen> [--name N] [--ref R]   Clona un repositorio dentro del proyecto
   docs init | start | build    Documentación con Docusaurus
+  summon <qué> [nombre] [dir]  Invoca planner, app, service, component, agent, mcp, memory, harness, code… (neco summon)
+  code [--no-open]             VS Code en el navegador para el proyecto (lo descarga si no está)
 
 ${c.b('Apps nuevas')}  (plantillas de app de los marketplaces; funciona fuera de un proyecto)
   create                       Lista las plantillas de app
@@ -95,6 +101,15 @@ ${c.b('Herramientas (scripts)')}  (añádelas con \`neco add tool <nombre>\`)
   tools run <n> <goal> [input=valor ...]
   tools config <n> [clave=valor ...]
 
+${c.b('Servicios')}  (Docker; catálogo en marketplace/services)
+  service catalog | list | up|add|down|remove <servicio…> | logs [servicio]
+
+${c.b('Secretos')}  (cifrados en ~/.necodemicon/secrets, fuera del repo; --global para compartirlos)
+  secrets list | set NOMBRE [valor] [--description D] | rm NOMBRE
+  secrets exec [--only A,B] -- <comando>   Ejecuta con los secretos en el entorno ({{secret:X}} en los argumentos)
+  secrets scan [--staged] [ficheros]       Busca secretos antes de versionar
+  secrets protect              Instala el pre-commit en el proyecto y en los repos
+
 ${c.b('MCP')}
   mcp verify [nombre]
 
@@ -112,7 +127,7 @@ ${c.b('Memoria')}
 `;
 
 // opciones booleanas que nunca consumen el siguiente argumento
-const FLAGS = new Set(['no-planner', 'verbose', 'json', 'dry-run', 'skip-repos', 'refresh', 'here', 'force', 'help', 'open', 'version', 'continue', 'abort', 'fetch', 'global', 'git', 'neco', 'install', 'yes', 'local']);
+const FLAGS = new Set(['staged', 'all', 'no-planner', 'verbose', 'json', 'dry-run', 'skip-repos', 'refresh', 'here', 'force', 'help', 'open', 'version', 'continue', 'abort', 'fetch', 'global', 'git', 'neco', 'install', 'yes', 'local']);
 
 function parseArgs(argv) {
   const args = [], opts = {};
@@ -134,6 +149,17 @@ function parseArgs(argv) {
 }
 
 export async function main(argv) {
+  if (argv[0] === 'summon') return summon(argv.slice(1), { run: main, help: summonHelp, fallback: summonFallback });
+  // secrets exec: todo lo que va tras «--» es el comando, sin interpretar sus opciones.
+  if (argv[0] === 'secrets' && argv[1] === 'exec') {
+    const sep = argv.indexOf('--');
+    const head = sep < 0 ? argv.slice(2) : argv.slice(2, sep);
+    const cmd = sep < 0 ? [] : argv.slice(sep + 1);
+    const oi = head.indexOf('--only');
+    const only = oi >= 0 ? String(head[oi + 1] || '').split(',').map((x) => x.trim()).filter(Boolean) : undefined;
+    process.exitCode = await secrets.execWithSecrets(findProjectRoot(), cmd, { only });
+    return;
+  }
   // El planner tiene sus propias opciones: se le pasan sin interpretar.
   if (argv[0] === 'planner' && argv[1] !== 'import') {
     const root = requireProjectRoot();
@@ -169,6 +195,7 @@ export async function main(argv) {
   }
 
   if (cmd === 'create' || cmd === 'new-app') return createCommand(rest, opts, out);
+  if ((cmd === 'secrets' || cmd === 'secret') && (opts.global || !findProjectRoot())) return secretsCmd(null, rest, { ...opts, global: true }, out);
   if ((cmd === 'marketplace' || cmd === 'market') && opts.global) {
     const [sub, ref] = rest;
     if (sub === 'add') { console.log(`${c.g('✔')} Marketplace global ${addGlobalMarketplace(ref)} añadido`); return; }
@@ -460,6 +487,19 @@ export async function main(argv) {
     case 'memory': case 'mem': return memoryCmd(root, ws, rest, opts, out);
     case 'sync': return syncCmd(root, rest, opts, out);
     case 'tools': case 'tool': return toolsCmd(root, ws, rest, opts, out);
+    case 'secrets': case 'secret': return secretsCmd(root, rest, opts, out);
+    case 'code': case 'vscode': {
+      const srv = new CodeServer(root);
+      const t = setInterval(() => { while (srv.log.length > shown) console.log(c.d('  ' + srv.log[shown++])); }, 500);
+      let shown = 0;
+      const info = await srv.start();
+      clearInterval(t);
+      console.log(`VS Code → ${c.c(info.url)}  (Ctrl+C para salir)`);
+      if (opts.open !== false) ops.openUrl(info.url);
+      for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => { srv.stop(); process.exit(0); });
+      return new Promise(() => {});
+    }
+    case 'service': case 'services': return serviceCmd(root, rest, opts, out);
     default:
       throw new NecoError(`Comando desconocido: ${cmd}. Usa \`neco help\`.`);
   }
@@ -765,4 +805,117 @@ async function createCommand(rest, opts, out) {
   } else if (app.after.length) log(`  Siguiente: ${c.c(['cd ' + rel, ...app.after].join(' && '))}`);
   if (app.notes) log(c.d(app.notes.trim().split('\n').map((l) => '  ' + l).join('\n')));
   if (opts.json) out({ app: app.name, dest: r.dest, files: r.files, vars: r.vars, after: app.after }, () => {});
+}
+
+/* ---------- summon ---------- */
+function summonHelp() {
+  console.log(`${c.b('neco summon')} <qué> [nombre] [carpeta]   Invoca cualquier cosa de Necodemicon\n`);
+  for (const [w, a, d] of SUMMONABLE) console.log(`  ${c.b(w.padEnd(34))} ${c.d(a.padEnd(24))} ${d}`);
+  console.log(c.d('\n  Ejemplos: neco summon planner .  ·  neco summon app --web-viaje .  ·  neco summon service postgres redis'));
+}
+async function summonFallback(what, rest) {
+  if (ASSISTANT_IDS.includes(what)) return main(['run', what, ...rest]);
+  const root = findProjectRoot();
+  if (root && services.serviceCatalog(root).some((s) => s.name === what)) return main(['service', 'up', what, ...rest]);
+  throw new NecoError(`No sé invocar «${what}». Mira las opciones con \`neco summon\`.`);
+}
+
+/* ---------- secretos ---------- */
+async function readSecretValue(name) {
+  if (!process.stdin.isTTY) { let d = ''; for await (const ch of process.stdin) d += ch; return d.replace(/\r?\n$/, ''); }
+  // Lectura sin eco para que el valor no quede en pantalla ni en el historial.
+  process.stdout.write(`Valor de ${name}: `);
+  return new Promise((resolve) => {
+    const stdin = process.stdin; let v = '';
+    stdin.setRawMode(true); stdin.resume(); stdin.setEncoding('utf8');
+    const on = (ch) => {
+      for (const k of ch) {
+        if (k === '\r' || k === '\n') { stdin.setRawMode(false); stdin.pause(); stdin.off('data', on); process.stdout.write('\n'); return resolve(v); }
+        if (k === '\u0003') { stdin.setRawMode(false); process.stdout.write('\n'); process.exit(130); }
+        if (k === '\u007f' || k === '\b') v = v.slice(0, -1); else v += k;
+      }
+    };
+    stdin.on('data', on);
+  });
+}
+
+async function secretsCmd(root, [sub = 'list', name, value], opts, out) {
+  const global = !!opts.global;
+  switch (sub) {
+    case 'list': case 'ls': {
+      const l = secrets.listSecrets(root);
+      out(l, () => {
+        if (!l.length) console.log(c.d('Sin secretos. Guarda uno con: neco secrets set NOMBRE'));
+        for (const x of l) console.log(`  ${c.b(x.name.padEnd(28))} ${c.d(x.scope.padEnd(8))} ${c.d((x.updated || '').slice(0, 10))} ${x.description}`);
+      });
+      return;
+    }
+    case 'set': case 'add': {
+      if (!name) throw new NecoError('Uso: neco secrets set NOMBRE [valor] [--global] [--description D]  (sin valor lo pide sin mostrarlo)');
+      const v = value ?? await readSecretValue(name);
+      const r = secrets.setSecret(root, name, v, { global, description: typeof opts.description === 'string' ? opts.description : undefined });
+      console.log(`${c.g('✔')} Secreto ${c.b(r.name)} guardado (${r.scope}) fuera del repositorio. Úsalo como ${c.c(`{{secret:${r.name}}}`)}`);
+      return;
+    }
+    case 'remove': case 'rm': secrets.removeSecret(root, name, { global }); console.log(`${c.g('✔')} Secreto ${name} eliminado`); return;
+    case 'scan': {
+      const cwd = process.cwd();
+      const hits = secrets.scan(root, cwd, { staged: !!opts.staged, files: [name, value].filter(Boolean) });
+      out(hits, () => {
+        if (!hits.length) { console.log(`${c.g('✔')} Sin secretos a la vista`); return; }
+        console.error(c.r(`✖ Posibles secretos (${hits.length}). Guárdalos con \`neco secrets set\` y usa {{secret:NOMBRE}} o variables de entorno:`));
+        for (const h of hits) console.error(`  ${h.file}${h.line ? ':' + h.line : ''}  ${h.kind}`);
+        if (opts.staged) console.error(c.d('  Si es un falso positivo: git commit --no-verify'));
+      });
+      if (hits.length) process.exitCode = 1;
+      return;
+    }
+    case 'hook': case 'protect': {
+      // Protege el repo del proyecto y los de cada workspace: pre-commit + .gitignore.
+      const dirs = [root, ...allRepoDirs(root, listWorkspaces(root))];
+      for (const d of [...new Set(dirs)]) {
+        try { const r = secrets.installGitHook(d); console.log(`${r.changed ? c.g('✔') : c.d('·')} ${path.relative(root, r.file) || r.file}${r.changed ? '' : ' (ya estaba)'}`); }
+        catch (e) { console.log(c.d(`· ${path.relative(root, d) || '.'}: ${e.message}`)); }
+      }
+      return;
+    }
+    default: throw new NecoError('Uso: neco secrets list | set NOMBRE [valor] | rm NOMBRE | exec [--only A,B] -- cmd | scan [--staged] | protect  (--global para los compartidos)');
+  }
+}
+
+/* ---------- servicios ---------- */
+async function serviceCmd(root, [sub = 'list', ...names], opts, out) {
+  switch (sub) {
+    case 'catalog': {
+      const l = services.serviceCatalog(root);
+      out(l, () => { for (const s of l) console.log(`  ${c.b(s.name.padEnd(16))} ${c.d(String(s.image).padEnd(34))} ${s.description || ''}`); console.log(c.d('\n  neco summon service <nombre…>')); });
+      return;
+    }
+    case 'list': case 'status': case 'ls': {
+      const l = services.servicesStatus(root);
+      out(l, () => {
+        if (!l.length) console.log(c.d('Sin servicios. Mira el catálogo con: neco service catalog'));
+        for (const s of l) console.log(`  ${c.b(s.name.padEnd(16))} ${(s.state === 'running' ? c.g : c.d)(String(s.state).padEnd(10))} ${c.d((s.ports || []).join(' '))}  ${s.connection || ''}`);
+      });
+      return;
+    }
+    case 'add': { const r = services.addServices(root, names); console.log(`${c.g('✔')} ${r.services.join(', ')} → ${path.relative(root, r.file)}`); return; }
+    case 'remove': case 'rm': {
+      for (const n of names) { services.compose(root, ['rm', '-sf', n]); services.removeService(root, n); console.log(`${c.g('✔')} ${n} quitado (los datos siguen en su volumen)`); }
+      return;
+    }
+    case 'up': case 'start': {
+      if (names.length) services.addServices(root, names);
+      else services.writeCompose(root);
+      const missing = services.servicesSecrets(root).filter((n) => !secrets.listSecrets(root).some((x) => x.name === n));
+      if (missing.length) console.log(c.y(`! Sin secreto, se usa el valor de desarrollo: ${missing.join(', ')}  (neco secrets set NOMBRE)`));
+      const r = services.compose(root, ['up', '-d', ...names]);
+      if (!r.ok) process.exitCode = r.code || 1;
+      else console.log(`${c.g('✔')} Servicios arrancados. Estado: neco service list`);
+      return;
+    }
+    case 'down': case 'stop': { const r = services.compose(root, [names.length ? 'stop' : 'down', ...names]); if (!r.ok) process.exitCode = r.code || 1; return; }
+    case 'logs': { services.compose(root, ['logs', '--tail', '200', ...(opts.follow ? ['-f'] : []), ...names]); return; }
+    default: throw new NecoError('Uso: neco service catalog | list | add|up|down|remove <servicio…> | logs [servicio]');
+  }
 }
