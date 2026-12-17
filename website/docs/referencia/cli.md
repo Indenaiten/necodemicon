@@ -36,6 +36,7 @@ neco <comando> [opciones]
 | `decide "título" ["decisión"] [--why C] [--repos a,b] [--supersedes id] [--memory n]` | [Registrar una decisión](../guias/decisiones.md) |
 | `clone <origen> [--name N] [--ref R]` | Clona un repositorio dentro del proyecto |
 | `docs init` · `docs start` · `docs build` | [Documentación](../guias/documentacion.md) con Docusaurus |
+| `create` · `create show <plantilla>` · `create <plantilla> <carpeta> [var=valor…] [--var v=x] [--from m] [--yes] [--dry-run] [--force] [--git] [--neco] [--install] [--json]` | [App nueva desde una plantilla](../guias/plantillas-apps.md); funciona fuera de un proyecto (alias `new-app`) |
 
 ## Proyecto
 
@@ -67,7 +68,7 @@ Tipos: `agents`, `skills`, `rules`, `hooks`, `prompts`, `mcps`, `tools`, `compon
 | `new <tipo> <nombre> [--description D]` | Crear un recurso local en `.necodemicon/resources` |
 | `marketplace [búsqueda] [--kind tipo] [--refresh]` | Buscar |
 | `marketplace show <tipo> <nombre> [--from origen]` | Vista previa |
-| `marketplace add\|remove <ref>` | `builtin`, ruta, `github:org/repo` o URL git |
+| `marketplace add\|remove <ref> [--global]` | `builtin`, ruta, `github:org/repo` o URL git; con `--global`, en `~/.necodemicon/marketplaces.yaml` (para `neco create` fuera de un proyecto) |
 | `template list` · `template add <ref>` · `template remove <ref>` | Plantillas |
 
 ## Repositorios

@@ -197,6 +197,19 @@ La consola incluye una terminal real (botón **Terminal** del pie): un panel inf
 - Usa un PTY real (`@lydell/node-pty`, dependencia opcional con binarios precompilados), así que las interfaces a pantalla completa de los asistentes se ven bien. Si no se puede instalar, hay un modo básico con tuberías (avisa en el panel) en el que las TUI no funcionan bien.
 - Seguridad: el WebSocket (`/api/terminal/<id>`) solo acepta conexiones con `Host` local, `Origin` de la propia consola (o el de `--allowed-origin`) y un token aleatorio que se genera en cada arranque. Sin esto, cualquier web abierta en tu navegador podría obtener una shell.
 
+## Apps nuevas desde plantillas
+
+`neco create` crea una app a partir de una plantilla (`apps/<nombre>/app.yaml` + `template/` en cualquier marketplace), rellenando `{{neco.variable|filtro}}` en contenidos y rutas. Funciona fuera de un proyecto con los marketplaces globales:
+
+```bash
+neco marketplace add ../neco-componentes --global
+neco create                          # plantillas disponibles
+neco create show web-cv              # descripción y variables
+neco create web-cv mi-web nombre="Ana García" dominio=anagarcia.dev --git
+```
+
+Detalles (variables, filtros, renombres, cómo hacer una plantilla): `website/docs/guias/plantillas-apps.md`.
+
 ## Marketplace
 
 Cualquier carpeta o repo git con `agents/ rules/ prompts/ skills/<n>/SKILL.md hooks/*.yaml mcps/*.yaml tools/<n>/tool.yaml templates/<t>/template.yaml`. El integrado está en `marketplace/`.

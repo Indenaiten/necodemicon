@@ -21,6 +21,9 @@ import { doctor } from './doctor.js';
 import { startSession, endSession, listSessions } from './sessions.js';
 import { syncRepos } from './repos.js';
 import { updateRaw, toList, entry } from './manifest.js';
+import { listApps, getApp, createApp, resolveVars, addGlobalMarketplace, removeGlobalMarketplace, globalMarketplaces } from './apps.js';
+import { spawnSync } from 'node:child_process';
+import readline from 'node:readline/promises';
 
 const c = process.stdout.isTTY && !process.env.NO_COLOR
   ? { b: (s) => `\x1b[1m${s}\x1b[0m`, d: (s) => `\x1b[2m${s}\x1b[0m`, g: (s) => `\x1b[32m${s}\x1b[0m`, y: (s) => `\x1b[33m${s}\x1b[0m`, r: (s) => `\x1b[31m${s}\x1b[0m`, c: (s) => `\x1b[36m${s}\x1b[0m` }
@@ -45,6 +48,11 @@ ${c.b('Necodemicon')}
   clone <origen> [--name N] [--ref R]   Clona un repositorio dentro del proyecto
   docs init | start | build    Documentación con Docusaurus
 
+${c.b('Apps nuevas')}  (plantillas de app de los marketplaces; funciona fuera de un proyecto)
+  create                       Lista las plantillas de app
+  create show <plantilla>      Variables, stack y pasos de una plantilla
+  create <plantilla> <carpeta> [var=valor…] [--from marketplace] [--git] [--neco] [--install] [--force] [--dry-run] [--yes]
+
 ${c.b('Proyecto')}
   init [--name N] [--assistants claude,opencode,codex,gemini,copilot] [--no-planner]   Crea .necodemicon/
   status                       Resumen del workspace
@@ -63,7 +71,7 @@ ${c.b('Recursos')}  (tipos: ${KINDS.join(', ')})
   new <tipo> <nombre> [--description D]   Crea un recurso local en .necodemicon/resources
   marketplace [búsqueda] [--kind tipo] [--refresh]
   marketplace show <tipo> <nombre> [--from origen]
-  marketplace add|remove <ref>  (builtin | ruta | github:org/repo | URL git)
+  marketplace add|remove <ref> [--global]  (builtin | ruta | github:org/repo | URL git; --global: para todos los proyectos y neco create)
   template list | add <ref> | remove <ref>
 
 ${c.b('Repositorios')}
@@ -103,7 +111,7 @@ ${c.b('Memoria')}
 `;
 
 // opciones booleanas que nunca consumen el siguiente argumento
-const FLAGS = new Set(['no-planner', 'verbose', 'json', 'dry-run', 'skip-repos', 'refresh', 'here', 'force', 'help', 'open', 'version', 'continue', 'abort', 'fetch']);
+const FLAGS = new Set(['no-planner', 'verbose', 'json', 'dry-run', 'skip-repos', 'refresh', 'here', 'force', 'help', 'open', 'version', 'continue', 'abort', 'fetch', 'global', 'git', 'neco', 'install', 'yes']);
 
 function parseArgs(argv) {
   const args = [], opts = {};
@@ -112,6 +120,7 @@ function parseArgs(argv) {
     const a = argv[i];
     if (a.startsWith('--')) {
       const [k, v] = a.slice(2).split(/=(.*)/s);
+      if (k === 'var') { (opts.var ||= []).push(v ?? argv[++i]); continue; }
       if (v !== undefined) opts[k] = v;
       else if (k.startsWith('no-')) opts[k.slice(3)] = false;
       else if (!FLAGS.has(k) && argv[i + 1] !== undefined && !argv[i + 1].startsWith('-')) opts[k] = argv[++i];
@@ -155,6 +164,15 @@ export async function main(argv) {
       else console.log(c.y('! Planner sin compilar: ejecuta `npm run setup` en la carpeta de Necodemicon.'));
     }
     console.log(`  Siguiente: ${c.c('neco template add basic')}, ${c.c('neco memory add karpathy')}, ${c.c('neco install')} o ${c.c('neco dashboard')}`);
+    return;
+  }
+
+  if (cmd === 'create' || cmd === 'new-app') return createCommand(rest, opts, out);
+  if ((cmd === 'marketplace' || cmd === 'market') && opts.global) {
+    const [sub, ref] = rest;
+    if (sub === 'add') { console.log(`${c.g('✔')} Marketplace global ${addGlobalMarketplace(ref)} añadido`); return; }
+    if (sub === 'remove') { removeGlobalMarketplace(ref); console.log(`${c.g('✔')} Marketplace global ${ref} eliminado`); return; }
+    out(globalMarketplaces(), (l) => (l.length ? l.forEach((x) => console.log('  ' + x)) : console.log(c.d('Sin marketplaces globales'))));
     return;
   }
 
@@ -670,4 +688,76 @@ async function workOn(root, ws, o, opts, out) {
   const s = await endSession(root, session.id, { code });
   console.log(`${c.g('✔')} Registrado en ${s.issue}: ${s.minutes} min, ${s.commits.length} commits`);
   process.exitCode = code;
+}
+
+/* ---------- neco create: apps nuevas desde plantillas ---------- */
+
+async function createCommand(rest, opts, out) {
+  const [first, second, ...pairs] = rest;
+  const from = typeof opts.from === 'string' ? opts.from : undefined;
+  if (!first || first === 'list') {
+    const apps = listApps({ from });
+    out(apps.map(({ dir, template, ...a }) => a), (l) => {
+      if (!l.length) console.log(c.d('No hay plantillas de app. Añade un marketplace que las tenga: neco marketplace add <ruta> --global'));
+      for (const a of l) console.log(`  ${c.b(a.name.padEnd(22))} ${c.d(String(a.source).padEnd(12).slice(0, 40))} ${a.description.slice(0, 90)}`);
+      for (const w of apps.warnings) console.log(c.y('! ' + w));
+      if (l.length) console.log(c.d('\n  neco create show <plantilla>  ·  neco create <plantilla> <carpeta> nombre=valor…'));
+    });
+    return;
+  }
+  if (first === 'show') {
+    const a = getApp(second, { from });
+    out({ ...a, dir: undefined, template: undefined }, () => {
+      console.log(`${c.b(a.name)}  ${c.d(a.source)}\n${a.description}`);
+      if (a.stack.length) console.log(`${c.b('Stack')} ${a.stack.join(', ')}`);
+      if (a.origin) console.log(`${c.b('Origen')} ${a.origin}`);
+      if (a.components.length) console.log(`${c.b('Componentes')} ${a.components.join(', ')}`);
+      console.log(c.b('Variables'));
+      for (const v of a.variables) console.log(`  ${v.name.padEnd(16)} ${v.required ? c.y('obligatoria') : c.d('opcional   ')} ${v.description || ''}${v.default != null ? c.d(` [${v.default}]`) : ''}`);
+      if (a.after.length) console.log(`${c.b('Después')} ${a.after.join(' && ')}`);
+      if (a.notes) console.log('\n' + a.notes.trim());
+    });
+    return;
+  }
+  const dest = second;
+  if (!dest) throw new NecoError('Uso: neco create <plantilla> <carpeta> [variable=valor…]');
+  const app = getApp(first, { from });
+  const given = {};
+  for (const p of [...pairs, ...(opts.var || [])]) {
+    const m = /^([a-zA-Z_]\w*)=(.*)$/s.exec(p);
+    if (!m) throw new NecoError(`«${p}» no es variable=valor`);
+    given[m[1]] = m[2];
+  }
+  // Lo que falte se pregunta si hay terminal (con --yes se usan los valores por defecto).
+  if (process.stdin.isTTY && !opts.yes && !opts.json) {
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      for (const v of app.variables) {
+        if (given[v.name] != null) continue;
+        const { vars } = resolveVars(app, given, { folder: dest });
+        const def = vars[v.name] ?? '';
+        const ans = (await rl.question(`${c.b(v.name)}${v.description ? c.d(' · ' + v.description) : ''}${def ? c.d(` [${def}]`) : ''}: `)).trim();
+        if (ans) given[v.name] = ans; else if (!def && v.required) throw new NecoError(`${v.name} es obligatoria`);
+      }
+    } finally { rl.close(); }
+  }
+  const r = createApp(app, dest, given, { force: !!opts.force, dryRun: !!opts['dry-run'] });
+  const rel = path.relative(process.cwd(), r.dest) || '.';
+  if (opts['dry-run']) { out(r.files, (l) => { l.forEach((f) => console.log('  ' + f)); console.log(c.d(`${l.length} archivos (no se ha escrito nada)`)); }); return; }
+  // Con --json solo sale el resultado en JSON (los comandos que se ejecuten no escriben en stdout).
+  const log = opts.json ? () => {} : console.log;
+  log(`${c.g('✔')} App ${c.b(r.vars.nombre || path.basename(r.dest))} creada en ${rel} desde ${c.b(app.name)} (${r.files.length} archivos)`);
+  const sh = (cmd) => spawnSync(cmd, { cwd: r.dest, stdio: opts.json ? ['ignore', 'ignore', 'inherit'] : 'inherit', shell: true }).status === 0;
+  if (opts.git && !exists(path.join(r.dest, '.git'))) {
+    if (sh('git init -q') && sh('git add -A') && sh('git commit -q -m "Proyecto creado con neco create ' + app.name + '"')) log(`${c.g('✔')} Repositorio git con el primer commit`);
+  }
+  if (opts.neco && !findProjectRoot(r.dest)) {
+    initProject(r.dest, { name: r.vars.nombre || path.basename(r.dest) });
+    log(`${c.g('✔')} Proyecto de Necodemicon en ${rel}/.necodemicon (añade recursos y ejecuta neco install)`);
+  }
+  if (opts.install) {
+    for (const cmd of app.after) { log(c.d('$ ' + cmd)); if (!sh(cmd)) throw new NecoError(`Falló «${cmd}»`); }
+  } else if (app.after.length) log(`  Siguiente: ${c.c(['cd ' + rel, ...app.after].join(' && '))}`);
+  if (app.notes) log(c.d(app.notes.trim().split('\n').map((l) => '  ' + l).join('\n')));
+  if (opts.json) out({ app: app.name, dest: r.dest, files: r.files, vars: r.vars, after: app.after }, () => {});
 }

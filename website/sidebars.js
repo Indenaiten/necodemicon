@@ -15,6 +15,7 @@ const sidebars = {
         'guias/sesiones-ia',
         'guias/agentes-prompts',
         'guias/componentes',
+        'guias/plantillas-apps',
         'guias/asistentes',
         'guias/recursos',
         'guias/plantillas-marketplace',

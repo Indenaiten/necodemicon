@@ -29,6 +29,7 @@ npm link
 | `neco work TIEN-1` | La IA trabaja en un ticket: lo pasa a «en curso» y deja en él tiempo y commits |
 | `neco agent run architect "tarea"` | Invoca un agente |
 | `neco component use toast src/ui` | Copia un componente probado |
+| `neco create web-viaje mi-viaje nombre=…` | Crea una app nueva desde una plantilla (también fuera de un proyecto) |
 | `neco decide "Usar Vite"` | Registra una decisión |
 | `neco doctor` | Comprueba el equipo y el proyecto |
 | `neco docs init`, `neco docs start` | Documentación con Docusaurus |
