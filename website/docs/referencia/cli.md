@@ -87,6 +87,7 @@ Tipos: `agents`, `skills`, `rules`, `hooks`, `prompts`, `mcps`, `tools`, `compon
 | `memory systems` | Sistemas disponibles |
 | `memory list` | Memorias del workspace |
 | `memory add <sistema> [--name N] [--path P]` | Crear |
+| `memory add supermemory [--namespace N] [--local] [--url U] [--api-key-env V] [--no-mcp]` | [Supermemory](../guias/memoria.md#supermemory-supermemory): MCP remoto con OAuth o servidor propio |
 | `memory remove <nombre>` | Desactivar (conserva los ficheros) |
 | `memory status <nombre>` | Páginas, fuentes y últimas operaciones |
 | `memory ingest <nombre> <fichero>` | Copiar una fuente a `raw/` |

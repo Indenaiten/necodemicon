@@ -102,8 +102,11 @@ Al instalar se generan para cada asistente: instrucciones en `AGENTS.md`, una sk
 ### `notes` — MEMORY.md
 Un único fichero con hechos fechados por tema; comando `/<nombre>-remember`.
 
+### `supermemory` — Supermemory
+Memoria semántica fuera del repo ([supermemoryai/supermemory](https://github.com/supermemoryai/supermemory)). `neco memory add supermemory [--namespace N]` añade a los asistentes el MCP remoto `https://mcp.supermemory.ai/mcp` (OAuth) con instrucciones para usar siempre el namespace del proyecto (`neco:<proyecto>` por defecto). `neco memory note|search supermemory` usan la API v5 con `SUPERMEMORY_API_KEY`. Con `--local [--url]`, servidor propio (`npx supermemory local`, sin MCP).
+
 ### Añadir un sistema nuevo
-Crea `src/memory/<id>.js` con la interfaz `{ id, name, description, init, pages, raw, status, addSource, lint, instructions, prompts, search }` y regístralo en `src/memory/index.js`. La CLI, la consola web y los generadores lo usan automáticamente.
+Crea `src/memory/<id>.js` con la interfaz `{ id, name, description, init, pages, raw, status, addSource, lint, instructions, prompts, search }` (`addSource` y `search` pueden ser async; `mcps(store)`, opcional, añade servidores MCP) y regístralo en `src/memory/index.js`. La CLI, la consola web y los generadores lo usan automáticamente.
 
 ## Consola web
 

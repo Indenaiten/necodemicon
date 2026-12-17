@@ -383,7 +383,7 @@ function renderMemory(d) {
       h('div', { class: 'meta' }, m.systemName || m.system),
       h('div', { class: 'meta mono' }, m.path),
       m.error ? h('div', { class: 'meta' }, tag('ERROR', 'err'), ' ', m.error) : h('div', { class: 'stats' },
-        h('span', {}, h('b', {}, m.status.pages), ' páginas'),
+        m.status.namespace ? h('span', { class: 'mono' }, m.status.namespace, m.status.mode === 'local' ? ' · local' : '') : h('span', {}, h('b', {}, m.status.pages), ' páginas'),
         m.status.raw != null && m.system === 'karpathy' ? h('span', {}, h('b', {}, m.status.raw), ' fuentes') : null,
         m.status.facts != null ? h('span', {}, h('b', {}, m.status.facts), m.system === 'decisions' ? ' vigentes' : ' hechos') : null,
         m.status.pending?.length ? tag(`${m.status.pending.length} pendientes`, 'warn') : null),
@@ -404,8 +404,12 @@ async function addMemoryModal() {
     { name: 'system', label: 'Sistema', type: 'select', options: systems.map((s) => ({ value: s.id, label: s.name })), hint: systems.map((s) => `${s.name}: ${s.description}`).join('  ·  ') },
     { name: 'name', label: 'Nombre', placeholder: 'wiki' },
     { name: 'path', label: 'Ruta', placeholder: '.necodemicon/memory/<nombre>', hint: 'Relativa a la raíz del proyecto. Versiónala en git para compartirla con el equipo.' },
+    { name: 'namespace', label: 'Namespace (solo Supermemory)', placeholder: 'neco:<proyecto>', hint: 'Dónde se guarda en Supermemory: letras, números, _, - y :.' },
+    { name: 'url', label: 'Servidor propio (solo Supermemory)', placeholder: 'http://localhost:6767', hint: 'Vacío = Supermemory en la nube, con MCP y OAuth para los asistentes.' },
   ], 'Crear', async (v) => {
-    const r = await api('POST', wsUrl('/memory'), Object.fromEntries(Object.entries(v).filter(([, x]) => x)));
+    const { namespace, url, ...rest } = v;
+    const options = v.system === 'supermemory' ? Object.fromEntries(Object.entries({ namespace, url, mode: url ? 'local' : undefined }).filter(([, x]) => x)) : {};
+    const r = await api('POST', wsUrl('/memory'), { ...Object.fromEntries(Object.entries(rest).filter(([, x]) => x)), ...(Object.keys(options).length ? { options } : {}) });
     toast(`Memoria ${r.name} creada en ${r.path}. Instala para aplicar.`);
     reload();
   });
@@ -435,14 +439,18 @@ async function memoryBrowser(name, selected) {
   }
   const s = info.status;
   const summary = h('div', { class: 'toolbar' },
+    s.namespace ? h('div', { class: 'stats' }, h('span', { class: 'mono' }, s.namespace), h('span', {}, s.mode === 'local' ? 'servidor ' + s.api : 'nube'), h('span', {}, 'MCP ', h('b', {}, s.mcp ? 'sí' : 'no')), s.apiKey ? null : tag('sin clave API', 'warn')) :
     h('div', { class: 'stats' }, h('span', {}, h('b', {}, s.pages), ' páginas'), info.system === 'karpathy' ? h('span', {}, h('b', {}, s.raw), ' fuentes') : null,
       s.pending?.length ? h('span', {}, h('b', {}, s.pending.length), ' pendientes de ingest') : null),
     h('div', { class: 'spacer' }),
     h('input', { placeholder: 'Buscar en la memoria…', onkeydown: async (e) => {
       if (e.key !== 'Enter') return;
       e.preventDefault();
-      const hits = await api('GET', wsUrl(`/memory/${encodeURIComponent(name)}/search?q=${encodeURIComponent(e.target.value)}`));
-      viewer.replaceChildren(h('h3', { class: 'label' }, `${hits.length} resultados`), h('div', { class: 'list' }, hits.slice(0, 200).map((x) => h('button', { type: 'button', onclick: () => open(x.file) }, h('span', { class: 'mono' }, `${x.file}:${x.line} `), x.text))));
+      const hits = await act(() => api('GET', wsUrl(`/memory/${encodeURIComponent(name)}/search?q=${encodeURIComponent(e.target.value)}`)));
+      if (!hits) return;
+      viewer.replaceChildren(h('h3', { class: 'label' }, `${hits.length} resultados`), h('div', { class: 'list' }, hits.slice(0, 200).map((x) => x.score != null
+        ? h('div', { style: 'padding:6px 10px;border-bottom:1px solid var(--border)' }, h('span', { class: 'mono muted' }, `${Math.round(x.score * 100)}% `), x.text)
+        : h('button', { type: 'button', onclick: () => open(x.file) }, h('span', { class: 'mono' }, `${x.file}:${x.line} `), x.text))));
     } }),
     h('button', { type: 'button', onclick: async () => {
       const issues = await api('GET', wsUrl(`/memory/${encodeURIComponent(name)}/lint`));
@@ -455,6 +463,7 @@ async function memoryBrowser(name, selected) {
   const recent = h('div', { class: 'list' }, h('div', { class: 'kindhdr' }, 'Actividad reciente'), (s.lastEntries || []).map((e) => h('div', { style: 'padding:5px 10px;border-bottom:1px solid var(--border)' }, h('span', { class: 'mono muted' }, `${e.date} `), tag(e.op, 'plain'), ' ', e.title)));
   viewer.replaceChildren(recent, h('p', { class: 'muted' }, {
     karpathy: `Flujo: añade fuentes a raw/ y pide al asistente /${name}-ingest. Consulta con /${name}-query, revisa con /${name}-lint y guarda lo aprendido con /${name}-save.`,
+    supermemory: `Vive en Supermemory, no en esta carpeta: los asistentes buscan y guardan con el MCP supermemory (o con neco memory search|note). Busca aquí arriba; «+ Hecho» guarda uno (necesita la clave API en el servidor del dashboard).`,
     decisions: `Los asistentes leen INDEX.md (solo las vigentes) y abren cada decisión cuando les afecta. Registran nuevas con /${name}-decide o tú con neco decide.`,
   }[info.system] || `Los asistentes leen MEMORY.md al empezar y añaden hechos con /${name}-remember.`));
   modal(`Memoria · ${name} · ${info.systemName}`, h('div', {}, summary, h('div', { class: 'split' }, list, viewer)), { wide: true });
@@ -481,7 +490,7 @@ function addSourceModal(name, info) {
   ], 'Guardar', async (v) => {
     const r = await api('POST', wsUrl(`/memory/${encodeURIComponent(name)}/source`), v);
     toast(k ? `${r.path} añadida. Pide al asistente /${name}-ingest.` : 'Hecho guardado');
-    setTimeout(() => memoryBrowser(name, r.path), 50);
+    setTimeout(() => memoryBrowser(name, info.system === 'supermemory' ? undefined : r.path), 50);
   });
 }
 

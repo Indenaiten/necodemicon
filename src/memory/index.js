@@ -1,6 +1,7 @@
 // Registro de sistemas de memoria. Para añadir uno nuevo, crea un módulo con la
 // misma interfaz (id, name, description, init, pages, raw, status, addSource,
-// lint, instructions, prompts, search) y regístralo aquí.
+// lint, instructions, prompts, search) y regístralo aquí. addSource y search pueden ser async; mcps(store),
+// opcional, devuelve servidores MCP que install añade a los asistentes.
 import path from 'node:path';
 import { NecoError, slug } from '../util.js';
 import { DIR, updateRaw } from '../manifest.js';
@@ -8,8 +9,9 @@ import { resolveResources } from '../resources.js';
 import karpathy from './karpathy.js';
 import notes from './notes.js';
 import decisions from './decisions.js';
+import supermemory from './supermemory.js';
 
-export const SYSTEMS = { [karpathy.id]: karpathy, [notes.id]: notes, [decisions.id]: decisions };
+export const SYSTEMS = { [karpathy.id]: karpathy, [notes.id]: notes, [decisions.id]: decisions, [supermemory.id]: supermemory };
 
 export function getSystem(id) {
   const s = SYSTEMS[id];
@@ -24,7 +26,7 @@ export function listSystems() {
 /** Build a store descriptor from a manifest memory entry. */
 export function store(root, cfg) {
   const rel = cfg.path || `${DIR}/memory/${cfg.name}`;
-  return { name: cfg.name, system: cfg.system, dir: path.resolve(root, rel), path: rel, options: cfg.options || {}, fromTemplate: !!cfg.fromTemplate };
+  return { name: cfg.name, system: cfg.system, root, dir: path.resolve(root, rel), path: rel, options: cfg.options || {}, fromTemplate: !!cfg.fromTemplate };
 }
 
 /** Memorias del workspace, incluidas las que aportan las plantillas. */
@@ -38,16 +40,17 @@ export function findStore(root, m, name) {
   return store(root, cfg);
 }
 
-export function addMemory(root, ws, { system, name, path: p }) {
+export function addMemory(root, ws, { system, name, path: p, options }) {
   const sys = getSystem(system);
   const n = slug(name || ({ karpathy: 'wiki', decisions: 'decisiones' }[system] || system));
   if (!n) throw new NecoError('Nombre de memoria inválido');
   updateRaw(root, ws, (m) => {
     m.memory = m.memory || [];
     if (m.memory.some((x) => x.name === n)) throw new NecoError(`Ya existe una memoria "${n}"`);
-    m.memory.push({ name: n, system, ...(p ? { path: p } : {}) });
+    const opts = options && Object.keys(options).length ? options : null;
+    m.memory.push({ name: n, system, ...(p ? { path: p } : {}), ...(opts ? { options: opts } : {}) });
   });
-  const st = store(root, { name: n, system, path: p });
+  const st = store(root, { name: n, system, path: p, options: options || {} });
   sys.init(st);
   return st;
 }

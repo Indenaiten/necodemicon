@@ -204,7 +204,7 @@ export function startServer({ root, workspace = 'root', port = 0, host = '127.0.
     writeText(safeJoin(st.dir, rel), b.content ?? '');
     return { ok: true };
   });
-  route('POST', '/api/workspaces/:ws/memory/:name/source', ({ ws, name }, b) => { const { st, sys } = mem(ws, name); return { path: sys.addSource(st, { text: b.text, title: b.title }) }; });
+  route('POST', '/api/workspaces/:ws/memory/:name/source', async ({ ws, name }, b) => { const { st, sys } = mem(ws, name); return { path: await sys.addSource(st, { text: b.text, title: b.title }) }; });
   route('GET', '/api/workspaces/:ws/memory/:name/lint', ({ ws, name }) => { const { st, sys } = mem(ws, name); return sys.lint(st); });
   route('GET', '/api/workspaces/:ws/memory/:name/search', ({ ws, name }, _, q) => { const { st, sys } = mem(ws, name); return sys.search(st, q.get('q') || ''); });
 

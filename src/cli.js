@@ -102,6 +102,7 @@ ${c.b('Memoria')}
   memory systems               Sistemas disponibles
   memory list                  Memorias del workspace
   memory add <sistema> [--name N] [--path P]
+  memory add supermemory [--namespace N] [--local] [--url U] [--api-key-env V] [--no-mcp]
   memory remove <nombre>       (conserva los ficheros)
   memory status <nombre>
   memory ingest <nombre> <fichero>      Copia una fuente a raw/ (pendiente de ingest por el LLM)
@@ -111,7 +112,7 @@ ${c.b('Memoria')}
 `;
 
 // opciones booleanas que nunca consumen el siguiente argumento
-const FLAGS = new Set(['no-planner', 'verbose', 'json', 'dry-run', 'skip-repos', 'refresh', 'here', 'force', 'help', 'open', 'version', 'continue', 'abort', 'fetch', 'global', 'git', 'neco', 'install', 'yes']);
+const FLAGS = new Set(['no-planner', 'verbose', 'json', 'dry-run', 'skip-repos', 'refresh', 'here', 'force', 'help', 'open', 'version', 'continue', 'abort', 'fetch', 'global', 'git', 'neco', 'install', 'yes', 'local']);
 
 function parseArgs(argv) {
   const args = [], opts = {};
@@ -464,7 +465,7 @@ export async function main(argv) {
   }
 }
 
-function memoryCmd(root, ws, [sub, name, arg], opts, out) {
+async function memoryCmd(root, ws, [sub, name, arg], opts, out) {
   const m = loadManifest(root, ws);
   switch (sub) {
     case 'systems':
@@ -476,7 +477,10 @@ function memoryCmd(root, ws, [sub, name, arg], opts, out) {
       return;
     }
     case 'add': {
-      const st = addMemory(root, ws, { system: name, name: opts.name, path: opts.path });
+      // Opciones de cada sistema (hoy, supermemory): --namespace, --local, --url, --api-key-env, --no-mcp
+      const options = { ...(opts.namespace ? { namespace: String(opts.namespace) } : {}), ...(opts.local ? { mode: 'local' } : {}),
+        ...(opts.url ? { url: String(opts.url) } : {}), ...(opts['api-key-env'] ? { apiKeyEnv: String(opts['api-key-env']) } : {}), ...(opts.mcp === false ? { mcp: false } : {}) };
+      const st = addMemory(root, ws, { system: name, name: opts.name, path: opts.path, options });
       console.log(`${c.g('✔')} Memoria ${c.b(st.name)} (${getSystem(name).name}) creada en ${st.path}. Ejecuta \`neco install\`.`);
       return;
     }
@@ -491,19 +495,20 @@ function memoryCmd(root, ws, [sub, name, arg], opts, out) {
       const s = sys.status(st);
       out(s, (d) => {
         console.log(`${c.b(st.name)} · ${sys.name} · ${st.path}`);
-        console.log(`  páginas ${d.pages} · fuentes ${d.raw}${d.pending?.length ? c.y(` · pendientes: ${d.pending.join(', ')}`) : ''}`);
+        if (d.namespace) console.log(`  ${d.mode === 'local' ? 'servidor ' + d.api : 'nube'} · namespace ${d.namespace} · MCP ${d.mcp ? 'sí' : 'no'} · clave API ${d.apiKey ? c.g('sí') : c.y('no')}`);
+        else console.log(`  páginas ${d.pages} · fuentes ${d.raw}${d.pending?.length ? c.y(` · pendientes: ${d.pending.join(', ')}`) : ''}`);
         for (const e of d.lastEntries || []) console.log(`  ${c.d(e.date)} ${c.c(e.op.padEnd(7))} ${e.title}`);
       });
       return;
     }
     case 'ingest': case 'add-source': {
       if (!arg || !exists(arg)) throw new NecoError('Indica un fichero existente');
-      const rel = sys.addSource(st, { file: path.resolve(arg) });
-      console.log(`${c.g('✔')} ${rel} añadido. Pídele al asistente \`/${st.name}-ingest\` para procesarlo.`);
+      const rel = await sys.addSource(st, { file: path.resolve(arg) });
+      console.log(`${c.g('✔')} ${rel} añadido.${st.system === 'karpathy' ? ` Pídele al asistente \`/${st.name}-ingest\` para procesarlo.` : ''}`);
       return;
     }
     case 'note': {
-      const rel = sys.addSource(st, { text: arg, title: opts.title });
+      const rel = await sys.addSource(st, { text: arg, title: opts.title });
       console.log(`${c.g('✔')} Nota guardada en ${rel}`);
       return;
     }
@@ -514,12 +519,12 @@ function memoryCmd(root, ws, [sub, name, arg], opts, out) {
       return;
     }
     case 'search': {
-      const hits = sys.search(st, arg || '');
-      out(hits, (l) => l.forEach((h) => console.log(`  ${c.c(`${h.file}:${h.line}`)} ${h.text}`)));
+      const hits = await sys.search(st, arg || '');
+      out(hits, (l) => { if (!l.length) console.log(c.d('Sin resultados')); l.forEach((h) => console.log(`  ${c.c(h.score != null ? `${Math.round(h.score * 100)}%` : `${h.file}:${h.line}`)} ${h.text}`)); });
       return;
     }
     case 'show': {
-      console.log(readText(path.join(st.dir, arg || (st.system === 'karpathy' ? 'index.md' : 'MEMORY.md')), ''));
+      console.log(readText(path.join(st.dir, arg || ({ karpathy: 'index.md', supermemory: 'SUPERMEMORY.md' }[st.system] || 'MEMORY.md')), ''));
       return;
     }
     default: throw new NecoError(`Subcomando de memoria desconocido: ${sub}`);
