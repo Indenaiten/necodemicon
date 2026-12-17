@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { writeText, readText, exists, copyDir, rmrf, walk, git, sha1 } from './util.js';
+import { writeText, readText, exists, walk, git, sha1 } from './util.js';
 import { describe as describeComponent, agentsSection as componentsSection } from './components.js';
 import { loadManifest, runtimeDir, ensureGitignore } from './manifest.js';
 import { resolveResources } from './resources.js';
@@ -8,6 +8,7 @@ import { ASSISTANTS } from './assistants.js';
 import { agentsSection as servicesSection } from './services.js';
 import { getSystem, store as memStore } from './memory/index.js';
 import { syncRepos } from './repos.js';
+import { resolvePermissions } from './permissions.js';
 
 const TRACK = '.neco-generated.json';
 
@@ -15,29 +16,33 @@ const TRACK = '.neco-generated.json';
  * Genera el runtime de un workspace para todos los asistentes activos.
  * onLog(level, msg) recibe el progreso (se usa también para SSE en la consola).
  */
-export function install(root, ws, { onLog = () => {}, skipRepos = false, dryRun = false } = {}) {
+export function install(root, ws, { onLog = () => {}, skipRepos = false, dryRun = false, keepEdited = false, plan = false } = {}) {
+  // plan: solo calcula qué cambiaría, sin tocar nada (ni memoria, ni repos, ni enlaces). Lo usan el doctor y --dry-run.
+  if (plan) { dryRun = true; skipRepos = true; }
   const log = (msg, level = 'info') => onLog(level, msg);
   const m = loadManifest(root, ws);
   const rt = runtimeDir(root, m);
   log(`Workspace ${ws} → ${path.relative(root, rt) || '.'}`);
-  ensureGitignore(root, m);
+  if (!plan) ensureGitignore(root, m);
 
   const { resources, templates, memory } = resolveResources(root, m, { onWarn: (w) => log(w, 'warn') });
-  fs.mkdirSync(rt, { recursive: true });
+  if (!dryRun) fs.mkdirSync(rt, { recursive: true });
 
+  // Lo generado se acumula aquí (ruta → contenido) y al final solo se escribe lo que ha cambiado.
+  const pending = new Map();
   const written = new Set();
   const ctx = {
     root, rt, m, resources, templates,
     warn: (w) => log(w, 'warn'),
     write(rel, content) {
       written.add(rel);
-      if (!dryRun) writeText(path.join(rt, rel), content);
+      pending.set(rel, Buffer.from(content, 'utf8'));
     },
     copyDir(src, rel) {
-      for (const f of walk(src)) written.add(`${rel}/${f}`);
-      if (!dryRun) { rmrf(path.join(rt, rel)); copyDir(src, path.join(rt, rel)); }
+      for (const f of walk(src)) { written.add(`${rel}/${f}`); pending.set(`${rel}/${f}`, fs.readFileSync(path.join(src, f))); }
     },
     memories: [],
+    perms: resolvePermissions(m.permissions, (w) => log(w, 'warn')),
   };
 
   // Memoria: inicializa el almacén y lo enlaza dentro del runtime
@@ -45,7 +50,7 @@ export function install(root, ws, { onLog = () => {}, skipRepos = false, dryRun 
     const st = memStore(root, cfg);
     let sys;
     try { sys = getSystem(cfg.system); } catch (e) { log(e.message, 'error'); continue; }
-    sys.init(st);
+    if (!plan) sys.init(st);
     const { rel, external } = linkMemory(root, rt, st, log, dryRun);
     ctx.memories.push({ store: st, sys, rel, external, absDir: st.dir, instructions: sys.instructions(st, rel), prompts: sys.prompts(st, rel) });
     // Sistemas con servidor MCP propio (p. ej. supermemory): se añade salvo que el proyecto ya tenga uno con ese nombre.
@@ -58,8 +63,8 @@ export function install(root, ws, { onLog = () => {}, skipRepos = false, dryRun 
   if (!skipRepos && m.repos?.length) syncRepos(root, m, rt, { log, dryRun });
 
   // Lo editado a mano en el runtime se guarda antes de regenerarlo.
-  const edited = dryRun ? [] : driftFiles(rt);
-  if (edited.length) {
+  const edited = driftFiles(rt);
+  if (edited.length && !dryRun && !keepEdited) {
     const backup = path.join(rt, '.neco-backup', new Date().toISOString().replace(/[:.]/g, '-'));
     for (const f of edited) { fs.mkdirSync(path.dirname(path.join(backup, f)), { recursive: true }); fs.copyFileSync(path.join(rt, f), path.join(backup, f)); }
     log(`${edited.length} ficheros generados se habían editado a mano (${edited.slice(0, 5).join(', ')}${edited.length > 5 ? '…' : ''}). Copia en ${path.relative(root, backup)}; para conservar los cambios, llévalos a .necodemicon/.`, 'warn');
@@ -75,22 +80,38 @@ export function install(root, ws, { onLog = () => {}, skipRepos = false, dryRun 
     a.generate(ctx);
   }
 
-  // Limpia ficheros generados en instalaciones anteriores que ya no aplican
-  const prev = Object.keys(readTrack(rt));
-  let removed = 0;
-  for (const f of prev) {
-    if (!written.has(f) && exists(path.join(rt, f))) { if (!dryRun) fs.rmSync(path.join(rt, f), { force: true }); removed++; }
+  // Solo se escribe lo nuevo o cambiado. Con --keep-edited no se pisan los editados a mano.
+  const prevTrack = readTrack(rt);
+  const changes = { added: [], updated: [], unchanged: [], removed: [], kept: [] };
+  const track = {};
+  for (const [rel, buf] of [...pending].sort(([a], [b]) => a.localeCompare(b))) {
+    const abs = path.join(rt, rel);
+    const hash = sha1(buf);
+    let cur = null;
+    try { cur = sha1(fs.readFileSync(abs)); } catch { /* no existe */ }
+    if (keepEdited && edited.includes(rel)) { changes.kept.push(rel); track[rel] = prevTrack[rel] ?? null; continue; }
+    track[rel] = hash;
+    if (cur === hash) { changes.unchanged.push(rel); continue; }
+    (cur === null ? changes.added : changes.updated).push(rel);
+    if (!dryRun) { fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, buf); }
   }
+  // Limpia ficheros generados en instalaciones anteriores que ya no aplican
+  const prev = Object.keys(prevTrack);
+  for (const f of prev) {
+    if (!written.has(f) && exists(path.join(rt, f))) { if (!dryRun) fs.rmSync(path.join(rt, f), { force: true }); changes.removed.push(f); }
+  }
+  const removed = changes.removed.length;
   if (!dryRun) {
     pruneEmptyDirs(rt, prev);
-    const track = {};
-    for (const f of [...written].sort()) { try { track[f] = sha1(fs.readFileSync(path.join(rt, f))); } catch { /* no se escribió */ } }
     writeText(path.join(rt, TRACK), JSON.stringify({ version: 2, files: track }, null, 1));
   }
+  if (changes.kept.length) log(`Se conservan ${changes.kept.length} ficheros editados a mano (--keep-edited): ${changes.kept.slice(0, 5).join(', ')}`, 'warn');
   if (resources.tools.some((t) => !t.missing)) log('Herramientas: revisa su estado con `neco tools` e instala las que falten con `neco tools install <nombre>`.');
   const counts = Object.fromEntries(Object.entries(resources).map(([k, v]) => [k, v.length]));
-  log(`Listo: ${written.size} ficheros${removed ? `, ${removed} obsoletos eliminados` : ''}.`, 'success');
-  return { runtime: rt, files: [...written].sort(), removed, counts, templates: templates.length, memories: ctx.memories.length };
+  const summary = `${changes.added.length} nuevos · ${changes.updated.length} actualizados · ${changes.unchanged.length} sin cambios · ${removed} eliminados`;
+  if (!plan) log(`${dryRun ? 'Simulación' : 'Listo'}: ${summary}.`, 'success');
+  const stale = changes.added.length + changes.updated.length + removed > 0;
+  return { runtime: rt, files: [...written].sort(), removed, changes, summary, stale, edited, counts, templates: templates.length, memories: ctx.memories.length };
 }
 
 function pruneEmptyDirs(rt, files) {

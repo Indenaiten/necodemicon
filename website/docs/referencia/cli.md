@@ -25,14 +25,19 @@ neco <comando> [opciones]
 | Comando | Descripción |
 |---|---|
 | `dashboard [--port P] [--no-open]` | [Dashboard](../guias/consola-web.md) (alias `console`, `web`, `ui`) |
-| `doctor` | Comprueba el equipo y el proyecto (también fuera de un proyecto) |
+| `doctor [--deep]` | Comprueba el equipo y el proyecto (también fuera de un proyecto): runtime desactualizado, versiones de los harness, gh, Docker, pre-commit de secretos, memoria por ingerir, worktrees de tickets fusionados, evals que fallan. `--deep` conecta con los MCP y prueba los componentes |
+| `version [--changelog] [--limit N]` | Versión de Necodemicon; con `--changelog`, sus novedades (en el dashboard: **Versión y novedades**) |
 | `planner [comando]` | [Planner](../guias/planner.md); sin comando abre el tablero web (`--no-open`) |
 | `planner import <carpeta>` | Trae un tablero de Necodemicon 1.x |
-| `work <TICKET> [indicación] [--assistant id] [--agent n] [--dry-run]` | [Sesión de IA](../guias/sesiones-ia.md) sobre un ticket |
+| `work <TICKET> [indicación] [--assistant id] [--agent n] [--worktree] [--pr] [--no-branch] [--dry-run]` | [Sesión de IA](../guias/sesiones-ia.md) sobre un ticket, en [su rama](../guias/ticket-pr.md) |
+| `pr <TICKET> [--draft]` · `pr status [TICKET]` | [PR del ticket](../guias/ticket-pr.md) y su estado |
+| `review [TICKET] [--staged] [--base rama] [--assistant id] [--comment-pr]` | [Revisión con IA](../guias/revision.md) |
+| `usage [--issue ID] [--since 7d]` | [Tokens y coste](../guias/uso-coste.md) de las sesiones |
+| `eval list` · `new <n> --target agent:<a>\|prompt:<p> [--example e]` · `run <n> [--case c] [--assistant id]` · `compare <n>` | [Evaluar agentes y prompts](../guias/evaluacion.md) |
 | `session list [--issue ID]` · `session end <id> [--code N]` | Sesiones de IA |
 | `agent list` · `agent run <n> [tarea] [--assistant id] [--issue ID] [--dry-run]` | [Invocar agentes](../guias/agentes-prompts.md) |
 | `prompt list` · `prompt run <n> [args] [--assistant id] [--dry-run]` | Invocar prompts |
-| `component list` · `show <n>` · `use <n> [carpeta] [--force]` · `test [n] [--verbose]` | [Componentes](../guias/componentes.md) |
+| `component list` · `show <n>` · `new <n> [--snippet] [--stack a,b] [--design URL]` · `use <n> [carpeta] [--force]` · `test [n] [--verbose]` | [Componentes](../guias/componentes.md) |
 | `decide "título" ["decisión"] [--why C] [--repos a,b] [--supersedes id] [--memory n]` | [Registrar una decisión](../guias/decisiones.md) |
 | `clone <origen> [--name N] [--ref R]` | Clona un repositorio dentro del proyecto |
 | `docs init` · `docs start` · `docs build` | [Documentación](../guias/documentacion.md) con Docusaurus |
@@ -45,7 +50,7 @@ neco <comando> [opciones]
 | `init [--name N] [--assistants a,b] [--no-planner]` | Crea `.necodemicon/` con el manifiesto y el planner |
 | `status` | Resumen del workspace |
 | `config` | Manifiesto resuelto (YAML) |
-| `install [--dry-run] [--skip-repos]` | Genera el runtime para los asistentes activos |
+| `install [--dry-run] [--skip-repos] [--keep-edited]` | Genera el runtime para los asistentes activos. Solo escribe lo que cambia («N nuevos · M actualizados · K sin cambios · R eliminados»); `--dry-run` lista qué cambiaría; `--keep-edited` no pisa los ficheros editados a mano |
 | `workspace list` · `workspace create <ws>` | Workspaces |
 
 ## Asistentes
@@ -54,6 +59,7 @@ neco <comando> [opciones]
 |---|---|
 | `assistants [list]` | Asistentes, activos y disponibles |
 | `assistants set a,b` · `add <a>` · `remove <a>` | Cambiar la lista |
+| `assistants default <a>` | Asistente por defecto (campo `default` del manifiesto) |
 | `run <asistente> [--here]` | Lanzar en el runtime (terminal nueva, o la actual con `--here`) |
 
 ## Recursos

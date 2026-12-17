@@ -1,7 +1,7 @@
 import path from 'node:path';
 import YAML from 'yaml';
 import { KINDS, KIND_SINGULAR, NecoError, readText, exists } from './util.js';
-import { findProjectRoot, requireProjectRoot, initProject, loadManifest, listWorkspaces, createWorkspace, runtimeDir, ASSISTANT_IDS, ROOT_WS } from './manifest.js';
+import { findProjectRoot, requireProjectRoot, initProject, loadManifest, listWorkspaces, createWorkspace, runtimeDir, ASSISTANT_IDS, ROOT_WS, defaultAssistant } from './manifest.js';
 import { resolveResources, catalog, previewItem } from './resources.js';
 import { install } from './install.js';
 import { ASSISTANTS } from './assistants.js';
@@ -16,9 +16,13 @@ import * as tools from './tools.js';
 import * as planner from './planner.js';
 import * as docs from './docs.js';
 import { agentInvocation, promptInvocation, listPrompts, runInvocation, shellLine } from './launch.js';
-import { listComponents, getComponent, useComponent, testComponent } from './components.js';
+import { listComponents, getComponent, useComponent, testComponent, newComponent } from './components.js';
 import { doctor } from './doctor.js';
-import { startSession, endSession, listSessions } from './sessions.js';
+import { startSession, endSession, listSessions, openTicketPr, syncTicketPrs } from './sessions.js';
+import { summarize, usageLine, fmtTokens, fmtCost } from './usage.js';
+import { review } from './review.js';
+import * as evals from './evals.js';
+import { planner as plannerProject } from './sessions.js';
 import { syncRepos, allRepoDirs } from './repos.js';
 import { updateRaw, toList, entry } from './manifest.js';
 import { listApps, getApp, createApp, resolveVars, addGlobalMarketplace, removeGlobalMarketplace, globalMarketplaces } from './apps.js';
@@ -40,14 +44,22 @@ ${c.b('Uso')}: neco <comando> [opciones]   (globales: -w/--workspace <ws>, --jso
 ${c.b('Necodemicon')}
   (sin comando)                Dentro de un proyecto, abre el dashboard
   dashboard [--port P] [--no-open]   Dashboard web: planner, agentes, prompts, componentes, memoria…
-  doctor                       Comprueba el equipo y el proyecto
+  doctor [--deep]              Comprueba el equipo y el proyecto (--deep: conecta con los MCP y prueba los componentes)
   planner [comando]            Tablero, sprints y tickets (\`neco planner help\`)
   planner import <carpeta>     Trae un tablero de Necodemicon 1.x
-  work <TICKET> [indicación] [--assistant id] [--agent n]   Trabaja en un ticket con IA (queda registrado en él)
+  work <TICKET> [indicación] [--assistant id] [--agent n] [--worktree] [--pr] [--no-branch]
+                               Trabaja en un ticket con IA en su rama (queda registrado en él; --pr abre el PR al salir)
+  pr <TICKET> [--draft]        Sube la rama del ticket, abre el PR y pasa el ticket a «En revisión»
+  pr status [TICKET]           Estado de los PRs; los fusionados pasan el ticket a «Hecho» y quitan su worktree
   session list [--issue ID] | end <id>   Sesiones de IA y su ticket
+  usage [--issue ID] [--since 7d]       Tokens y coste de las sesiones de IA
+  eval list | new <n> --target agent:<a>|prompt:<p> [--example code-reviewer|architect] | run <n> [--case c] [--assistant id] | compare <n>
+                               Evalúa agentes y prompts con casos y comprobaciones (.necodemicon/evals/)
+  review [TICKET] [--staged] [--base rama] [--assistant id] [--comment-pr]
+                               Revisión con IA (code-reviewer) de la rama del ticket, del stage o del último commit
   agent list | run <nombre> [tarea] [--assistant id] [--issue ID] [--dry-run]
   prompt list | run <nombre> [argumentos] [--assistant id] [--dry-run]
-  component list | show <n> | use <n> [carpeta] [--force] | test [n] [--verbose]
+  component list | show <n> | new <n> [--snippet] [--stack a,b] [--design URL] | use <n> [carpeta] [--force] | test [n] [--verbose]
   decide "título" ["decisión"] [--why contexto] [--repos a,b] [--supersedes id]
   clone <origen> [--name N] [--ref R]   Clona un repositorio dentro del proyecto
   docs init | start | build    Documentación con Docusaurus
@@ -63,11 +75,11 @@ ${c.b('Proyecto')}
   init [--name N] [--assistants claude,opencode,codex,gemini,copilot] [--no-planner]   Crea .necodemicon/
   status                       Resumen del workspace
   config                       Muestra el manifiesto resuelto (YAML)
-  install [--dry-run] [--skip-repos]   Genera el runtime para los asistentes activos
+  install [--dry-run] [--skip-repos] [--keep-edited]   Genera el runtime (solo escribe lo que cambia)
   workspace list | create <ws>
 
 ${c.b('Asistentes')}
-  assistants [list | set a,b | add <a> | remove <a>]
+  assistants [list | set a,b | add <a> | remove <a> | default <a>]
   run <asistente> [--here]     Lanza el asistente en el runtime (nueva terminal; --here en esta)
 
 ${c.b('Recursos')}  (tipos: ${KINDS.join(', ')})
@@ -127,7 +139,7 @@ ${c.b('Memoria')}
 `;
 
 // opciones booleanas que nunca consumen el siguiente argumento
-const FLAGS = new Set(['staged', 'all', 'no-planner', 'verbose', 'json', 'dry-run', 'skip-repos', 'refresh', 'here', 'force', 'help', 'open', 'version', 'continue', 'abort', 'fetch', 'global', 'git', 'neco', 'install', 'yes', 'local']);
+const FLAGS = new Set(['staged', 'all', 'no-planner', 'verbose', 'json', 'dry-run', 'skip-repos', 'refresh', 'here', 'force', 'help', 'open', 'version', 'continue', 'abort', 'fetch', 'global', 'git', 'neco', 'install', 'yes', 'local', 'worktree', 'pr', 'draft', 'keep-edited', 'deep', 'comment-pr', 'all-cases', 'snippet', 'changelog']);
 
 function parseArgs(argv) {
   const args = [], opts = {};
@@ -172,9 +184,24 @@ export async function main(argv) {
   }
   const { args, opts } = parseArgs(argv);
   const [cmd, ...rest] = args;
-  if (!cmd && !opts.help && findProjectRoot()) return main(['dashboard', ...argv]);
-  if (!cmd || opts.help || cmd === 'help') { console.log(HELP); return; }
-  if (cmd === '--version' || cmd === 'version' || opts.version) { console.log(VERSION); return; }
+  if (!cmd && !opts.help && !opts.version && findProjectRoot()) return main(['dashboard', ...argv]);
+  if ((!cmd && !opts.version) || opts.help || cmd === 'help') { console.log(HELP); return; }
+  if (cmd === '--version' || cmd === 'version' || opts.version) {
+    if (!opts.changelog) { console.log(VERSION); return; }
+    const { getChangelog } = await import('./changelog.js');
+    const ch = getChangelog();
+    const ICON = { feat: '✨', fix: '🐛', docs: '📝', perf: '⚡', refactor: '♻️' };
+    if (opts.json) { console.log(JSON.stringify(ch, null, 2)); return; }
+    ((x) => {
+      console.log(`${c.b('Necodemicon')} ${x.version}`);
+      for (const r of x.releases.slice(0, Number(opts.limit) || 5)) {
+        console.log(`\n${c.c(`v${r.version}`)} ${c.d(String(r.date || '').slice(0, 10))}`);
+        for (const cm of r.commits) console.log(`  ${ICON[cm.type] || '·'} ${cm.scope ? c.d(`${cm.scope}: `) : ''}${cm.subject}${cm.breaking ? c.r(' (rompe compatibilidad)') : ''}`);
+      }
+      if (!x.releases.length) console.log(c.d('Sin historial de cambios.'));
+    })(ch);
+    return;
+  }
 
   const json = !!opts.json;
   const out = (data, human) => { if (json) console.log(JSON.stringify(data, null, 2)); else human(data); };
@@ -205,7 +232,7 @@ export async function main(argv) {
   }
 
   if (cmd === 'doctor' && !findProjectRoot()) {
-    for (const x of doctor(null, ws)) console.log(`  ${{ ok: c.g('✔'), warn: c.y('!'), error: c.r('✖') }[x.level]} ${x.message}${x.fix && x.level !== 'ok' ? c.d(`  → ${x.fix}`) : ''}`);
+    for (const x of await doctor(null, ws)) console.log(`  ${{ ok: c.g('✔'), warn: c.y('!'), error: c.r('✖') }[x.level]} ${x.message}${x.fix && x.level !== 'ok' ? c.d(`  → ${x.fix}`) : ''}`);
     return;
   }
   const root = requireProjectRoot();
@@ -237,10 +264,13 @@ export async function main(argv) {
     }
     case 'install': {
       const res = install(root, ws, {
-        dryRun: !!opts['dry-run'], skipRepos: !!opts['skip-repos'],
+        dryRun: !!opts['dry-run'], skipRepos: !!opts['skip-repos'], keepEdited: !!opts['keep-edited'],
         onLog: json ? () => {} : (lvl, msg) => console.log(`${{ warn: c.y('!'), error: c.r('✖'), success: c.g('✔') }[lvl] || c.d('·')} ${msg}`),
       });
       if (json) console.log(JSON.stringify(res, null, 2));
+      else if (opts['dry-run']) {
+        for (const [k, label, col] of [['added', '+', c.g], ['updated', '~', c.y], ['removed', '-', c.r]]) res.changes[k].forEach((f) => console.log(`  ${col(label)} ${f}`));
+      }
       return;
     }
     case 'planner': {
@@ -296,7 +326,14 @@ export async function main(argv) {
         if (failed) process.exitCode = 1;
         return;
       }
-      if (!name) throw new NecoError('Uso: neco component list | show <n> | use <n> [carpeta] [--force] | test [n]');
+      if (sub === 'new') {
+        if (!name) throw new NecoError('Uso: neco component new <nombre> [--description D] [--snippet] [--stack a,b] [--design URL]');
+        const r = newComponent(root, { name, description: typeof opts.description === 'string' ? opts.description : '', type: opts.snippet ? 'snippet' : 'component', stack: typeof opts.stack === 'string' ? opts.stack : 'web-component', design: typeof opts.design === 'string' ? opts.design : '' });
+        updateRaw(root, ws, (raw) => { const l = toList(raw.components); if (!l.some((e) => entry(e).name === name)) raw.components = [...l, name]; });
+        console.log(`${c.g('✔')} Componente ${name} en ${path.relative(root, r.dir)} (${r.files.join(', ')}). Pruébalo con neco component test ${name}; ejecuta neco install para que lo vean los asistentes.`);
+        return;
+      }
+      if (!name) throw new NecoError('Uso: neco component list | show <n> | new <n> | use <n> [carpeta] [--force] | test [n]');
       if (sub === 'show') {
         const x = getComponent(root, ws, name);
         console.log(`${c.b(x.name)} · ${x.type} · ${x.stack.join(', ')}\n${x.description}\n`);
@@ -325,13 +362,92 @@ export async function main(argv) {
     case 'work': {
       const [issue, ...words] = rest;
       if (!issue) throw new NecoError('Uso: neco work <TICKET> [indicación] [--assistant id] [--agent nombre] [--dry-run]');
-      return workOn(root, ws, { issue, task: words.join(' '), assistant: opts.assistant, agent: opts.agent }, opts, out);
+      return workOn(root, ws, { issue, task: words.join(' '), assistant: opts.assistant, agent: opts.agent, branch: opts.branch !== false, worktree: !!opts.worktree, pr: !!opts.pr }, opts, out);
+    }
+    case 'pr': {
+      const [a, b] = rest;
+      if (!a) throw new NecoError('Uso: neco pr <TICKET> [--draft] | neco pr status [TICKET]');
+      if (a === 'status') {
+        const l = await syncTicketPrs(root, ws, { key: b });
+        out(l, (x) => {
+          if (!x.length) console.log(c.d('Ningún ticket tiene rama todavía. Empieza con `neco work <TICKET>`.'));
+          for (const r of x) {
+            console.log(`${c.b(r.issue.padEnd(10))} ${c.c(r.branch)}${r.done ? c.g('  fusionado → Hecho') : ''}`);
+            for (const p of r.prs) console.log(`  ${p.repo.padEnd(14)} ${(p.state || '').padEnd(8)} ${p.url || p.note || ''}`);
+            if (!r.prs.length) console.log(c.d('  sin PR: ábrelo con neco pr ' + r.issue));
+            if (r.keptWorktrees?.length) console.log(c.y(`  worktrees con cambios sin guardar, no se han quitado: ${r.keptWorktrees.join(', ')}`));
+          }
+        });
+        return;
+      }
+      const prs = await openTicketPr(root, ws, a, { draft: !!opts.draft });
+      out(prs, (x) => {
+        for (const p of x) console.log(`${p.url ? c.g('✔') : c.y('!')} ${p.repo}: ${p.url || ''}${p.note ? c.d(`  ${p.note}`) : ''}`);
+        if (x.some((p) => p.url)) console.log(c.d(`${a.toUpperCase()} pasa a «En revisión». Cuando se fusione: neco pr status`));
+      });
+      return;
+    }
+    case 'eval': case 'evals': {
+      const [sub = 'list', name] = rest;
+      if (sub === 'list') {
+        out(evals.listEvals(root), (l) => {
+          if (!l.length) console.log(c.d('Sin evals. Crea uno con neco eval new <nombre> --target agent:code-reviewer'));
+          for (const e of l) console.log(`  ${c.b(e.name.padEnd(20))} ${c.c(String(e.target).padEnd(26))} ${String(e.cases).padStart(2)} casos  ${e.last ? `${e.last.passed === e.last.total ? c.g(`${e.last.passed}/${e.last.total}`) : c.y(`${e.last.passed}/${e.last.total}`)} ${c.d(`${e.last.date.slice(0, 16).replace('T', ' ')} · ${e.last.assistant}`)}` : c.d('sin ejecutar')}`);
+        });
+        return;
+      }
+      if (!name) throw new NecoError('Uso: neco eval list | new <n> --target agent:<a> | run <n> | compare <n>');
+      if (sub === 'new') { const f = evals.newEval(root, name, { target: opts.target, example: typeof opts.example === 'string' ? opts.example : undefined }); console.log(`${c.g('✔')} ${path.relative(root, f)} creado; pon los ficheros de prueba en .necodemicon/evals/fixtures/${name}/`); return; }
+      if (sub === 'run') {
+        const r = await evals.runEval(root, ws, name, { assistant: opts.assistant, caseName: typeof opts.case === 'string' ? opts.case : undefined, onOutput: json ? () => {} : (s, l) => console.log(s === 'stderr' ? c.r(l) : s === 'info' ? l : c.d(l)) });
+        if (json) console.log(JSON.stringify(r, null, 2));
+        if (!r.ok) process.exitCode = 1;
+        return;
+      }
+      if (sub === 'compare') {
+        out(evals.compareEval(root, name), (x) => {
+          if (!x.runs.length) { console.log(c.d('Sin ejecuciones. Lanza neco eval run ' + name)); return; }
+          console.log(`  ${'caso'.padEnd(24)} ${x.runs.map((r) => `${r.started.slice(5, 16).replace('T', ' ')}`.padEnd(12)).join(' ')}`);
+          console.log(`  ${''.padEnd(24)} ${x.runs.map((r) => `${r.hash.slice(0, 7)}·${r.assistant.slice(0, 4)}`.padEnd(12)).join(' ')}`);
+          for (const cs of x.cases) console.log(`  ${cs.padEnd(24)} ${x.runs.map((r) => (r.results[cs] === undefined ? c.d('—') : r.results[cs] ? c.g('✔') : c.r('✖')) + ''.padEnd(11)).join(' ')}`);
+          for (const ch of x.changes) console.log(`  ${ch.to ? c.g('mejora') : c.r('empeora')} ${ch.case} (${ch.run.slice(0, 16).replace('T', ' ')})${ch.hashChanged ? ' · cambió el recurso' : ''}${ch.assistantChanged ? ' · cambió el asistente' : ''}`);
+        });
+        return;
+      }
+      throw new NecoError(`Subcomando de eval desconocido: ${sub}`);
+    }
+    case 'review': {
+      const r = await review(root, ws, {
+        key: rest[0], base: typeof opts.base === 'string' ? opts.base : undefined, staged: !!opts.staged, assistant: opts.assistant,
+        commentPr: !!opts['comment-pr'], plannerFn: (r0) => plannerProject(r0, 'Revisión IA'),
+        onOutput: json ? () => {} : (s, l) => console.log(s === 'stderr' ? c.d(l) : l),
+      });
+      out(r, (x) => {
+        console.log(`\n${c.g('✔')} Informe en ${path.relative(root, x.file)}${rest[0] ? ` y comentado en ${rest[0].toUpperCase()}` : ''}${x.usage ? c.d(` · ${usageLine({ ...x.usage, cacheRead: 0, models: [], estimated: false })}`) : ''}`);
+        for (const p of x.prComments) console.log(`  ${p.ok ? c.g('✔') : c.y('!')} PR ${p.url}`);
+      });
+      return;
+    }
+    case 'usage': {
+      const days = /^(\d+)d$/.exec(String(opts.since || ''))?.[1];
+      const since = days ? new Date(Date.now() - Number(days) * 864e5).toISOString() : '';
+      const list = listSessions(root, { issue: opts.issue?.toUpperCase(), limit: 100000 }).filter((x) => !since || x.started >= since);
+      const sum = summarize(list);
+      out(sum, (u) => {
+        const row = (label, t) => console.log(`  ${label.padEnd(16)} ${String(t.sessions).padStart(4)} ses · ${String(t.minutes).padStart(5)} min · ${fmtTokens(t.input).padStart(7)} entrada · ${fmtTokens(t.output).padStart(7)} salida · ${fmtCost(t.cost)}${t.costKnown ? '' : c.d(' (parcial)')}`);
+        console.log(c.b('Total')); row('', u.total);
+        console.log(c.b('Por asistente')); for (const [k, t] of Object.entries(u.byAssistant)) row(ASSISTANTS[k]?.name || k, t);
+        console.log(c.b('Por ticket')); for (const [k, t] of Object.entries(u.byIssue).sort((x, y) => y[1].cost - x[1].cost).slice(0, 20)) row(k, t);
+        if (!u.total.sessions) console.log(c.d('  Sin sesiones cerradas todavía.'));
+      });
+      return;
     }
     case 'session': case 'sessions': {
       const [sub = 'list', id] = rest;
       if (sub === 'end') {
         const s = await endSession(root, id, { code: opts.code });
-        console.log(`${c.g('✔')} Sesión ${s.id} cerrada: ${s.minutes} min y ${s.commits.length} commits registrados en ${s.issue}`);
+        console.log(`${c.g('✔')} Sesión ${s.id} cerrada: ${s.minutes} min y ${s.commits.length} commits registrados en ${s.issue}${s.usage ? c.d(` · ${usageLine(s.usage)}`) : ''}`);
+        for (const p of s.prs || []) console.log(`  PR ${p.repo}: ${p.url || p.note}`);
         return;
       }
       if (sub !== 'list') throw new NecoError('Uso: neco session list [--issue ID] | end <id> [--code N]');
@@ -342,7 +458,7 @@ export async function main(argv) {
       return;
     }
     case 'doctor': {
-      const checks = doctor(root, ws);
+      const checks = await doctor(root, ws, { deep: !!opts.deep });
       out(checks, (l) => {
         let area = '';
         for (const x of l) {
@@ -380,9 +496,10 @@ export async function main(argv) {
       if (sub === 'set') ops.setAssistants(root, ws, (val || '').split(',').map((s) => s.trim()).filter(Boolean));
       else if (sub === 'add') ops.setAssistants(root, ws, [...m.assistants, val]);
       else if (sub === 'remove') ops.setAssistants(root, ws, m.assistants.filter((a) => a !== val));
-      const cur = loadManifest(root, ws).assistants;
-      out(ASSISTANT_IDS.map((id) => ({ id, name: ASSISTANTS[id].name, active: cur.includes(id), available: ops.assistantAvailable(id) })), (l) => {
-        for (const a of l) console.log(`${a.active ? c.g('●') : c.d('○')} ${a.id.padEnd(9)} ${a.name.padEnd(12)} ${a.available ? c.d('instalado') : c.y('no encontrado en PATH')}`);
+      else if (sub === 'default') ops.setDefaultAssistant(root, ws, val);
+      const curM = loadManifest(root, ws), cur = curM.assistants, def = defaultAssistant(curM);
+      out(ASSISTANT_IDS.map((id) => ({ id, name: ASSISTANTS[id].name, active: cur.includes(id), default: id === def, available: ops.assistantAvailable(id) })), (l) => {
+        for (const a of l) console.log(`${a.active ? c.g('●') : c.d('○')} ${a.id.padEnd(9)} ${a.name.padEnd(15)} ${a.available ? c.d('instalado') : c.y('no encontrado en PATH')}${a.default ? c.c(' [POR DEFECTO]') : ''}`);
         if (sub) console.log(c.d('Ejecuta `neco install` para regenerar el runtime.'));
       });
       return;
@@ -724,14 +841,15 @@ export { findProjectRoot };
 async function workOn(root, ws, o, opts, out) {
   const { session, inv, env } = await startSession(root, ws, { ...o, dryRun: !!opts['dry-run'] });
   if (opts['dry-run']) { out(inv, () => console.log(`${shellLine(inv)}   ${c.d(`(en ${inv.cwd})`)}`)); return; }
-  console.log(`${c.g('✔')} ${session.issue} en curso · sesión ${session.id}${session.resume ? c.d(` · reanudar con ${session.resume}`) : ''}`);
+  console.log(`${c.g('✔')} ${session.issue} en curso · sesión ${session.id}${session.branch ? ` · rama ${c.c(session.branch)}${session.worktree ? ' (worktree)' : ''}` : ''}${session.resume ? c.d(` · reanudar con ${session.resume}`) : ''}`);
   // Ctrl+C va al asistente: aquí se ignora para poder registrar el final de la sesión.
   const ignore = () => {};
   process.on('SIGINT', ignore);
   let code = 1;
   try { code = runInvocation(inv, env); } finally { process.off('SIGINT', ignore); }
   const s = await endSession(root, session.id, { code });
-  console.log(`${c.g('✔')} Registrado en ${s.issue}: ${s.minutes} min, ${s.commits.length} commits`);
+  console.log(`${c.g('✔')} Registrado en ${s.issue}: ${s.minutes} min, ${s.commits.length} commits${s.usage ? ` · ${usageLine(s.usage)}` : ''}`);
+  for (const p of s.prs || []) console.log(`  PR ${p.repo}: ${p.url || p.note}`);
   process.exitCode = code;
 }
 

@@ -1,0 +1,12 @@
+description: Diálogo modal <neco-modal> sobre <dialog> nativo - foco atrapado y devuelto, Escape, clic fuera, confirmación con promesa.
+type: component
+stack: [web-component, vue, react, html]
+tags: [ui, dialogo, a11y]
+files: [modal.js]
+preview: preview.html
+test: node --test
+usage: |
+  import { confirmDialog } from './modal.js'   // también registra <neco-modal>
+  if (await confirmDialog('¿Borrar el proyecto?', { ok: 'Borrar', danger: true })) borrar()
+  // <neco-modal heading="Ajustes" id="m">…contenido…</neco-modal>   m.open() / m.close('valor')
+  // Evento «close» con detail.value. Colores: --modal-bg, --modal-accent, --modal-danger

@@ -1,0 +1,15 @@
+name: react-spa
+description: Aplicación React (SPA) - patrones de React, accesibilidad, diseño de interfaz, componentes probados y pruebas en navegador.
+agents: [code-reviewer, test-writer, refactorer]
+skills: [react-patterns, accessibility, frontend-design, write-tests, conventional-commits]
+rules: [coding-standards, testing, accessibility, git-workflow]
+prompts: [review-pr, commit-message, explain-error]
+mcps: [context7, playwright, chrome-devtools]
+components: [toast, modal, tabs, dropdown, form-validation, copy-to-clipboard, debounce, fetch-json, storage, format-date]
+tools:
+  context-size: {}
+  oxlint: {}
+  react-doctor: {}
+memory:
+  - name: wiki
+    system: karpathy

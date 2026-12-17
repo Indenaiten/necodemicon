@@ -1,0 +1,12 @@
+{
+ "version": 2,
+ "files": {
+  ".claude/agents/architect.md": "0b6089019d27c6bf45a250d218c1bde75ba546a2",
+  ".claude/commands/review-pr.md": "ea071c753b3282514f6ae64465071e97c3022760",
+  ".claude/settings.json": "e00aedc73364286bfdca22f59460ad327f65b192",
+  ".claude/skills/write-tests/SKILL.md": "734d53a05150d0e13abbd69198d20bde0ecd5298",
+  ".mcp.json": "cb4cde8cbbca1ee0f4114fa9480f05a7fba70ed5",
+  "AGENTS.md": "a0a5fd05eb3cbb289f6ed8f603dffa8693d3c69e",
+  "CLAUDE.md": "b4877163b6d7d256d2eb42f8f24007a341e22232"
+ }
+}

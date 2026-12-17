@@ -1,0 +1,8 @@
+{
+  "args": [
+    "--allow-tool",
+    "shell(npm test)",
+    "--deny-tool",
+    "shell(rm -rf)"
+  ]
+}

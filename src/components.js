@@ -80,3 +80,42 @@ export function agentsSection(components) {
   out.push('');
   return out;
 }
+
+/**
+ * Crea un componente local en .necodemicon/resources/components/<nombre> con su component.yaml, el código,
+ * un test con node:test y, si es un componente visual, preview.html. No pisa uno existente.
+ */
+export function newComponent(root, { name, description = '', type = 'component', stack = ['web-component'], design = '' } = {}) {
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(name || '')) throw new NecoError('Nombre inválido: usa minúsculas, números y guiones (p. ej. date-picker)');
+  const dir = path.join(root, '.necodemicon', 'resources', 'components', name);
+  if (exists(dir)) throw new NecoError(`Ya existe el componente ${name}`);
+  const stacks = [].concat(stack).flatMap((s) => String(s).split(',')).map((s) => s.trim()).filter(Boolean);
+  const snippet = type === 'snippet';
+  const tagName = name.includes('-') ? name : `x-${name}`;
+  const fn = name.replace(/-([a-z0-9])/g, (_, ch) => ch.toUpperCase());
+  const files = {
+    'component.yaml': [
+      `description: ${JSON.stringify(description || `Componente ${name}`)}`,
+      `type: ${snippet ? 'snippet' : 'component'}`,
+      `stack: [${stacks.join(', ')}]`,
+      'tags: []',
+      `files: [${name}.js]`,
+      ...(snippet ? [] : ['preview: preview.html']),
+      'test: node --test',
+      ...(design ? [`design: ${design}`] : []),
+      'usage: |',
+      ...(snippet ? [`  import { ${fn} } from './${name}.js'`] : [`  import './${name}.js'              // registra <${tagName}>`, `  // <${tagName}></${tagName}>`]),
+      '',
+    ].join('\n'),
+    [`${name}.js`]: snippet
+      ? `// ${description || name}\nexport function ${fn}(value) {\n  return value;\n}\n`
+      : `// ${description || name}\n// Lógica pura exportada (se prueba sin DOM) y Web Component que la usa.\nexport function render(props = {}) {\n  return \`<div part="root">\${props.text ?? '${name}'}</div>\`;\n}\n\nif (typeof HTMLElement !== 'undefined' && !customElements.get('${tagName}')) {\n  customElements.define('${tagName}', class extends HTMLElement {\n    connectedCallback() {\n      this.attachShadow({ mode: 'open' }).innerHTML = render({ text: this.getAttribute('text') ?? undefined });\n    }\n  });\n}\n`,
+    [`${name}.test.mjs`]: snippet
+      ? `import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { ${fn} } from './${name}.js';\n\ntest('${name}', () => {\n  assert.equal(${fn}(1), 1);\n});\n`
+      : `import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { render } from './${name}.js';\n\ntest('${name} pinta el texto', () => {\n  assert.match(render({ text: 'hola' }), /hola/);\n});\n`,
+  };
+  if (!snippet) files['preview.html'] = `<!doctype html>\n<html lang="es">\n<meta charset="utf-8">\n<title>${name}</title>\n<style>body { font-family: system-ui, sans-serif; padding: 24px; }</style>\n<script type="module" src="./${name}.js"></script>\n<${tagName} text="Vista previa de ${name}"></${tagName}>\n</html>\n`;
+  fs.mkdirSync(dir, { recursive: true });
+  for (const [f, content] of Object.entries(files)) fs.writeFileSync(path.join(dir, f), content);
+  return { dir, files: Object.keys(files) };
+}

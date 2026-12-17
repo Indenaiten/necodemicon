@@ -1,0 +1,11 @@
+description: Copia texto al portapapeles con la API moderna y respaldo para contextos no seguros; botón <neco-copy> opcional.
+type: component
+stack: [web-component, vue, react, html]
+tags: [ui, util, portapapeles]
+files: [copy.js]
+preview: preview.html
+test: node --test
+usage: |
+  import { copyText } from './copy.js'   // también registra <neco-copy>
+  await copyText('texto')                 // true si se copió
+  // <neco-copy text="npm i necodemicon">Copiar</neco-copy>  muestra «Copiado» 1,5 s

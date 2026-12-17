@@ -1,0 +1,13 @@
+name: docs
+description: Proyecto de documentación - redacción técnica, ADR, notas de versión y memoria LLM Wiki.
+agents: [docs-writer, ticket-groomer]
+skills: [docs-writing, accessibility]
+rules: [language-es, accessibility, git-workflow]
+prompts: [write-adr, release-notes]
+mcps: [context7]
+tools:
+  pandoc: {}
+  quarto: {}
+memory:
+  - name: wiki
+    system: karpathy

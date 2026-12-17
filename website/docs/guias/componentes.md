@@ -35,9 +35,20 @@ design: https://www.figma.com/file/…   # opcional: enlace al diseño (Figma, P
 
 ## En el dashboard
 
-La sección **Componentes** muestra cada uno con su stack y si tiene test. **Ver** abre la vista previa (en un iframe aislado), los ficheros, el comando de uso, el enlace al diseño y **Probar**, que ejecuta el test y muestra la salida.
+La sección **Componentes** es una **galería**: miniatura de la vista previa, filtros por texto, tipo, stack y etiqueta, y el estado del último test. **Probar todos** ejecuta los tests de todos. **+ Componente** crea uno nuevo. **Ver** abre la vista previa (en un iframe aislado), los ficheros, el comando de uso, el enlace al diseño y **Probar**, que ejecuta el test y muestra la salida.
 
-`neco doctor` avisa de los componentes sin test.
+Si `design` es un enlace de Figma o Penpot, la pestaña **Diseño** lo muestra incrustado.
+
+## Crear uno
+
+```bash
+neco component new date-picker --stack vue,react,html --design https://www.figma.com/design/…
+neco component new clamp --snippet
+```
+
+Crea en `.necodemicon/resources/components/<nombre>/` el `component.yaml`, el código, su test y (en los componentes) `preview.html`, y lo añade al manifiesto.
+
+`neco doctor` avisa de los componentes sin test; `neco doctor --deep` los prueba.
 
 ## Integrados
 
@@ -46,3 +57,11 @@ La sección **Componentes** muestra cada uno con su stack y si tiene test. **Ver
 | `debounce` | snippet | Retrasar llamadas (buscadores, resize), con `cancel` y `flush` |
 | `fetch-json` | snippet | `fetch` con JSON, tiempo límite y errores claros |
 | `toast` | componente | Avisos emergentes como Web Component (Vue, React o HTML) |
+| `modal` | componente | Diálogo accesible sobre `<dialog>` |
+| `tabs` | componente | Pestañas con teclado (WAI-ARIA) |
+| `dropdown` | componente | Menú desplegable accesible |
+| `copy-to-clipboard` | componente | Botón que copia texto, con aviso |
+| `form-validation` | snippet | Reglas de validación de formularios con mensajes |
+| `retry` | snippet | Reintentos con espera exponencial |
+| `storage` | snippet | `localStorage` con JSON, caducidad y valores por defecto |
+| `format-date` | snippet | Fechas relativas y absolutas con `Intl` |

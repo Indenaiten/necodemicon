@@ -1,0 +1,4 @@
+{"type":"user","message":{"role":"user","content":"hola"}}
+{"type":"assistant","uuid":"u1","message":{"id":"msg_1","model":"claude-sonnet-4-5","usage":{"input_tokens":1000,"output_tokens":200,"cache_read_input_tokens":5000,"cache_creation_input_tokens":0}}}
+{"type":"assistant","uuid":"u2","message":{"id":"msg_1","model":"claude-sonnet-4-5","usage":{"input_tokens":1000,"output_tokens":200,"cache_read_input_tokens":5000,"cache_creation_input_tokens":0}}}
+{"type":"assistant","uuid":"u3","message":{"id":"msg_2","model":"claude-sonnet-4-5","usage":{"input_tokens":3000,"output_tokens":800,"cache_read_input_tokens":0,"cache_creation_input_tokens":1000}}}

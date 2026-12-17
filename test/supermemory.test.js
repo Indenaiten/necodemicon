@@ -108,14 +108,14 @@ test('addSource y search usan la API v5 con la clave y el namespace', async () =
   await assert.rejects(sm.search(st, 'x'), /Falta la clave de Supermemory: define SUPERMEMORY_API_KEY/);
 });
 
-test('lint y doctor: namespace inválido es error; sin clave, aviso', () => {
+test('lint y doctor: namespace inválido es error; sin clave, aviso', async () => {
   const root = project();
   addMemory(root, 'root', { system: 'supermemory', name: 'mala', options: { namespace: 'con espacios/raro' } });
   addMemory(root, 'root', { system: 'supermemory', name: 'local', options: { mode: 'local' } });
   const m = loadManifest(root, 'root');
   assert.equal(sm.lint(findStore(root, m, 'mala'))[0].level, 'error');
   assert.equal(sm.lint(findStore(root, m, 'local')).find((i) => i.page === 'SUPERMEMORY_API_KEY').level, 'warn');
-  assert.ok(JSON.stringify(doctor(root, 'root')).includes('mala'));
+  assert.ok(JSON.stringify(await doctor(root, 'root')).includes('mala'));
 });
 
 test('CLI: memory add/status/note/search contra un servidor local falso', async () => {

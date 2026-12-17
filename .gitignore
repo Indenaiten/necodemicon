@@ -2,3 +2,4 @@ node_modules/
 planner/dist/
 website/build/
 website/.docusaurus/
+changelog.json

@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<title>modal</title>
+<style>body { font-family: system-ui, sans-serif; padding: 24px; } button { font: inherit; padding: 7px 14px; }</style>
+<script type="module">
+  import { confirmDialog } from './modal.js';
+  const out = document.querySelector('output');
+  document.querySelector('#c').onclick = async () => { out.textContent = (await confirmDialog('¿Borrar el proyecto «demo»?', { ok: 'Borrar', danger: true })) ? 'Borrado' : 'Cancelado'; };
+  document.querySelector('#o').onclick = () => document.querySelector('#m').open();
+</script>
+<button id="c">Confirmar borrado</button> <button id="o">Abrir modal</button> <output></output>
+<neco-modal id="m" heading="Ajustes"><p>Contenido del modal. Escape o clic fuera para cerrar.</p></neco-modal>
+</html>

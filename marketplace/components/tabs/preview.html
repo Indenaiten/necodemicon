@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<title>tabs</title>
+<style>body { font-family: system-ui, sans-serif; padding: 24px; }</style>
+<script type="module" src="./tabs.js"></script>
+<neco-tabs>
+  <button slot="tab">Datos</button><button slot="tab">Pagos</button><button slot="tab">Envío</button>
+  <section slot="panel"><p>Nombre, email y teléfono.</p></section>
+  <section slot="panel"><p>Tarjeta o transferencia.</p></section>
+  <section slot="panel"><p>Dirección de entrega.</p></section>
+</neco-tabs>
+</html>

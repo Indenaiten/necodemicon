@@ -1,0 +1,14 @@
+description: Validación de formularios declarativa (required, email, min, max, pattern, match, custom) con mensajes en español; sin dependencias.
+type: snippet
+stack: [js, ts, vue, react, html]
+tags: [ui, formularios, validacion]
+files: [validate.js]
+test: node --test
+usage: |
+  import { validate, rules as r } from './validate.js'
+  const { valid, errors } = validate(datos, {
+    email: [r.required(), r.email()],
+    clave: [r.required(), r.minLength(8)],
+    repetir: [r.match('clave', 'Las claves no coinciden')],
+  })
+  // errors = { clave: 'Mínimo 8 caracteres' }; en HTML: bindForm(form, esquema) marca aria-invalid y muestra los errores

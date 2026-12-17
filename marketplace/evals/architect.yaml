@@ -1,0 +1,13 @@
+target: agent:architect
+description: El arquitecto entrega alternativas con trade-offs, una recomendación y un plan por pasos con riesgos, sin escribir código.
+fixture: fixtures/architect
+timeout: 600
+cases:
+  - name: plan-con-alternativas
+    task: Queremos añadir caché a las lecturas de productos (src/products.js). Propón cómo hacerlo.
+    checks:
+      - output_matches: "alternativa|opci[oó]n"
+      - output_matches: "recomiend|recomendaci"
+      - output_matches: "riesgo|invalidaci"
+      - file: src/products.js
+        contains: "export async function getProduct"

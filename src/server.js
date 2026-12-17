@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import YAML from 'yaml';
 import { KINDS, NecoError, readText, writeText, exists } from './util.js';
-import { loadManifest, listWorkspaces, createWorkspace, manifestPath, runtimeDir, ASSISTANT_IDS, readRaw } from './manifest.js';
+import { loadManifest, listWorkspaces, createWorkspace, manifestPath, runtimeDir, ASSISTANT_IDS, readRaw, defaultAssistant } from './manifest.js';
 import { resolveResources, catalog, previewItem, PKG_ROOT } from './resources.js';
 import { install, installedFiles } from './install.js';
 import { ASSISTANTS } from './assistants.js';
@@ -18,10 +18,15 @@ import * as sync from './sync.js';
 import * as tools from './tools.js';
 import { plannerSummary, servePlanner } from './planner.js';
 import { hasDocs, initDocs } from './docs.js';
-import { listComponents, getComponent, testComponent } from './components.js';
+import { listComponents, getComponent, testComponent, newComponent } from './components.js';
 import { agentInvocation, promptInvocation, listPrompts, shellLine } from './launch.js';
 import { doctor } from './doctor.js';
-import { startSession, listSessions } from './sessions.js';
+import { startSession, listSessions, openTicketPr, syncTicketPrs, planner as plannerProject } from './sessions.js';
+import { summarize } from './usage.js';
+import { review } from './review.js';
+import { listRecords } from './branches.js';
+import * as evals from './evals.js';
+import { getChangelog } from './changelog.js';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { WebSocketServer } from 'ws';
@@ -65,7 +70,7 @@ export function startServer({ root, workspace = 'root', port = 0, host = '127.0.
   /* ----- dashboard y planner ----- */
   let plannerServer = null;
   route('GET', '/api/dashboard', () => ({ planner: plannerSummary(root), docs: hasDocs(root) }));
-  route('GET', '/api/workspaces/:ws/doctor', ({ ws }) => doctor(root, ws));
+  route('GET', '/api/workspaces/:ws/doctor', ({ ws }, _, q) => doctor(root, ws, { deep: q.get('deep') === '1' }));
   route('POST', '/api/docs/init', () => ({ path: path.relative(root, initDocs(root, safeName(root))) }));
   route('POST', '/api/docs/start', (_, b) => {
     if (!hasDocs(root)) throw new NecoError('No hay documentación. Créala primero.');
@@ -82,12 +87,37 @@ export function startServer({ root, workspace = 'root', port = 0, host = '127.0.
   route('POST', '/api/workspaces/:ws/prompts/:name/run', ({ ws, name }, b) => runInTerminal(ws, promptInvocation(root, ws, name, b.args || '', { assistant: b.assistant }), `/${name}`, b));
   // Trabajar en un ticket en la terminal integrada; al salir del asistente la sesión se registra en el ticket.
   route('POST', '/api/workspaces/:ws/work', async ({ ws }, b) => {
-    const { session, inv, env } = await startSession(root, ws, { issue: b.issue, assistant: b.assistant, agent: b.agent || undefined, task: b.task || undefined });
+    const { session, inv, env } = await startSession(root, ws, { issue: b.issue, assistant: b.assistant, agent: b.agent || undefined, task: b.task || undefined, branch: b.branch !== false, worktree: !!b.worktree, pr: !!b.pr });
     const end = process.platform === 'win32' ? `; neco session end ${session.id} --code $LASTEXITCODE` : `; neco session end ${session.id} --code $?`;
     return terms.create({ cwd: inv.cwd, workspace: ws, title: `${session.issue} · IA`, command: shellLine(inv) + end, cols: b.cols, rows: b.rows, env: { NECO_ROOT: root, NECO_WORKSPACE: ws, ...env } });
   });
   route('GET', '/api/sessions', (_, __, q) => listSessions(root, { issue: q.get('issue') || undefined, limit: 20 }));
+  route('GET', '/api/changelog', (_, __, q) => getChangelog({ refresh: q.get('refresh') === '1' }));
+  route('GET', '/api/evals', () => evals.listEvals(root));
+  route('GET', '/api/evals/:name', ({ name }) => evals.compareEval(root, name));
+  route('POST', '/api/workspaces/:ws/evals/:name/run', ({ ws, name }, b, _, res) => streamRun(res, async (onOutput) => {
+    const r = await evals.runEval(root, ws, name, { assistant: b.assistant || undefined, onOutput });
+    return { ok: r.ok, code: r.ok ? 0 : 1 };
+  }).then(() => undefined));
+  route('GET', '/api/usage', (_, __, q) => {
+    const days = Number(q.get('days') || 0);
+    const since = days ? new Date(Date.now() - days * 864e5).toISOString() : '';
+    return summarize(listSessions(root, { issue: q.get('issue') || undefined, limit: 100000 }).filter((s) => !since || s.started >= since));
+  });
+  // Ramas y PRs de los tickets. Con ?refresh=1 consulta gh y pasa a «Hecho» los tickets fusionados.
+  route('GET', '/api/workspaces/:ws/prs', async ({ ws }, _, q) => (q.get('refresh') === '1' ? syncTicketPrs(root, ws) : listRecords(root).map((r) => ({ issue: r.issue, branch: r.branch, prs: r.prs, done: false }))));
+  route('POST', '/api/workspaces/:ws/prs/:key', ({ ws, key }, b) => openTicketPr(root, ws, key, { draft: !!b.draft }));
+  route('POST', '/api/workspaces/:ws/review', ({ ws }, b, _, res) => streamRun(res, async (onOutput) => {
+    const r = await review(root, ws, { key: b.issue || undefined, staged: !!b.staged, base: b.base || undefined, assistant: b.assistant || undefined, commentPr: !!b.commentPr, onOutput, plannerFn: (r0) => plannerProject(r0, 'Revisión IA') });
+    onOutput('info', `Informe: ${path.relative(root, r.file)}`);
+    return { ok: true, code: r.code };
+  }).then(() => undefined));
   route('GET', '/api/workspaces/:ws/components', ({ ws }) => listComponents(root, ws).map(({ dir, ...c }) => c));
+  route('POST', '/api/workspaces/:ws/components', ({ ws }, b) => {
+    const r = newComponent(root, { name: b.name, description: b.description, type: b.type, stack: b.stack || 'web-component', design: b.design });
+    updateRawManifest(root, ws, (raw) => { const l = toList(raw.components); if (!l.some((e) => entry(e).name === b.name)) raw.components = [...l, b.name]; });
+    return { ok: true, files: r.files };
+  });
   route('GET', '/api/workspaces/:ws/components/:name/file', ({ ws, name }, _, q) => {
     const c = getComponent(root, ws, name);
     return { path: q.get('path'), content: readText(safeJoin(c.dir, q.get('path')), '') };
@@ -123,7 +153,7 @@ export function startServer({ root, workspace = 'root', port = 0, host = '127.0.
     const rt = runtimeDir(root, m);
     return {
       workspace: ws, name: m.name, description: m.description, runtime: rt, installed: exists(path.join(rt, '.neco-generated.json')),
-      assistants: ASSISTANT_IDS.map((id) => ({ id, name: ASSISTANTS[id].name, command: ASSISTANTS[id].command, active: m.assistants.includes(id), available: isAvailable(id) })),
+      assistants: ASSISTANT_IDS.map((id) => ({ id, name: ASSISTANTS[id].name, command: ASSISTANTS[id].command, active: m.assistants.includes(id), default: id === defaultAssistant(m), available: isAvailable(id) })),
       templates, marketplace: m.marketplace,
       resources: Object.fromEntries(KINDS.map((k) => [k, resources[k].map((r) => ({ name: r.name, description: r.description, origin: r.origin, fromTemplate: !!r.fromTemplate, missing: !!r.missing, data: k === 'mcps' || k === 'hooks' || k === 'components' ? r.data : undefined }))])),
       memory: memory.map((cfg) => { try { return memoryInfo(root, cfg); } catch (e) { return { name: cfg.name, system: cfg.system, error: e.message }; } }),
@@ -160,6 +190,7 @@ export function startServer({ root, workspace = 'root', port = 0, host = '127.0.
 
   /* ----- assistants ----- */
   route('POST', '/api/workspaces/:ws/assistants', ({ ws }, b) => { ops.setAssistants(root, ws, b.assistants || []); return { ok: true }; });
+  route('POST', '/api/workspaces/:ws/assistants/:id/default', ({ ws, id }) => { ops.setDefaultAssistant(root, ws, id); return { ok: true }; });
   route('POST', '/api/workspaces/:ws/assistants/:id/launch', ({ ws, id }, b) => {
     if (b.mode !== 'integrated') return ops.launchAssistant(root, ws, id);
     const a = ASSISTANTS[id];
@@ -350,7 +381,7 @@ export function startServer({ root, workspace = 'root', port = 0, host = '127.0.
       req.pipe(up);
       return;
     }
-    res.setHeader('content-security-policy', `default-src 'self'; connect-src 'self' ws://${req.headers.host}; style-src 'self' 'unsafe-inline'; frame-src 'self' http://127.0.0.1:* http://localhost:*; frame-ancestors 'self'${allowedOrigin ? ' ' + allowedOrigin : ''}`);
+    res.setHeader('content-security-policy', `default-src 'self'; connect-src 'self' ws://${req.headers.host}; style-src 'self' 'unsafe-inline'; frame-src 'self' http://127.0.0.1:* http://localhost:* https://www.figma.com https://embed.figma.com https://design.penpot.app; frame-ancestors 'self'${allowedOrigin ? ' ' + allowedOrigin : ''}`);
     const pv = /^\/api\/workspaces\/([^/]+)\/components\/([^/]+)\/preview\/(.+)$/.exec(url.pathname);
     if (pv && req.method === 'GET') {
       try {

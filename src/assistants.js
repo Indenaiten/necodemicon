@@ -4,6 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withFrontmatter, tomlString, tomlMultiline } from './util.js';
 import { placeholders } from './secrets.js';
+import { resolvePermissions, claudePermissions, claudeAgentPermissions, opencodePermissions, codexPermissions, geminiPermissions, copilotArgs } from './permissions.js';
+
+/** Permisos de un agente (frontmatter `permissions:`), o null. */
+const agentPerms = (ctx, r) => (r.data?.permissions ? resolvePermissions(r.data.permissions, ctx.warn) : null);
 
 const SECRET_DENY = ['Read(**/.env)', 'Read(**/.env.*)', 'Read(~/.necodemicon/secrets/**)', 'Bash(cat ~/.necodemicon/secrets*)'];
 
@@ -38,7 +42,10 @@ export const ASSISTANTS = {
     files: ['.github/', '.vscode/mcp.json', '.copilot/mcp-config.json'],
     generate: genCopilot,
     // Copilot CLI no lee los MCP del proyecto: se le pasan al lanzarlo.
-    launchArgs: (rt) => (fs.existsSync(path.join(rt, '.copilot', 'mcp-config.json')) ? ['--additional-mcp-config', '@.copilot/mcp-config.json'] : []),
+    launchArgs: (rt) => [
+      ...(fs.existsSync(path.join(rt, '.copilot', 'mcp-config.json')) ? ['--additional-mcp-config', '@.copilot/mcp-config.json'] : []),
+      ...(() => { try { return JSON.parse(fs.readFileSync(path.join(rt, '.copilot', 'neco-permissions.json'), 'utf8')).args || []; } catch { return []; } })(),
+    ],
   },
 };
 
@@ -126,7 +133,8 @@ function mapMatcher(m, a) { return m.split('|').map((x) => TOOL_NAMES[a]?.[x] ||
 function genClaude(ctx) {
   ctx.write('CLAUDE.md', `# ${ctx.m.name}\n\n@AGENTS.md\n`);
   for (const r of ctx.resources.agents.filter((a) => !a.missing)) {
-    ctx.write(`.claude/agents/${r.name}.md`, withFrontmatter({ name: r.name, description: r.description, ...pick(r.data, 'tools', 'model', 'color'), ...(r.data?.claude || {}) }, agentBody(r)));
+    const ap = agentPerms(ctx, r);
+    ctx.write(`.claude/agents/${r.name}.md`, withFrontmatter({ name: r.name, description: r.description, ...pick(r.data, 'tools', 'model', 'color'), ...(ap ? claudeAgentPermissions(ap) : {}), ...(r.data?.claude || {}) }, agentBody(r)));
   }
   for (const r of ctx.resources.skills.filter((s) => !s.missing)) copySkill(ctx, r, '.claude/skills');
   for (const s of memorySkills(ctx)) copySkill(ctx, s, '.claude/skills');
@@ -149,14 +157,17 @@ function genClaude(ctx) {
   if (mcps.length) settings.enableAllProjectMcpServers = true;
   const extra = ctx.memories.filter((mm) => mm.external).map((mm) => mm.absDir);
   // Que la IA no lea secretos: ni ficheros .env ni el almacén de Necodemicon.
-  settings.permissions = { ...(extra.length ? { additionalDirectories: extra } : {}), deny: SECRET_DENY };
+  const perms = claudePermissions(ctx.perms || resolvePermissions(null));
+  settings.permissions = { ...perms, ...(extra.length ? { additionalDirectories: extra } : {}), deny: [...SECRET_DENY, ...(perms.deny || [])] };
   if (Object.keys(settings).length) ctx.write('.claude/settings.json', JSON.stringify(settings, null, 2) + '\n');
 }
 
 /* ---------- OpenCode ---------- */
 function genOpencode(ctx) {
   for (const r of ctx.resources.agents.filter((a) => !a.missing)) {
-    ctx.write(`.opencode/agents/${r.name}.md`, withFrontmatter({ description: r.description, mode: r.data?.mode || 'subagent', ...pick(r.data, 'model', 'temperature'), ...(r.data?.opencode || {}) }, agentBody(r)));
+    const ap = agentPerms(ctx, r);
+    const op = ap ? opencodePermissions(ap, ctx.warn) : null;
+    ctx.write(`.opencode/agents/${r.name}.md`, withFrontmatter({ description: r.description, mode: r.data?.mode || 'subagent', ...pick(r.data, 'model', 'temperature'), ...(op?.permission ? { permission: op.permission } : {}), ...(op?.tools ? { tools: op.tools } : {}), ...(r.data?.opencode || {}) }, agentBody(r)));
   }
   // OpenCode también lee .agents/skills: si Codex está activo, se comparten.
   if (!ctx.m.assistants.includes('codex')) {
@@ -176,6 +187,9 @@ function genOpencode(ctx) {
         : { type: 'local', command: [s.command, ...(s.args || [])], enabled: true, ...(s.env ? { environment: s.env } : {}) };
     }
   }
+  const op = opencodePermissions(ctx.perms || resolvePermissions(null), ctx.warn);
+  if (op.permission) cfg.permission = op.permission;
+  if (op.tools) cfg.tools = op.tools;
   ctx.write('opencode.json', JSON.stringify(cfg, null, 2) + '\n');
   const hooks = hookList(ctx);
   if (hooks.length) ctx.write('.opencode/plugins/neco-hooks.js', opencodeHooksPlugin(hooks));
@@ -238,6 +252,10 @@ function genCodex(ctx) {
   }
   const mcps = mcpList(ctx);
   let toml = '# Generado por necodemicon. Codex solo carga este fichero si el proyecto es de confianza.\n';
+  const cp = codexPermissions(ctx.perms || resolvePermissions(null), ctx.warn);
+  // Las claves de primer nivel van antes de las tablas; [sandbox_workspace_write] va al final.
+  const [cpTop, cpTable = ''] = cp.split(/\n\n(?=\[)/);
+  if (cpTop) toml += `${cpTop}\n`;
   for (const s of mcps) {
     toml += `\n[mcp_servers.${JSON.stringify(s.name)}]\n`;
     if (s.url) toml += `url = ${tomlString(s.url)}\n`;
@@ -247,7 +265,8 @@ function genCodex(ctx) {
       if (s.env) toml += `env = { ${Object.entries(s.env).map(([k, v]) => `${JSON.stringify(k)} = ${tomlString(v)}`).join(', ')} }\n`;
     }
   }
-  if (mcps.length) ctx.write('.codex/config.toml', toml);
+  if (cpTable) toml += `\n${cpTable}\n`;
+  if (mcps.length || cp) ctx.write('.codex/config.toml', toml);
   if (hookList(ctx).length) ctx.warn('[codex] los hooks no se generan para Codex CLI');
 }
 
@@ -277,6 +296,9 @@ function genGemini(ctx) {
   if (Object.keys(hooks).length) settings.hooks = hooks;
   const extra = ctx.memories.filter((mm) => mm.external).map((mm) => mm.absDir);
   if (extra.length) settings.context = { includeDirectories: extra };
+  const gp = geminiPermissions(ctx.perms || resolvePermissions(null), ctx.warn);
+  if (gp.tools) settings.tools = gp.tools;
+  if (gp.mcp) settings.mcp = gp.mcp;
   if (Object.keys(settings).length) ctx.write('.gemini/settings.json', JSON.stringify(settings, null, 2) + '\n');
 }
 
@@ -316,5 +338,7 @@ function genCopilot(ctx) {
     ctx.write('.vscode/mcp.json', JSON.stringify({ servers: vscode }, null, 2) + '\n');
     ctx.write('.copilot/mcp-config.json', JSON.stringify({ mcpServers: cli }, null, 2) + '\n');
   }
+  const ca = copilotArgs(ctx.perms || resolvePermissions(null), ctx.warn);
+  if (ca.length) ctx.write('.copilot/neco-permissions.json', JSON.stringify({ args: ca }, null, 2) + '\n');
   if (hookList(ctx).length) ctx.warn('[copilot] los hooks no se generan para GitHub Copilot');
 }

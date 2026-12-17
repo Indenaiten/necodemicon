@@ -17,14 +17,16 @@ Requiere Node ≥ 20 y git.
 
 ```bash
 cd mi-proyecto
-neco init --assistants claude,opencode,copilot   # incluye el planner
+neco init                        # OpenCode (por defecto) y Claude Code; incluye el planner
 neco template add basic          # reglas + commits convencionales + memoria LLM Wiki
 neco add mcp context7            # recursos sueltos del marketplace
 neco memory add notes --name decisiones
 neco install                     # genera runtimes/root/
 neco run claude                  # lanza el asistente dentro del runtime
 neco planner new "Pantalla de pago"
-neco work TIEN-1                 # la IA trabaja en el ticket y deja en él tiempo y commits
+neco work TIEN-1                 # la IA trabaja en el ticket, en su rama, y deja en él tiempo, commits y coste
+neco review TIEN-1               # revisión con IA del diff del ticket
+neco pr TIEN-1                   # PR del ticket; el ticket pasa a «En revisión»
 neco                             # dashboard en http://127.0.0.1:<puerto>
 ```
 
@@ -67,14 +69,15 @@ memory:
 
 ## Qué genera cada asistente
 
-| Recurso | Claude Code | OpenCode | Codex CLI | Gemini CLI |
-|---|---|---|---|---|
-| Reglas + memoria | `AGENTS.md` vía `CLAUDE.md` (`@AGENTS.md`) | `AGENTS.md` | `AGENTS.md` | `AGENTS.md` vía `GEMINI.md` (`@./AGENTS.md`) |
-| Agentes | `.claude/agents/` | `.opencode/agents/` (subagent) | `.codex/agents/` + sección en AGENTS.md | `.gemini/agents/` |
-| Skills | `.claude/skills/` | `.opencode/skills/` (o `.agents/skills/` si Codex está activo) | `.agents/skills/` | `.gemini/skills/` |
-| Prompts | `.claude/commands/` | `.opencode/commands/` | skills `prompt-<nombre>` | `.gemini/commands/*.toml` |
-| MCPs | `.mcp.json` | `opencode.json` | `.codex/config.toml` | `.gemini/settings.json` |
-| Hooks | `.claude/settings.json` | plugin `.opencode/plugins/neco-hooks.js` | no soportado (aviso) | `.gemini/settings.json` |
+| Recurso | Claude Code | OpenCode | Codex CLI | Gemini CLI | GitHub Copilot |
+|---|---|---|---|---|---|
+| Reglas + memoria | `AGENTS.md` vía `CLAUDE.md` (`@AGENTS.md`) | `AGENTS.md` | `AGENTS.md` | `AGENTS.md` vía `GEMINI.md` (`@./AGENTS.md`) | `AGENTS.md` + `.github/copilot-instructions.md` |
+| Agentes | `.claude/agents/` | `.opencode/agents/` (subagent) | `.codex/agents/` + sección en AGENTS.md | `.gemini/agents/` | `.github/agents/*.agent.md` |
+| Skills | `.claude/skills/` | `.opencode/skills/` (o `.agents/skills/` si Codex está activo) | `.agents/skills/` | `.gemini/skills/` | `.github/skills/` (o `.claude/skills/` si Claude está activo) |
+| Prompts | `.claude/commands/` | `.opencode/commands/` | skills `prompt-<nombre>` | `.gemini/commands/*.toml` | `.github/prompts/*.prompt.md` |
+| MCPs | `.mcp.json` | `opencode.json` | `.codex/config.toml` | `.gemini/settings.json` | `.vscode/mcp.json` y `.copilot/mcp-config.json` |
+| Hooks | `.claude/settings.json` | plugin `.opencode/plugins/neco-hooks.js` | no soportado (aviso) | `.gemini/settings.json` | no soportado (aviso) |
+| [Permisos](#permisos-de-los-agentes) | `.claude/settings.json` | `opencode.json` | `.codex/config.toml` | `.gemini/settings.json` | `--allow-tool`/`--deny-tool` al lanzarlo |
 
 Eventos de hook: `session-start`, `pre-tool`, `post-tool`, `prompt-submit`, `stop`. El `matcher` admite alias comunes (`shell`, `edit`, `read`) que se traducen al nombre de herramienta de cada asistente.
 
@@ -289,6 +292,55 @@ Vista **IA**: cada harness (Claude Code, OpenCode, Codex CLI, Gemini CLI, GitHub
 
 En **Recursos → Hooks**, «Nuevo hook» y «Editar» abren un formulario: cuándo (`session-start`, `prompt-submit`, `pre-tool`, `post-tool`, `stop`), sobre qué herramientas (`edit`, `shell`, `read`… se traducen al nombre de cada harness), comando y timeout. Se guarda en `.necodemicon/resources/hooks/<nombre>.yaml`; editar uno del marketplace crea una copia local que lo sustituye.
 
+## Asistente por defecto
+
+Los proyectos nuevos empiezan con `assistants: [opencode, claude]` y `default: opencode`. `neco assistants default <id>` (o «Hacer por defecto» en el dashboard) lo cambia. Es el que usan `neco work`, `review`, `eval` y los agentes cuando no se indica `--assistant`.
+
+## Del ticket al PR
+
+`neco work TIEN-1` crea (o reutiliza) la rama `tien-1-<título>` en los repos del ticket (su campo «Repos» del planner; si no tiene, la raíz del proyecto). Con `--worktree`, la rama va a `runtimes/<ws>/worktrees/TIEN-1/<repo>` y el asistente trabaja ahí, sin tocar tu copia de trabajo. `--no-branch` trabaja en la rama actual.
+
+`neco pr TIEN-1 [--draft]` sube la rama y abre el PR con `gh` (sin `gh`, da el enlace para abrirlo); comenta el enlace en el ticket y lo pasa a «En revisión». `neco work … --pr` lo hace al cerrar la sesión. `neco pr status` consulta los PRs: si están fusionados, el ticket pasa a «Hecho» y se quitan sus worktrees. Estado en `.necodemicon/work/<TICKET>.json`.
+
+## Uso y coste
+
+Al cerrar una sesión se leen sus tokens (Claude Code: `~/.claude/projects`; OpenCode: `opencode export`; Codex: `~/.codex/sessions`; Gemini y Copilot no dejan datos) y se calcula el coste con `marketplace/catalog/pricing.yaml` (o `pricing:` en el manifiesto). Queda en la sesión y en el comentario del ticket. `neco usage [--issue ID] [--since 7d]` da los totales por ticket, asistente y día; en el dashboard, la tarjeta «Uso de IA».
+
+## Revisión con IA
+
+`neco review [TICKET] [--staged] [--base rama] [--assistant id] [--comment-pr]`: reúne el diff (rama del ticket frente a su base, el stage o el último commit), lo pasa al agente `code-reviewer` sin interfaz, guarda el informe en `.necodemicon/reviews/`, lo comenta en el ticket y, con `--comment-pr`, en el PR.
+
+## Permisos de los agentes
+
+```yaml
+permissions:
+  profile: standard          # strict | standard | open
+  allow: [shell:npm test]
+  deny: [shell:rm -rf, web, mcp:github]
+```
+
+Reglas `herramienta[:patrón]` con `shell`, `edit`, `read`, `web` y `mcp`; `deny` gana a `allow`. Se traducen a cada asistente (tabla de arriba) y se pueden fijar por agente con `permissions:` en su frontmatter. Lo que un asistente no puede expresar se avisa en `neco install`.
+
+## Evaluación de agentes y prompts
+
+`.necodemicon/evals/<nombre>.yaml` con `target: agent:<n>` o `prompt:<n>`, un `fixture` y casos con comprobaciones (`output_contains`, `output_matches`, `run`, `file`/`contains`, `file_absent`). `neco eval run` ejecuta cada caso en una carpeta temporal con el asistente sin interfaz y guarda el resultado con la huella del recurso; `neco eval compare` muestra qué casos cambian entre versiones. `neco eval new <n> --example code-reviewer` parte de un ejemplo.
+
+## Galería de componentes
+
+**Recursos → Componentes**: miniaturas de las vistas previas, filtros (texto, tipo, stack, etiqueta), estado del último test, «Probar todos» y diseño incrustado (Figma, Penpot). `neco component new <n> [--snippet] [--stack a,b] [--design URL]` crea el esqueleto con test y vista previa.
+
+## Install incremental
+
+`neco install` solo escribe los ficheros nuevos o cambiados y lo resume («N nuevos · M actualizados · K sin cambios · R eliminados»). `--dry-run` lista qué cambiaría; `--keep-edited` no pisa los ficheros generados que has editado a mano (sin él, se guarda copia en `runtimes/<ws>/.neco-backup/`).
+
+## Doctor
+
+`neco doctor` revisa además: runtime desactualizado respecto a `.necodemicon/`, versión de cada harness y asistente por defecto, `gh` (para `neco pr`), Docker si hay servicios, pre-commit de secretos, memoria con fuentes por ingerir, worktrees de tickets fusionados y evals que fallan. `--deep` conecta con los MCP y ejecuta los tests de los componentes.
+
+## Versión y novedades
+
+En el dashboard, la versión de la cabecera (o **Necodemicon → Versión y novedades**) abre la versión instalada y un timeline de cambios, de la más reciente a la más antigua, agrupados por versión y día, con filtros (novedades, correcciones, documentación, otros). Sale del historial de Git de Necodemicon (Conventional Commits; una versión se cierra con un tag `vX.Y.Z` o un commit `chore: versión X.Y.Z`); sin Git, de `changelog.json`, que genera `npm run setup`. En la CLI: `neco version --changelog`.
+
 ## Automatizaciones (pendiente)
 
 La intención es añadir automatizaciones del proyecto: disparadores (cron, cambios en ficheros, eventos de git, estado de un ticket, fin de una sesión de IA) que lancen acciones (comandos, agentes, prompts, hooks, servicios). Candidatos open source a integrar: Node-RED (Apache-2.0, se puede embeber en el servidor de Necodemicon con nodos propios) o un formato YAML propio versionable; n8n y Activepieces como servicios aparte. Aún no está implementado.
@@ -299,7 +351,6 @@ Cualquier carpeta o repo git con `agents/ rules/ prompts/ skills/<n>/SKILL.md ho
 
 ## Pendiente respecto a la especificación
 - Automatizaciones del proyecto (ver «Automatizaciones (pendiente)»).
-- GitHub Copilot como asistente (la petición pedía opencode, codex, claude y gemini).
 
 ## Tests
 

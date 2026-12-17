@@ -14,8 +14,11 @@ neco assistants                       # lista: activo, disponible en el PATH
 neco assistants set claude,gemini     # sustituye la lista
 neco assistants add codex
 neco assistants remove opencode
+neco assistants default claude        # el que usan work, review, eval y los agentes
 neco install                          # aplica los cambios al runtime
 ```
+
+Los proyectos nuevos empiezan con **OpenCode** (por defecto) y **Claude Code**. En el dashboard, «Hacer por defecto» en la tarjeta de cada asistente.
 
 Al desactivar un asistente, la siguiente instalación elimina los ficheros que había generado para él.
 

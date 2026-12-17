@@ -67,6 +67,15 @@ export function setAssistants(root, ws, list) {
   updateRaw(root, ws, (raw) => { raw.assistants = [...new Set(list)]; });
 }
 
+export function setDefaultAssistant(root, ws, id) {
+  if (!ASSISTANT_IDS.includes(id)) throw new NecoError(`Asistente desconocido: ${id}. Disponibles: ${ASSISTANT_IDS.join(', ')}`);
+  updateRaw(root, ws, (raw) => {
+    const list = raw.assistants || [];
+    if (!list.includes(id)) raw.assistants = [...list, id];
+    raw.default = id;
+  });
+}
+
 export function addMarketplace(root, ws, ref) {
   updateRaw(root, ws, (raw) => {
     raw.marketplace = raw.marketplace || [];

@@ -27,12 +27,18 @@ npm link
 | `neco add mcp planner` | Da a los agentes acceso a los tickets |
 | `neco clone <url>` | Clona un repositorio dentro del proyecto |
 | `neco add agent architect`, `neco install` | Añade recursos y genera la configuración de cada asistente |
-| `neco work TIEN-1` | La IA trabaja en un ticket: lo pasa a «en curso» y deja en él tiempo y commits |
+| `neco work TIEN-1 [--worktree] [--pr]` | La IA trabaja en un ticket, en su rama: lo pasa a «en curso» y deja en él tiempo, commits y coste |
+| `neco pr TIEN-1`, `neco pr status` | Abre el PR del ticket; cuando se fusiona, el ticket pasa a «Hecho» |
+| `neco review TIEN-1` | Revisión con IA del diff del ticket (o `--staged`) |
+| `neco usage --since 7d` | Tokens y coste de la IA por ticket y asistente |
+| `neco eval run rev` | Evalúa un agente o prompt con casos y comprobaciones |
+| `neco assistants default claude` | Asistente por defecto (OpenCode en los proyectos nuevos) |
 | `neco agent run architect "tarea"` | Invoca un agente |
-| `neco component use toast src/ui` | Copia un componente probado |
+| `neco component use toast src/ui`, `neco component new x` | Copia un componente probado o crea uno |
 | `neco create web-viaje mi-viaje nombre=…` | Crea una app nueva desde una plantilla (también fuera de un proyecto) |
 | `neco decide "Usar Vite"` | Registra una decisión |
-| `neco doctor` | Comprueba el equipo y el proyecto |
+| `neco doctor [--deep]` | Comprueba el equipo y el proyecto |
+| `neco version --changelog` | Versión y novedades (también en el dashboard) |
 | `neco docs init`, `neco docs start` | Documentación con Docusaurus |
 | `neco service up postgres` | Servicios de desarrollo con Docker (sin contraseñas en el compose) |
 | `neco secrets set TOKEN`, `neco secrets protect` | Secretos cifrados fuera del repo; pre-commit que impide versionarlos |

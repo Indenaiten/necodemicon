@@ -11,7 +11,8 @@
     "node": ">=20"
   },
   "scripts": {
-    "setup": "npm ci && npm --prefix planner ci && npm --prefix planner run build",
+    "setup": "npm ci && npm --prefix planner ci && npm --prefix planner run build && node scripts/changelog.mjs",
+    "changelog": "node scripts/changelog.mjs",
     "test": "node --test test/",
     "test:planner": "npm --prefix planner test",
     "docs": "npm --prefix website start",

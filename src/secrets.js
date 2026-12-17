@@ -218,3 +218,10 @@ export function installGitHook(repoDir) {
 }
 
 export const GITIGNORE_LINES = ['.env', '.env.*', '!.env.example', '!.env.sample', '!.env.template'];
+
+/** ¿Tiene el repositorio el pre-commit de secretos de Necodemicon? (null si no es un repo git) */
+export function hasGitHook(repoDir) {
+  const r = spawnSync('git', ['rev-parse', '--git-path', 'hooks'], { cwd: repoDir, encoding: 'utf8' });
+  if (r.status !== 0) return null;
+  return readText(path.join(path.resolve(repoDir, r.stdout.trim()), 'pre-commit'), '').includes(HOOK_MARK);
+}

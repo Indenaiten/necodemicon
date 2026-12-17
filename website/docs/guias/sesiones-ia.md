@@ -37,10 +37,12 @@ Se registra en el ticket un **trabajo realizado** con la duración, el código d
 
 | Comando | Descripción |
 |---|---|
-| `work <TICKET> [indicación] [--assistant id] [--agent n] [--dry-run]` | Abre la sesión; con `--dry-run` solo muestra el comando |
+| `work <TICKET> [indicación] [--assistant id] [--agent n] [--worktree] [--pr] [--no-branch] [--dry-run]` | Abre la sesión en la [rama del ticket](ticket-pr.md); con `--dry-run` solo muestra el comando |
 | `agent run <agente> [tarea] --issue <TICKET>` | Lo mismo, partiendo del agente |
 | `session list [--issue ID]` | Sesiones (las 50 últimas) |
 | `session end <id> [--code N]` | Cierra a mano una sesión que quedó abierta |
+
+Al cerrar, el comentario del ticket incluye también los [tokens y el coste](uso-coste.md) de la sesión.
 
 Los registros están en `.necodemicon/sessions/` (no se versionan; lo importante queda en el ticket).
 

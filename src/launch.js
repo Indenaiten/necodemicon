@@ -2,7 +2,7 @@
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { ASSISTANTS, launchSpec } from './assistants.js';
-import { loadManifest, runtimeDir } from './manifest.js';
+import { loadManifest, runtimeDir, defaultAssistant } from './manifest.js';
 import { resolveResources } from './resources.js';
 import { NecoError, exists } from './util.js';
 
@@ -47,7 +47,7 @@ export function promptArgs(assistant, name, args) {
 
 export function prepare(root, ws, assistant) {
   const m = loadManifest(root, ws);
-  const id = assistant || m.assistants[0];
+  const id = assistant || defaultAssistant(m);
   if (!id) throw new NecoError('No hay ningún asistente activo. Actívalo con `neco assistants add claude`.');
   if (!m.assistants.includes(id)) throw new NecoError(`${ASSISTANTS[id]?.name || id} no está activo en este workspace (activos: ${m.assistants.join(', ')}).`);
   return { m, id, cwd: runtimeDir(root, m) };

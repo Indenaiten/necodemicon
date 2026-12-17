@@ -149,9 +149,9 @@ test('instalaciones antiguas (lista sin huellas) siguen funcionando', () => {
   assert.ok(!fs.existsSync(rt(root, 'viejo.md')));
 });
 
-test('doctor avisa de lo que falta', () => {
+test('doctor avisa de lo que falta', async () => {
   const root = tmpProject(['claude']);
-  const checks = doctor(root, 'root');
+  const checks = await doctor(root, 'root');
   assert.ok(checks.some((c) => c.area === 'runtime' && /sin instalar/.test(c.message)));
   assert.ok(checks.some((c) => c.area === 'docs' && c.level === 'info'));
 });

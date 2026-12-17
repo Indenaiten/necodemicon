@@ -1,0 +1,55 @@
+---
+title: Permisos de los agentes
+description: Perfiles strict, standard y open, y reglas allow/deny traducidas a cada asistente.
+---
+
+# Permisos de los agentes
+
+Declara una vez qué pueden hacer los asistentes y Necodemicon lo traduce al formato de cada uno.
+
+```yaml
+# .necodemicon/manifest.yaml
+permissions:
+  profile: standard          # strict | standard | open
+  allow: [shell:npm test, shell:git status]
+  deny: [shell:rm -rf, web, mcp:github]
+```
+
+## Perfiles
+
+| Perfil | Qué hace |
+|---|---|
+| `strict` | Pregunta antes de ejecutar, editar o ir a la web |
+| `standard` | El comportamiento de cada asistente (por defecto) |
+| `open` | Edita y ejecuta sin preguntar (para sandboxes y evals) |
+
+## Reglas
+
+`herramienta[:patrón]`, con herramienta `shell`, `edit`, `read`, `web` o `mcp`. `deny` siempre gana a `allow`.
+
+## Cómo se traduce
+
+| | Claude Code | OpenCode | Codex CLI | Gemini CLI | Copilot |
+|---|---|---|---|---|---|
+| Dónde | `.claude/settings.json` (`permissions`) | `opencode.json` (`permission`) | `.codex/config.toml` | `.gemini/settings.json` (`tools`) | argumentos al lanzarlo |
+| `shell:npm test` | `Bash(npm test:*)` | `bash: {"npm test*": allow}` | — | `run_shell_command(npm test)` | `--allow-tool 'shell(npm test)'` |
+| `web` | `WebFetch`, `WebSearch` | `webfetch` | `network_access` | `web_fetch`, `google_web_search` | — |
+| `mcp:github` | `mcp__github` | `github_*` | — | `mcp.excluded` | `--deny-tool github` |
+| perfil | `ask` / `defaultMode` | `ask` / `allow` | `approval_policy`, `sandbox_mode` | `tools.allowed` | `--allow-all-tools` |
+
+Lo que un asistente no puede expresar se avisa en `neco install` (Codex, por ejemplo, solo entiende el perfil).
+
+## Por agente
+
+En el frontmatter de un agente:
+
+```markdown
+---
+name: docs-writer
+permissions: { profile: strict, deny: [shell] }
+---
+```
+
+Claude Code lo convierte en `permissionMode` y `disallowedTools`; OpenCode, en el `permission` del agente.
+
+Las reglas que impiden leer los secretos (`.env`, `~/.necodemicon/secrets`) se añaden siempre.

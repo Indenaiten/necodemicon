@@ -1,0 +1,15 @@
+description: Pestañas accesibles <neco-tabs> (patrón WAI-ARIA, flechas, Inicio/Fin, activación automática o manual).
+type: component
+stack: [web-component, vue, react, html]
+tags: [ui, navegacion, a11y]
+files: [tabs.js]
+preview: preview.html
+test: node --test
+usage: |
+  import './tabs.js'
+  // <neco-tabs>
+  //   <button slot="tab">Datos</button><button slot="tab">Pagos</button>
+  //   <section slot="panel">…</section><section slot="panel">…</section>
+  // </neco-tabs>
+  // Evento «tab-change» con detail.index; atributo selected="1"; manual para activar con Enter/Espacio
+  // Colores: --tabs-accent, --tabs-border

@@ -63,12 +63,13 @@ function formModal(title, fields, submitLabel, onSubmit) {
     let input;
     if (f.type === 'select') input = h('select', { name: f.name }, f.options.map((o) => h('option', { value: o.value ?? o, selected: (o.value ?? o) === f.value }, o.label ?? o)));
     else if (f.type === 'textarea') input = h('textarea', { name: f.name, rows: f.rows || 6, placeholder: f.placeholder || '' }, f.value || '');
+    else if (f.type === 'checkbox') input = h('input', { type: 'checkbox', name: f.name, checked: !!f.value, style: 'justify-self:start' });
     else input = h('input', { name: f.name, value: f.value || '', placeholder: f.placeholder || '', required: f.required });
     inputs[f.name] = input;
     return [h('label', {}, f.label), input, f.hint ? h('div', { class: 'hint' }, f.hint) : null];
   }));
   const btn = h('button', { class: 'primary', type: 'button', onclick: async () => {
-    const vals = Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, el.value.trim()]));
+    const vals = Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, el.type === 'checkbox' ? el.checked : el.value.trim()]));
     btn.disabled = true;
     try { await onSubmit(vals); closeModal(); } catch (e) { toast(e.message, 'error'); } finally { btn.disabled = false; }
   } }, submitLabel);
@@ -119,7 +120,7 @@ async function reload() { await load(); if (!state.data) return; renderHeader();
 function renderHeader() {
   const sel = $('#ws-select');
   sel.replaceChildren(...state.info.workspaces.map((w) => h('option', { value: w, selected: w === state.ws }, w)), h('option', { value: '__new' }, '+ Nuevo workspace…'));
-  $('#project').replaceChildren(h('span', { class: 'name' }, state.data.name), h('span', { class: 'path', title: state.info.root }, state.info.root), h('span', { class: 'muted' }, `v${state.info.version}`));
+  $('#project').replaceChildren(h('span', { class: 'name' }, state.data.name), h('span', { class: 'path', title: state.info.root }, state.info.root), h('a', { class: 'muted version-link', href: viewUrl('novedades'), title: 'Versión y novedades', onclick: (e) => { e.preventDefault(); go(viewUrl('novedades')); } }, `v${state.info.version}`));
   $('#install-state').replaceChildren(state.data.installed ? h('span', {}, h('span', { class: 'dot ok' }), ' Runtime instalado') : h('span', {}, h('span', { class: 'dot warn' }), ' Sin instalar'));
   $('#btn-diagnostics').disabled = !state.data.warnings.length;
   $('#btn-diagnostics').textContent = state.data.warnings.length ? `Diagnóstico (${state.data.warnings.length})` : 'Diagnóstico';
@@ -181,7 +182,7 @@ function renderDashboard(d) {
     h('div', { class: 'dash-title' }, title), h('div', { class: 'dash-value' }, value), sub ? h('div', { class: 'dash-sub' }, sub) : null,
     actions.length ? h('div', { class: 'row' }, actions) : null);
   const jump = (id, label) => h('button', { class: 'small', onclick: () => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }) }, label);
-  Promise.all([api('GET', '/api/dashboard'), api('GET', wsUrl('/doctor')).catch(() => []), api('GET', '/api/sessions').catch(() => [])]).then(([{ planner, docs }, checks, sessions]) => {
+  Promise.all([api('GET', '/api/dashboard'), api('GET', wsUrl('/doctor')).catch(() => []), api('GET', '/api/sessions').catch(() => []), api('GET', '/api/usage?days=30').catch(() => null), api('GET', wsUrl('/prs')).catch(() => []), api('GET', '/api/evals').catch(() => [])]).then(([{ planner, docs }, checks, sessions, usage, prs, evalList]) => {
     const states = Object.entries(planner.byStatus).map(([s, n]) => `${s} ${n}`).join(' · ');
     const openPlanner = h('button', { class: 'small primary', disabled: !planner.initialized, onclick: async () => {
       // La pestaña se abre antes de esperar para que el navegador no la bloquee.
@@ -199,6 +200,13 @@ function renderDashboard(d) {
       card('Sesiones de IA', sessions.length, sessions[0] ? `Última: ${sessions[0].issue} · ${sessions[0].ended ? `${sessions[0].minutes} min` : 'abierta'}` : 'Enlazadas a los tickets del planner',
         h('button', { class: 'small primary', disabled: !planner.initialized || !d.installed, title: d.installed ? '' : 'Instala primero la configuración', onclick: () => workModal() }, 'Trabajar en ticket'),
         sessions.length ? h('button', { class: 'small', onclick: () => sessionsModal(sessions) }, 'Historial') : null),
+      card('Uso de IA (30 días)', usage ? fmtUsd(usage.total.cost) : '—', usage ? `${usage.total.sessions} sesiones · ${fmtTok(usage.total.input + usage.total.output)} tokens${usage.total.costKnown ? '' : ' · parcial'}` : 'Tokens y coste por ticket',
+        h('button', { class: 'small', onclick: () => usageModal() }, 'Detalle')),
+      card('Ramas y PRs', prs.length, prs.length ? `${prs.filter((r) => r.prs.some((p) => p.state === 'OPEN')).length} con PR abierto` : 'neco work crea la rama del ticket',
+        h('button', { class: 'small', onclick: () => prsModal() }, 'Ver'),
+        h('button', { class: 'small', onclick: () => reviewModal() }, 'Revisar cambios')),
+      card('Evaluaciones', evalList.length, evalList.length ? `${evalList.filter((e) => e.last && e.last.passed === e.last.total).length} en verde · ${evalList.filter((e) => !e.last).length} sin ejecutar` : 'neco eval new <nombre> --target agent:<a>',
+        evalList.length ? h('button', { class: 'small', onclick: () => evalsModal(evalList) }, 'Ver') : null),
       card('Agentes', count('agents'), 'Invócalos con la tarea y el asistente', jump('agents', 'Ver')),
       card('Prompts', count('prompts'), 'Lánzalos en un clic', jump('prompts', 'Ver')),
       card('Componentes', count('components'), `${tested} con test`, jump('components', 'Ver')),
@@ -211,6 +219,44 @@ function renderDashboard(d) {
   return section('dashboard', 'Dashboard', `${d.name} · workspace ${d.workspace}`, [], grid);
 }
 
+function evalsModal(list) {
+  const detail = h('div');
+  const show = async (name) => {
+    const x = await act(() => api('GET', `/api/evals/${encodeURIComponent(name)}`));
+    detail.replaceChildren(h('h4', {}, name), x.runs.length ? h('div', { class: 'table-wrap' }, h('table', {},
+      h('thead', {}, h('tr', {}, h('th', {}, 'Caso'), x.runs.map((r) => h('th', { class: 'mono', title: `${r.assistant} · recurso ${r.hash}` }, r.started.slice(5, 16).replace('T', ' '), h('div', { class: 'desc' }, `${r.assistant} · ${r.hash.slice(0, 7)}`))))),
+      h('tbody', {}, x.cases.map((cs) => h('tr', {}, h('td', {}, cs), x.runs.map((r) => h('td', {}, r.results[cs] === undefined ? '—' : tag(r.results[cs] ? '✔' : '✖', r.results[cs] ? 'ok' : 'err')))))))) : h('p', { class: 'muted' }, 'Sin ejecuciones todavía.'));
+  };
+  modal('Evaluaciones de agentes y prompts', h('div', {},
+    h('div', { class: 'table-wrap' }, h('table', {},
+      h('thead', {}, h('tr', {}, ['Eval', 'Evalúa', 'Casos', 'Última', ''].map((t) => h('th', {}, t)))),
+      h('tbody', {}, list.map((e) => h('tr', {},
+        h('td', {}, h('b', {}, e.name), h('div', { class: 'desc' }, e.description)),
+        h('td', { class: 'mono' }, e.target), h('td', {}, String(e.cases)),
+        h('td', {}, e.last ? [tag(`${e.last.passed}/${e.last.total}`, e.last.passed === e.last.total ? 'ok' : 'warn'), h('div', { class: 'desc' }, `${e.last.date.slice(0, 16).replace('T', ' ')} · ${e.last.assistant}`)] : '—'),
+        h('td', {}, h('div', { class: 'row', style: 'gap:6px' },
+          h('button', { class: 'small', onclick: () => show(e.name) }, 'Historial'),
+          h('button', { class: 'small primary', onclick: () => runToolModal(`Eval ${e.name}`, h('p', { class: 'muted' }, 'Cada caso se ejecuta en una copia temporal del proyecto de prueba, sin interfaz.'), wsUrl(`/evals/${encodeURIComponent(e.name)}/run`), {}) }, 'Ejecutar')))))))),
+    detail), { wide: true });
+}
+
+async function prsModal() {
+  const body = h('div', {}, h('p', { class: 'muted' }, 'Consultando los PRs…'));
+  modal('Ramas y PRs de los tickets', body, { wide: true, onClose: () => renderMain() });
+  try {
+    const l = await api('GET', wsUrl('/prs?refresh=1'));
+    body.replaceChildren(l.length ? h('div', { class: 'table-wrap' }, h('table', {},
+      h('thead', {}, h('tr', {}, ['Ticket', 'Rama', 'PRs', ''].map((t) => h('th', {}, t)))),
+      h('tbody', {}, l.map((r) => h('tr', {},
+        h('td', {}, h('b', {}, r.issue), r.done ? [' ', tag('fusionado', 'ok')] : null),
+        h('td', { class: 'mono' }, r.branch),
+        h('td', {}, r.prs.length ? r.prs.map((p) => h('div', {}, `${p.repo} · `, p.url ? h('a', { href: p.url, target: '_blank', rel: 'noopener noreferrer' }, p.number ? `#${p.number}` : 'enlace') : '', ' ', tag(p.state || '', p.state === 'MERGED' ? 'ok' : p.state === 'OPEN' ? 'warn' : ''))) : h('span', { class: 'muted' }, 'sin PR')),
+        h('td', {}, h('div', { class: 'row', style: 'gap:6px' },
+          h('button', { class: 'small', onclick: () => reviewModal(r.issue) }, 'Revisar'),
+          r.done ? null : h('button', { class: 'small', onclick: () => prAction(r.issue) }, r.prs.length ? 'Actualizar PR' : 'Abrir PR')))))))) : h('p', { class: 'muted' }, 'Ningún ticket tiene rama todavía. Usa «Trabajar en ticket».'));
+  } catch (e) { body.replaceChildren(h('p', {}, e.message)); }
+}
+
 function workModal(issue = '') {
   const active = state.data.assistants.filter((a) => a.active);
   if (!active.length) return toast('Activa algún asistente primero', 'error');
@@ -220,7 +266,11 @@ function workModal(issue = '') {
     { name: 'assistant', label: 'Asistente', type: 'select', value: active.find((a) => a.id === localStorage.getItem('neco-assistant'))?.id || (active.find((a) => a.available) || active[0]).id, options: active.map((a) => ({ value: a.id, label: a.name + (a.available ? '' : ' (no instalado)') })) },
     { name: 'agent', label: 'Agente', type: 'select', options: [{ value: '', label: 'Ninguno (el asistente principal)' }, ...agents.map((a) => ({ value: a.name, label: a.name }))] },
     { name: 'task', label: 'Indicación (opcional)', type: 'textarea', rows: 3 },
+    { name: 'branch', label: 'Rama del ticket', type: 'checkbox', value: true, hint: 'Crea o reutiliza la rama del ticket (p. ej. demo-12-titulo) en sus repositorios.' },
+    { name: 'worktree', label: 'Worktree', type: 'checkbox', value: localStorage.getItem('neco-worktree') === '1', hint: 'En una carpeta aparte, para tener varias IAs en tickets distintos a la vez.' },
+    { name: 'pr', label: 'Abrir PR al salir', type: 'checkbox', value: false, hint: 'Si hay commits, sube la rama, abre el PR y pasa el ticket a «En revisión».' },
   ], 'Abrir sesión', async (v) => {
+    localStorage.setItem('neco-worktree', v.worktree ? '1' : '0');
     localStorage.setItem('neco-assistant', v.assistant);
     const s = await api('POST', wsUrl('/work'), { ...v, issue: v.issue.toUpperCase(), ...termSize() });
     showTerminal(true);
@@ -228,16 +278,65 @@ function workModal(issue = '') {
   });
 }
 
+const fmtTok = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n || 0));
+const fmtUsd = (c) => (c === null || c === undefined ? '—' : `$${c < 1 ? c.toFixed(3) : c.toFixed(2)}`);
+
 function sessionsModal(sessions) {
+  const ticketActions = (s) => h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
+    h('button', { class: 'small', title: 'Revisión con IA de los cambios de la rama del ticket', disabled: !s.branch, onclick: () => reviewModal(s.issue) }, 'Revisar'),
+    h('button', { class: 'small', title: 'Sube la rama, abre el PR y pasa el ticket a «En revisión»', disabled: !s.branch, onclick: () => prAction(s.issue) }, 'Abrir PR'));
   modal('Sesiones de IA', h('div', { class: 'table-wrap' }, h('table', {},
-    h('thead', {}, h('tr', {}, ['Inicio', 'Ticket', 'Asistente', 'Duración', 'Commits', 'Reanudar'].map((t) => h('th', {}, t)))),
+    h('thead', {}, h('tr', {}, ['Inicio', 'Ticket', 'Asistente', 'Duración', 'Commits', 'Uso', 'Rama y PR', 'Reanudar', ''].map((t) => h('th', {}, t)))),
     h('tbody', {}, sessions.map((s) => h('tr', {},
       h('td', { class: 'mono' }, new Date(s.started).toLocaleString('sv').slice(0, 16)),
       h('td', {}, h('b', {}, s.issue), h('div', { class: 'desc' }, s.title)),
       h('td', {}, state.data.assistants.find((a) => a.id === s.assistant)?.name || s.assistant, s.agent ? h('div', { class: 'desc mono' }, s.agent) : null),
       h('td', {}, s.ended ? `${s.minutes} min` : tag('abierta', 'warn')),
       h('td', {}, s.ended ? String(s.commits.length) : '—'),
-      h('td', { class: 'mono' }, s.resume || '—')))))), { wide: true });
+      h('td', { class: 'mono' }, s.usage ? [`${fmtTok(s.usage.input)} / ${fmtTok(s.usage.output)}`, h('div', { class: 'desc' }, fmtUsd(s.usage.cost) + (s.usage.estimated ? ' est.' : ''))] : '—'),
+      h('td', { class: 'mono' }, s.branch ? [s.branch, s.worktree ? [' ', tag('WORKTREE')] : null] : '—',
+        (s.prs || []).filter((p) => p.url).map((p) => h('div', {}, h('a', { href: p.url, target: '_blank', rel: 'noopener noreferrer' }, p.number ? `#${p.number}` : 'PR')))),
+      h('td', { class: 'mono' }, s.resume || '—'),
+      h('td', {}, ticketActions(s))))))), { wide: true });
+}
+
+async function prAction(issue) {
+  const prs = await act(() => api('POST', wsUrl(`/prs/${encodeURIComponent(issue)}`), {}));
+  const opened = prs.filter((p) => p.url);
+  modal(`Pull request de ${issue}`, h('div', {}, prs.map((p) => h('div', { class: 'row' },
+    h('b', {}, p.repo), p.url ? h('a', { href: p.url, target: '_blank', rel: 'noopener noreferrer' }, p.url) : null, p.note ? h('span', { class: 'muted' }, p.note) : null)),
+  opened.length ? h('p', { class: 'muted' }, 'El ticket pasa a «En revisión». Cuando se fusione, pasará a «Hecho» al consultar los PRs.') : null));
+}
+
+function reviewModal(issue = '') {
+  const active = state.data.assistants.filter((a) => a.active);
+  formModal('Revisión con IA', [
+    { name: 'issue', label: 'Ticket', value: issue, placeholder: 'Vacío: último commit o stage', hint: 'Revisa la rama del ticket frente a su base y deja el informe en el ticket.' },
+    { name: 'staged', label: 'Solo el stage', type: 'checkbox', value: false },
+    { name: 'assistant', label: 'Asistente', type: 'select', value: active.find((a) => a.default)?.id, options: active.map((a) => ({ value: a.id, label: a.name })) },
+    { name: 'commentPr', label: 'Comentar en el PR', type: 'checkbox', value: false },
+  ], 'Revisar', async (v) => {
+    setTimeout(() => runToolModal(`Revisión${v.issue ? ` de ${v.issue.toUpperCase()}` : ''}`, h('p', { class: 'muted' }, 'El informe se guarda en .necodemicon/reviews/.'), wsUrl('/review'), { ...v, issue: v.issue.toUpperCase() }), 50);
+  });
+}
+
+function usageModal() {
+  const body = h('div', {}, h('p', { class: 'muted' }, 'Cargando…'));
+  const load = async (days) => {
+    const u = await api('GET', `/api/usage${days ? `?days=${days}` : ''}`);
+    const row = (k, t) => h('tr', {}, h('td', {}, k), h('td', {}, String(t.sessions)), h('td', {}, `${t.minutes} min`), h('td', { class: 'mono' }, fmtTok(t.input)), h('td', { class: 'mono' }, fmtTok(t.output)), h('td', { class: 'mono' }, fmtUsd(t.cost) + (t.costKnown ? '' : ' *')));
+    const table = (title, obj, name = (k) => k) => [h('h4', {}, title), h('div', { class: 'table-wrap' }, h('table', {},
+      h('thead', {}, h('tr', {}, ['', 'Sesiones', 'Tiempo', 'Entrada', 'Salida', 'Coste'].map((t) => h('th', {}, t)))),
+      h('tbody', {}, Object.entries(obj).sort((a, b) => b[1].cost - a[1].cost).slice(0, 30).map(([k, t]) => row(name(k), t)))))];
+    body.replaceChildren(
+      h('div', { class: 'row' }, [['Todo', 0], ['7 días', 7], ['30 días', 30]].map(([l, d]) => h('button', { class: `small ${d === days ? 'primary' : ''}`, onclick: () => load(d) }, l))),
+      ...table('Total', { Total: u.total }),
+      ...table('Por asistente', u.byAssistant, (k) => state.data.assistants.find((a) => a.id === k)?.name || k),
+      ...table('Por ticket', u.byIssue),
+      h('p', { class: 'muted' }, '* Coste parcial: Gemini CLI y Copilot no dejan datos de uso. El coste de Claude Code y Codex se estima con los precios de marketplace/catalog/pricing.yaml (o «pricing:» en el manifiesto).'));
+  };
+  modal('Uso de IA', body, { wide: true });
+  load(0).catch((e) => body.replaceChildren(h('p', {}, e.message)));
 }
 
 function doctorModal(checks) {
@@ -264,21 +363,92 @@ function invokeModal(kind, name, description) {
 }
 
 /* ---------------- componentes ---------------- */
+/** Último resultado del test de cada componente (se guarda en el navegador). */
+const testState = (name, v) => { const k = `neco-test-${state.ws}-${name}`; if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); return v; };
+
+/** URL para incrustar un diseño: Figma (embed oficial) o Penpot (enlace público de vista). */
+function designEmbed(url) {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    if (/(^|\.)figma\.com$/.test(u.hostname)) return `https://www.figma.com/embed?embed_host=necodemicon&url=${encodeURIComponent(url)}`;
+    if (u.hostname === 'design.penpot.app' && /\/view\//.test(u.hash + u.pathname)) return url;
+  } catch { /* no es una URL */ }
+  return null;
+}
+
 function renderComponents(d) {
   const list = d.resources.components;
-  const tools = [h('button', { onclick: () => newLocalModal('components', 'componente') }, 'Nuevo local'), h('button', { class: 'primary', onclick: () => marketplace('components') }, '+ Componente')];
-  const body = !list.length
-    ? h('div', { class: 'empty' }, h('b', {}, 'Sin componentes'), ' · Código probado que la IA integra en vez de escribirlo: añádelo desde el marketplace o crea uno local.')
-    : h('div', { class: 'cards' }, list.map((c) => h('div', { class: 'card' },
+  const tools = [h('button', { onclick: () => newComponentModal() }, 'Nuevo local'), h('button', { class: 'primary', onclick: () => marketplace('components') }, '+ Componente')];
+  if (!list.length) return section('components', 'Componentes y snippets', 'Código probado que los asistentes reutilizan en lugar de escribirlo de nuevo.', tools,
+    h('div', { class: 'empty' }, h('b', {}, 'Sin componentes'), ' · Código probado que la IA integra en vez de escribirlo: añádelo desde el marketplace o crea uno local.'));
+  const stacks = [...new Set(list.flatMap((c) => [].concat(c.data?.stack || [])))].sort();
+  const tags = [...new Set(list.flatMap((c) => [].concat(c.data?.tags || [])))].sort();
+  const f = { q: '', stack: '', tag: '', type: '' };
+  const grid = h('div', { class: 'gallery' });
+  const card = (c) => {
+    const st = testState(c.name);
+    const thumb = c.data?.preview && !c.missing
+      ? h('div', { class: 'thumb' }, h('iframe', { loading: 'lazy', tabindex: '-1', title: `Vista previa de ${c.name}`, sandbox: 'allow-scripts', src: wsUrl(`/components/${encodeURIComponent(c.name)}/preview/${String(c.data.preview).split('/').map(encodeURIComponent).join('/')}`) }))
+      : h('div', { class: 'thumb empty-thumb' }, h('span', {}, c.data?.type === 'snippet' ? '{ }' : '◻'), h('small', {}, c.data?.type === 'snippet' ? 'snippet' : 'sin vista previa'));
+    return h('div', { class: 'card gcard', onclick: (e) => { if (!e.target.closest('button,a') && !c.missing) componentModal(c.name); } },
+      thumb,
       h('div', { class: 'title' }, c.name, c.missing ? tag('NO ENCONTRADO', 'err') : tag(c.data?.type === 'snippet' ? 'snippet' : 'componente', 'plain'), c.fromTemplate ? tag('TEMPLATE') : null),
       h('div', { class: 'meta' }, c.description),
-      h('div', { class: 'meta' }, [].concat(c.data?.stack || []).map((x) => [tag(x), ' ']), c.data?.test ? tag('con test', 'ok') : tag('sin test', 'warn')),
+      h('div', { class: 'meta' }, [].concat(c.data?.stack || []).map((x) => [tag(x), ' ']),
+        !c.data?.test ? tag('sin test', 'warn') : st === 'ok' ? tag('test ✔', 'ok') : st === 'fail' ? tag('test ✖', 'err') : tag('con test', 'plain'),
+        c.data?.design ? [' ', tag(/figma/.test(c.data.design) ? 'Figma' : /penpot/.test(c.data.design) ? 'Penpot' : 'diseño', 'plain')] : null),
       h('div', { class: 'row' },
         c.missing ? null : h('button', { class: 'small', onclick: () => componentModal(c.name) }, 'Ver'),
         h('div', { class: 'spacer' }),
-        c.fromTemplate ? null : h('button', { class: 'small danger', onclick: async () => { await act(() => api('DELETE', wsUrl(`/resources/components/${encodeURIComponent(c.name)}`)), `${c.name} eliminado`); reload(); } }, 'Quitar')),
-    )));
-  return section('components', 'Componentes y snippets', 'Código probado que los asistentes reutilizan en lugar de escribirlo de nuevo.', tools, body);
+        c.fromTemplate ? null : h('button', { class: 'small danger', onclick: async () => { await act(() => api('DELETE', wsUrl(`/resources/components/${encodeURIComponent(c.name)}`)), `${c.name} eliminado`); reload(); } }, 'Quitar')));
+  };
+  const paint = () => {
+    const q = f.q.toLowerCase();
+    const shown = list.filter((c) => (!q || `${c.name} ${c.description}`.toLowerCase().includes(q))
+      && (!f.stack || [].concat(c.data?.stack || []).includes(f.stack))
+      && (!f.tag || [].concat(c.data?.tags || []).includes(f.tag))
+      && (!f.type || (c.data?.type === 'snippet' ? 'snippet' : 'component') === f.type));
+    grid.replaceChildren(...(shown.length ? shown.map(card) : [h('p', { class: 'muted' }, 'Ningún componente coincide con los filtros.')]));
+  };
+  const sel = (key, label, opts) => h('select', { onchange: (e) => { f[key] = e.target.value; paint(); } }, h('option', { value: '' }, label), opts.map((o) => h('option', { value: o.value ?? o }, o.label ?? o)));
+  const filters = h('div', { class: 'toolbar gallery-filters' },
+    h('input', { type: 'search', placeholder: 'Buscar componente…', oninput: (e) => { f.q = e.target.value; paint(); } }),
+    sel('type', 'Todos los tipos', [{ value: 'component', label: 'Componentes' }, { value: 'snippet', label: 'Snippets' }]),
+    stacks.length ? sel('stack', 'Todos los stacks', stacks) : null,
+    tags.length ? sel('tag', 'Todas las etiquetas', tags) : null,
+    h('div', { class: 'spacer' }),
+    h('button', { class: 'small', title: 'Ejecuta el test de todos los componentes', onclick: () => testAllComponents(list.filter((c) => !c.missing && c.data?.test).map((c) => c.name), paint) }, 'Probar todos'));
+  paint();
+  return section('components', 'Componentes y snippets', 'Galería de código probado que los asistentes reutilizan en lugar de escribirlo de nuevo.', tools, h('div', {}, filters, grid));
+}
+
+async function testAllComponents(names, done) {
+  const log = h('div', { class: 'log', style: 'min-height:160px' });
+  const closeBtn = h('button', { value: 'close', disabled: true }, 'Cerrar');
+  modal('Probar todos los componentes', log, { wide: true, foot: [closeBtn], onClose: done });
+  for (const n of names) {
+    log.append(h('div', { class: 'muted' }, `▸ ${n}`));
+    const sub = h('div');
+    const r = await streamInto(wsUrl(`/components/${encodeURIComponent(n)}/test`), {}, sub).catch((e) => ({ ok: false, error: e.message }));
+    testState(n, r?.ok ? 'ok' : 'fail');
+    log.append(h('div', { class: r?.ok ? 'success' : 'error' }, `${r?.ok ? '✔' : '✖'} ${n}`));
+  }
+  closeBtn.disabled = false;
+}
+
+function newComponentModal() {
+  formModal('Nuevo componente local', [
+    { name: 'name', label: 'Nombre', required: true, placeholder: 'date-picker' },
+    { name: 'description', label: 'Descripción', placeholder: 'Selector de fecha accesible' },
+    { name: 'type', label: 'Tipo', type: 'select', value: 'component', options: [{ value: 'component', label: 'Componente (con vista previa)' }, { value: 'snippet', label: 'Snippet' }] },
+    { name: 'stack', label: 'Stack', placeholder: 'web-component, vue, react', value: 'web-component' },
+    { name: 'design', label: 'Diseño', placeholder: 'Enlace a Figma o Penpot (opcional)' },
+  ], 'Crear', async (v) => {
+    await api('POST', wsUrl('/components'), v);
+    toast(`Creado en .necodemicon/resources/components/${v.name}. Instala para que lo vean los asistentes.`, 'success');
+    reload();
+  });
 }
 
 async function componentModal(name) {
@@ -300,9 +470,16 @@ async function componentModal(name) {
   const runTest = () => {
     const log = h('div', { class: 'log', style: 'min-height:160px' });
     viewer.replaceChildren(h('h3', { class: 'label' }, `Test · ${c.test}`), log);
-    streamInto(`${base}/test`, {}, log).catch((e) => log.append(h('div', { class: 'error' }, e.message)));
+    streamInto(`${base}/test`, {}, log).then((r) => testState(name, r?.ok ? 'ok' : 'fail')).catch((e) => log.append(h('div', { class: 'error' }, e.message)));
+  };
+  const embed = designEmbed(c.design);
+  const showDesign = () => {
+    list.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.file === '__design'));
+    viewer.replaceChildren(h('div', { class: 'toolbar' }, h('a', { href: c.design, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir el diseño en una pestaña')),
+      h('iframe', { class: 'preview design', title: `Diseño de ${name}`, src: embed, allowfullscreen: true }));
   };
   if (c.preview) list.append(h('button', { type: 'button', 'data-file': '__preview', onclick: showPreview }, h('b', {}, 'Vista previa')));
+  if (embed) list.append(h('button', { type: 'button', 'data-file': '__design', onclick: showDesign }, h('b', {}, 'Diseño')));
   list.append(h('div', { class: 'kindhdr' }, 'Ficheros'));
   for (const f of c.all) list.append(h('button', { type: 'button', 'data-file': f, onclick: () => showFile(f) }, f, c.files.includes(f) ? [' ', tag('integra', 'plain')] : null));
   const head = h('div', {},
@@ -326,10 +503,11 @@ function renderAssistants(d) {
   };
   return section('assistants', 'Asistentes', 'Para qué asistentes se genera el contexto. Lánzalos directamente en el runtime.', [], h('div', { class: 'cards' }, d.assistants.map((a) =>
     h('div', { class: `card ${a.active ? '' : 'inactive'}` },
-      h('div', { class: 'title' }, a.name, a.available ? null : tag('no instalado', 'warn')),
+      h('div', { class: 'title' }, a.name, a.default ? tag('por defecto', 'ok') : null, a.available ? null : tag('no instalado', 'warn')),
       h('div', { class: 'meta mono' }, a.command),
       h('div', { class: 'row' },
         h('label', { class: 'switch' }, h('input', { type: 'checkbox', checked: a.active, onchange: (e) => toggle(a.id, e.target.checked) }), 'Activo'),
+        a.active && !a.default ? h('button', { type: 'button', class: 'link', title: 'Lo usan neco work, review y los agentes si no se indica otro', onclick: async () => { await act(() => api('POST', wsUrl(`/assistants/${a.id}/default`)), `${a.name} es el asistente por defecto`); reload(); } }, 'Hacer por defecto') : null,
         h('div', { class: 'spacer' }),
         launchButton(a, d),
       ),
@@ -1147,7 +1325,63 @@ async function syncPanel() {
 
 /* ================= vistas de trabajo: código, git, IA, servicios y secretos ================= */
 const viewUrl = (v, qs = '') => `/workspace/${encodeURIComponent(state.ws)}/${v}${qs}`;
-const VIEWS = { code: renderCodeView, git: renderGitView, ai: renderAiView, services: renderServicesView, secrets: renderSecretsView };
+const VIEWS = { code: renderCodeView, git: renderGitView, ai: renderAiView, services: renderServicesView, secrets: renderSecretsView, novedades: renderChangelogView };
+
+/* ---------- Versión y novedades ---------- */
+const CHANGE_TYPES = {
+  feat: { label: 'Novedad', icon: '✨', cls: 'feat' },
+  fix: { label: 'Corrección', icon: '🐛', cls: 'fix' },
+  perf: { label: 'Rendimiento', icon: '⚡', cls: 'feat' },
+  docs: { label: 'Documentación', icon: '📝', cls: 'docs' },
+  refactor: { label: 'Mejora interna', icon: '♻️', cls: 'other' },
+};
+const changeType = (t) => CHANGE_TYPES[t] || { label: 'Otros', icon: '·', cls: 'other' };
+const fmtDay = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '');
+
+async function renderChangelogView() {
+  const main = $('#main');
+  const head = viewHead('Versión y novedades', 'La versión de Necodemicon que estás usando y todos sus cambios, del más reciente al más antiguo.');
+  main.replaceChildren(head, h('p', { class: 'muted' }, 'Cargando…'));
+  const ch = await act(() => api('GET', '/api/changelog'));
+  const filter = new Set(['feat', 'fix', 'docs', 'other']);
+  const all = ch.releases.flatMap((r) => r.commits);
+  const count = (cls) => all.filter((c) => changeType(c.type).cls === cls).length;
+  const latest = ch.releases[0];
+  const hero = h('div', { class: 'cl-hero' },
+    h('div', {}, h('div', { class: 'muted' }, 'Versión instalada'), h('div', { class: 'cl-version' }, `v${ch.version}`)),
+    h('div', { class: 'cl-stats' },
+      h('div', {}, h('b', {}, String(all.length)), h('span', { class: 'muted' }, 'cambios')),
+      h('div', {}, h('b', {}, String(ch.releases.length)), h('span', { class: 'muted' }, ch.releases.length === 1 ? 'versión' : 'versiones')),
+      h('div', {}, h('b', {}, latest?.date ? new Date(latest.date).toLocaleDateString() : '—'), h('span', { class: 'muted' }, 'último cambio'))),
+    ch.source === 'file' ? h('div', { class: 'muted cl-note' }, 'Historial de la última compilación (sin Git en esta instalación).') : null);
+  const timeline = h('div', { class: 'cl-timeline' });
+  const chips = h('div', { class: 'toolbar cl-filters' }, [['feat', 'Novedades'], ['fix', 'Correcciones'], ['docs', 'Documentación'], ['other', 'Otros']].map(([k, l]) => {
+    const b = h('button', { type: 'button', class: `small chip on ${k}`, 'aria-pressed': 'true', onclick: () => { if (filter.has(k)) filter.delete(k); else filter.add(k); b.classList.toggle('on', filter.has(k)); b.setAttribute('aria-pressed', String(filter.has(k))); paint(); } }, `${l} ${count(k)}`);
+    return b;
+  }));
+  const paint = () => {
+    const blocks = ch.releases.map((r, i) => {
+      const commits = r.commits.filter((c) => filter.has(changeType(c.type).cls));
+      if (!commits.length) return null;
+      // Dentro de cada versión, agrupados por día (lo más reciente primero).
+      const days = new Map();
+      for (const c of commits) { const d = String(c.date).slice(0, 10); if (!days.has(d)) days.set(d, []); days.get(d).push(c); }
+      return h('section', { class: `cl-release ${i === 0 ? 'current' : ''}` },
+        h('div', { class: 'cl-dot', 'aria-hidden': 'true' }),
+        h('header', {}, h('h3', {}, `v${r.version}`), i === 0 && r.version === ch.version ? tag('actual', 'ok') : null, h('span', { class: 'muted' }, r.date ? new Date(r.date).toLocaleDateString() : ''), h('span', { class: 'muted' }, `· ${commits.length} cambios`)),
+        [...days].map(([d, list]) => h('div', { class: 'cl-day' },
+          h('div', { class: 'cl-daylabel' }, fmtDay(list[0].date)),
+          h('ul', {}, list.map((c) => {
+            const t = changeType(c.type);
+            const line = [h('span', { class: `cl-type ${t.cls}`, title: t.label }, t.icon), ' ', c.scope ? h('span', { class: 'cl-scope' }, c.scope) : null, h('span', {}, c.subject), c.breaking ? [' ', tag('rompe compatibilidad', 'err')] : null, h('span', { class: 'mono muted cl-hash' }, c.hash)];
+            return h('li', {}, c.body ? h('details', {}, h('summary', {}, line), h('pre', { class: 'cl-body' }, c.body)) : h('div', { class: 'cl-line' }, line));
+          })))));
+    }).filter(Boolean);
+    timeline.replaceChildren(...(blocks.length ? blocks : [h('p', { class: 'muted' }, ch.releases.length ? 'Ningún cambio con estos filtros.' : 'Sin historial de cambios en esta instalación.')]));
+  };
+  paint();
+  main.replaceChildren(head, hero, chips, timeline);
+}
 function viewHead(title, desc, ...tools) {
   return h('header', { class: 'view-head' }, h('div', {}, h('h2', {}, title), desc ? h('p', { class: 'muted' }, desc) : null), h('div', { class: 'spacer' }), h('div', { class: 'tools' }, tools));
 }

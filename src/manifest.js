@@ -57,8 +57,10 @@ export function initProject(root, { name, assistants, force } = {}) {
   const mp = manifestPath(root);
   if (exists(mp) && !force) throw new NecoError(`Ya existe ${path.relative(root, mp)}`);
   const m = defaultManifest(name || path.basename(root));
-  if (assistants?.length) m.assistants = assistants;
-  writeYaml(mp, m);
+  // OpenCode es el arnés por defecto de los proyectos nuevos.
+  m.assistants = assistants?.length ? assistants : ['opencode', 'claude'];
+  m.default = m.assistants[0];
+  writeYaml(mp, { name: m.name, version: m.version, description: m.description, assistants: m.assistants, default: m.default, ...m });
   for (const k of KINDS) fs.mkdirSync(path.join(root, DIR, 'resources', k), { recursive: true });
   writeText(path.join(root, DIR, 'resources', 'README.md'),
     '# Recursos locales\n\nRecursos propios del proyecto. Tienen prioridad sobre el marketplace.\n\n' +
@@ -127,6 +129,7 @@ function normalize(m, ws) {
   const out = { ...defaultManifest(m.name || 'project'), ...m };
   for (const k of KINDS) out[k] = toList(out[k]).map(entry);
   out.assistants = (out.assistants || []).filter((a) => ASSISTANT_IDS.includes(a));
+  if (out.default && !out.assistants.includes(out.default)) out.default = null;
   out.workspace = ws;
   return out;
 }
@@ -141,6 +144,11 @@ export function createWorkspace(root, ws, { description } = {}) {
   const p = manifestPath(root, ws);
   if (exists(p)) throw new NecoError(`El workspace "${ws}" ya existe`);
   writeYaml(p, { extends: ROOT_WS, description: description || `Workspace ${ws}`, repos: [], skills: [], rules: [] });
+}
+
+/** Asistente por defecto: el campo `default` si está activo; si no, el primero de la lista. */
+export function defaultAssistant(m) {
+  return (m.default && m.assistants.includes(m.default)) ? m.default : (m.assistants[0] || null);
 }
 
 /** Mutate a raw (unmerged) manifest of a workspace. */

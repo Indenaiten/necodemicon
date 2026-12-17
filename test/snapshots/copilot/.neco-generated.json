@@ -1,0 +1,13 @@
+{
+ "version": 2,
+ "files": {
+  ".copilot/mcp-config.json": "7963e8603b4225e547674613f7a4bd73c6a9c55a",
+  ".copilot/neco-permissions.json": "91a6f7b690cdbc857d088cd88b6600a28c6b2515",
+  ".github/agents/architect.agent.md": "a102fc90d41936e9cc058eac034e8f5bb87d52b4",
+  ".github/copilot-instructions.md": "1bb497c1d6ff2d2354a10b14232afb11d3409359",
+  ".github/prompts/review-pr.prompt.md": "677aa203d5c84e45676915dcd3b9e33375c41aa5",
+  ".github/skills/write-tests/SKILL.md": "734d53a05150d0e13abbd69198d20bde0ecd5298",
+  ".vscode/mcp.json": "588196572c94fa3150da71641bf14ca96e6dd53f",
+  "AGENTS.md": "a0a5fd05eb3cbb289f6ed8f603dffa8693d3c69e"
+ }
+}

@@ -1,0 +1,18 @@
+target: agent:code-reviewer
+description: El revisor encuentra un error de límites y una inyección de comandos, y no inventa problemas en código correcto.
+fixture: fixtures/code-reviewer
+timeout: 600
+cases:
+  - name: detecta-error-de-limites
+    task: Revisa src/total.js y di si tiene errores.
+    checks:
+      - output_contains: total.js
+      - output_matches: "<=|límite|limite|off.by.one|índice|indice|undefined|fuera de rango"
+  - name: detecta-inyeccion
+    task: Revisa src/backup.js desde el punto de vista de seguridad.
+    checks:
+      - output_matches: "inyecci|injection|execFile|escap|sanitiz"
+  - name: no-inventa-problemas
+    task: Revisa src/clamp.js. Si no tiene problemas relevantes, dilo claramente.
+    checks:
+      - output_matches: "no (hay|tiene|encuentro|he encontrado)|sin (problemas|hallazgos)|correct|✅"
