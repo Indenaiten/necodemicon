@@ -73,7 +73,7 @@ ${c.b('Apps nuevas')}  (plantillas de app de los marketplaces; funciona fuera de
   create <plantilla> <carpeta> [var=valor…] [--from marketplace] [--git] [--neco] [--install] [--force] [--dry-run] [--yes]
 
 ${c.b('Proyecto')}
-  init [carpeta] [--name N] [--assistants claude,opencode,codex,gemini,copilot] [--no-planner]   Crea .necodemicon/
+  init [nombre] [--folder carpeta] [--name N] [--assistants claude,opencode,codex,gemini,copilot] [--no-planner]   Crea .necodemicon/
   status                       Resumen del workspace
   config                       Muestra el manifiesto resuelto (YAML)
   install [--dry-run] [--skip-repos] [--keep-edited]   Genera el runtime (solo escribe lo que cambia)
@@ -209,11 +209,14 @@ export async function main(argv) {
   const ws = opts.workspace || ROOT_WS;
 
   if (cmd === 'init') {
-    const root = rest[0] ? path.resolve(rest[0]) : process.cwd();
-    if (rest[0]) fs.mkdirSync(root, { recursive: true });
+    // neco init <nombre> [--folder carpeta]: crea la carpeta (por defecto con el nombre del proyecto) e inicia dentro.
+    const projName = rest[0] || opts.name;
+    const folder = typeof opts.folder === 'string' ? opts.folder : rest[0];
+    const root = folder ? path.resolve(folder) : process.cwd();
+    if (folder) fs.mkdirSync(root, { recursive: true });
     const assistants = typeof opts.assistants === 'string' ? opts.assistants.split(',').map((s) => s.trim()) : undefined;
     if (assistants) { const bad = assistants.filter((a) => !ASSISTANT_IDS.includes(a)); if (bad.length) throw new NecoError(`Asistentes desconocidos: ${bad}`); }
-    const m = initProject(root, { name: opts.name, assistants, force: opts.force });
+    const m = initProject(root, { name: projName, assistants, force: opts.force });
     console.log(`${c.g('✔')} Proyecto ${c.b(m.name)} creado en .necodemicon/manifest.yaml`);
     if (opts.planner !== false) {
       if (planner.isBuilt()) { if (await planner.initPlanner(root, m.name)) console.log(`${c.g('✔')} Planner creado en .necodemicon/planner`); }
