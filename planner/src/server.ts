@@ -67,7 +67,8 @@ export type AiBridge = {
 
 export function createServer(o: { root?: string; assets?: string; standalone?: boolean; ai?: AiBridge } = {}) {
   let project: Project | undefined = o.root && isProject(o.root) ? new Project(o.root).enableCommits() : undefined
-  if (project) remember(project)
+  // Dentro de un proyecto de Necodemicon 2 la lista de proyectos la lleva él.
+  if (project && !o.standalone) remember(project)
   /** Abre el índice del proyecto y lo pone al día en segundo plano (avisando del progreso). */
   const index = (p: Project) => {
     const ix = p.useIndex()
@@ -651,7 +652,7 @@ export function createServer(o: { root?: string; assets?: string; standalone?: b
         'X-Content-Type-Options': 'nosniff',
         'Cache-Control': file.includes(path.sep + 'assets' + path.sep) ? 'public, max-age=31536000, immutable' : 'no-cache',
         'Content-Security-Policy':
-          "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'",
+          `default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors ${o.standalone ? "http://127.0.0.1:* http://localhost:*" : "'none'"}`,
       })
       if (req.method === 'HEAD') return res.end()
       if (o.standalone && file === path.join(assets, 'index.html')) {

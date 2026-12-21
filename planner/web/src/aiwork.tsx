@@ -2,14 +2,14 @@
 // Necodemicon sirve el planner (GET /api/ai responde); la sesión queda registrada en el ticket.
 import { useEffect, useState } from 'react'
 import { api } from './api'
+import { embedded, tellHost } from './embed'
 import { I } from './icons'
 import { useToast } from './state'
 import { Modal } from './ui'
 
-type Info = { assistants: { id: string; name: string; available: boolean }[]; agents: { name: string; description: string }[]; installed: boolean }
+type Info = { assistants: { id: string; name: string; available: boolean }[]; agents: { name: string; description: string }[] }
 
-let cached: Promise<Info | null> | undefined
-const loadInfo = () => (cached ??= api<Info>('ai').catch(() => null))
+const loadInfo = () => api<Info>('ai').catch(() => null)
 
 export function AiWorkButton({ issue }: { issue: string }) {
   const [info, setInfo] = useState<Info | null>(null)
@@ -45,8 +45,9 @@ function AiWorkDialog({ issue, info, onClose }: { issue: string; info: Info; onC
     setBusy(true)
     try {
       localStorage.setItem('neco-assistant', assistant)
-      await api('ai/work', 'POST', { issue, assistant, agent: agent || undefined, task: task.trim() || undefined })
-      toast('Sesión abierta en una terminal nueva. Al cerrarla se registrará en el ticket.')
+      const r = await api<{ terminal?: string }>('ai/work', 'POST', { issue, assistant, agent: agent || undefined, task: task.trim() || undefined })
+      if (r.terminal) tellHost({ type: 'terminal', id: r.terminal })
+      toast(embedded && r.terminal ? 'Sesión abierta en la terminal del panel. Al cerrarla se registrará en el ticket.' : 'Sesión abierta en una terminal nueva. Al cerrarla se registrará en el ticket.')
       onClose()
     } catch (e) {
       toast((e as Error).message, 'error')
@@ -54,7 +55,8 @@ function AiWorkDialog({ issue, info, onClose }: { issue: string; info: Info; onC
       setBusy(false)
     }
   }
-  const blocked = !info.installed ? 'Instala primero la configuración de IA (neco install).' : !info.assistants.length ? 'No hay asistentes activos en el proyecto.' : ''
+  const missing = info.assistants.find((x) => x.id === assistant && !x.available)
+  const blocked = !info.assistants.length ? 'No hay asistentes activos en el proyecto.' : missing ? `${missing.name} no está instalado en este equipo: instálalo desde «Asistentes».` : ''
   return (
     <Modal
       title={`Trabajar en ${issue} con IA`}

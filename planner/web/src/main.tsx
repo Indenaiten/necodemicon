@@ -25,6 +25,7 @@ import { SprintsPage } from './views/Project'
 import { Changelog } from './views/Changelog'
 import { Profile } from './views/Profile'
 import { repoWebUrl } from './repos'
+import { embedded, hostTheme, onHost, tellHost } from './embed'
 import type { Issue, SearchResult } from '../../src/types'
 
 // Última apariencia usada, antes del primer render (sin parpadeos)
@@ -71,7 +72,7 @@ function Shell() {
   }, [])
   // Apariencia del proyecto; el botón de la luna solo cambia el modo en este navegador.
   const look = P.config.appearance
-  const [override, setOverride] = useState(() => storedMode(P.root))
+  const [override, setOverride] = useState(() => hostTheme ?? storedMode(P.root))
   const [theme, setTheme] = useState<'light' | 'dark'>('dark')
   useEffect(() => {
     setTheme(applyAppearance(look, override))
@@ -87,8 +88,12 @@ function Shell() {
     addEventListener('neco:mode-reset', reset)
     return () => removeEventListener('neco:mode-reset', reset)
   }, [])
+  // Dentro del panel de Necodemicon, el tema y la dirección los lleva él.
+  useEffect(() => onHost({ theme: setOverride, go }), [go])
+  useEffect(() => tellHost({ type: 'route', path: route.path + location.search }), [route])
   const toggleTheme = useCallback(() => {
     const t = theme === 'dark' ? 'light' : 'dark'
+    if (embedded) return tellHost({ type: 'theme', theme: t })
     try {
       localStorage.setItem(modeKey(P.root), t)
     } catch {}
@@ -302,9 +307,49 @@ function Shell() {
       </>
     )
   }
+  const tab = (href: string, label: string, Icon: (typeof NAV)[number][2], key: string) => (
+    <a
+      key={href}
+      href={href}
+      title={`${label} (g ${key})`}
+      aria-current={(href === '/settings' ? path.startsWith(href) : path === href) ? 'page' : undefined}
+      onClick={(e) => {
+        if (e.ctrlKey || e.metaKey) return
+        e.preventDefault()
+        go(href)
+      }}
+    >
+      <Icon size={16} /> <span>{label}</span>
+    </a>
+  )
+  /** Navegación en una fila, para cuando la barra lateral la pone el panel de Necodemicon. */
+  const tabs = () => (
+    <nav className="embed-nav" aria-label="Secciones del planner">
+      {NAV.filter(([href]) => !['/brief', '/workspaces'].includes(href)).map(([href, label, Icon, k]) => tab(href, label, Icon, k))}
+      {NAV.filter(([href]) => ['/brief', '/workspaces'].includes(href)).map(([href, label, Icon, k]) => tab(href, label, Icon, k))}
+      {tab('/settings', 'Ajustes', I.settings, 's')}
+      {P.config.views.length > 0 && (
+        <select
+          aria-label="Vistas guardadas"
+          value={path === '/issues' ? P.config.views.find((v) => v.query === route.params.get('q'))?.id ?? '' : ''}
+          onChange={(e) => {
+            const v = P.config.views.find((x) => x.id === e.target.value)
+            if (v) go('/issues?q=' + encodeURIComponent(v.query))
+          }}
+        >
+          <option value="">Vistas…</option>
+          {P.config.views.map((v) => (
+            <option key={v.id} value={v.id}>
+              {v.name}
+            </option>
+          ))}
+        </select>
+      )}
+    </nav>
+  )
   return (
-    <div className={'app' + (collapsed ? ' collapsed' : '') + (selected && !path.startsWith('/issue/') ? ' with-panel' : '')}>
-      <aside className="sidebar">{sidebar()}</aside>
+    <div className={'app' + (embedded ? ' embedded' : collapsed ? ' collapsed' : '') + (selected && !path.startsWith('/issue/') ? ' with-panel' : '')}>
+      {!embedded && <aside className="sidebar">{sidebar()}</aside>}
       <dialog ref={mobileMenu} id="mobile-navigation" className="mobile-drawer" aria-label="Menú de navegación"
         onClose={() => setMenuOpen(false)} onClick={e => { if (e.target === e.currentTarget) closeMenu() }}>
         <div className="sidebar">
@@ -321,7 +366,8 @@ function Shell() {
             aria-haspopup="dialog" aria-controls="mobile-navigation" aria-expanded={menuOpen} onClick={openMenu}>
             <I.menu size={22} />
           </button>
-          <span className="mobile-project-name">{P.config.name}</span>
+          <span className="mobile-project-name">{embedded ? 'Planner' : P.config.name}</span>
+          {embedded && tabs()}
           <div className="topbar-tools">
             <button type="button" className="search-trigger" aria-label="Buscar tickets, comentarios y personas" onClick={() => setPalette(true)}>
               <I.search size={16} />

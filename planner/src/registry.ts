@@ -174,9 +174,14 @@ export function hubSettings(): HubSettings {
   }
 }
 export function saveHubSettings(next: Partial<HubSettings>) {
-  const s = { ...hubSettings(), ...next, appearance: normalizeAppearance(next.appearance ?? hubSettings().appearance) }
+  const s = { ...next, appearance: normalizeAppearance(next.appearance ?? hubSettings().appearance) }
+  // El fichero lo comparte con el dashboard de Necodemicon: se conservan sus preferencias.
+  let all = {}
+  try {
+    all = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'))
+  } catch {}
   fs.mkdirSync(necoHome(), { recursive: true })
-  fs.writeFileSync(settingsFile(), JSON.stringify(s, null, 2))
+  fs.writeFileSync(settingsFile(), JSON.stringify({ ...all, ...s }, null, 2))
   return s
 }
 /** Ruta de una imagen de apariencia de un proyecto registrado (para el panel). */
