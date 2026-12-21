@@ -4,6 +4,10 @@ Contexto de IA de snap
 
 > Generado por **necodemicon** (workspace `root`). No lo edites a mano: cambia `.necodemicon/` y ejecuta `neco install`.
 
+## Carpeta del proyecto
+
+Arrancas en una carpeta generada que solo contiene tu configuración. **El proyecto está en `../../`**: lee, busca, edita y ejecuta sus comandos allí, y no dejes ficheros del proyecto en esta carpeta.
+
 ## Reglas
 
 ### Tests
@@ -13,6 +17,10 @@ Contexto de IA de snap
 - Un test falla por una sola razón y su nombre dice qué comprueba.
 - Nada de `skip`, `only` ni tests desactivados en lo que se entrega.
 - No hagas pasar un test cambiando la aserción sin explicar por qué la anterior era incorrecta.
+
+## Decisiones
+
+Si existe `../../docs/decisions/INDEX.md`, léelo al empezar: es corto. Abre una decisión solo si afecta a tu tarea y no contradigas una vigente sin decírselo al usuario. Cuando se tome una que condicione el futuro del proyecto, regístrala: `neco decide "título" "decisión" --why "por qué"`.
 
 ## Secretos
 

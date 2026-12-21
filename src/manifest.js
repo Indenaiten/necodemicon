@@ -146,6 +146,16 @@ export function createWorkspace(root, ws, { description } = {}) {
   writeYaml(p, { extends: ROOT_WS, description: description || `Workspace ${ws}`, repos: [], skills: [], rules: [] });
 }
 
+/** Quita un workspace. Su manifiesto queda en .necodemicon/cache/papelera y su runtime no se toca: puede tener repositorios con cambios. */
+export function removeWorkspace(root, ws) {
+  if (ws === ROOT_WS) throw new NecoError('El workspace root es el proyecto: no se puede quitar');
+  readRaw(root, ws);
+  const to = path.join(root, DIR, 'cache', 'papelera', `${Date.now()}-workspace-${ws}`);
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.renameSync(path.join(root, DIR, 'workspaces', ws), to);
+  return to;
+}
+
 /** Asistente por defecto: el campo `default` si está activo; si no, el primero de la lista. */
 export function defaultAssistant(m) {
   return (m.default && m.assistants.includes(m.default)) ? m.default : (m.assistants[0] || null);

@@ -3,7 +3,7 @@
 // Todo con argumentos separados (sin shell) y sin editores interactivos.
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { NecoError, exists } from './util.js';
+import { NecoError, exists, gitInit } from './util.js';
 import { loadManifest, runtimeDir, listWorkspaces } from './manifest.js';
 
 const ENV = { GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true', GIT_SEQUENCE_EDITOR: 'true', GIT_MERGE_AUTOEDIT: 'no', LC_ALL: 'C' };
@@ -95,6 +95,8 @@ export function diff(dir, { file, staged = false, commit } = {}) {
 const need = (v, what) => { if (v == null || v === '' || (Array.isArray(v) && !v.length)) throw new NecoError(`Falta ${what}`); return v; };
 const safeRef = (s) => { if (!/^[\w./@{}~^:+-]+$/.test(String(s)) || String(s).startsWith('-')) throw new NecoError(`Referencia no válida: ${s}`); return String(s); };
 
+const commitNow = (d, b) => out(d, ['commit', ...(b.amend ? ['--amend'] : []), ...(b.amend && !b.message ? ['--no-edit'] : ['-m', need(b.message, 'el mensaje')]), ...(b.all ? ['-a'] : [])]);
+
 /** Acciones. Devuelven texto de salida para mostrarlo. */
 export const actions = {
   stage: (d, b) => out(d, ['add', '-A', '--', ...need(b.paths, 'paths')]),
@@ -108,7 +110,10 @@ export const actions = {
     if (untracked.length) out(d, ['clean', '-f', '--', ...untracked]);
     return 'Cambios descartados';
   },
-  commit: (d, b) => out(d, ['commit', ...(b.amend ? ['--amend'] : []), ...(b.amend && !b.message ? ['--no-edit'] : ['-m', need(b.message, 'el mensaje')]), ...(b.all ? ['-a'] : [])]),
+  commit: (d, b) => {
+    if (!b.amend && !b.all && !status(d).files.some((f) => f.staged)) throw new NecoError('No hay cambios preparados: elige qué ficheros entran en el commit');
+    return commitNow(d, b);
+  },
   /** Cambia el mensaje de cualquier commit (HEAD con amend; anteriores con fixup=reword + autosquash). */
   reword: (d, b) => {
     const hash = safeRef(need(b.hash, 'el commit'));
@@ -180,7 +185,7 @@ export const actions = {
     if (r.status !== 0) throw new NecoError((r.stderr || r.stdout).trim());
     return (r.stdout + r.stderr).trim();
   },
-  init: (d) => out(d, ['init']),
+  init: (d) => { if (!gitInit(d)) throw new NecoError('No se pudo crear el repositorio (¿está git instalado?)'); return 'Repositorio creado con la rama main'; },
 };
 
 function rebaseAutosquash(d, full) {

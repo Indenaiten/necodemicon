@@ -16,6 +16,11 @@
       }
     ]
   },
+  "context": {
+    "includeDirectories": [
+      "../.."
+    ]
+  },
   "tools": {
     "allowed": [
       "run_shell_command(npm test)"

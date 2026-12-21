@@ -1,12 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { writeText, readText, exists, walk, git, sha1 } from './util.js';
+import { writeText, readText, exists, isInside, walk, git, sha1 } from './util.js';
 import { describe as describeComponent, agentsSection as componentsSection } from './components.js';
 import { loadManifest, runtimeDir, ensureGitignore } from './manifest.js';
 import { resolveResources } from './resources.js';
 import { ASSISTANTS } from './assistants.js';
 import { agentsSection as servicesSection } from './services.js';
-import { getSystem, store as memStore } from './memory/index.js';
+import { getSystem, store as memStore, decisionStore, prepareMemory } from './memory/index.js';
 import { syncRepos } from './repos.js';
 import { resolvePermissions } from './permissions.js';
 
@@ -33,6 +33,7 @@ export function install(root, ws, { onLog = () => {}, skipRepos = false, dryRun 
   const written = new Set();
   const ctx = {
     root, rt, m, resources, templates,
+    up: posixRel(rt, root), // del runtime a la carpeta del proyecto («../..»)
     warn: (w) => log(w, 'warn'),
     write(rel, content) {
       written.add(rel);
@@ -50,7 +51,7 @@ export function install(root, ws, { onLog = () => {}, skipRepos = false, dryRun 
     const st = memStore(root, cfg);
     let sys;
     try { sys = getSystem(cfg.system); } catch (e) { log(e.message, 'error'); continue; }
-    if (!plan) sys.init(st);
+    if (!plan && !dryRun) prepareMemory(root, st);
     const { rel, external } = linkMemory(root, rt, st, log, dryRun);
     ctx.memories.push({ store: st, sys, rel, external, absDir: st.dir, instructions: sys.instructions(st, rel), prompts: sys.prompts(st, rel) });
     log(`Memoria ${st.name} (${sys.name}) → ${rel}`);
@@ -110,6 +111,15 @@ export function install(root, ws, { onLog = () => {}, skipRepos = false, dryRun 
   return { runtime: rt, files: [...written].sort(), removed, changes, summary, stale, edited, counts, templates: templates.length, memories: ctx.memories.length };
 }
 
+/** Carpeta desde la que arrancan los asistentes, generando antes su configuración si falta. */
+export function ensureRuntime(root, ws) {
+  const rt = runtimeDir(root, loadManifest(root, ws));
+  if (!exists(path.join(rt, 'AGENTS.md'))) install(root, ws, { skipRepos: true });
+  return rt;
+}
+
+const posixRel = (from, to) => path.relative(from, to).split(path.sep).join('/');
+
 function pruneEmptyDirs(rt, files) {
   const dirs = [...new Set(files.map((f) => path.posix.dirname(f)).filter((d) => d !== '.'))].sort((a, b) => b.length - a.length);
   for (const d of dirs) {
@@ -119,7 +129,7 @@ function pruneEmptyDirs(rt, files) {
 
 function linkMemory(root, rt, st, log, dryRun) {
   const relDirect = path.relative(rt, st.dir).split(path.sep).join('/');
-  if (!relDirect.startsWith('..')) return { rel: relDirect, external: false };
+  if (isInside(rt, st.dir)) return { rel: relDirect, external: false };
   const link = path.join(rt, '.memory', st.name);
   if (dryRun) return { rel: `.memory/${st.name}`, external: false };
   try {
@@ -143,6 +153,11 @@ function buildAgentsMd(ctx) {
   if (m.description) out.push(m.description, '');
   out.push(`> Generado por **necodemicon** (workspace \`${m.workspace}\`). No lo edites a mano: cambia \`.necodemicon/\` y ejecuta \`neco install\`.`, '');
 
+  // El asistente arranca en el runtime, que solo tiene su configuración: hay que decirle dónde está el código.
+  if (ctx.up) {
+    out.push('## Carpeta del proyecto', '', `Arrancas en una carpeta generada que solo contiene tu configuración. **El proyecto está en \`${ctx.up}/\`**: lee, busca, edita y ejecuta sus comandos allí, y no dejes ficheros del proyecto en esta carpeta.${m.repos?.length ? ' Los repositorios clonados están en `repos/`.' : ''}`, '');
+  }
+
   if (m.repos?.length) {
     out.push('## Repositorios', '');
     for (const r of m.repos) out.push(`- \`repos/${r.name}\` — ${r.source}${r.ref ? ` (${r.ref})` : ''}${r.description ? ` · ${r.description}` : ''}`);
@@ -161,6 +176,13 @@ function buildAgentsMd(ctx) {
   if (ctx.memories.length) {
     out.push('## Memoria del proyecto', '', 'Este proyecto tiene memoria persistente entre sesiones. Úsala.', '');
     for (const mm of ctx.memories) out.push(mm.instructions, '', 'La memoria tiene su propio git: al terminar, guarda los cambios con `neco memory commit "qué has cambiado"`.', '');
+  }
+
+  // Decisiones guardadas fuera de la memoria (docs/decisions): la IA tiene que saber dónde están y cómo añadirlas.
+  const adr = decisionStore(ctx.root, m.workspace);
+  if (adr.own) {
+    const rel = posixRel(ctx.rt, adr.dir);
+    out.push('## Decisiones', '', `Si existe \`${rel}/INDEX.md\`, léelo al empezar: es corto. Abre una decisión solo si afecta a tu tarea y no contradigas una vigente sin decírselo al usuario. Cuando se tome una que condicione el futuro del proyecto, regístrala: \`neco decide "título" "decisión" --why "por qué"\`.`, '');
   }
 
   const tools = resources.tools.filter((r) => !r.missing);

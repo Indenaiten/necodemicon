@@ -3,9 +3,9 @@
  "files": {
   ".gemini/agents/architect.md": "a102fc90d41936e9cc058eac034e8f5bb87d52b4",
   ".gemini/commands/review-pr.toml": "5bb5640de962ea99bb19ed8e7578c63053f18a9e",
-  ".gemini/settings.json": "a5ac5e8893da28c656e76f02d89aefec192a17b8",
+  ".gemini/settings.json": "ed2b6264690d67ffd2e7d2e7d4220b3114b34137",
   ".gemini/skills/write-tests/SKILL.md": "734d53a05150d0e13abbd69198d20bde0ecd5298",
-  "AGENTS.md": "a0a5fd05eb3cbb289f6ed8f603dffa8693d3c69e",
+  "AGENTS.md": "3591379b933d373e9ee4f442b5ab64b23dcca729",
   "GEMINI.md": "f08f81ed81fc312ab334b6b6b047ec99c7414c49"
  }
 }

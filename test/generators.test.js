@@ -31,13 +31,17 @@ function generate(assistant) {
   updateRaw(root, 'root', (m) => { m.permissions = { profile: 'standard', allow: ['shell:npm test'], deny: ['shell:rm -rf', 'web'] }; });
   install(root, 'root', { skipRepos: true });
   const rt = path.join(root, 'runtimes', 'root');
-  const files = {};
+  const files = {}, here = [];
   for (const rel of walk(rt).filter((f) => !f.startsWith('.git/') && !f.startsWith('repos/') && !f.includes('.neco-backup')).sort()) {
     files[rel] = fs.readFileSync(path.join(rt, rel), 'utf8')
       .split(root).join('<ROOT>').split(root.replace(/\\/g, '/')).join('<ROOT>').split(root.replace(/\\/g, '\\\\')).join('<ROOT>')
       .replace(/\r\n/g, '\n')
       .replace(/\d{4}-\d{2}-\d{2}T[\d:.]+Z/g, '<FECHA>');
+    if (files[rel].includes('<ROOT>')) here.push(rel);
   }
+  // La huella de lo que lleva la ruta del proyecto cambia en cada ejecución.
+  const track = '.neco-generated.json';
+  for (const rel of here) files[track] = files[track].replace(new RegExp(`("${rel.replace(/[.]/g, '\\.')}": )"\\w+"`), '$1"<HUELLA>"');
   fs.rmSync(root, { recursive: true, force: true });
   return files;
 }

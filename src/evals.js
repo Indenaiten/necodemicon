@@ -23,7 +23,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { DIR, loadManifest } from './manifest.js';
+import { DIR } from './manifest.js';
 import { prepare } from './launch.js';
 import { resolveResources, BUILTIN_MARKETPLACE } from './resources.js';
 import { installedFiles } from './install.js';

@@ -7,14 +7,13 @@
 // commits accidentales y a que la IA lea el valor en un fichero del proyecto; no frente a un
 // proceso con tu usuario que lea la clave a propósito.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { NecoError, exists, readText } from './util.js';
+import { homePath } from './home.js';
 
-const HOME = () => process.env.NECO_HOME || path.join(os.homedir(), '.necodemicon');
-const DIR = () => path.join(HOME(), 'secrets');
+const DIR = () => homePath('secrets');
 export const NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 export const PLACEHOLDER = /\{\{\s*secret:([A-Za-z_][A-Za-z0-9_]*)(?:\|([^}]*))?\s*\}\}/g;
 
@@ -76,6 +75,12 @@ export function setSecret(root, name, value, { global = false, description } = {
   data[name] = { value: encrypt(value), updated: new Date().toISOString(), ...(description ?? data[name]?.description ? { description: description ?? data[name].description } : {}) };
   writeStore(file, data);
   return { name, scope: global || !root ? 'global' : 'project' };
+}
+
+/** El proyecto ha cambiado de carpeta: sus secretos se siguen encontrando. */
+export function moveSecrets(from, to) {
+  const a = storeFile(from, false), b = storeFile(to, false);
+  if (a !== b && exists(a) && !exists(b)) fs.renameSync(a, b);
 }
 
 export function removeSecret(root, name, { global = false } = {}) {

@@ -117,9 +117,12 @@ test('invocaciones de agentes y prompts por asistente', () => {
   assert.throws(() => agentInvocation(root, 'root', 'nadie', ''), /No existe el agente/);
   assert.throws(() => agentInvocation(root, 'root', 'architect', '', { assistant: 'gemini' }), /no está activo/);
   const inv = agentInvocation(root, 'root', 'architect', "it's ok", { assistant: 'copilot' });
-  assert.deepEqual(inv.args.slice(0, 2), ['--additional-mcp-config', '@.copilot/mcp-config.json']);
-  assert.equal(shellLine(inv, 'win32'), "& copilot --additional-mcp-config '@.copilot/mcp-config.json' --agent architect -i 'it''s ok'");
+  // --add-dir: arranca en runtimes/<ws>, pero el código está en la carpeta del proyecto.
+  assert.deepEqual(inv.args.slice(0, 4), ['--add-dir', '../..', '--additional-mcp-config', '@.copilot/mcp-config.json']);
+  assert.equal(shellLine(inv, 'win32'), "& copilot --add-dir ../.. --additional-mcp-config '@.copilot/mcp-config.json' --agent architect -i 'it''s ok'");
   assert.equal(shellLine({ command: 'claude', args: ['/x', "a'b"] }, 'linux'), "claude /x 'a'\\''b'");
+  // PowerShell 5 no escapa las comillas dobles ni la barra final al llamar a un programa.
+  assert.equal(shellLine({ command: 'x', args: ['di "hola"', 'C:\\a b\\'] }, 'win32'), String.raw`& x 'di \"hola\"' 'C:\a b\\'`);
   assert.deepEqual(listPrompts(root, 'root').map((p) => p.name), ['review-pr', 'notes-remember']);
   assert.deepEqual(promptInvocation(root, 'root', 'notes-remember', 'usamos pnpm').args, ['/notes-remember usamos pnpm']);
 });
@@ -152,7 +155,7 @@ test('instalaciones antiguas (lista sin huellas) siguen funcionando', () => {
 test('doctor avisa de lo que falta', async () => {
   const root = tmpProject(['claude']);
   const checks = await doctor(root, 'root');
-  assert.ok(checks.some((c) => c.area === 'runtime' && /sin instalar/.test(c.message)));
+  assert.ok(checks.some((c) => c.area === 'runtime' && /no está generada/.test(c.message) && c.action.type === 'apply'));
   assert.ok(checks.some((c) => c.area === 'docs' && c.level === 'info'));
 });
 
@@ -162,7 +165,9 @@ test('planner integrado en .necodemicon/planner', { skip: !isBuilt() && 'planner
   assert.equal(await initPlanner(root, 'demo'), true);
   assert.equal(await initPlanner(root, 'demo'), false);
   assert.ok(fs.existsSync(path.join(root, '.necodemicon', 'planner', 'necodemicon.yaml')));
-  assert.deepEqual(plannerSummary(root), { available: true, initialized: true, total: 0, byStatus: {} });
+  const s = plannerSummary(root);
+  assert.deepEqual([s.available, s.initialized, s.total, s.todo, s.doing, s.done], [true, true, 0, 0, 0, 0]);
+  assert.ok(s.statuses.length >= 3 && s.statuses.every((x) => x.name && x.category && x.count === 0));
 });
 
 test('sesiones de IA enlazadas a un ticket', { skip: !isBuilt() && 'planner sin compilar' }, async () => {
@@ -229,13 +234,19 @@ test('el planner servido por Necodemicon ofrece la IA', { skip: !isBuilt() && 'p
   const root = tmpProject(['claude']);
   ops.addResource(root, 'root', 'agent', 'architect');
   await initPlanner(root, 'demo');
-  const { server, url } = await servePlanner(root);
+  let asked = null;
+  const { server, url } = await servePlanner(root, { onWork: (b) => { asked = b; return { ok: true, terminal: 'abc' }; } });
   try {
     const info = await (await fetch(url + 'api/ai')).json();
-    assert.equal(info.installed, false);
     assert.deepEqual(info.assistants.map((a) => a.id), ['claude']);
     assert.deepEqual(info.agents.map((a) => a.name), ['architect']);
     const bad = await fetch(url + 'api/ai/work', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ issue: 'NADA-9' }) });
     assert.equal(bad.status, 400);
+    // En el dashboard, la sesión se abre en su terminal y no en otra ventana.
+    const { createTicket } = await import('../src/planner.js');
+    const { id } = await createTicket(root, { title: 'Uno' });
+    const work = await fetch(url + 'api/ai/work', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ issue: id, assistant: 'claude' }) });
+    assert.deepEqual([await work.json(), asked.issue, asked.assistant], [{ ok: true, terminal: 'abc' }, id, 'claude']);
+    assert.match((await fetch(url)).headers.get('content-security-policy'), /frame-ancestors http:\/\/127\.0\.0\.1:\*/, 'el dashboard lo muestra dentro');
   } finally { server.closeAllConnections(); server.close(); }
 });

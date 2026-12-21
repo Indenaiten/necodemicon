@@ -19,12 +19,12 @@
 // variables de entorno: NECO_TOOL_DIR, NECO_ROOT, NECO_RUNTIME, NECO_WORKSPACE,
 // NECO_CONFIG_<X>, NECO_INPUT_<X>.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { NecoError, readText, writeText, exists } from './util.js';
 import { loadManifest, runtimeDir } from './manifest.js';
 import { resolveResources } from './resources.js';
+import { homePath } from './home.js';
 
 export const ACTIONS = ['install', 'uninstall', 'update', 'health', 'check'];
 const TIMEOUTS = { check: 30e3, health: 60e3, install: 15 * 60e3, update: 15 * 60e3, uninstall: 10 * 60e3, goal: 30 * 60e3 };
@@ -61,7 +61,7 @@ export function getTool(root, ws, name) {
 
 function registryPath(tool) {
   return tool.scope === 'global'
-    ? path.join(process.env.NECO_HOME || path.join(os.homedir(), '.necodemicon'), 'tools.json')
+    ? homePath('tools.json')
     : path.join(tool.root, '.necodemicon', 'cache', `tools-${tool.workspace}.json`);
 }
 function readRegistry(tool) { try { return JSON.parse(readText(registryPath(tool), '{}')); } catch { return {}; } }

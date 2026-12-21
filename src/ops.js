@@ -1,11 +1,16 @@
 // Operaciones de alto nivel compartidas por la CLI y la consola web.
+import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { KINDS, KIND_SINGULAR, NecoError, writeText, writeYaml, exists, slug, withFrontmatter } from './util.js';
-import { loadManifest, updateRaw, runtimeDir, entry, toList, ASSISTANT_IDS, ROOT_WS } from './manifest.js';
+import YAML from 'yaml';
+import { KINDS, KIND_SINGULAR, NecoError, copyDir, isInside, necoEnv, readText, writeText, writeYaml, exists, slug, withFrontmatter } from './util.js';
+import { DIR, loadManifest, listWorkspaces, updateRaw, entry, toList, ASSISTANT_IDS, ROOT_WS } from './manifest.js';
+import { PROFILES, parseRule } from './permissions.js';
 import { resolveResources, catalog, localBase, loadResource } from './resources.js';
 import { ASSISTANTS, launchSpec } from './assistants.js';
 import { shellLine } from './launch.js';
+import { ensureRuntime } from './install.js';
+import { assistantPath } from './harness.js';
 
 export function normKind(k) {
   if (!k) throw new NecoError('Falta el tipo de recurso');
@@ -22,6 +27,8 @@ export function addResource(root, ws, kind, name, from) {
   updateRaw(root, ws, (raw) => {
     raw[kind] = toList(raw[kind]).filter((e) => entry(e).name !== name);
     raw[kind].push(from && from !== 'local' && found.source !== 'builtin' ? { name, from } : name);
+    // De una colección de este equipo: se apunta en el proyecto, para que se encuentre también en otros.
+    if (found.source !== 'local' && !(m.marketplace || []).includes(found.source)) raw.marketplace = [...(raw.marketplace || []), found.source];
   });
   return found;
 }
@@ -103,7 +110,7 @@ export function newResource(root, ws, kind, name, { description = '', body = '' 
       writeYaml(path.join(base, 'hooks', `${n}.yaml`), { description: desc, event: 'post-tool', matcher: 'edit', command: 'echo "hook ' + n + '"' });
       break;
     case 'mcps':
-      writeYaml(path.join(base, 'mcps', `${n}.yaml`), { description: desc, transport: 'stdio', command: 'npx', args: ['-y', 'paquete-mcp'] });
+      writeYaml(path.join(base, 'mcps', `${n}.yaml`), { description: desc, transport: 'stdio', command: 'npx', args: ['-y', 'cambia-esto-por-el-paquete'] });
       break;
     case 'tools':
       writeYaml(path.join(base, 'tools', n, 'tool.yaml'), {
@@ -136,15 +143,13 @@ export function newResource(root, ws, kind, name, { description = '', body = '' 
 export function launchAssistant(root, ws, id, { inline = false } = {}) {
   const a = ASSISTANTS[id];
   if (!a) throw new NecoError(`Asistente desconocido: ${id}`);
-  const m = loadManifest(root, ws);
-  const cwd = runtimeDir(root, m);
-  if (!exists(path.join(cwd, 'AGENTS.md'))) throw new NecoError('El runtime no está instalado. Ejecuta `neco install` primero.');
+  const cwd = ensureRuntime(root, ws);
   const spec = launchSpec(id, cwd);
   if (inline) {
     const r = spawnSync(spec.command, spec.args, { cwd, stdio: 'inherit', shell: process.platform === 'win32' });
     return { cwd, code: r.status };
   }
-  const opts = { cwd, detached: true, stdio: 'ignore', windowsHide: false };
+  const opts = { cwd, detached: true, stdio: 'ignore', windowsHide: false, env: necoEnv({ NECO_ROOT: root, NECO_WORKSPACE: ws }) };
   let child;
   if (process.platform === 'win32') {
     child = spawn('cmd.exe', ['/c', 'start', `"${a.name}"`, 'cmd.exe', '/k', [spec.command, ...spec.args].join(' ')], { ...opts, shell: false, windowsVerbatimArguments: true });
@@ -159,16 +164,101 @@ export function launchAssistant(root, ws, id, { inline = false } = {}) {
   return { cwd, command: shellLine(spec) };
 }
 
-export function openUrl(url) {
-  const [cmd, args] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
-  try { spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true }).on('error', () => {}).unref(); } catch { /* sin navegador */ }
+/** Abre una dirección en el navegador o una carpeta en el explorador del sistema. */
+export function openUrl(target) {
+  // En Windows no se usa `cmd /c start`: cmd interpretaría los «&» de la dirección.
+  const [cmd, args] = process.platform === 'win32' ? (/^https?:/.test(target) ? ['rundll32', ['url.dll,FileProtocolHandler', target]] : ['explorer.exe', [target]]) : process.platform === 'darwin' ? ['open', [target]] : ['xdg-open', [target]];
+  try { spawn(cmd, args, { detached: true, stdio: 'ignore' }).on('error', () => {}).unref(); } catch { /* sin navegador */ }
 }
 
-export function assistantAvailable(id) {
-  const cmd = ASSISTANTS[id]?.command;
-  if (!cmd) return false;
-  const r = spawnSync(process.platform === 'win32' ? 'where' : 'which', [cmd], { encoding: 'utf8', windowsHide: true });
-  return r.status === 0;
+export const assistantAvailable = (id) => assistantPath(id) !== null;
+
+/* ---------- ver y editar recursos ---------- */
+
+const isLocal = (root, r) => isInside(localBase(root), r.file || r.dir);
+
+function resolved(root, ws, kind, name) {
+  const r = resolveResources(root, loadManifest(root, ws)).resources[kind].find((x) => x.name === name && !x.missing);
+  if (!r) throw new NecoError(`"${name}" no está en el workspace ${ws}`);
+  return r;
+}
+
+/** Fichero principal de un recurso. Solo se editan los propios del proyecto; los demás se personalizan antes. */
+export function resourceFile(root, ws, kind, name) {
+  const r = resolved(root, ws, normKind(kind), name);
+  const editable = isLocal(root, r);
+  return { kind: normKind(kind), name, origin: r.origin, editable, path: editable ? path.relative(root, r.file).split(path.sep).join('/') : null, text: readText(r.file, '') };
+}
+
+export function saveResourceFile(root, ws, kind, name, text) {
+  const r = resolved(root, ws, normKind(kind), name);
+  if (!isLocal(root, r)) throw new NecoError(`"${name}" es del marketplace: personalízalo para poder editarlo`);
+  if (/\.ya?ml$/.test(r.file)) { try { YAML.parse(text); } catch (e) { throw new NecoError(`YAML inválido: ${e.message.split('\n')[0]}`); } }
+  if (!String(text || '').trim()) throw new NecoError('El recurso no puede quedar vacío');
+  writeText(r.file, text);
+}
+
+/** Copia un recurso del marketplace a .necodemicon/resources: la copia lo sustituye y ya se puede editar. */
+export function customizeResource(root, ws, kind, name) {
+  kind = normKind(kind);
+  const r = resolved(root, ws, kind, name);
+  if (isLocal(root, r)) return r.file;
+  const base = path.join(localBase(root), kind);
+  if (r.dir) copyDir(r.dir, path.join(base, name)); else { fs.mkdirSync(base, { recursive: true }); fs.copyFileSync(r.file, path.join(base, path.basename(r.file))); }
+  addResource(root, ws, kind, name, 'local');
+  return loadResource(localBase(root), kind, name).file;
+}
+
+/** Quita un recurso propio de todos los workspaces y guarda sus ficheros en .necodemicon/cache/papelera. */
+export function deleteResource(root, kind, name) {
+  kind = normKind(kind);
+  const r = loadResource(localBase(root), kind, name);
+  if (!r) throw new NecoError(`No hay ningún recurso propio ${kind}/${name}`);
+  for (const ws of listWorkspaces(root)) updateRaw(root, ws, (raw) => { if (raw[kind]) raw[kind] = toList(raw[kind]).filter((e) => entry(e).name !== name); });
+  const from = r.dir || r.file;
+  const to = path.join(root, DIR, 'cache', 'papelera', `${Date.now()}-${kind}-${path.basename(from)}`);
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.renameSync(from, to);
+  return to;
+}
+
+const lines = (v) => (Array.isArray(v) ? v : String(v || '').split(/\r?\n/)).map((x) => String(x).trim()).filter(Boolean);
+const pairs = (v, sep) => (v && typeof v === 'object' && !Array.isArray(v) ? v : Object.fromEntries(lines(v).map((l) => { const i = l.indexOf(sep); if (i < 1) throw new NecoError(`Falta «${sep}» en «${l}»`); return [l.slice(0, i).trim(), l.slice(i + 1).trim()]; })));
+
+/** Crea o edita un MCP propio: remoto (url y cabeceras) o local (comando, argumentos y variables). */
+export function saveMcp(root, ws, name, d = {}) {
+  const n = slug(name || '');
+  if (!n) throw new NecoError('Nombre inválido');
+  let prev = {};
+  try { prev = resolved(root, ws, 'mcps', n).data || {}; } catch { /* nuevo */ }
+  // Lo que el formulario no enseña (requisitos, secretos, licencia…) se conserva.
+  const doc = { description: String(d.description || prev.description || `MCP ${n}`), ...Object.fromEntries(['requires', 'secrets', 'license', 'info'].filter((k) => prev[k]).map((k) => [k, prev[k]])) };
+  if (d.url) {
+    if (!/^https?:\/\//.test(d.url)) throw new NecoError('La dirección debe empezar por http:// o https://');
+    const headers = pairs(d.headers, ':');
+    Object.assign(doc, { transport: d.transport === 'sse' ? 'sse' : 'http', url: String(d.url).trim(), ...(Object.keys(headers).length ? { headers } : {}) });
+  } else if (d.command) {
+    // Se admite el comando entero en una línea: «npx -y paquete».
+    const [command, ...inline] = String(d.command).trim().split(/\s+/);
+    const args = [...inline, ...lines(d.args)], env = pairs(d.env, '=');
+    Object.assign(doc, { transport: 'stdio', command, ...(args.length ? { args } : {}), ...(Object.keys(env).length ? { env } : {}) });
+  } else throw new NecoError('Indica el comando que lo arranca o su dirección');
+  const file = path.join(localBase(root), 'mcps', `${n}.yaml`);
+  const isNew = !exists(file);
+  writeYaml(file, doc);
+  if (isNew) addResource(root, ws, 'mcps', n, 'local');
+  return { name: n, created: isNew };
+}
+
+/** Permisos de los asistentes: perfil y reglas (ver permissions.js). */
+export function setPermissions(root, ws, { profile, allow, deny } = {}) {
+  if (!PROFILES.includes(profile)) throw new NecoError(`Perfil desconocido: ${profile} (${PROFILES.join(', ')})`);
+  const rules = (v) => { const l = lines(v); for (const r of l) { try { parseRule(r); } catch (e) { throw new NecoError(e.message); } } return l; };
+  const a = rules(allow), b = rules(deny);
+  updateRaw(root, ws, (raw) => {
+    if (profile === 'standard' && !a.length && !b.length) delete raw.permissions;
+    else raw.permissions = { profile, ...(a.length ? { allow: a } : {}), ...(b.length ? { deny: b } : {}) };
+  });
 }
 
 export const HOOK_EVENT_IDS = ['session-start', 'prompt-submit', 'pre-tool', 'post-tool', 'stop'];

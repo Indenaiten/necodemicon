@@ -4,11 +4,22 @@ import { git, exists, isDir, NecoError, slug } from './util.js';
 import { toGitUrl } from './resources.js';
 import { loadManifest, runtimeDir, updateRaw } from './manifest.js';
 
+/** Lo que se suele escribir o pegar como origen: «org/repo» y las direcciones de una rama en la web de GitHub. */
+export function normalizeSource(base, source) {
+  const s = String(source || '').trim();
+  const web = /^https?:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/tree\/([\w./-]+)$/.exec(s);
+  if (web) return `github:${web[1]}@${web[2]}`;
+  return /^\w[\w.-]*\/[\w.-]+$/.test(s) && !exists(path.resolve(base, s)) ? `github:${s}` : s;
+}
+
+/** Nombre de carpeta para un origen: «git@github.com:org/web.git» y «github:org/web@dev» → web. */
+export const repoName = (source) => path.basename(source.replace(/^github:/, '').replace(/^git@[^:]+:/, '').replace(/^\w+:\/\/(?:[^/@]+@)?/, '').replace(/@[\w./-]+$/, '').replace(/[\\/]+$/, '').replace(/\.git$/, ''));
+
 /** "github:org/repo@ref" | url | ruta local  ->  { url, ref, local } */
 export function parseSource(root, source, ref) {
   const gh = /^github:([^@]+?)(?:@(.+))?$/.exec(source);
   if (gh) return { url: `https://github.com/${gh[1]}.git`, ref: ref || gh[2], local: null };
-  const at = /^(.*\.git|https?:\/\/[^@]+?)@([\w./-]+)$/.exec(source);
+  const at = /^(.*\.git|https?:\/\/(?:[^@/]+@)?[^@/]+\/[^@]+?)@([\w./-]+)$/.exec(source);
   if (at && toGitUrl(at[1])) return { url: at[1], ref: ref || at[2], local: null };
   if (toGitUrl(source)) return { url: source, ref, local: null };
   const local = path.resolve(root, source);
@@ -17,7 +28,9 @@ export function parseSource(root, source, ref) {
 
 export function addRepo(root, ws, { name, source, ref, mode = 'clone', depth }) {
   if (!source) throw new NecoError('Falta el origen del repositorio');
-  const n = slug(name || path.basename(source.replace(/@.*$/, '').replace(/\.git$/, '')));
+  source = normalizeSource(root, source);
+  const n = slug(name || repoName(source));
+  if (!n) throw new NecoError('Indica un nombre para el repositorio');
   if (!['clone', 'worktree'].includes(mode)) throw new NecoError('mode debe ser clone o worktree');
   updateRaw(root, ws, (m) => {
     m.repos = m.repos || [];

@@ -13,6 +13,9 @@
       "*": "ask",
       "npm test*": "allow",
       "rm -rf*": "deny"
+    },
+    "external_directory": {
+      "<ROOT>/**": "allow"
     }
   }
 }

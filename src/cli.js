@@ -1,17 +1,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import YAML from 'yaml';
-import { KINDS, KIND_SINGULAR, NecoError, readText, exists } from './util.js';
+import { KINDS, KIND_SINGULAR, NecoError, listDir, readText, exists } from './util.js';
 import { findProjectRoot, requireProjectRoot, initProject, loadManifest, listWorkspaces, createWorkspace, runtimeDir, ASSISTANT_IDS, ROOT_WS, defaultAssistant } from './manifest.js';
-import { resolveResources, catalog, previewItem } from './resources.js';
+import { resolveResources, catalog, previewItem, addGlobalMarketplace, removeGlobalMarketplace, globalMarketplaces } from './resources.js';
 import { install } from './install.js';
 import { ASSISTANTS } from './assistants.js';
 import * as ops from './ops.js';
 import { addRepo, removeRepo, reposState, repoChanges } from './repos.js';
 import { verifyMcp } from './mcp.js';
-import { listSystems, addMemory, removeMemory, findStore, getSystem, memoryInfo, resolvedMemory, commitMemory, store as memStore } from './memory/index.js';
+import { listSystems, addMemory, removeMemory, findStore, getSystem, memoryInfo, resolvedMemory, commitMemory, addDecision, listDecisions } from './memory/index.js';
 import * as memGit from './memory/git.js';
-import { startServer } from './server.js';
+import { DEFAULT_PORT, ping, projectPath, startServer } from './server.js';
+import * as projects from './projects.js';
+import { locations } from './locations.js';
+import { necoHome } from './home.js';
 import { VERSION } from './version.js';
 import * as sync from './sync.js';
 import * as tools from './tools.js';
@@ -27,7 +30,7 @@ import * as evals from './evals.js';
 import { planner as plannerProject } from './sessions.js';
 import { syncRepos, allRepoDirs } from './repos.js';
 import { updateRaw, toList, entry } from './manifest.js';
-import { listApps, getApp, createApp, resolveVars, addGlobalMarketplace, removeGlobalMarketplace, globalMarketplaces } from './apps.js';
+import { listApps, getApp, createApp, resolveVars } from './apps.js';
 import { spawnSync } from 'node:child_process';
 import readline from 'node:readline/promises';
 import { summon, SUMMONABLE } from './summon.js';
@@ -44,8 +47,10 @@ const HELP = `${c.b('Necodemicon')} ${VERSION} — framework de desarrollo con I
 ${c.b('Uso')}: neco <comando> [opciones]   (globales: -w/--workspace <ws>, --json)
 
 ${c.b('Necodemicon')}
-  (sin comando)                Dentro de un proyecto, abre el dashboard
-  dashboard [--port P] [--no-open]   Dashboard web: planner, agentes, prompts, componentes, memoria…
+  (sin comando)                Abre el dashboard: el del proyecto en el que estás o, fuera de uno, la pantalla de proyectos
+  dashboard [--port P] [--no-open]   Lo mismo, eligiendo el puerto (por defecto, el 4666)
+  projects [list | clean | forget <carpeta>]   Proyectos de este equipo
+  paths                        Dónde guarda Necodemicon cada cosa y qué se versiona
   doctor [--deep]              Comprueba el equipo y el proyecto (--deep: conecta con los MCP y prueba los componentes)
   planner [comando]            Tablero, sprints y tickets (\`neco planner help\`)
   planner import <carpeta>     Trae un tablero de Necodemicon 1.x
@@ -64,7 +69,8 @@ ${c.b('Necodemicon')}
   component list | show <n> | new <n> [--snippet] [--stack a,b] [--design URL] | use <n> [carpeta] [--force] | test [n] [--verbose]
   decide "título" ["decisión"] [--why contexto] [--repos a,b] [--supersedes id]
   clone <origen> [--name N] [--ref R]   Clona un repositorio dentro del proyecto
-  docs init | start | build    Documentación con Docusaurus
+  decide list                  Decisiones del proyecto (docs/decisions o la memoria de decisiones)
+  docs init | start | build | move   Documentación en docs/, con Docusaurus (move: desde .necodemicon/docs/docs)
   summon <qué> [nombre] [dir]  Invoca planner, app, service, component, agent, mcp, memory, harness, code… (neco summon)
   code [--no-open]             VS Code en el navegador para el proyecto (lo descarga si no está)
 
@@ -74,7 +80,9 @@ ${c.b('Apps nuevas')}  (plantillas de app de los marketplaces; funciona fuera de
   create <plantilla> <carpeta> [var=valor…] [--from marketplace] [--git] [--neco] [--install] [--force] [--dry-run] [--yes]
 
 ${c.b('Proyecto')}
-  init [nombre] [--folder carpeta] [--name N] [--assistants claude,opencode,codex,gemini,copilot] [--no-planner]   Crea .necodemicon/
+  init [nombre] [--folder carpeta] [--assistants claude,opencode,codex,gemini,copilot] [--template basic,fullstack…]
+       [--memory karpathy|notes|decisions] [--docs] [--no-planner] [--no-git]
+                               Crea el proyecto en su carpeta (o en la actual, sin nombre) y lo deja listo
   update [--check] [--yes]     Comprueba si hay una versión nueva (rama release) y la instala; --check solo consulta
   status                       Resumen del workspace
   config                       Muestra el manifiesto resuelto (YAML)
@@ -143,7 +151,7 @@ ${c.b('Memoria')}
 `;
 
 // opciones booleanas que nunca consumen el siguiente argumento
-const FLAGS = new Set(['staged', 'all', 'no-planner', 'verbose', 'json', 'dry-run', 'skip-repos', 'refresh', 'here', 'force', 'help', 'open', 'version', 'continue', 'abort', 'fetch', 'global', 'git', 'neco', 'install', 'yes', 'local', 'worktree', 'pr', 'draft', 'keep-edited', 'deep', 'comment-pr', 'all-cases', 'snippet', 'changelog', 'check']);
+const FLAGS = new Set(['staged', 'all', 'no-planner', 'verbose', 'json', 'dry-run', 'skip-repos', 'refresh', 'here', 'force', 'help', 'open', 'version', 'continue', 'abort', 'fetch', 'global', 'git', 'neco', 'install', 'yes', 'local', 'worktree', 'pr', 'draft', 'keep-edited', 'deep', 'comment-pr', 'all-cases', 'snippet', 'changelog', 'check', 'docs', 'reopen']);
 
 function parseArgs(argv) {
   const args = [], opts = {};
@@ -188,7 +196,7 @@ export async function main(argv) {
   }
   const { args, opts } = parseArgs(argv);
   const [cmd, ...rest] = args;
-  if (!cmd && !opts.help && !opts.version && findProjectRoot()) return main(['dashboard', ...argv]);
+  if (!cmd && !opts.help && !opts.version && (findProjectRoot() || process.stdout.isTTY)) return main(['dashboard', ...argv]);
   if ((!cmd && !opts.version) || opts.help || cmd === 'help') { console.log(HELP); return; }
   if (cmd === '--version' || cmd === 'version' || opts.version) {
     if (!opts.changelog) { console.log(VERSION); return; }
@@ -209,6 +217,8 @@ export async function main(argv) {
 
   if (cmd === 'update') {
     const u = await import('./update.js');
+    // --pid: lo pasa el dashboard al actualizarse; hay que esperar a que suelte sus ficheros.
+    if (opts.pid) await waitExit(Number(opts.pid));
     const r = await u.checkUpdate().catch((e) => { throw new NecoError(`${e.message}. Si aún no se ha publicado la primera release con \`neco update\`, reinstala a mano (pnpm/npm add -g github:Indenaiten/necodemicon#release).`); });
     const short = (b) => (b?.sha || '').slice(0, 7);
     if (opts.json) { console.log(JSON.stringify(r, null, 2)); return; }
@@ -229,6 +239,7 @@ export async function main(argv) {
     }
     if (!u.runInstall()) throw new NecoError('La instalación ha fallado');
     console.log(`${c.g('✔')} Actualizado. Ejecuta \`neco version\` para comprobarlo.`);
+    if (opts.reopen) spawnSync('neco', ['dashboard'], { stdio: 'inherit', shell: process.platform === 'win32' });
     return;
   }
 
@@ -238,19 +249,24 @@ export async function main(argv) {
 
   if (cmd === 'init') {
     // neco init <nombre> [--folder carpeta]: crea la carpeta (por defecto con el nombre del proyecto) e inicia dentro.
-    const projName = rest[0] || opts.name;
     const folder = typeof opts.folder === 'string' ? opts.folder : rest[0];
     const root = folder ? path.resolve(folder) : process.cwd();
-    if (folder) fs.mkdirSync(root, { recursive: true });
-    const assistants = typeof opts.assistants === 'string' ? opts.assistants.split(',').map((s) => s.trim()) : undefined;
-    if (assistants) { const bad = assistants.filter((a) => !ASSISTANT_IDS.includes(a)); if (bad.length) throw new NecoError(`Asistentes desconocidos: ${bad}`); }
-    const m = initProject(root, { name: projName, assistants, force: opts.force });
-    console.log(`${c.g('✔')} Proyecto ${c.b(m.name)} creado en .necodemicon/manifest.yaml`);
-    if (opts.planner !== false) {
-      if (planner.isBuilt()) { if (await planner.initPlanner(root, m.name)) console.log(`${c.g('✔')} Planner creado en .necodemicon/planner`); }
-      else console.log(c.y('! Planner sin compilar: ejecuta `npm run setup` en la carpeta de Necodemicon.'));
+    const list = (v) => (typeof v === 'string' ? v.split(',').map((s) => s.trim()).filter(Boolean) : []);
+    const name = rest[0] || (typeof opts.name === 'string' ? opts.name : undefined);
+    if (projects.kindOf(root) === 'project') {
+      if (!opts.force) throw new NecoError(`${root} ya es un proyecto de Necodemicon. Ábrelo con \`neco\`; con --force se vuelve a escribir su manifiesto.`);
+      initProject(root, { name, assistants: list(opts.assistants), force: true });
+      console.log(`${c.g('✔')} Manifiesto de ${c.b(loadManifest(root).name)} escrito de nuevo. Genera la configuración con ${c.c('neco install')}`);
+      return;
     }
-    console.log(`  Siguiente: ${c.c('neco template add basic')}, ${c.c('neco memory add karpathy')}, ${c.c('neco install')} o ${c.c('neco dashboard')}`);
+    // En una carpeta que ya tiene código, crear el repositorio git es cosa de su dueño (--git lo pide).
+    const empty = !listDir(root).length;
+    const r = await projects.createProject({
+      dir: root, name, assistants: list(opts.assistants), templates: list(opts.template), planner: opts.planner !== false,
+      memory: typeof opts.memory === 'string' ? opts.memory : undefined, docs: !!opts.docs, git: opts.git ?? empty,
+    }, { onLog: (level, msg) => console.log(`${{ warn: c.y('!'), error: c.r('✖'), success: c.g('✔') }[level] || c.d('·')} ${msg}`) });
+    const rel = path.relative(process.cwd(), r.root);
+    console.log(`  ${rel ? `${c.c(`cd ${/\s/.test(rel) ? `"${rel}"` : rel}`)} y ` : ''}${c.c('neco')} para abrir el dashboard`);
     return;
   }
 
@@ -261,6 +277,35 @@ export async function main(argv) {
     if (sub === 'add') { console.log(`${c.g('✔')} Marketplace global ${addGlobalMarketplace(ref)} añadido`); return; }
     if (sub === 'remove') { removeGlobalMarketplace(ref); console.log(`${c.g('✔')} Marketplace global ${ref} eliminado`); return; }
     out(globalMarketplaces(), (l) => (l.length ? l.forEach((x) => console.log('  ' + x)) : console.log(c.d('Sin marketplaces globales'))));
+    return;
+  }
+
+  if (cmd === 'dashboard' || cmd === 'console' || cmd === 'web' || cmd === 'ui') return openDashboard(findProjectRoot(), ws, opts);
+  if (cmd === 'projects') {
+    const [sub = 'list', dir] = rest;
+    if (sub === 'clean') { const n = projects.forgetMissing(); console.log(`${c.g('✔')} ${n} proyectos quitados de la lista (su carpeta ya no existe)`); return; }
+    if (sub === 'forget') {
+      if (!dir) throw new NecoError('Uso: neco projects forget <carpeta>');
+      projects.forget(path.resolve(dir)); console.log(`${c.g('✔')} ${path.resolve(dir)} fuera de la lista (la carpeta no se toca)`); return;
+    }
+    if (sub !== 'list') throw new NecoError('Uso: neco projects [list | clean | forget <carpeta>]');
+    out(projects.listProjects(), (l) => {
+      if (!l.length) console.log(c.d('Ningún proyecto todavía. Crea uno con `neco init <nombre>` o desde el dashboard.'));
+      for (const p of l) console.log(`  ${p.missing ? c.r('✖') : p.pinned ? c.y('★') : c.g('●')} ${c.b(p.name.padEnd(24))} ${p.missing ? c.d('(ya no existe) ') : ''}${c.d(p.path)}`);
+    });
+    return;
+  }
+  if (cmd === 'paths') {
+    const l = locations(findProjectRoot());
+    out(l, () => {
+      const git = { true: c.g('se versiona'), false: c.d('no se versiona'), own: c.c('git propio') };
+      for (const [id, title] of Object.entries(l.scopes)) {
+        const items = l.items.filter((x) => x.scope === id);
+        if (!items.length) continue;
+        console.log(c.b(title));
+        for (const x of items) console.log(`  ${x.exists ? c.g('●') : c.d('○')} ${x.name.padEnd(36)} ${x.path}  ${id === 'pc' ? '' : git[x.git]}\n    ${c.d(x.why)}`);
+      }
+    });
     return;
   }
 
@@ -315,7 +360,8 @@ export async function main(argv) {
       const [sub = 'start'] = rest;
       if (sub === 'init') console.log(`${c.g('✔')} Documentación creada en ${docs.initDocs(root, loadManifest(root, ws).name)}`);
       else if (sub === 'start' || sub === 'build') process.exitCode = docs.runDocs(root, sub);
-      else throw new NecoError('Uso: neco docs init | start | build');
+      else if (sub === 'move') console.log(`${c.g('✔')} Documentación movida a ${docs.moveDocs(root, loadManifest(root, ws).name)}`);
+      else throw new NecoError('Uso: neco docs init | start | build | move');
       return;
     }
     case 'agent': case 'agents': case 'prompt': case 'prompts': {
@@ -384,16 +430,17 @@ export async function main(argv) {
     case 'decide': {
       const [title, ...words] = rest;
       if (!title) throw new NecoError('Uso: neco decide "título" ["decisión"] [--why contexto] [--repos a,b] [--supersedes 0003]');
-      const m = loadManifest(root, ws);
-      // Con la memoria «Decisiones (ADR)» se guarda en ella; con otra (o ninguna), en .necodemicon/decisions/ (versionado con el proyecto).
-      const cfg = resolvedMemory(root, m).find((x) => x.system === 'decisions');
-      const own = !cfg;
-      const st = cfg ? findStore(root, m, cfg.name) : memStore(root, { name: 'decisiones', system: 'decisions', path: '.necodemicon/decisions' });
-      const sys = getSystem('decisions');
-      sys.init(st);
-      const file = sys.addSource(st, { title, text: words.join(' ') || undefined, context: opts.why, repos: opts.repos ? String(opts.repos).split(',') : undefined, supersedes: opts.supersedes });
-      console.log(`${c.g('✔')} Decisión guardada en ${path.join(st.path, file)}${own ? c.d(' (fuera de la memoria, versionada con el proyecto)') : ''}`);
-      if (!own) commitMemory(st, `Decisión: ${title}`);
+      if (title === 'list' && !words.length) {
+        const l = listDecisions(root, ws);
+        out(l, () => {
+          if (!l.items.length) console.log(c.d('Ninguna decisión todavía. Registra una con `neco decide "título" "decisión" --why "por qué"`.'));
+          for (const d of l.items) console.log(`  ${c.b(d.id)} ${d.status === 'vigente' ? c.g(d.status.padEnd(11)) : c.d(d.status.padEnd(11))} ${c.d(d.date)} ${d.title}  ${c.d(path.posix.join(l.path, d.file))}`);
+        });
+        return;
+      }
+      // Con la memoria «Decisiones (ADR)» se guarda en ella; con otra (o ninguna), en docs/decisions/, versionada con el proyecto.
+      const r = addDecision(root, ws, { title, text: words.join(' ') || undefined, context: opts.why, repos: opts.repos ? String(opts.repos).split(',') : undefined, supersedes: opts.supersedes });
+      console.log(`${c.g('✔')} Decisión guardada en ${r.file}${r.own ? c.d(' (versionada con el proyecto)') : ''}`);
       return;
     }
     case 'work': {
@@ -517,10 +564,6 @@ export async function main(argv) {
       else console.log(`${c.g('✔')} Proyecto ${name} en ${path.join(runtimeDir(root, m), 'repos', name)}`);
       return;
     }
-    case 'dashboard': case 'console': case 'web': case 'ui': {
-      await startServer({ root, workspace: ws, port: opts.port ? Number(opts.port) : 0, host: opts.host || '127.0.0.1', open: opts.open !== false, allowedOrigin: opts['allowed-origin'] });
-      return new Promise(() => {}); // mantener vivo
-    }
     case 'workspace': case 'workspaces': {
       const [sub, name] = rest;
       if (sub === 'create') { createWorkspace(root, name, { description: opts.description }); console.log(`${c.g('✔')} Workspace ${name} creado`); return; }
@@ -634,7 +677,7 @@ export async function main(argv) {
       if (sub !== 'verify') throw new NecoError('Uso: neco mcp verify [nombre]');
       const { resources } = resolveResources(root, loadManifest(root, ws));
       const list = resources.mcps.filter((r) => !r.missing && (!name || r.name === name));
-      const results = await Promise.all(list.map(async (r) => ({ name: r.name, ...(await verifyMcp(r.data)) })));
+      const results = await Promise.all(list.map(async (r) => ({ name: r.name, ...(await verifyMcp(r.data, { root })) })));
       out(results, (l) => { if (!l.length) console.log(c.d('Sin MCPs')); l.forEach((r) => console.log(`  ${r.status === 'connected' ? c.g('CONNECTED') : c.r(r.status.toUpperCase())}  ${c.b(r.name)}  ${c.d(r.detail || '')}`)); });
       return;
     }
@@ -737,7 +780,9 @@ async function memoryCmd(root, ws, [sub, name, arg], opts, out) {
       return;
     }
     case 'show': {
-      console.log(readText(path.join(st.dir, arg || ({ karpathy: 'index.md' }[st.system] || 'MEMORY.md')), ''));
+      const file = path.join(st.dir, arg || { karpathy: 'index.md', decisions: 'INDEX.md', notes: 'MEMORY.md' }[st.system]);
+      if (!exists(file)) throw new NecoError(`No existe ${path.relative(root, file)}`);
+      console.log(readText(file, ''));
       return;
     }
     default: throw new NecoError(`Subcomando de memoria desconocido: ${sub}`);
@@ -893,6 +938,30 @@ async function toolsCmd(root, ws, [sub = 'list', name, ...rest], opts, out) {
 
 export { findProjectRoot };
 
+/** Espera a que termine un proceso (como mucho 20 s). */
+async function waitExit(pid) {
+  for (let i = 0; i < 100; i++) {
+    try { process.kill(pid, 0); } catch { return; }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
+
+/** Abre el dashboard. Si Necodemicon ya está abierto, el proyecto se abre en él: un solo proceso para todos. */
+async function openDashboard(root, ws, opts) {
+  const port = opts.port ? Number(opts.port) : DEFAULT_PORT;
+  const host = opts.host || '127.0.0.1';
+  const running = await ping(port, host);
+  if (running?.version === VERSION && running.home === necoHome()) {
+    if (root) projects.register(root, { opened: true, name: loadManifest(root).name });
+    const url = `http://${host}:${port}${root ? projectPath(root, ws) : '/'}`;
+    console.log(`Necodemicon ya está abierto → ${c.c(url)}`);
+    if (opts.open !== false) ops.openUrl(url);
+    return undefined;
+  }
+  await startServer({ root, workspace: ws, port, fallback: !opts.port, host, open: opts.open !== false, allowedOrigin: opts['allowed-origin'] });
+  return new Promise(() => {}); // mantener vivo
+}
+
 /** Abre el asistente sobre un ticket en esta terminal y registra la sesión en el ticket al salir. */
 async function workOn(root, ws, o, opts, out) {
   const { session, inv, env } = await startSession(root, ws, { ...o, dryRun: !!opts['dry-run'] });
@@ -971,8 +1040,8 @@ async function createCommand(rest, opts, out) {
     if (sh('git init -q') && sh('git add -A') && sh('git commit -q -m "Proyecto creado con neco create ' + app.name + '"')) log(`${c.g('✔')} Repositorio git con el primer commit`);
   }
   if (opts.neco && !findProjectRoot(r.dest)) {
-    initProject(r.dest, { name: r.vars.nombre || path.basename(r.dest) });
-    log(`${c.g('✔')} Proyecto de Necodemicon en ${rel}/.necodemicon (añade recursos y ejecuta neco install)`);
+    await projects.createProject({ dir: r.dest, name: r.vars.nombre || path.basename(r.dest), git: false });
+    log(`${c.g('✔')} Proyecto de Necodemicon en ${rel}/.necodemicon: ábrelo con neco`);
   }
   if (opts.install) {
     for (const cmd of app.after) { log(c.d('$ ' + cmd)); if (!sh(cmd)) throw new NecoError(`Falló «${cmd}»`); }

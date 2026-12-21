@@ -6,7 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { fill, resolveVars, createApp, listApps, getApp, addGlobalMarketplace, globalMarketplaces, removeGlobalMarketplace } from '../src/apps.js';
+import { fill, resolveVars, createApp, listApps, getApp } from '../src/apps.js';
+import { addGlobalMarketplace, globalMarketplaces, removeGlobalMarketplace } from '../src/resources.js';
 import { initProject, loadManifest, updateRaw, ROOT_WS } from '../src/manifest.js';
 
 const NECO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'neco.js');

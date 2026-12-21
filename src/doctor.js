@@ -8,9 +8,9 @@ import { installedFiles } from './install.js';
 import { isBuilt, hasPlanner } from './planner.js';
 import { hasDocs } from './docs.js';
 import { getSystem, store } from './memory/index.js';
-import { exists, git } from './util.js';
+import { count, exists, git } from './util.js';
 import { install } from './install.js';
-import { harnessVersion } from './harness.js';
+import { detectAssistant, installCommand } from './harness.js';
 import { defaultAssistant } from './manifest.js';
 import { ghAvailable, listRecords } from './branches.js';
 import { projectServices, dockerAvailable } from './services.js';
@@ -19,19 +19,16 @@ import { verifyMcp } from './mcp.js';
 import { listComponents, testComponent } from './components.js';
 import { listEvals } from './evals.js';
 
-const responds = (cmd) => {
-  const r = spawnSync(cmd, ['--version'], { encoding: 'utf8', windowsHide: true, shell: process.platform === 'win32', timeout: 15000 });
-  return r.status === 0 && !/not found|no se encontr/i.test(`${r.stdout}${r.stderr}`);
-};
 const which = (cmd) => spawnSync(process.platform === 'win32' ? 'where' : 'which', [cmd], { encoding: 'utf8', windowsHide: true }).status === 0;
 
 /**
- * Lista de comprobaciones: { level: ok | warn | error | info, area, message, fix? }.
+ * Lista de comprobaciones: { level: ok | warn | error | info, area, message, fix?, action? }.
  * Con deep también conecta con cada MCP y ejecuta los tests de los componentes (más lento).
  */
 export async function doctor(root, ws, { deep = false } = {}) {
   const out = [];
-  const add = (level, area, message, fix) => out.push({ level, area, message, ...(fix ? { fix } : {}) });
+  // `action` es lo que el dashboard puede hacer con un botón; `fix`, lo mismo explicado para la terminal.
+  const add = (level, area, message, fix, action) => out.push({ level, area, message, ...(fix ? { fix } : {}), ...(action && level !== 'ok' ? { action } : {}) });
 
   const major = Number(process.versions.node.split('.')[0]);
   add(major >= 20 ? 'ok' : 'error', 'equipo', `Node ${process.versions.node}`, major >= 20 ? null : 'Instala Node 20 o posterior');
@@ -42,53 +39,52 @@ export async function doctor(root, ws, { deep = false } = {}) {
   const m = loadManifest(root, ws);
   for (const id of m.assistants) {
     const a = ASSISTANTS[id];
-    const v = which(a.command) ? harnessVersion(id) : null;
-    if (v) add('ok', 'asistentes', `${a.name} ${v}${id === defaultAssistant(m) ? ' (por defecto)' : ''}`);
-    else if (which(a.command) && responds(a.command)) add('ok', 'asistentes', `${a.name} instalado`);
-    else if (which(a.command)) add('warn', 'asistentes', `\`${a.command}\` existe pero no responde a --version`, `Comprueba la instalación de ${a.name}`);
-    else add('warn', 'asistentes', `${a.name} está activo pero \`${a.command}\` no está en el PATH`, `Instálalo o desactívalo con neco assistants remove ${id}`);
+    const st = await detectAssistant(id);
+    if (st.installed) add('ok', 'asistentes', `${a.name} ${st.version}${id === defaultAssistant(m) ? ' (por defecto)' : ''}`);
+    else if (st.broken) add('warn', 'asistentes', `\`${a.command}\` existe pero no responde a --version`, `Reinstala ${a.name} (${installCommand(id)})`, { type: 'assistant-install', id, label: `Reinstalar ${a.name}` });
+    else add('warn', 'asistentes', `${a.name} está activo pero no está instalado en este equipo`, `Instálalo (${installCommand(id)}) o desactívalo con neco assistants remove ${id}`, { type: 'assistant-install', id, label: `Instalar ${a.name}` });
   }
-  if (!m.assistants.length) add('warn', 'asistentes', 'Ningún asistente activo', 'neco assistants set opencode');
-  else if (m.default && !m.assistants.includes(m.default)) add('warn', 'asistentes', `El asistente por defecto (${m.default}) no está activo; se usa ${defaultAssistant(m)}`, `neco assistants default ${defaultAssistant(m)}`);
+  if (!m.assistants.length) add('warn', 'asistentes', 'Ningún asistente activo', 'neco assistants set opencode', { type: 'view', view: 'assistants', label: 'Elegir asistente' });
+  else if (m.default && !m.assistants.includes(m.default)) add('warn', 'asistentes', `El asistente por defecto (${m.default}) no está activo; se usa ${defaultAssistant(m)}`, `neco assistants default ${defaultAssistant(m)}`, { type: 'assistant-default', id: defaultAssistant(m), label: `Usar ${ASSISTANTS[defaultAssistant(m)]?.name}` });
 
   const warnings = [];
   const { resources, memory } = resolveResources(root, m, { onWarn: (w) => warnings.push(w) });
   for (const w of warnings) add('error', 'recursos', w);
 
   const inst = installedFiles(root, ws);
-  if (!inst.installed) add('warn', 'runtime', 'Runtime sin instalar', 'neco install');
+  if (!inst.installed) add('warn', 'runtime', 'La configuración de los asistentes no está generada', 'neco install', { type: 'apply', label: 'Generar ahora' });
   else {
-    add('ok', 'runtime', `Runtime instalado (${inst.files.length} ficheros) en ${path.relative(root, runtimeDir(root, m)) || '.'}`);
+    add('ok', 'runtime', `Configuración generada (${count(inst.files.length, 'fichero')}) en ${path.relative(root, runtimeDir(root, m)).split(path.sep).join('/') || '.'}`);
     try {
       const plan = install(root, ws, { plan: true });
       const n = plan.changes.added.length + plan.changes.updated.length + plan.changes.removed.length;
-      if (n) add('warn', 'runtime', `Runtime desactualizado respecto a .necodemicon/: ${n} ficheros cambiarían (${[...plan.changes.added, ...plan.changes.updated, ...plan.changes.removed].slice(0, 3).join(', ')}${n > 3 ? '…' : ''})`, 'neco install (o neco install --dry-run para ver qué cambia)');
-      else add('ok', 'runtime', 'Runtime al día con el manifiesto');
+      if (n) add('warn', 'runtime', `Hay cambios sin aplicar a los asistentes: ${count(n, 'fichero')}`, 'neco install (o neco install --dry-run para ver qué cambia)', { type: 'apply', label: 'Aplicar cambios' });
+      else add('ok', 'runtime', 'Configuración al día con el manifiesto');
     } catch (e) { add('error', 'runtime', `No se pudo comprobar el runtime: ${e.message}`); }
-    if (inst.edited.length) add('warn', 'runtime', `${inst.edited.length} ficheros generados editados a mano: ${inst.edited.slice(0, 4).join(', ')}${inst.edited.length > 4 ? '…' : ''}`, 'Lleva los cambios a .necodemicon/ y ejecuta neco install (se guarda copia)');
+    if (inst.edited.length) add('warn', 'runtime', `${count(inst.edited.length, 'fichero generado editado a mano', 'ficheros generados editados a mano')}: ${inst.edited.slice(0, 4).join(', ')}${inst.edited.length > 4 ? '…' : ''}`, 'Lleva los cambios a .necodemicon/ y ejecuta neco install (se guarda copia)');
   }
   for (const r of m.repos || []) {
-    if (!exists(path.join(runtimeDir(root, m), 'repos', r.name))) add('warn', 'repos', `${r.name} no está descargado`, 'neco install');
+    if (!exists(path.join(runtimeDir(root, m), 'repos', r.name))) add('warn', 'repos', `${r.name} no está descargado`, 'neco install', { type: 'apply', repos: true, label: 'Descargar' });
   }
   for (const cfg of memory) {
     try {
       const sys = getSystem(cfg.system), st = store(root, cfg);
       const issues = sys.lint(st).filter((i) => i.level === 'error');
-      add(issues.length ? 'warn' : 'ok', 'memoria', `${cfg.name}${issues.length ? `: ${issues.length} errores` : ' sin errores'}`, issues.length ? `neco memory lint ${cfg.name}` : null);
+      add(issues.length ? 'warn' : 'ok', 'memoria', `${cfg.name}${issues.length ? `: ${count(issues.length, 'error', 'errores')}` : ' sin errores'}`, issues.length ? `neco memory lint ${cfg.name}` : null, { type: 'view', view: 'memory', label: 'Revisar' });
       const pending = sys.status?.(st)?.pending || [];
-      if (pending.length) add('warn', 'memoria', `${cfg.name}: ${pending.length} fuentes pendientes de ingest`, `/${cfg.name}-ingest en tu asistente`);
+      if (pending.length) add('warn', 'memoria', `${cfg.name}: ${count(pending.length, 'fuente pendiente', 'fuentes pendientes')} de incorporar`, `/${cfg.name}-ingest en tu asistente`);
     } catch (e) { add('error', 'memoria', `${cfg.name}: ${e.message}`); }
   }
   const untested = resources.components.filter((c) => !c.missing && !c.data?.test).map((c) => c.name);
   if (untested.length) add('warn', 'componentes', `Sin test: ${untested.join(', ')}`, 'Añade test: al component.yaml');
-  add(hasPlanner(root) ? 'ok' : 'warn', 'planner', hasPlanner(root) ? 'Planner creado' : 'El proyecto no tiene planner', 'neco planner status');
-  if (!resources.mcps.some((x) => x.name === 'planner') && hasPlanner(root)) add('warn', 'planner', 'Los agentes no ven los tickets', 'neco add mcp planner');
+  add(hasPlanner(root) ? 'ok' : 'warn', 'planner', hasPlanner(root) ? 'Planner creado' : 'El proyecto no tiene planner', 'neco planner status', { type: 'planner-init', label: 'Crear planner' });
+  if (!resources.mcps.some((x) => x.name === 'planner') && hasPlanner(root)) add('warn', 'planner', 'Los agentes no ven los tickets', 'neco add mcp planner', { type: 'add', kind: 'mcps', name: 'planner', label: 'Conectar el planner' });
   // Ramas, PRs y worktrees de tickets
   const recs = listRecords(root);
   if (recs.length || hasPlanner(root)) {
     const g = ghAvailable();
     if (g.authenticated) add('ok', 'git', 'gh autenticado (neco pr puede abrir PRs)');
-    else if (g.installed) add('warn', 'git', 'gh instalado pero sin sesión: neco pr solo dará el enlace para abrir el PR', 'gh auth login');
+    else if (g.installed) add('warn', 'git', 'gh instalado pero sin sesión: neco pr solo dará el enlace para abrir el PR', 'gh auth login', { type: 'terminal', command: 'gh auth login', label: 'Iniciar sesión' });
     else add('info', 'git', 'gh no está instalado: neco pr solo dará el enlace para abrir el PR', 'Instala GitHub CLI (https://cli.github.com)');
   }
   const rt = runtimeDir(root, m);
@@ -98,7 +94,7 @@ export async function doctor(root, ws, { deep = false } = {}) {
   // Seguridad: pre-commit de secretos en el proyecto y en los repos
   const repoDirs = [root, ...(m.repos || []).map((r) => path.join(rt, 'repos', r.name)).filter(exists)];
   const unprotected = repoDirs.filter((d) => hasGitHook(d) === false).map((d) => (d === root ? '.' : path.basename(d)));
-  if (unprotected.length) add('warn', 'secretos', `Sin pre-commit de secretos: ${unprotected.join(', ')}`, 'neco secrets protect');
+  if (unprotected.length) add('warn', 'secretos', `Sin pre-commit de secretos: ${unprotected.join(', ')}`, 'neco secrets protect', { type: 'secrets-protect', label: 'Proteger' });
   else if (repoDirs.some((d) => hasGitHook(d))) add('ok', 'secretos', 'Pre-commit de secretos instalado');
   // Servicios
   const svcs = projectServices(root);
@@ -110,7 +106,7 @@ export async function doctor(root, ws, { deep = false } = {}) {
   if (deep) {
     for (const mcp of resources.mcps.filter((x) => !x.missing)) {
       try {
-        const r = await verifyMcp(mcp.data || {});
+        const r = await verifyMcp(mcp.data || {}, { root });
         const ok = r.status === 'connected';
         add(ok ? 'ok' : r.status === 'auth' ? 'info' : 'warn', 'mcp', `${mcp.name}: ${ok ? 'conecta' : r.detail || r.status}`, ok ? null : `neco mcp verify ${mcp.name}`);
       } catch (e) { add('warn', 'mcp', `${mcp.name}: ${e.message}`); }
@@ -120,6 +116,6 @@ export async function doctor(root, ws, { deep = false } = {}) {
       add(r.ok ? 'ok' : 'error', 'componentes', `${comp.name}: test ${r.ok ? 'en verde' : 'falla'}`, r.ok ? null : `neco component test ${comp.name} --verbose`);
     }
   }
-  add(hasDocs(root) ? 'ok' : 'info', 'docs', hasDocs(root) ? 'Documentación creada' : 'Sin documentación', 'neco docs init');
+  add(hasDocs(root) ? 'ok' : 'info', 'docs', hasDocs(root) ? 'Documentación creada' : 'Sin documentación', 'neco docs init', { type: 'docs-init', label: 'Crear' });
   return out;
 }

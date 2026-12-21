@@ -10,7 +10,7 @@
 // entorno (${NOMBRE}) y `neco service up` las inyecta desde los secretos.
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import YAML from 'yaml';
 import { NecoError, exists, readYaml, writeText, slug } from './util.js';
 import { BUILTIN_MARKETPLACE, marketplaceDir } from './resources.js';
@@ -107,6 +107,19 @@ export function compose(root, args, { stdio = 'inherit' } = {}) {
   const vals = names.length ? secretValues(root, names) : {};
   const r = spawnSync('docker', ['compose', '-f', composeFile(root), ...args], { cwd: root, stdio, encoding: 'utf8', env: { ...process.env, ...vals }, windowsHide: true });
   return { ok: r.status === 0, code: r.status, out: r.stdout || '', err: r.stderr || '' };
+}
+
+/** Como compose(), pero sin bloquear y emitiendo cada línea (descargar una imagen puede tardar minutos). */
+export function composeStream(root, args, onOutput = () => {}) {
+  if (!exists(composeFile(root))) writeCompose(root);
+  const names = servicesSecrets(root);
+  const vals = names.length ? secretValues(root, names) : {};
+  return new Promise((resolve) => {
+    const child = spawn('docker', ['compose', '--ansi', 'never', '--progress', 'plain', '-f', composeFile(root), ...args], { cwd: root, env: { ...process.env, ...vals }, windowsHide: true });
+    for (const s of ['stdout', 'stderr']) child[s].on('data', (d) => String(d).split(/\r?\n/).filter((l) => l.trim()).forEach((l) => onOutput(s, l)));
+    child.on('error', (e) => { onOutput('stderr', e.code === 'ENOENT' ? 'Docker no está instalado o no está en el PATH.' : e.message); resolve({ ok: false, code: 127 }); });
+    child.on('close', (code) => resolve({ ok: code === 0, code }));
+  });
 }
 
 /** Estado de cada servicio del proyecto (docker compose ps). */

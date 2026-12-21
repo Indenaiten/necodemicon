@@ -1,20 +1,44 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { KINDS, KIND_SINGULAR, readText, readYaml, exists, listDir, isDir, parseFrontmatter, git, slug, NecoError } from './util.js';
+import { homePath } from './home.js';
+import { KINDS, KIND_SINGULAR, readText, readYaml, writeYaml, exists, listDir, isDir, parseFrontmatter, git, slug, NecoError } from './util.js';
 import { DIR, entry, toList } from './manifest.js';
 
 export const PKG_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const BUILTIN_MARKETPLACE = path.join(PKG_ROOT, 'marketplace');
 
-/** Resolve a marketplace reference to a local directory (cloning git repos into the cache). */
+const globalFile = () => homePath('marketplaces.yaml');
+
+/** Marketplaces de este equipo: se ofrecen en todos los proyectos y al crear apps con `neco create`. */
+export function globalMarketplaces() {
+  const v = readYaml(globalFile(), []);
+  return Array.isArray(v) ? v.map(String) : [];
+}
+export function addGlobalMarketplace(ref) {
+  if (!ref) throw new NecoError('Uso: neco marketplace add <ruta|github:org/repo|URL> --global');
+  // Las rutas se guardan absolutas: el archivo global se usa desde cualquier carpeta.
+  const value = /^(github:|https?:\/\/|git@|ssh:\/\/)/.test(ref) || ref === 'builtin' ? ref : path.resolve(ref);
+  const list = globalMarketplaces();
+  if (!list.includes(value)) writeYaml(globalFile(), [...list, value]);
+  return value;
+}
+export function removeGlobalMarketplace(ref) {
+  const abs = path.resolve(ref);
+  writeYaml(globalFile(), globalMarketplaces().filter((x) => x !== ref && x !== abs));
+}
+
+/** Carpeta local de un marketplace. Los de git se clonan una vez en ~/.necodemicon/cache y los comparten todos los proyectos. */
 export function marketplaceDir(root, ref, { refresh = false } = {}) {
   if (ref === 'builtin') return BUILTIN_MARKETPLACE;
   const gitUrl = toGitUrl(ref);
   if (!gitUrl) return path.resolve(root, ref);
-  const dir = path.join(root, DIR, 'cache', 'marketplace', slug(ref));
+  const dir = homePath('cache', 'marketplace', slug(ref));
   if (!exists(path.join(dir, '.git'))) {
-    const r = git(root, ['clone', '--depth', '1', gitUrl, dir]);
-    if (!r.ok) throw new NecoError(`No se pudo clonar el marketplace ${ref}: ${r.err}`);
+    const branch = /^github:[^@#]+@([^#]+)$/.exec(ref)?.[1];
+    fs.mkdirSync(path.dirname(dir), { recursive: true });
+    const r = git(path.dirname(dir), ['clone', '--depth', '1', ...(branch ? ['--branch', branch] : []), gitUrl, dir]);
+    if (!r.ok) throw new NecoError(`No se pudo clonar el marketplace ${ref}: ${r.err.split('\n').pop()}`);
   } else if (refresh) {
     git(dir, ['pull', '--ff-only']);
   }
@@ -24,7 +48,7 @@ export function marketplaceDir(root, ref, { refresh = false } = {}) {
 export function toGitUrl(ref) {
   const gh = /^github:([^@#]+?)(?:@([^#]+))?$/.exec(ref);
   if (gh) return `https://github.com/${gh[1]}.git`;
-  if (/^(https?:\/\/|git@|ssh:\/\/).+/.test(ref)) return ref;
+  if (/^(https?:\/\/|git@|ssh:\/\/|file:\/\/).+/.test(ref)) return ref;
   return null;
 }
 
@@ -146,12 +170,15 @@ export function resolveResources(root, m, { onWarn = () => {} } = {}) {
   return { resources: out, templates, memory, markets };
 }
 
+/** Los del proyecto y los de este equipo. */
+export const allMarketplaces = (m) => [...new Set([...(m.marketplace || []), ...globalMarketplaces()])];
+
 /** Everything available to add: local resources + marketplaces + templates. */
 export function catalog(root, m, { q = '', kind = '', refresh = false } = {}) {
   const items = [];
   const sources = [{ ref: 'local', dir: localBase(root) }];
-  for (const ref of m.marketplace || []) {
-    try { sources.push({ ref, dir: marketplaceDir(root, ref, { refresh }) }); } catch { /* ignore */ }
+  for (const ref of allMarketplaces(m)) {
+    try { sources.push({ ref, dir: marketplaceDir(root, ref, { refresh }) }); } catch { /* sin conexión o ya no existe */ }
   }
   const needle = q.toLowerCase();
   for (const s of sources) {
@@ -176,7 +203,11 @@ export function previewItem(root, m, { kind, name, source }) {
   const dir = source === 'local' ? localBase(root) : marketplaceDir(root, source);
   if (kind === 'templates') {
     const t = listTemplates(dir).find((x) => x.name === name || x.id === name);
-    return t ? { kind, name, text: readText(path.join(dir, 'templates', t.id, 'template.yaml')) } : null;
+    if (!t) return null;
+    const file = path.join(dir, 'templates', t.id, 'template.yaml'), data = readYaml(file, {}) || {};
+    // Lo que trae la plantilla, por tipos.
+    const contents = Object.fromEntries(KINDS.map((k) => [k, toList(data[k]).map((e) => entry(e).name)]).filter(([, l]) => l.length));
+    return { kind, name, text: readText(file), contents: { ...contents, ...(data.memory ? { memory: [].concat(data.memory).map((x) => x.system || x.name || x) } : {}) } };
   }
   const r = loadResource(dir, kind, name);
   return r ? { kind, name, text: readText(r.file) } : null;

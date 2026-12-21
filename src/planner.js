@@ -4,12 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { DIR, loadManifest, runtimeDir } from './manifest.js';
+import { DIR, loadManifest } from './manifest.js';
 import { ASSISTANTS } from './assistants.js';
 import { assistantAvailable } from './ops.js';
 import { resolveResources } from './resources.js';
 import { openNecoTerminal } from './external.js';
-import { NecoError, exists, listDir, readText, parseFrontmatter } from './util.js';
+import { NecoError, exists, listDir, readText, readYaml, parseFrontmatter } from './util.js';
 
 export const DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'planner', 'dist');
 const CONFIG = 'necodemicon.yaml';
@@ -33,6 +33,39 @@ export async function initPlanner(root, name) {
   return true;
 }
 
+/** Abre el tablero para leerlo o cambiarlo sin pasar por su servidor. `flush` guarda en git lo pendiente. */
+export async function openPlanner(root, agent) {
+  requireBuilt();
+  if (!hasPlanner(root)) throw new NecoError('Este proyecto no tiene planner. Créalo con `neco planner status`.');
+  const { Project } = await load('store.js');
+  const { flushCommits } = await load('commits.js');
+  const p = new Project(plannerDir(root)).enableCommits();
+  if (agent) p.asAgent(agent);
+  return { p, flush: () => flushCommits(p.root) };
+}
+
+/** Tickets abiertos, los más recientes primero. */
+export async function openTickets(root, limit = 100) {
+  const { p } = await openPlanner(root);
+  const cfg = p.config();
+  const status = new Map(cfg.statuses.map((s) => [s.id, s]));
+  return p.search('is:open', { sort: 'updated', order: 'desc', limit }).items.map((i) => ({ id: i.id, title: i.title, type: i.type, status: status.get(i.status)?.name || i.status, category: status.get(i.status)?.category || 'todo', color: status.get(i.status)?.color }));
+}
+
+/** Tipos que se pueden crear sueltos (las subtareas necesitan un ticket padre). */
+export async function ticketTypes(root) {
+  const { p } = await openPlanner(root);
+  return p.config().types.filter((t) => t.kind !== 'subtask' && t.id !== 'question').map(({ id, name, color }) => ({ id, name, color }));
+}
+
+export async function createTicket(root, { title, type, body }) {
+  if (!String(title || '').trim()) throw new NecoError('El ticket necesita un título');
+  const { p, flush } = await openPlanner(root);
+  const issue = p.create({ title: String(title).trim(), ...(type ? { type } : {}), ...(body ? { body: String(body) } : {}) });
+  await flush();
+  return { id: issue.id, title: issue.title };
+}
+
 /** `neco planner <args>`: delega en la CLI del planner dentro de su carpeta. */
 export async function runPlanner(root, argv, name) {
   requireBuilt();
@@ -46,29 +79,32 @@ export async function runPlanner(root, argv, name) {
 /**
  * Servidor web del planner en 127.0.0.1 con la integración de IA de Necodemicon
  * (botón «Trabajar con IA» en cada ticket). Si el puerto pedido está ocupado, usa uno libre.
+ * `onWork(datos)`: abre la sesión en la terminal del dashboard; si no la abre, se usa una ventana aparte.
  */
-export async function servePlanner(root, { workspace = 'root', port = 0 } = {}) {
+export async function servePlanner(root, { workspace = 'root', port = 0, onWork } = {}) {
   requireBuilt();
   if (!hasPlanner(root)) throw new NecoError('Este proyecto aún no tiene planner. Créalo con `neco planner status`.');
   const { createServer } = await load('server.js');
-  const server = createServer({ root: plannerDir(root), ai: aiBridge(root, workspace) });
+  // standalone: solo este tablero. Los proyectos se eligen en el dashboard de Necodemicon.
+  const server = createServer({ root: plannerDir(root), standalone: true, ai: aiBridge(root, workspace, onWork) });
   const listen = (p) => new Promise((resolve, reject) => { server.once('error', reject); server.listen(p, '127.0.0.1', resolve); });
   await listen(port).catch((e) => (port && e.code === 'EADDRINUSE' ? listen(0) : Promise.reject(e)));
   return { server, url: `http://127.0.0.1:${server.address().port}/` };
 }
 
 /** Lo que el planner necesita para abrir sesiones de IA sobre sus tickets. */
-function aiBridge(root, ws) {
+function aiBridge(root, ws, onWork) {
   return {
     info() {
       const m = loadManifest(root, ws);
       return {
-        installed: exists(path.join(runtimeDir(root, m), 'AGENTS.md')),
         assistants: m.assistants.map((id) => ({ id, name: ASSISTANTS[id].name, available: assistantAvailable(id) })),
         agents: resolveResources(root, m).resources.agents.filter((a) => !a.missing).map((a) => ({ name: a.name, description: a.description })),
       };
     },
-    work({ issue, assistant, agent, task }) {
+    async work({ issue, assistant, agent, task }) {
+      const opened = await onWork?.({ issue, assistant, agent, task });
+      if (opened) return opened;
       const args = ['work', issue, ...(task ? [task] : []), '-w', ws, ...(assistant ? ['--assistant', assistant] : []), ...(agent ? ['--agent', agent] : [])];
       openNecoTerminal(root, args, { title: `${issue} · IA` });
       return { ok: true };
@@ -76,9 +112,9 @@ function aiBridge(root, ws) {
   };
 }
 
-/** Recuento de issues por estado, leyendo los Markdown. */
+/** Recuento de issues por estado, leyendo los Markdown. `statuses` sigue el orden del tablero. */
 export function plannerSummary(root) {
-  if (!hasPlanner(root)) return { available: isBuilt(), initialized: false, total: 0, byStatus: {} };
+  if (!hasPlanner(root)) return { available: isBuilt(), initialized: false, total: 0, byStatus: {}, statuses: [] };
   const byStatus = {};
   let total = 0;
   const issues = path.join(plannerDir(root), 'issues');
@@ -88,7 +124,13 @@ export function plannerSummary(root) {
     byStatus[status] = (byStatus[status] || 0) + 1;
     total++;
   }
-  return { available: isBuilt(), initialized: true, total, byStatus };
+  let cfg = [];
+  try { cfg = readYaml(path.join(plannerDir(root), CONFIG), {}).statuses || []; } catch { /* configuración a medio editar */ }
+  const known = new Set(cfg.map((s) => s.id));
+  const statuses = [...cfg, ...Object.keys(byStatus).filter((id) => !known.has(id)).map((id) => ({ id, name: id, category: 'todo' }))]
+    .map((s) => ({ id: s.id, name: s.name || s.id, category: s.category || 'todo', color: s.color, count: byStatus[s.id] || 0 }));
+  const sum = (cat) => statuses.filter((s) => s.category === cat).reduce((n, s) => n + s.count, 0);
+  return { available: isBuilt(), initialized: true, total, byStatus, statuses, todo: sum('todo'), doing: sum('doing'), done: sum('done') };
 }
 
 /** Copia un tablero de Necodemicon 1.x dentro del proyecto, sin tocar el original. */

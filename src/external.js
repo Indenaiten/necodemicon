@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { psArg } from './launch.js';
 
 const NECO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'neco.js');
 const psq = (a) => `'${String(a).replace(/'/g, "''")}'`;
@@ -17,7 +18,7 @@ export function openNecoTerminal(cwd, args, { title = 'Necodemicon' } = {}) {
   if (process.platform === 'win32') {
     const file = path.join(dir, 'run.ps1');
     // BOM: PowerShell 5 lee el script como UTF-8 solo si lo lleva.
-    fs.writeFileSync(file, `﻿$Host.UI.RawUI.WindowTitle = ${psq(title)}\nSet-Location -LiteralPath ${psq(cwd)}\n& ${psq(process.execPath)} ${psq(NECO)} ${args.map(psq).join(' ')}\n`);
+    fs.writeFileSync(file, `﻿$Host.UI.RawUI.WindowTitle = ${psq(title)}\nSet-Location -LiteralPath ${psq(cwd)}\n& ${psq(process.execPath)} ${psq(NECO)} ${args.map(psArg).join(' ')}\n`);
     child = spawn('cmd.exe', ['/c', 'start', '', 'powershell.exe', '-NoLogo', '-NoExit', '-ExecutionPolicy', 'Bypass', '-File', file], { detached: true, stdio: 'ignore', windowsHide: true });
   } else {
     const file = path.join(dir, 'run.sh');

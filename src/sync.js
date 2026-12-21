@@ -59,7 +59,8 @@ function remoteBranchExists(root, branch) {
 function ensureIgnores(root) {
   const gi = path.join(cfgDir(root), '.gitignore');
   const cur = readText(gi, '');
-  const need = ['cache/'].filter((l) => !cur.split(/\r?\n/).includes(l));
+  // Lo local, lo que tiene su propio git y lo que se regenera no viaja con la configuración del equipo.
+  const need = ['cache/', 'sessions/', 'memory/', 'planner/.neco/', 'docs/node_modules/', 'docs/.docusaurus/', 'docs/build/'].filter((l) => !cur.split(/\r?\n/).includes(l));
   if (need.length) writeText(gi, cur + (cur && !cur.endsWith('\n') ? '\n' : '') + need.join('\n') + '\n');
   // Si la raíz del proyecto es a su vez un repo git, .necodemicon/ no debe versionarse ahí
   const top = rawGit(root, ['rev-parse', '--show-toplevel']);

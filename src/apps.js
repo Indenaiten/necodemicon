@@ -11,32 +11,10 @@
 // ({{neco.nombre~slug}}), porque Windows no admite | en rutas. Los archivos _gitignore y _npmrc se
 // renombran a .gitignore y .npmrc. Los binarios se copian tal cual.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { NecoError, exists, readYaml, writeYaml, slug as slugify } from './util.js';
-import { BUILTIN_MARKETPLACE, marketplaceDir, toGitUrl } from './resources.js';
+import { NecoError, exists, readYaml, slug as slugify } from './util.js';
+import { BUILTIN_MARKETPLACE, globalMarketplaces, marketplaceDir } from './resources.js';
 import { findProjectRoot, loadManifest, ROOT_WS } from './manifest.js';
-
-const NECO_HOME = () => process.env.NECO_HOME || path.join(os.homedir(), '.necodemicon');
-const globalFile = () => path.join(NECO_HOME(), 'marketplaces.yaml');
-
-/** Marketplaces globales (para crear apps fuera de un proyecto). */
-export function globalMarketplaces() {
-  const v = readYaml(globalFile(), []);
-  return Array.isArray(v) ? v.map(String) : [];
-}
-export function addGlobalMarketplace(ref) {
-  if (!ref) throw new NecoError('Uso: neco marketplace add <ruta|github:org/repo|URL> --global');
-  // Las rutas se guardan absolutas: el archivo global se usa desde cualquier carpeta.
-  const value = /^(github:|https?:\/\/|git@|ssh:\/\/)/.test(ref) || ref === 'builtin' ? ref : path.resolve(ref);
-  const list = globalMarketplaces();
-  if (!list.includes(value)) writeYaml(globalFile(), [...list, value]);
-  return value;
-}
-export function removeGlobalMarketplace(ref) {
-  const abs = path.resolve(ref);
-  writeYaml(globalFile(), globalMarketplaces().filter((x) => x !== ref && x !== abs));
-}
 
 /** Orígenes donde buscar plantillas: --from, el proyecto actual, los globales y el integrado. */
 export function appSources({ from, cwd = process.cwd() } = {}) {
@@ -46,8 +24,7 @@ export function appSources({ from, cwd = process.cwd() } = {}) {
   if (root) { try { refs.push(...(loadManifest(root, ROOT_WS).marketplace || [])); } catch { /* manifiesto roto: se ignora aquí */ } }
   refs.push(...globalMarketplaces(), 'builtin');
   const seen = new Set();
-  // Fuera de un proyecto, los marketplaces git se clonan en ~/.necodemicon (no en la carpeta actual).
-  return refs.filter((r) => !seen.has(r) && seen.add(r)).map((ref) => ({ ref, base: root || (toGitUrl(ref) ? NECO_HOME() : cwd) }));
+  return refs.filter((r) => !seen.has(r) && seen.add(r)).map((ref) => ({ ref, base: root || cwd }));
 }
 
 function loadApp(dir, name, source) {
