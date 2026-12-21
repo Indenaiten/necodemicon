@@ -5,30 +5,22 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { pathToFileURL } from 'node:url';
 import { DIR } from './manifest.js';
 import { ASSISTANTS, launchSpec } from './assistants.js';
 import { agentArgs, textArgs, prepare } from './launch.js';
 import { assistantAvailable } from './ops.js';
-import { plannerDir, hasPlanner, isBuilt, DIST as PLANNER_DIST } from './planner.js';
+import { openPlanner, hasPlanner } from './planner.js';
 import { resolveResources } from './resources.js';
 import { NecoError, exists, git, listDir, readText, writeText } from './util.js';
 import { ticketRepos, prepareBranches, branchName, openPrs, getRecord, refreshPrs, allMerged, removeWorktrees } from './branches.js';
 import { sessionUsage, usageLine } from './usage.js';
-import { loadManifest, runtimeDir } from './manifest.js';
+import { loadManifest } from './manifest.js';
+import { saveMemory } from './memory/index.js';
 
 const sessionsDir = (root) => path.join(root, DIR, 'sessions');
 
-/** Abre el planner del proyecto actuando como `agent` (sus cambios quedan firmados por la IA). */
-export async function planner(root, agent) {
-  if (!isBuilt()) throw new NecoError('El planner no está compilado. Ejecuta `npm run setup` en la carpeta de Necodemicon.');
-  if (!hasPlanner(root)) throw new NecoError('Este proyecto no tiene planner. Créalo con `neco planner status`.');
-  const { Project } = await import(pathToFileURL(path.join(PLANNER_DIST, 'store.js')).href);
-  const { flushCommits } = await import(pathToFileURL(path.join(PLANNER_DIST, 'commits.js')).href);
-  const p = new Project(plannerDir(root)).enableCommits();
-  if (agent) p.asAgent(agent);
-  return { p, flush: () => flushCommits(p.root) };
-}
+/** El planner del proyecto actuando como `agent` (sus cambios quedan firmados por la IA). */
+export const planner = openPlanner;
 
 /** Ids que el asistente acepta para crear la sesión, así se puede reanudar desde el ticket. */
 function resumable(assistant) {
@@ -55,7 +47,7 @@ export function listSessions(root, { issue, limit = 50 } = {}) {
  * o en la terminal integrada, y al terminar hay que llamar a endSession.
  */
 export async function startSession(root, ws, { issue, assistant, agent, task, dryRun = false, branch = true, worktree = false, pr = false } = {}) {
-  const { m, id: asst, cwd } = prepare(root, ws, assistant);
+  const { m, id: asst, cwd } = prepare(root, ws, assistant, { dryRun });
   const name = ASSISTANTS[asst].name;
   if (agent && !resolveResources(root, m).resources.agents.some((a) => a.name === agent && !a.missing)) throw new NecoError(`No existe el agente ${agent}. Míralos con \`neco agent list\`.`);
   const { p, flush } = await planner(root, name);
@@ -133,6 +125,7 @@ export async function endSession(root, id, { code = null } = {}) {
   let pricingOverrides;
   try { pricingOverrides = loadManifest(root, s.workspace).pricing; } catch { /* sin manifiesto */ }
   s.usage = sessionUsage(s, { pricing: pricingOverrides });
+  saveMemory(root, s.workspace, `Sesión de IA en ${s.issue}`);
   const { p, flush } = await planner(root, ASSISTANTS[s.assistant]?.name || s.assistant);
   if (s.autoPr && s.branch && s.commits.length && p.exists(s.issue)) {
     try { s.prs = openPrs(root, s.workspace, { key: s.issue, title: s.title }); } catch (e) { s.prs = [{ state: 'error', note: e.message }]; }

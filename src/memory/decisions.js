@@ -7,13 +7,14 @@ import path from 'node:path';
 import { readText, writeText, listDir, parseFrontmatter, withFrontmatter, today, slug } from '../util.js';
 
 export const STATUSES = ['propuesta', 'vigente', 'sustituida', 'descartada'];
-const DIRNAME = 'decisions';
+// Dentro de una memoria las decisiones van en decisions/; en docs/decisions (`flat`), directamente en la carpeta.
+const sub = (store) => (store.flat ? '' : 'decisions/');
 
 function read(store) {
-  const dir = path.join(store.dir, DIRNAME);
+  const dir = path.join(store.dir, sub(store));
   return listDir(dir).filter((e) => e.isFile() && /^\d{4}-.*\.md$/.test(e.name)).map((e) => {
     const { data, body } = parseFrontmatter(readText(path.join(dir, e.name), ''));
-    return { file: `${DIRNAME}/${e.name}`, id: String(data.id ?? e.name.slice(0, 4)).padStart(4, '0'), data, body };
+    return { file: `${sub(store)}${e.name}`, id: String(data.id ?? e.name.slice(0, 4)).padStart(4, '0'), data, body };
   }).sort((a, b) => a.file.localeCompare(b.file));
 }
 
@@ -21,8 +22,8 @@ function writeIndex(store) {
   const all = read(store);
   const active = all.filter((d) => (d.data.status || 'vigente') === 'vigente');
   const rest = all.filter((d) => !active.includes(d));
-  const lines = [`# Decisiones "${store.name}"`, '',
-    '> Generado por neco a partir de `decisions/`. No lo edites: cambia la decisión y ejecuta `neco install`.', '',
+  const lines = [store.flat ? '# Decisiones' : `# Decisiones "${store.name}"`, '',
+    '> Índice generado por neco. No lo edites: cambia la decisión y ejecuta `neco install`.', '',
     '## Vigentes', ''];
   if (!active.length) lines.push('_Ninguna todavía._');
   for (const d of active) lines.push(`- **${d.id}** [${d.data.title || d.file}](${d.file})${d.data.repos?.length ? ` · ${[].concat(d.data.repos).join(', ')}` : ''}${d.data.date ? ` · ${d.data.date}` : ''}`);
@@ -44,11 +45,13 @@ export default {
   description: 'Una decisión por fichero (contexto, decisión, consecuencias y estado) y un índice corto de las vigentes. Guarda el porqué de las cosas.',
 
   init(store) {
-    fs.mkdirSync(path.join(store.dir, DIRNAME), { recursive: true });
+    fs.mkdirSync(path.join(store.dir, sub(store)), { recursive: true });
     writeIndex(store);
   },
 
   pages(store) { return ['INDEX.md', ...read(store).map((d) => d.file)]; },
+  /** Las decisiones con sus datos, de la más reciente a la más antigua. */
+  list(store) { return read(store).reverse().map((d) => ({ id: d.id, file: d.file, title: d.data.title || d.file, status: d.data.status || 'vigente', date: d.data.date ? String(d.data.date).slice(0, 10) : '', repos: [].concat(d.data.repos || []), supersedes: d.data.supersedes, superseded_by: d.data.superseded_by })); },
   raw() { return []; },
 
   status(store) {
@@ -64,7 +67,7 @@ export default {
   addSource(store, { text, title, context, consequences, repos, supersedes }) {
     const id = nextId(store);
     const name = title || (text || '').split(/[.\n]/)[0].slice(0, 60) || 'decision';
-    const file = `${DIRNAME}/${id}-${slug(name).slice(0, 50) || 'decision'}.md`;
+    const file = `${sub(store)}${id}-${slug(name).slice(0, 50) || 'decision'}.md`;
     const data = { id, title: name, status: 'vigente', date: today(), repos: repos?.length ? repos : undefined, supersedes: supersedes || undefined };
     const body = `## Contexto\n\n${context || '_Por qué hubo que decidir._'}\n\n## Decisión\n\n${text || '_Qué se decidió._'}\n\n## Consecuencias\n\n${consequences || '_Qué implica, qué se descartó._'}\n`;
     writeText(path.join(store.dir, file), withFrontmatter(data, body));
