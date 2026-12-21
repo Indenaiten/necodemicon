@@ -1,0 +1,39 @@
+name: release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: release
+  cancel-in-progress: true
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm --prefix planner ci
+      - run: npm --prefix planner run build
+      - run: npm test
+      - run: node scripts/changelog.mjs
+      - name: Preparar paquete
+        run: |
+          mkdir -p ../out
+          cp -a bin src web marketplace README.md USO.md package.json package-lock.json changelog.json ../out/
+          mkdir -p ../out/planner
+          cp -a planner/dist ../out/planner/
+      - name: Publicar rama release
+        working-directory: ../out
+        run: |
+          git init -q -b release
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "release ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" release
+

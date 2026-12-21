@@ -3,7 +3,18 @@
 Framework de desarrollo con IA. Se inicia en la carpeta de un proyecto y reúne planner,
 agentes, skills, MCPs, prompts, memoria, repositorios y documentación.
 
-## Instalar (desde esta carpeta)
+## Instalar la versión compilada
+
+```powershell
+npm install -g github:Indenaiten/necodemicon#release
+# o
+pnpm add -g github:Indenaiten/necodemicon#release
+```
+
+La rama `release` incluye el planner compilado y las dependencias se instalan
+con el gestor de paquetes.
+
+## Instalar desde el código fuente
 
 ```powershell
 npm run setup
