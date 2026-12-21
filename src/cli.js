@@ -7,7 +7,7 @@ import { resolveResources, catalog, previewItem, addGlobalMarketplace, removeGlo
 import { install } from './install.js';
 import { ASSISTANTS } from './assistants.js';
 import * as ops from './ops.js';
-import { addRepo, removeRepo, reposState, repoChanges } from './repos.js';
+import { addRepo, removeRepo, repoFolder, reposState, repoChanges } from './repos.js';
 import { verifyMcp } from './mcp.js';
 import { listSystems, addMemory, removeMemory, findStore, getSystem, memoryInfo, resolvedMemory, commitMemory, addDecision, listDecisions } from './memory/index.js';
 import * as memGit from './memory/git.js';
@@ -30,7 +30,7 @@ import * as evals from './evals.js';
 import { planner as plannerProject } from './sessions.js';
 import { syncRepos, allRepoDirs } from './repos.js';
 import { updateRaw, toList, entry } from './manifest.js';
-import { listApps, getApp, createApp, resolveVars } from './apps.js';
+import { listApps, getApp, createApp, newApp, resolveVars } from './apps.js';
 import { spawnSync } from 'node:child_process';
 import readline from 'node:readline/promises';
 import { summon, SUMMONABLE } from './summon.js';
@@ -108,6 +108,7 @@ ${c.b('Recursos')}  (tipos: ${KINDS.join(', ')})
 
 ${c.b('Repositorios')}
   repo list | add <origen> [--name N] [--ref R] [--mode clone|worktree] [--depth D] | remove <n> | changes <n>
+       new <nombre> [--folder apps/x] [--template plantilla] [--var k=v]   App nueva en el proyecto, con su git
 
 ${c.b('Config sync')}  (la configuración del equipo vive en una rama del repo de la aplicación)
   sync [status] [--no-fetch]   Estado: ahead/behind, cambios, ramas guardadas de los repos
@@ -573,7 +574,7 @@ export async function main(argv) {
       let failed = false;
       syncRepos(root, { ...m, repos: m.repos.filter((r) => r.name === name) }, runtimeDir(root, m), { log: (msg, level) => { failed ||= level === 'error'; console.log(msg); } });
       if (failed) { removeRepo(root, ws, name); process.exitCode = 1; }
-      else console.log(`${c.g('✔')} Proyecto ${name} en ${path.join(runtimeDir(root, m), 'repos', name)}`);
+      else console.log(`${c.g('✔')} Proyecto ${name} en ${repoFolder(root, runtimeDir(root, m), m.repos.find((r) => r.name === name))}`);
       return;
     }
     case 'workspace': case 'workspaces': {
@@ -673,6 +674,17 @@ export async function main(argv) {
       const [sub, a1] = rest;
       if (sub === 'add') { const n = addRepo(root, ws, { source: a1, name: opts.name, ref: opts.ref, mode: opts.mode, depth: opts.depth }); console.log(`${c.g('✔')} Repo ${n} añadido. \`neco install\` lo descargará.`); return; }
       if (sub === 'remove') { removeRepo(root, ws, a1); console.log(`${c.g('✔')} Repo ${a1} quitado del manifiesto (no se borra del disco)`); return; }
+      if (sub === 'new') {
+        const vars = {};
+        for (const p of [].concat(opts.var || [])) { const m = /^([a-zA-Z_]\w*)=(.*)$/s.exec(p); if (!m) throw new NecoError(`«${p}» no es variable=valor`); vars[m[1]] = m[2]; }
+        const r = newApp(root, ws, { name: a1, folder: opts.folder, template: opts.template, vars, from: opts.from });
+        out(r, () => {
+          console.log(`${c.g('✔')} App ${c.b(r.name)} creada en ${r.path}, con su propio git${opts.template ? ` (${r.files} archivos de ${opts.template})` : ''}`);
+          if (r.after.length) console.log(`  Siguiente: ${c.c(['cd ' + r.path, ...r.after].join(' && '))}`);
+          console.log(c.d('  `neco install` actualiza lo que saben los asistentes.'));
+        });
+        return;
+      }
       if (sub === 'changes') { const ch = repoChanges(root, ws, a1); out(ch, (d) => { d.files.forEach((f) => console.log(`${c.y(f.status.padEnd(2))} ${f.file}`)); if (d.diff) console.log('\n' + d.diff); }); return; }
       out(reposState(root, ws), (l) => {
         if (!l.length) console.log(c.d('Sin repositorios'));

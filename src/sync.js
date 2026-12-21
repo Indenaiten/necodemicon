@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { git as rawGit, exists, readText, writeText, NecoError } from './util.js';
 import { DIR, readRaw, updateRaw, listWorkspaces, loadManifest, runtimeDir, ROOT_WS } from './manifest.js';
-import { repoState } from './repos.js';
+import { repoFolder, repoState } from './repos.js';
 
 export const DEFAULT_BRANCH = 'necodemicon';
 const MODES = ['push', 'pull-request'];
@@ -264,9 +264,10 @@ export function branchBackup(root) {
     try { m = loadManifest(root, ws); raw = readRaw(root, ws); } catch { continue; }
     const own = new Set((raw.repos || []).map((r) => r.name));
     for (const r of m.repos || []) {
-      const st = repoState(path.join(runtimeDir(root, m), 'repos', r.name), r);
+      const dir = repoFolder(root, runtimeDir(root, m), r);
+      const st = repoState(dir, r);
       if (!st.downloaded) continue;
-      const upstream = rawGit(path.join(runtimeDir(root, m), 'repos', r.name), ['rev-parse', '--abbrev-ref', '@{u}']);
+      const upstream = rawGit(dir, ['rev-parse', '--abbrev-ref', '@{u}']);
       const current = st.branch === 'HEAD' ? st.commit : st.branch;
       out.push({ workspace: ws, repo: r.name, saved: r.ref || null, current, upstream: upstream.ok ? upstream.out : null, differs: (r.ref || null) !== current, inherited: !own.has(r.name) });
     }

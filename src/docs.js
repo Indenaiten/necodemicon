@@ -9,7 +9,8 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { DIR } from './manifest.js';
+import { DIR, ROOT_WS, listWorkspaces, loadManifest, runtimeDir } from './manifest.js';
+import { repoFolder } from './repos.js';
 import { NecoError, exists, listDir, parseFrontmatter, readText, walk, writeText } from './util.js';
 
 const CONFIG = 'docusaurus.config.js';
@@ -132,6 +133,21 @@ export function docSets(root) {
   const sets = [{ id: '', name: 'Proyecto', dir: posix(path.relative(root, main)), main: true, pages: exists(main) ? mdFiles(main).sort(byName) : [] }];
   const rootPages = own(root);
   if (rootPages.length) sets.push({ id: '.', name: 'Raíz', dir: '.', pages: rootPages });
+  // Los repositorios y apps del proyecto, de todos los workspaces: también los descargados en runtimes/.
+  let workspaces = [];
+  try { workspaces = listWorkspaces(root); } catch { /* sin manifiesto */ }
+  for (const ws of workspaces) {
+    let m;
+    try { m = loadManifest(root, ws); } catch { continue; }
+    for (const r of m.repos || []) {
+      const dir = path.resolve(repoFolder(root, runtimeDir(root, m), r));
+      const rel = posix(path.relative(root, dir));
+      if (taken.has(dir) || rel.startsWith('..') || !exists(dir)) continue;
+      taken.add(dir);
+      const pages = own(dir);
+      if (pages.length) sets.push({ id: rel, name: ws === ROOT_WS || r.mode === 'local' ? r.name : `${r.name} · ${ws}`, dir: rel, repo: r.name, pages });
+    }
+  }
   const visit = (dir, depth) => {
     for (const e of listDir(dir)) {
       if (!e.isDirectory() || skip(e.name) || DOC_DIR.test(e.name)) continue;

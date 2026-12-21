@@ -33,6 +33,7 @@ import * as secrets from '../secrets.js';
 import * as services from '../services.js';
 import { gitState } from '../projects.js';
 import { locations } from '../locations.js';
+import { listApps, newApp } from '../apps.js';
 import { settings } from '../home.js';
 import { VERSION } from '../version.js';
 import { KINDS, NecoError, exists, git, listDir, parseFrontmatter, readText, writeText } from '../util.js';
@@ -308,8 +309,11 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('DELETE', '/api/workspaces/:ws/marketplaces', ({ ws }, _, q) => { ops.removeMarketplace(root, ws, q.get('ref')); return { ok: true }; });
 
   /* ----- repositorios ----- */
-  route('GET', '/api/workspaces/:ws/repos', ({ ws }) => { const rt = rel(rtOf(ws)); return reposState(root, ws).map((r) => ({ ...r, path: `${rt}/repos/${r.name}` })); });
+  route('GET', '/api/workspaces/:ws/repos', ({ ws }) => { const rt = rel(rtOf(ws)); return reposState(root, ws).map((r) => ({ ...r, path: r.mode === 'local' ? r.source : `${rt}/repos/${r.name}` })); });
   route('POST', '/api/workspaces/:ws/repos', ({ ws }, b) => ({ name: addRepo(root, ws, b) }));
+  // Apps nuevas dentro del proyecto, con su propio git (vacías o desde una plantilla de app de los marketplaces).
+  route('GET', '/api/apps', () => { const apps = listApps({ cwd: root }); return { apps: apps.map(({ name, description, source, stack, variables, after, notes }) => ({ name, description, source, stack, variables, after, notes })), warnings: apps.warnings || [] }; });
+  route('POST', '/api/workspaces/:ws/apps', ({ ws }, b) => newApp(root, ws, b));
   route('POST', '/api/workspaces/:ws/repos/fetch', ({ ws }) => offload('repos', 'fetchRepos', root, ws));
   route('DELETE', '/api/workspaces/:ws/repos/:name', ({ ws, name }) => { removeRepo(root, ws, name); return { ok: true }; });
   route('GET', '/api/workspaces/:ws/repos/:name/changes', ({ ws, name }) => repoChanges(root, ws, name));

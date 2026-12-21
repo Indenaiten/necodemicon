@@ -18,6 +18,7 @@ import { hasGitHook } from './secrets.js';
 import { verifyMcp } from './mcp.js';
 import { listComponents, testComponent } from './components.js';
 import { listEvals } from './evals.js';
+import { repoFolder } from './repos.js';
 
 const which = (cmd) => spawnSync(process.platform === 'win32' ? 'where' : 'which', [cmd], { encoding: 'utf8', windowsHide: true }).status === 0;
 
@@ -64,7 +65,8 @@ export async function doctor(root, ws, { deep = false } = {}) {
     if (inst.edited.length) add('warn', 'runtime', `${count(inst.edited.length, 'fichero generado editado a mano', 'ficheros generados editados a mano')}: ${inst.edited.slice(0, 4).join(', ')}${inst.edited.length > 4 ? '…' : ''}`, 'Lleva los cambios a .necodemicon/ y ejecuta neco install (se guarda copia)');
   }
   for (const r of m.repos || []) {
-    if (!exists(path.join(runtimeDir(root, m), 'repos', r.name))) add('warn', 'repos', `${r.name} no está descargado`, 'neco install', { type: 'apply', repos: true, label: 'Descargar' });
+    if (r.mode === 'local' && !exists(repoFolder(root, runtimeDir(root, m), r))) add('warn', 'repos', `La app ${r.name} ya no está en ${r.source}`, 'Quítala de Repositorios o vuelve a ponerla en su carpeta');
+    else if (!exists(repoFolder(root, runtimeDir(root, m), r))) add('warn', 'repos', `${r.name} no está descargado`, 'neco install', { type: 'apply', repos: true, label: 'Descargar' });
   }
   for (const cfg of memory) {
     try {
@@ -92,7 +94,7 @@ export async function doctor(root, ws, { deep = false } = {}) {
     if (r.prs.length && r.prs.every((p) => p.state === 'MERGED') && exists(path.join(rt, 'worktrees', r.issue))) add('warn', 'git', `${r.issue}: PR fusionado pero su worktree sigue en el runtime`, `neco pr status ${r.issue}`);
   }
   // Seguridad: pre-commit de secretos en el proyecto y en los repos
-  const repoDirs = [root, ...(m.repos || []).map((r) => path.join(rt, 'repos', r.name)).filter(exists)];
+  const repoDirs = [root, ...(m.repos || []).map((r) => repoFolder(root, rt, r)).filter(exists)];
   const unprotected = repoDirs.filter((d) => hasGitHook(d) === false).map((d) => (d === root ? '.' : path.basename(d)));
   if (unprotected.length) add('warn', 'secretos', `Sin pre-commit de secretos: ${unprotected.join(', ')}`, 'neco secrets protect', { type: 'secrets-protect', label: 'Proteger' });
   else if (repoDirs.some((d) => hasGitHook(d))) add('ok', 'secretos', 'Pre-commit de secretos instalado');

@@ -12,9 +12,10 @@
 // renombran a .gitignore y .npmrc. Los binarios se copian tal cual.
 import fs from 'node:fs';
 import path from 'node:path';
-import { NecoError, exists, readYaml, slug as slugify } from './util.js';
+import { NecoError, exists, git, isInside, readText, readYaml, slug as slugify, writeText } from './util.js';
 import { BUILTIN_MARKETPLACE, globalMarketplaces, marketplaceDir } from './resources.js';
 import { findProjectRoot, loadManifest, ROOT_WS } from './manifest.js';
+import { addRepo } from './repos.js';
 
 /** Orígenes donde buscar plantillas: --from, el proyecto actual, los globales y el integrado. */
 export function appSources({ from, cwd = process.cwd() } = {}) {
@@ -144,4 +145,40 @@ export function createApp(app, dest, given = {}, { force = false, dryRun = false
     fs.writeFileSync(file, content);
   }
   return { dest: target, files, vars, app };
+}
+
+/**
+ * Una app nueva dentro del proyecto, con su propio git: vacía (un README) o desde una plantilla. Queda en `folder`
+ * (por defecto apps/<nombre>), fuera del git del proyecto, y en sus repositorios como `local`: el dashboard y los
+ * asistentes la tratan como a los demás, pero no se descarga de ningún sitio.
+ * @returns {{ name: string, path: string, files: number, after: string[], notes: string }}
+ */
+export function newApp(root, ws, { name, folder, template, vars = {}, from } = {}) {
+  const n = slugify(name || '');
+  if (!n) throw new NecoError('Ponle un nombre a la app');
+  const rel = String(folder || `apps/${n}`).trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  const dest = path.resolve(root, rel);
+  if (!isInside(root, dest) || rel.split('/').some((s) => !s || s === '..' || s.startsWith('.'))) throw new NecoError('La carpeta de la app tiene que estar dentro del proyecto (y no ser oculta)');
+  if (exists(dest) && fs.readdirSync(dest).length) throw new NecoError(`${rel} ya existe y no está vacía`);
+  if ((loadManifest(root, ws).repos || []).some((r) => r.name === n)) throw new NecoError(`Ya hay un repositorio o una app que se llama ${n}`);
+  if (!git(root, ['--version']).ok) throw new NecoError('Hace falta git para crear la app');
+  let app = null, files = 1;
+  if (template) {
+    app = getApp(template, { from, cwd: root });
+    // El nombre se pasa a la plantilla si lo pide; el resto de variables, tal cual.
+    const given = { ...(app.variables.some((v) => v.name === 'nombre') ? { nombre: name } : {}), ...vars };
+    files = createApp(app, dest, given).files.length;
+  } else writeText(path.join(dest, 'README.md'), `# ${name}\n\n`);
+  // Su propio git, con un primer commit (con la identidad de git del equipo o, si no hay, la de Necodemicon).
+  const who = git(dest, ['config', 'user.email']).ok ? [] : ['-c', 'user.name=Necodemicon', '-c', 'user.email=neco@localhost'];
+  if (!git(dest, ['init', '-q', '-b', 'main']).ok) throw new NecoError(`No se pudo crear el repositorio de git en ${rel}`);
+  git(dest, ['add', '-A']);
+  git(dest, [...who, 'commit', '-q', '-m', app ? `App creada con Necodemicon desde ${app.name}` : 'App creada con Necodemicon']);
+  // El git del proyecto no la incluye: tiene el suyo.
+  if (exists(path.join(root, '.git'))) {
+    const gi = path.join(root, '.gitignore'), cur = readText(gi, ''), line = `/${rel}/`;
+    if (!cur.split(/\r?\n/).includes(line)) writeText(gi, `${cur}${cur && !cur.endsWith('\n') ? '\n' : ''}# app del proyecto con su propio git\n${line}\n`);
+  }
+  addRepo(root, ws, { name: n, source: rel, mode: 'local' });
+  return { name: n, path: rel, files, after: app?.after || [], notes: app?.notes || '' };
 }

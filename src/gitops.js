@@ -5,6 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { NecoError, exists, gitInit } from './util.js';
 import { loadManifest, runtimeDir, listWorkspaces } from './manifest.js';
+import { repoFolder } from './repos.js';
 
 const ENV = { GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true', GIT_SEQUENCE_EDITOR: 'true', GIT_MERGE_AUTOEDIT: 'no', LC_ALL: 'C' };
 
@@ -22,7 +23,7 @@ export function gitRepos(root, ws) {
   if (run(root, ['rev-parse', '--show-toplevel'], { allowFail: true }).ok) list.push({ id: 'project', name: 'Proyecto', dir: root });
   const m = loadManifest(root, ws);
   for (const r of m.repos || []) {
-    const dir = path.join(runtimeDir(root, m), 'repos', r.name);
+    const dir = repoFolder(root, runtimeDir(root, m), r);
     if (exists(path.join(dir, '.git'))) list.push({ id: r.name, name: r.name, dir });
   }
   return list;

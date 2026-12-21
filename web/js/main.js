@@ -7,7 +7,7 @@ import { apply, checkUpdate, closeProject, defaultAssistant, hub, launch, loadAs
 import { TerminalDrawer, newTerminal, setScope, term, toggleTerminal } from './terminal.js';
 import { Frames, dropOtherFrames } from './frames.js';
 import { openPalette } from './palette.js';
-import { newDecision, newDoc, newResource, newTicket, openFolderAsProject } from './dialogs.js';
+import { newAppDialog, newDecision, newDoc, newResource, newTicket, openFolderAsProject } from './dialogs.js';
 import { get, post } from './api.js';
 
 const HUB_NAV = [
@@ -101,7 +101,7 @@ function RuntimePill() {
 const CREATE = [
   ['Ticket', 'ticket', () => newTicket()], ['Página de documentación', 'docs', () => newDoc()], ['Decisión', 'scroll', () => newDecision()], null,
   ['Agente', 'bot', () => newResource('agents')], ['Skill', 'wand', () => newResource('skills')], ['Regla', 'rule', () => newResource('rules')], ['Prompt', 'prompt', () => newResource('prompts')], ['Servidor MCP', 'plug', () => newResource('mcps')], ['Componente', 'cube', () => newResource('components')], null,
-  ['Workspace', 'layers', newWorkspace], ['Proyecto', 'plus', () => navigate('/new')],
+  ['App', 'repo', () => newAppDialog()], ['Workspace', 'layers', newWorkspace], ['Proyecto', 'plus', () => navigate('/new')],
 ];
 
 function LaunchButton() {

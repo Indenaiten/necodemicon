@@ -217,7 +217,7 @@ export const Fields = ({ fields, values, set }) => fields.filter((f) => f && (!f
 export const initial = (fields) => Object.fromEntries(fields.filter((f) => f?.name).map((f) => [f.name, f.value ?? (f.type === 'checkbox' ? false : f.type === 'select' || f.type === 'choice' ? (f.options[0]?.value ?? f.options[0]) : '')]));
 
 /**
- * Formulario en un diálogo. `fields` puede ser una función de los valores. `onSubmit(valores)` puede ser asíncrona:
+ * Formulario en un diálogo. `fields` y `submit` (el texto del botón) pueden ser funciones de los valores. `onSubmit(valores)` puede ser asíncrona:
  * si falla, el error se ve en el propio formulario. Se resuelve con lo que devuelva (o true) y con undefined si se cancela.
  */
 export const form = ({ title, icon, intro, fields, submit = 'Guardar', danger, width, onSubmit, extra }) => open(({ close }) => {
@@ -235,7 +235,7 @@ export const form = ({ title, icon, intro, fields, submit = 'Guardar', danger, w
     setBusy(true); setError(null);
     try { const r = await onSubmit(values); close(r === undefined ? true : r); } catch (err) { if (alive.current) { setError(err.message); setBusy(false); } }
   };
-  return html`<${Dialog} title=${title} icon=${icon} width=${width} onClose=${() => !busy && close()} foot=${html`${extra?.(values, close)}<span class="grow" /><${Btn} kind="ghost" onClick=${() => close()}>Cancelar<//><${Btn} kind=${danger ? 'danger' : 'primary'} busy=${busy} onClick=${() => { void send(); }}>${submit}<//>`}>
+  return html`<${Dialog} title=${title} icon=${icon} width=${width} onClose=${() => !busy && close()} foot=${html`${extra?.(values, close)}<span class="grow" /><${Btn} kind="ghost" onClick=${() => close()}>Cancelar<//><${Btn} kind=${danger ? 'danger' : 'primary'} busy=${busy} onClick=${() => { void send(); }}>${typeof submit === 'function' ? submit(values) : submit}<//>`}>
     ${intro && html`<p class="intro">${intro}</p>`}
     <form ref=${ref} onSubmit=${send} onKeyDown=${(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void send(e); }}>
       <${Fields} fields=${list(values)} values=${values} set=${(k, v) => { setError(null); setValues((x) => ({ ...x, [k]: v })); }} />

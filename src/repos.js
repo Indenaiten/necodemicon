@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { git, exists, isDir, NecoError, slug } from './util.js';
+import { git, exists, isDir, isInside, NecoError, slug } from './util.js';
 import { toGitUrl } from './resources.js';
 import { loadManifest, runtimeDir, updateRaw } from './manifest.js';
 
@@ -15,6 +15,15 @@ export function normalizeSource(base, source) {
 /** Nombre de carpeta para un origen: «git@github.com:org/web.git» y «github:org/web@dev» → web. */
 export const repoName = (source) => path.basename(source.replace(/^github:/, '').replace(/^git@[^:]+:/, '').replace(/^\w+:\/\/(?:[^/@]+@)?/, '').replace(/@[\w./-]+$/, '').replace(/[\\/]+$/, '').replace(/\.git$/, ''));
 
+/**
+ * Carpeta de un repositorio. Los que se traen (clone o worktree) van a runtimes/<ws>/repos/<nombre>; las apps del
+ * proyecto (mode local, ver newApp) están en su carpeta, dentro del proyecto, con su propio git.
+ */
+export function repoFolder(root, rt, r) {
+  if (r.mode === 'local') { const d = path.resolve(root, String(r.source)); if (isInside(root, d)) return d; }
+  return path.join(rt, 'repos', r.name);
+}
+
 /** "github:org/repo@ref" | url | ruta local  ->  { url, ref, local } */
 export function parseSource(root, source, ref) {
   const gh = /^github:([^@]+?)(?:@(.+))?$/.exec(source);
@@ -26,16 +35,22 @@ export function parseSource(root, source, ref) {
   return { url: local, ref, local };
 }
 
+/** `mode`: clone o worktree (se trae a runtimes/), o local (una carpeta del proyecto con su propio git). */
 export function addRepo(root, ws, { name, source, ref, mode = 'clone', depth }) {
   if (!source) throw new NecoError('Falta el origen del repositorio');
-  source = normalizeSource(root, source);
-  const n = slug(name || repoName(source));
+  if (!['clone', 'worktree', 'local'].includes(mode)) throw new NecoError('mode debe ser clone, worktree o local');
+  if (mode === 'local') {
+    const dir = path.resolve(root, String(source));
+    if (!isInside(root, dir)) throw new NecoError('Una app del proyecto tiene que estar dentro de su carpeta');
+    if (!exists(path.join(dir, '.git'))) throw new NecoError(`${source} no es un repositorio de git`);
+    source = path.relative(root, dir).split(path.sep).join('/');
+  } else source = normalizeSource(root, source);
+  const n = slug(name || (mode === 'local' ? path.basename(source) : repoName(source)));
   if (!n) throw new NecoError('Indica un nombre para el repositorio');
-  if (!['clone', 'worktree'].includes(mode)) throw new NecoError('mode debe ser clone o worktree');
   updateRaw(root, ws, (m) => {
     m.repos = m.repos || [];
     if (m.repos.some((r) => r.name === n)) throw new NecoError(`Ya existe el repositorio ${n}`);
-    m.repos.push({ name: n, source, ...(ref ? { ref } : {}), mode, ...(depth ? { depth: Number(depth) } : {}) });
+    m.repos.push(mode === 'local' ? { name: n, source, mode } : { name: n, source, ...(ref ? { ref } : {}), mode, ...(depth ? { depth: Number(depth) } : {}) });
   });
   return n;
 }
@@ -51,8 +66,9 @@ export function removeRepo(root, ws, name) {
 /** Descarga (clone/worktree) los repos que falten en runtime/repos. */
 export function syncRepos(root, m, rt, { log = () => {}, dryRun = false } = {}) {
   for (const r of m.repos || []) {
-    const dest = path.join(rt, 'repos', r.name);
+    const dest = repoFolder(root, rt, r);
     if (exists(dest)) continue;
+    if (r.mode === 'local') { log(`App ${r.name}: no existe la carpeta ${r.source}`, 'warn'); continue; }
     const src = parseSource(root, r.source, r.ref);
     log(`Repo ${r.name}: ${r.mode === 'worktree' ? 'worktree' : 'clone'} de ${r.source}`);
     if (dryRun) continue;
@@ -71,6 +87,7 @@ export function syncRepos(root, m, rt, { log = () => {}, dryRun = false } = {}) 
 
 export function repoState(dir, r) {
   if (!exists(dir)) return { name: r.name, source: r.source, mode: r.mode || 'clone', downloaded: false };
+  const local = r.mode === 'local';
   const branch = git(dir, ['rev-parse', '--abbrev-ref', 'HEAD']).out;
   const commit = git(dir, ['rev-parse', '--short', 'HEAD']).out;
   const porcelain = git(dir, ['status', '--porcelain']).out;
@@ -80,8 +97,8 @@ export function repoState(dir, r) {
   const shallow = git(dir, ['rev-parse', '--is-shallow-repository']).out === 'true';
   return {
     name: r.name, source: r.source, downloaded: true,
-    mode: isWorktree ? 'worktree' : 'clone',
-    tags: [isWorktree ? 'WORKTREE' : 'CLONE', shallow ? `DEPTH ${r.depth || ''}`.trim() : 'FULL'],
+    mode: local ? 'local' : isWorktree ? 'worktree' : 'clone',
+    tags: local ? ['LOCAL'] : [isWorktree ? 'WORKTREE' : 'CLONE', shallow ? `DEPTH ${r.depth || ''}`.trim() : 'FULL'],
     branch, commit, savedBranch: r.ref || null,
     status: porcelain ? 'dirty' : 'clean',
     changes: porcelain ? porcelain.split('\n').length : 0,
@@ -92,14 +109,14 @@ export function repoState(dir, r) {
 export function reposState(root, ws) {
   const m = loadManifest(root, ws);
   const rt = runtimeDir(root, m);
-  return (m.repos || []).map((r) => repoState(path.join(rt, 'repos', r.name), r));
+  return (m.repos || []).map((r) => repoState(repoFolder(root, rt, r), r));
 }
 
 export function repoChanges(root, ws, name) {
   const m = loadManifest(root, ws);
   const r = (m.repos || []).find((x) => x.name === name);
   if (!r) throw new NecoError(`No existe el repositorio ${name}`);
-  const dir = path.join(runtimeDir(root, m), 'repos', name);
+  const dir = repoFolder(root, runtimeDir(root, m), r);
   if (!exists(dir)) return { files: [], diff: '' };
   const files = git(dir, ['status', '--porcelain']).raw.split(/\r?\n/).filter(Boolean).map((l) => ({ status: l.slice(0, 2).trim(), file: l.slice(3) }));
   const diff = git(dir, ['diff', 'HEAD', '--no-color'], { maxBuffer: 20 * 1024 * 1024 }).out;
@@ -110,16 +127,18 @@ export function fetchRepos(root, ws) {
   const m = loadManifest(root, ws);
   const rt = runtimeDir(root, m);
   return (m.repos || []).map((r) => {
-    const dir = path.join(rt, 'repos', r.name);
-    return { name: r.name, ok: exists(dir) ? git(dir, ['fetch', '--quiet']).ok : false };
+    const dir = repoFolder(root, rt, r);
+    // Una app nueva aún no tiene remoto: no hay nada que consultar y no es un error.
+    return { name: r.name, ok: !exists(dir) ? false : r.mode === 'local' && !git(dir, ['remote']).out ? true : git(dir, ['fetch', '--quiet']).ok };
   });
 }
 
 /** Carpeta de un repositorio del workspace (exista o no). */
 export function repoDir(root, ws, name) {
   const m = loadManifest(root, ws);
-  if (!(m.repos || []).some((x) => x.name === name)) throw new NecoError(`No existe el repositorio ${name}`);
-  return path.join(runtimeDir(root, m), 'repos', name);
+  const r = (m.repos || []).find((x) => x.name === name);
+  if (!r) throw new NecoError(`No existe el repositorio ${name}`);
+  return repoFolder(root, runtimeDir(root, m), r);
 }
 
 /** Todas las carpetas de repos descargados, de todos los workspaces. */
@@ -128,7 +147,7 @@ export function allRepoDirs(root, workspaces) {
   for (const ws of workspaces) {
     try {
       const m = loadManifest(root, ws);
-      for (const r of m.repos || []) { const d = path.join(runtimeDir(root, m), 'repos', r.name); if (exists(path.join(d, '.git'))) out.add(d); }
+      for (const r of m.repos || []) { const d = repoFolder(root, runtimeDir(root, m), r); if (exists(path.join(d, '.git'))) out.add(d); }
     } catch { /* workspace roto */ }
   }
   return [...out];

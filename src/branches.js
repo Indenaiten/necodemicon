@@ -8,6 +8,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { DIR, loadManifest, runtimeDir } from './manifest.js';
 import { NecoError, exists, git, readText, slug, writeText } from './util.js';
+import { repoFolder } from './repos.js';
 
 const workDir = (root) => path.join(root, DIR, 'work');
 const recordPath = (root, key) => path.join(workDir(root), `${key}.json`);
@@ -44,7 +45,7 @@ export function ticketRepos(root, ws, issue, plannerRepos = []) {
   for (const id of issue.repos || []) {
     const pr = plannerRepos.find((r) => r.id === id) || { id, name: id };
     const r = (m.repos || []).find((x) => [pr.id, pr.name].includes(x.name) || (pr.url && normUrl(String(x.source)).endsWith(normUrl(pr.url).replace(/^https:\/\/[^/]+\//, ''))));
-    if (r && isRepo(path.join(rt, 'repos', r.name))) out.push({ name: r.name, dir: path.join(rt, 'repos', r.name) });
+    if (r && isRepo(repoFolder(root, rt, r))) out.push({ name: r.name, dir: repoFolder(root, rt, r) });
   }
   if (!out.length && isRepo(root)) out.push({ name: '.', dir: root });
   return out;

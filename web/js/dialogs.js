@@ -2,10 +2,10 @@
 import { html, useState, useEffect, useRef } from './lib.js';
 import { get, post } from './api.js';
 import { Icon, KINDS } from './icons.js';
-import { Btn, Dialog, Note, Skeleton, attempt, fail, form, open, toast } from './ui.js';
+import { Btn, Dialog, Note, Skeleton, attempt, fail, form, open, runDialog, toast } from './ui.js';
 import { navigate, projectHref } from './router.js';
-import { changed, href, loadHub, project, withAssistant } from './state.js';
-import { termSize } from './terminal.js';
+import { changed, href, loadHub, project, refresh, withAssistant } from './state.js';
+import { newTerminal, termSize } from './terminal.js';
 
 /* ---------- trabajo ---------- */
 const installedFirst = (list) => [...list].sort((a, b) => Number(b.default) - Number(a.default));
@@ -220,4 +220,66 @@ export async function openFolderAsProject() {
     const r = await post('/api/hub/open', { path });
     if (r.kind === 'project') { await loadHub(); await navigate(projectHref(r.id, 'root')); } else await navigate(`/new?from=${r.kind === 'board' ? 'board' : 'folder'}&path=${encodeURIComponent(r.path)}`);
   });
+}
+
+/* ---------- repositorios y apps del proyecto ---------- */
+
+/** Descarga los repositorios que falten (clone o worktree), contando lo que hace. */
+export async function downloadRepos() {
+  const { api } = project.get();
+  const r = await runDialog({ title: 'Descargar los repositorios', icon: 'download', okText: 'Repositorios listos', run: (onLine) => api.w.stream('/install', {}, onLine) });
+  await refresh();
+  return r?.ok;
+}
+
+const slugOf = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
+const FROM_REPO = (v) => [
+  { name: 'source', label: 'Dónde está', required: true, mono: true, placeholder: 'github:org/repo, una dirección de git o una carpeta', hint: 'Si es de GitHub basta con org/repo', end: (_, set) => html`<${Btn} icon="folder" title="Elegir una carpeta" aria-label="Elegir una carpeta" onClick=${async () => { const f = await pickFolder({ title: 'Carpeta del repositorio' }); if (f) set(f); }} />` },
+  { name: 'name', label: 'Nombre', mono: true, placeholder: 'El del repositorio' },
+  { name: 'ref', label: 'Rama', mono: true, placeholder: 'La principal' },
+  { name: 'mode', label: 'Cómo se trae', type: 'choice', value: 'clone', options: [{ value: 'clone', label: 'Una copia', hint: 'git clone', icon: 'download' }, { value: 'worktree', label: 'Enlazado', hint: 'git worktree: comparte el historial con una carpeta de este equipo', icon: 'link', disabled: /^(github:|https?:|git@|ssh:)/.test(v.source || '') }] },
+  { name: 'shallow', label: 'Solo el historial reciente', type: 'checkbox', hint: 'Se descarga mucho más rápido. Puedes traer el resto después', when: (x) => x.mode !== 'worktree' },
+];
+
+/**
+ * Una app más en el proyecto (el backend, la web, una librería…): de un repositorio que ya existe, que se trae a
+ * runtimes/, o nueva (vacía o desde una plantilla de app), en una carpeta del proyecto con su propio git.
+ * `how`: con qué opción se abre ('repo', 'template' o 'empty').
+ */
+export async function newAppDialog({ how = 'repo' } = {}) {
+  const { api } = project.get();
+  const { apps } = await api.get('/apps').catch(() => ({ apps: [] }));
+  const tpl = (v) => apps.find((a) => a.name === v.template) || apps[0];
+  const r = await form({
+    title: 'Nueva app', icon: 'repo', width: 640, submit: (v) => ((v.how || how) === 'repo' ? 'Añadir y descargar' : 'Crear la app'),
+    intro: 'Una parte más del proyecto: el backend, la web, una librería… Los asistentes la ven junto al resto y cada una conserva su propio git.',
+    fields: (v) => {
+      const mode = v.how || how;
+      return [
+        { name: 'how', label: 'Cómo empieza', type: 'choice', value: how, options: [
+          { value: 'repo', label: 'De un repositorio', hint: 'Uno que ya existe: GitHub, otra dirección de git o una carpeta', icon: 'download' },
+          { value: 'template', label: 'De una plantilla', hint: apps.length ? 'Una app ya probada de tus marketplaces' : 'No hay plantillas de app en tus marketplaces', icon: 'layers', disabled: !apps.length },
+          { value: 'empty', label: 'Vacía', hint: 'Una carpeta nueva con su git y un README', icon: 'plus' },
+        ] },
+        ...(mode === 'repo' ? FROM_REPO(v) : [
+          mode === 'template' && { name: 'template', label: 'Plantilla', type: 'select', options: apps.map((a) => ({ value: a.name, label: `${a.name}${a.stack?.length ? ` · ${a.stack.join(', ')}` : ''}` })), hint: tpl(v)?.description },
+          { name: 'appName', label: 'Nombre', required: true, mono: true, placeholder: 'web' },
+          { name: 'folder', label: 'Carpeta', mono: true, placeholder: `apps/${slugOf(v.appName) || 'nombre'}`, hint: 'Dentro del proyecto. El git del proyecto no la incluye: la app tiene el suyo' },
+          ...(mode === 'template' ? (tpl(v)?.variables || []).filter((x) => x.name !== 'nombre').map((x) => ({ name: `var:${tpl(v).name}:${x.name}`, label: x.name, required: x.required && x.default == null, placeholder: x.default != null ? String(x.default) : '', hint: x.description, optional: !x.required })) : []),
+        ]),
+      ];
+    },
+    onSubmit: async (v) => {
+      const mode = v.how || how;
+      if (mode === 'repo') { const res = await api.w.post('/repos', { source: v.source.trim(), name: v.name?.trim() || undefined, ref: v.ref?.trim() || undefined, mode: v.mode || 'clone', depth: v.shallow ? 1 : undefined }); return { ...res, how: mode }; }
+      const t = mode === 'template' ? tpl(v) : null;
+      const vars = t ? Object.fromEntries(Object.entries(v).filter(([k, x]) => k.startsWith(`var:${t.name}:`) && String(x).trim()).map(([k, x]) => [k.split(':').pop(), String(x).trim()])) : {};
+      return { ...(await api.w.post('/apps', { name: v.appName.trim(), folder: v.folder?.trim() || undefined, template: t?.name, vars })), how: mode };
+    },
+  });
+  if (!r) return null;
+  if (r.how === 'repo') { await refresh(); await downloadRepos(); return r; }
+  await changed(`App ${r.name} creada en ${r.path}`);
+  if (r.after?.length) toast(`Para terminar de prepararla: ${r.after.join(' && ')}`, 'info', { label: 'Ejecutar', run: () => newTerminal({ dir: r.path, workspace: project.get().ws, command: r.after.join(' && ') }) });
+  return r;
 }

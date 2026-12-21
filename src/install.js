@@ -155,12 +155,13 @@ function buildAgentsMd(ctx) {
 
   // El asistente arranca en el runtime, que solo tiene su configuración: hay que decirle dónde está el código.
   if (ctx.up) {
-    out.push('## Carpeta del proyecto', '', `Arrancas en una carpeta generada que solo contiene tu configuración. **El proyecto está en \`${ctx.up}/\`**: lee, busca, edita y ejecuta sus comandos allí, y no dejes ficheros del proyecto en esta carpeta.${m.repos?.length ? ' Los repositorios clonados están en `repos/`.' : ''}`, '');
+    out.push('## Carpeta del proyecto', '', `Arrancas en una carpeta generada que solo contiene tu configuración. **El proyecto está en \`${ctx.up}/\`**: lee, busca, edita y ejecuta sus comandos allí, y no dejes ficheros del proyecto en esta carpeta.${m.repos?.some((r) => r.mode !== 'local') ? ' Los repositorios clonados están en `repos/`.' : ''}`, '');
   }
 
   if (m.repos?.length) {
     out.push('## Repositorios', '');
-    for (const r of m.repos) out.push(`- \`repos/${r.name}\` — ${r.source}${r.ref ? ` (${r.ref})` : ''}${r.description ? ` · ${r.description}` : ''}`);
+    // Las apps del proyecto (mode local) están en su carpeta, dentro del proyecto, con su propio git.
+    for (const r of m.repos) out.push(r.mode === 'local' ? `- \`${ctx.up ? `${ctx.up}/` : ''}${r.source}\` — app del proyecto, con su propio git${r.description ? ` · ${r.description}` : ''}` : `- \`repos/${r.name}\` — ${r.source}${r.ref ? ` (${r.ref})` : ''}${r.description ? ` · ${r.description}` : ''}`);
     out.push('');
   }
 
