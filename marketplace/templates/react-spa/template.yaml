@@ -11,5 +11,5 @@ tools:
   oxlint: {}
   react-doctor: {}
 memory:
-  - name: wiki
-    system: karpathy
+  - name: hechos
+    system: facts

@@ -68,7 +68,15 @@ export async function runPrompt(name, { title, intro, label = 'Datos del encargo
 
 /* ---------- conocimiento ---------- */
 /** Formas de llevar la memoria: nombre y qué ofrece cada una. */
-export const MEMORY = { karpathy: ['Wiki', 'Páginas enlazadas que la IA mantiene. La más completa'], notes: ['Notas', 'Un solo fichero con lo importante. La más ligera'], decisions: ['Solo decisiones', 'Qué se decidió y por qué'] };
+export const MEMORY = {
+  facts: ['Memoria de agente', 'La recomendada: un hecho por fichero y un índice corto que la IA lee siempre. Crece sin llenar el contexto', 'bot'],
+  karpathy: ['Wiki', 'Páginas enlazadas que la IA mantiene a partir de documentos que le das. La más completa', 'memory'],
+  notes: ['Notas', 'Un solo fichero con lo importante. La más ligera', 'edit'],
+  journal: ['Diario de sesiones', 'Qué se hizo cada día y dónde se quedó: la siguiente sesión sigue sin preguntar', 'history'],
+  lessons: ['Lecciones aprendidas', 'Reglas que la IA saca de sus errores y de tus correcciones', 'star'],
+  graph: ['Grafo de conocimiento', 'Entidades y relaciones que la IA consulta con un MCP local', 'layers'],
+  decisions: ['Solo decisiones', 'Qué se decidió y por qué', 'scroll'],
+};
 export async function newDecision({ supersedes = '' } = {}) {
   const { api } = project.get();
   const old = (await api.w.get('/decisions').catch(() => ({ items: [] }))).items.filter((d) => d.status === 'vigente' || d.id === supersedes);

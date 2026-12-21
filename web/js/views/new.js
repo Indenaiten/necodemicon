@@ -58,7 +58,7 @@ export default function New({ route }) {
   const { data, assistants } = hub.use();
   const catalog = useLoad(() => get('/api/hub/templates'), []);
   const given = route.query.get('path') || '', from = route.query.get('from') || 'new';
-  const [v, setV] = useState({ origin: from, name: from === 'new' ? '' : baseName(given), description: '', parent: data.projectsDir, folder: from === 'new' ? '' : baseName(given), dir: given, url: '', board: from === 'board' ? given : '', app: '', vars: {}, assistants: null, templates: [], planner: true, memory: 'karpathy', docs: true, git: true });
+  const [v, setV] = useState({ origin: from, name: from === 'new' ? '' : baseName(given), description: '', parent: data.projectsDir, folder: from === 'new' ? '' : baseName(given), dir: given, url: '', board: from === 'board' ? given : '', app: '', vars: {}, assistants: null, templates: [], planner: true, memory: 'facts', docs: true, git: true });
   const [touched, setTouched] = useState({ name: from !== 'new' && !!given, folder: false }), [run, setRun] = useState(null), [error, setError] = useState(null), [more, setMore] = useState(false);
   const set = (patch) => { setError(null); setV((x) => ({ ...x, ...patch })); };
   // OpenCode por defecto; si no está y hay otro instalado, ese.
@@ -140,7 +140,7 @@ export default function New({ route }) {
           <div class="options">
             ${[['planner', 'board', 'Planner', 'Tickets, tablero y sprints en Markdown. La IA los lee y los actualiza'], ['docs', 'docs', 'Documentación', 'Páginas en docs/, con web propia si la quieres'], ['git', 'git', 'Repositorio git', st?.git ? 'La carpeta ya lo tiene' : 'Con revisión de secretos en cada commit']].map(([key, icon, name, hint]) => html`<label key=${key} class="option"><${Icon} name=${icon} size=${20} /><span class="grow"><strong>${name}</strong><small>${hint}</small></span><${Switch} checked=${(key === 'git' && (st?.git || v.origin === 'clone')) || v[key]} disabled=${key === 'git' && (st?.git || v.origin === 'clone')} label=${name} onChange=${(on) => set({ [key]: on })} /></label>`)}
             <div class="option"><${Icon} name="memory" size=${20} /><span class="grow"><strong>Memoria</strong><small>${memoryFromTemplate ? 'La trae la plantilla que has elegido' : v.memory ? MEMORY[v.memory]?.[1] : 'La IA empezará de cero en cada sesión'}</small></span>
-              <select aria-label="Tipo de memoria" value=${memoryFromTemplate ? 'karpathy' : v.memory} disabled=${memoryFromTemplate} onChange=${(e) => set({ memory: e.target.value })}>${Object.entries(MEMORY).map(([id, [name]]) => html`<option key=${id} value=${id}>${name}</option>`)}<option value="">Sin memoria</option></select></div>
+              <select aria-label="Tipo de memoria" value=${memoryFromTemplate ? fromTemplates.find((r) => r.kind === 'memory').name : v.memory} disabled=${memoryFromTemplate} onChange=${(e) => set({ memory: e.target.value })}>${Object.entries(MEMORY).map(([id, [name]]) => html`<option key=${id} value=${id}>${name}</option>`)}<option value="">Sin memoria</option></select></div>
           </div>
         </section>
 

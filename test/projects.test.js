@@ -28,7 +28,7 @@ after(() => { for (const s of servers) { s.server.terminals.killAll(); s.server.
 
 test('crear un proyecto lo deja listo y cada cosa en su sitio', async () => {
   const log = [];
-  const r = await projects.createProject({ dir: at('tienda'), name: 'Mi tienda', description: 'Vende cosas', assistants: ['opencode'], templates: ['basic'], memory: 'karpathy', docs: true }, { onLog: (level, msg) => log.push([level, msg]) });
+  const r = await projects.createProject({ dir: at('tienda'), name: 'Mi tienda', description: 'Vende cosas', assistants: ['opencode'], templates: ['basic'], memory: 'facts', docs: true }, { onLog: (level, msg) => log.push([level, msg]) });
   assert.equal(r.name, 'Mi tienda');
   assert.match(r.id, /^tienda-[0-9a-f]{6}$/);
   assert.deepEqual(r.warnings, [], 'la plantilla ya trae memoria: no es un error pedirla');
@@ -36,7 +36,7 @@ test('crear un proyecto lo deja listo y cada cosa en su sitio', async () => {
   assert.deepEqual([m.name, m.description, m.assistants], ['Mi tienda', 'Vende cosas', ['opencode']]);
   // En la raíz, lo que se lee sin Necodemicon; en .necodemicon/, su configuración; en runtimes/, lo generado.
   assert.ok(fs.existsSync(at('tienda', 'docs', 'index.md')));
-  assert.ok(fs.existsSync(at('tienda', '.necodemicon', 'memory', 'wiki', '.git')), 'la memoria tiene su git');
+  assert.ok(fs.existsSync(at('tienda', '.necodemicon', 'memory', 'hechos', '.git')), 'la memoria tiene su git');
   assert.ok(fs.existsSync(at('tienda', 'runtimes', 'root', 'AGENTS.md')));
   if (isBuilt()) assert.ok(m.mcps.some((x) => x.name === 'planner'), 'los asistentes ven los tickets');
   const files = g(r.root, 'ls-files').split('\n');
@@ -253,27 +253,27 @@ test('dashboard: historial de la memoria, decisiones y colecciones de todo el eq
     return { status: r.status, text, data: (() => { try { return JSON.parse(text); } catch { return null; } })() };
   };
   const { id } = (await call('POST', '/api/hub/open', { path: at('tienda') })).data;
-  const W = `/p/${id}/api/workspaces/root`, M = `${W}/memory/wiki`;
+  const W = `/p/${id}/api/workspaces/root`, M = `${W}/memory/hechos`;
 
   // La memoria guarda versiones con su propio git: se ven los cambios, se guardan y se puede volver atrás.
   const first = (await call('GET', M)).data;
-  assert.ok(first.history.length >= 1 && first.fixed.includes('index.md'), first.text);
+  assert.ok(first.history.length >= 1 && first.fixed.includes('MEMORY.md'), first.text);
   // Lo que escribe la IA por su cuenta queda pendiente hasta que se guarda una versión.
-  fs.writeFileSync(at('tienda', '.necodemicon', 'memory', 'wiki', 'wiki', 'concepts', 'envios.md'), '# Envíos\n\nEn 24 horas.\n');
+  fs.writeFileSync(at('tienda', '.necodemicon', 'memory', 'hechos', 'envios.md'), '# Envíos\n\nEn 24 horas.\n');
   assert.match((await call('GET', `${M}/changes`)).data.diff, /En 24 horas/, 'lo pendiente se ve antes de guardarlo');
   assert.equal((await call('POST', `${M}/commit`, { message: 'Envíos' })).status, 200);
   assert.equal((await call('GET', `${M}/changes`)).data.diff, '');
   // Lo que se edita en el dashboard se guarda como versión al momento.
-  assert.equal((await call('PUT', `${M}/file?path=wiki/concepts/pagos.md`, { content: '# Pagos\n\nCon tarjeta.\n' })).status, 200);
+  assert.equal((await call('PUT', `${M}/file?path=pagos.md`, { content: '# Pagos\n\nCon tarjeta.\n' })).status, 200);
   const after1 = (await call('GET', M)).data;
-  assert.equal(after1.titles['wiki/concepts/pagos.md'], 'Pagos');
+  assert.equal(after1.titles['pagos.md'], 'Pagos');
   assert.equal(after1.history.length, first.history.length + 2);
   assert.match((await call('GET', `${M}/changes?commit=${after1.history[0].hash}`)).data.diff, /Con tarjeta/);
   assert.equal((await call('DELETE', `${M}/file?path=raw/nada.md`)).status, 400, 'las fuentes no se borran desde aquí');
-  assert.equal((await call('DELETE', `${M}/file?path=wiki/concepts/pagos.md`)).status, 200);
-  assert.ok(!fs.existsSync(at('tienda', '.necodemicon', 'memory', 'wiki', 'wiki', 'concepts', 'pagos.md')));
+  assert.equal((await call('DELETE', `${M}/file?path=pagos.md`)).status, 200);
+  assert.ok(!fs.existsSync(at('tienda', '.necodemicon', 'memory', 'hechos', 'pagos.md')));
   assert.equal((await call('POST', `${M}/restore`, { commit: after1.history[0].hash })).status, 200);
-  assert.ok(fs.existsSync(at('tienda', '.necodemicon', 'memory', 'wiki', 'wiki', 'concepts', 'pagos.md')), 'vuelve la página borrada');
+  assert.ok(fs.existsSync(at('tienda', '.necodemicon', 'memory', 'hechos', 'pagos.md')), 'vuelve la página borrada');
   assert.equal((await call('POST', `${M}/restore`, { commit: '--hard' })).status, 400);
 
   // Decisiones: sin memoria de decisiones van a docs/decisions y se pueden corregir.

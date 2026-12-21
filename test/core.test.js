@@ -25,12 +25,12 @@ test('install genera los ficheros de los cuatro asistentes', () => {
   install(root, 'root');
 
   assert.match(read(root, 'AGENTS.md'), /### Estándares de código/);
-  assert.match(read(root, 'AGENTS.md'), /Memoria "wiki"/);
+  assert.match(read(root, 'AGENTS.md'), /Memoria "hechos"/);
   // Claude
   assert.match(read(root, 'CLAUDE.md'), /@AGENTS.md/);
   assert.ok(has(root, '.claude/agents/code-reviewer.md'));
   assert.ok(has(root, '.claude/skills/conventional-commits/SKILL.md'));
-  assert.ok(has(root, '.claude/commands/wiki-ingest.md'));
+  assert.ok(has(root, '.claude/commands/hechos-remember.md'));
   assert.deepEqual(Object.keys(JSON.parse(read(root, '.mcp.json')).mcpServers).sort(), ['context7', 'filesystem']);
   assert.ok(JSON.parse(read(root, '.claude/settings.json')).hooks.Stop);
   // OpenCode (skills compartidas en .agents/skills al estar Codex activo)
@@ -42,16 +42,16 @@ test('install genera los ficheros de los cuatro asistentes', () => {
   assert.ok(has(root, '.opencode/plugins/neco-hooks.js'));
   // Codex
   assert.ok(has(root, '.agents/skills/write-tests/SKILL.md'));
-  assert.ok(has(root, '.agents/skills/memory-wiki/SKILL.md'));
+  assert.ok(has(root, '.agents/skills/memory-hechos/SKILL.md'));
   assert.match(read(root, '.codex/config.toml'), /\[mcp_servers\."filesystem"\]/);
   // Gemini
   assert.match(read(root, 'GEMINI.md'), /@\.\/AGENTS\.md/);
-  assert.match(read(root, '.gemini/commands/wiki-query.toml'), /\{\{args\}\}/);
+  assert.match(read(root, '.gemini/commands/hechos-remember.toml'), /\{\{args\}\}/);
   const gs = JSON.parse(read(root, '.gemini/settings.json'));
   assert.equal(gs.mcpServers.context7.httpUrl, 'https://mcp.context7.com/mcp');
   assert.ok(gs.hooks.AfterAgent);
   // La memoria es accesible desde el runtime
-  assert.ok(has(root, '.memory/wiki/SCHEMA.md'));
+  assert.ok(has(root, '.memory/hechos/MEMORY.md'));
 });
 
 test('reinstalar elimina ficheros obsoletos', () => {
@@ -152,4 +152,72 @@ test('neco decide funciona aunque la memoria no sea de decisiones', async () => 
   // Fuera de la memoria, las decisiones van con la documentación: se versionan y se leen sin Necodemicon.
   assert.ok(fs.existsSync(path.join(root, 'docs/decisions/0001-usar-vite.md')));
   assert.match(fs.readFileSync(path.join(root, 'docs/decisions/INDEX.md'), 'utf8'), /Usar Vite/);
+});
+
+test('memorias para la IA: de agente, diario, lecciones y grafo', () => {
+  // Memoria de agente: un hecho por fichero, con su tipo, y su línea en el índice.
+  let root = tmpProject(['claude']);
+  let st = addMemory(root, 'root', { system: 'facts' });
+  assert.equal(st.name, 'hechos');
+  const facts = getSystem('facts');
+  assert.equal(facts.addSource(st, { type: 'feedback', title: 'Despliegues', text: 'Nunca se despliega en viernes. Lo dijo el equipo.', why: 'No hay guardia', how: 'Propón el lunes' }), 'despliegues.md');
+  assert.equal(facts.addSource(st, { type: 'feedback', title: 'Despliegues', text: 'Otro' }), 'despliegues-2.md', 'no pisa uno que ya existe');
+  const fact = fs.readFileSync(path.join(st.dir, 'despliegues.md'), 'utf8');
+  assert.match(fact, /^---\nname: despliegues\ndescription: Nunca se despliega en viernes\.\ntype: feedback\n---/);
+  assert.match(fact, /\*\*Por qué:\*\* No hay guardia\n\n\*\*Cómo aplicarlo:\*\* Propón el lunes/);
+  const index = fs.readFileSync(path.join(st.dir, 'MEMORY.md'), 'utf8');
+  assert.match(index, /## Feedback\n- \[Despliegues\]\(despliegues\.md\) — Nunca se despliega en viernes\.\n- \[Despliegues\]\(despliegues-2\.md\)/);
+  assert.deepEqual(facts.status(st).byType, { usuario: 0, feedback: 2, proyecto: 0, referencia: 0 });
+  fs.writeFileSync(path.join(st.dir, 'suelto.md'), '---\nname: suelto\n---\nVer [[nada]]');
+  const issues = facts.lint(st).map((i) => `${i.page}: ${i.message}`).join('\n');
+  assert.match(issues, /suelto\.md: No está en el índice/);
+  assert.match(issues, /suelto\.md: Sin description/);
+  assert.match(issues, /suelto\.md: Enlace a \[\[nada\]\]/);
+  install(root, 'root');
+  assert.match(read(root, 'AGENTS.md'), /memoria de agente/);
+  assert.ok(has(root, '.claude/commands/hechos-remember.md'));
+
+  // Diario: NOW.md y una entrada por sesión en el día de hoy.
+  root = tmpProject(['claude']);
+  st = addMemory(root, 'root', { system: 'journal', options: { recent: '5' } });
+  const journal = getSystem('journal');
+  const day = journal.addSource(st, { title: 'Migración', text: 'Pasamos a PostgreSQL 16' });
+  assert.match(day, /^journal\/\d{4}-\d{2}-\d{2}\.md$/);
+  journal.addSource(st, { title: 'Tests', text: 'Arreglados' });
+  assert.equal(journal.status(st).entries, 2);
+  assert.deepEqual(journal.pages(st), ['NOW.md', day]);
+  assert.ok(journal.lint(st).some((i) => /NOW\.md está sin rellenar/.test(i.message)));
+  assert.match(journal.instructions(st, '.memory/diario'), /los 5 días más recientes/);
+
+  // Lecciones: «cuando… → …» bajo su área.
+  root = tmpProject(['claude']);
+  st = addMemory(root, 'root', { system: 'lessons' });
+  const lessons = getSystem('lessons');
+  lessons.addSource(st, { area: 'herramientas', title: 'Cuando haya que instalar dependencias', text: 'usar pnpm', why: 'el lockfile es de pnpm' });
+  lessons.addSource(st, { area: 'herramientas', title: 'haya que instalar dependencias', text: 'usar pnpm', why: 'el lockfile es de pnpm' });
+  assert.match(fs.readFileSync(path.join(st.dir, 'LESSONS.md'), 'utf8'), /## Herramientas y comandos\n- \[\d{4}-\d{2}-\d{2}\] Cuando haya que instalar dependencias → usar pnpm\. Por qué: el lockfile es de pnpm\./);
+  assert.equal(lessons.status(st).facts, 2);
+  assert.ok(lessons.lint(st).some((i) => /repetida/.test(i.message)));
+
+  // Grafo: JSONL del MCP de memoria, su vista legible y el MCP en la configuración de los asistentes.
+  root = tmpProject(['claude', 'gemini']);
+  st = addMemory(root, 'root', { system: 'graph' });
+  const graph = getSystem('graph');
+  graph.addSource(st, { title: 'api-pagos', type: 'servicio', text: 'Reintenta tres veces' });
+  graph.addSource(st, { title: 'api-pagos', text: 'Usa  PostgreSQL' });
+  fs.appendFileSync(path.join(st.dir, 'graph.jsonl'), '{"type":"relation","from":"api-pagos","to":"postgres","relationType":"usa"}\nesto no es json\n');
+  const lines = fs.readFileSync(path.join(st.dir, 'graph.jsonl'), 'utf8').trim().split('\n');
+  assert.deepEqual(JSON.parse(lines[0]), { type: 'entity', name: 'api-pagos', entityType: 'servicio', observations: ['Reintenta tres veces', 'Usa PostgreSQL'] });
+  const s = graph.status(st);
+  assert.deepEqual([s.entities, s.relations], [1, 1]);
+  assert.match(fs.readFileSync(path.join(st.dir, 'GRAFO.md'), 'utf8'), /## servicio\n\n### api-pagos\n\n- Reintenta tres veces\n- Usa PostgreSQL\n- → usa \*\*postgres\*\*/);
+  const g = graph.lint(st).map((i) => i.message).join('\n');
+  assert.match(g, /1 líneas que no se entienden/);
+  assert.match(g, /apunta a «postgres», que no existe/);
+  assert.equal(graph.search(st, 'postgresql')[0].text, 'api-pagos (servicio): Usa PostgreSQL');
+  install(root, 'root');
+  const mcp = JSON.parse(read(root, '.mcp.json')).mcpServers['memory-grafo'];
+  assert.deepEqual([mcp.command, mcp.args], ['npx', ['-y', '@modelcontextprotocol/server-memory']]);
+  assert.equal(mcp.env.MEMORY_FILE_PATH, path.join(st.dir, 'graph.jsonl'), 'ruta absoluta: el servidor la resuelve desde su propia carpeta');
+  assert.ok(JSON.parse(read(root, '.gemini/settings.json')).mcpServers['memory-grafo']);
 });

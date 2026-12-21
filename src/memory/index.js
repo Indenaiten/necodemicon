@@ -2,6 +2,8 @@
 // misma interfaz (id, name, description, init, pages, raw, status, addSource,
 // lint, instructions, prompts, search) y regístralo aquí. addSource y search pueden ser async. `fields`, opcional,
 // declara los campos extra que pide el formulario al elegir el sistema ({ name, label, placeholder, hint }): llegan en `options`.
+// `entry`, opcional, describe el formulario para añadir algo desde el dashboard ({ title, icon, intro, submit, saved,
+// fields }): sus campos llegan a addSource. `mcps(store, rel)`, opcional, añade servidores MCP a los asistentes.
 import path from 'node:path';
 import { NecoError, exists, git, slug } from '../util.js';
 import { DIR, updateRaw, loadManifest } from '../manifest.js';
@@ -9,9 +11,18 @@ import { resolveResources } from '../resources.js';
 import karpathy from './karpathy.js';
 import notes from './notes.js';
 import decisions from './decisions.js';
+import facts from './facts.js';
+import journal from './journal.js';
+import lessons from './lessons.js';
+import graph from './graph.js';
 import { hasRepo, initRepo, commit as commitRepo } from './git.js';
 
-export const SYSTEMS = { [karpathy.id]: karpathy, [notes.id]: notes, [decisions.id]: decisions };
+// La memoria de agente va primero: es la que se propone por defecto (la más eficiente: cada sesión carga un índice
+// corto y abre cada hecho solo cuando hace falta).
+export const SYSTEMS = Object.fromEntries([facts, karpathy, notes, journal, lessons, graph, decisions].map((s) => [s.id, s]));
+export const DEFAULT_SYSTEM = facts.id;
+/** Nombre de la carpeta de cada sistema en .necodemicon/memory/. */
+const FOLDER = { karpathy: 'wiki', decisions: 'decisiones', facts: 'hechos', journal: 'diario', lessons: 'lecciones', graph: 'grafo' };
 
 export function getSystem(id) {
   const s = SYSTEMS[id];
@@ -20,7 +31,7 @@ export function getSystem(id) {
 }
 
 export function listSystems() {
-  return Object.values(SYSTEMS).map(({ id, name, description, fields }) => ({ id, name, description, fields: fields || [] }));
+  return Object.values(SYSTEMS).map(({ id, name, description, fields, entry }) => ({ id, name, description, fields: fields || [], entry: entry || null }));
 }
 
 /** Build a store descriptor from a manifest memory entry. */
@@ -69,7 +80,7 @@ export function findStore(root, m, name) {
 /** Cada proyecto tiene una sola memoria. Se guarda en `.necodemicon/memory/<nombre>`, con el nombre que da el sistema. */
 export function addMemory(root, ws, { system, options }) {
   const sys = getSystem(system);
-  const n = slug({ karpathy: 'wiki', decisions: 'decisiones' }[system] || system);
+  const n = slug(FOLDER[system] || system);
   const current = resolvedMemory(root, loadManifest(root, ws))[0];
   if (current) throw new NecoError(`Este proyecto ya tiene una memoria (${current.name}, ${getSystem(current.system).name}). Solo se admite una: ${current.fromTemplate ? 'viene de una plantilla; quita la plantilla' : `quítala antes con \`neco memory remove\``}.`);
   // Solo se guardan las opciones que el sistema declara en `fields`.

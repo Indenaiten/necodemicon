@@ -336,13 +336,14 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('GET', '/api/workspaces/:ws/memory/:name', ({ ws, name }) => {
     const { st, sys } = mem(ws, name);
     const index = st.system === 'karpathy' ? ['index.md', 'log.md', 'SCHEMA.md'] : [];
-    return { name: st.name, system: sys.id, systemName: sys.name, path: st.path, status: sys.status(st), files: [...index, ...sys.pages(st)], raw: sys.raw(st), titles: Object.fromEntries([...index, ...sys.pages(st)].map((f) => [f, pageTitle(f, readText(path.join(st.dir, f), ''))])), history: memGit.log(st.dir, 100), versioned: memGit.hasRepo(st.dir), pendingCommit: memGit.pendingChanges(st.dir), fixed: st.system === 'karpathy' ? [...index, 'wiki/overview.md'] : st.system === 'notes' ? ['MEMORY.md'] : ['INDEX.md'] };
+    return { name: st.name, system: sys.id, systemName: sys.name, entry: sys.entry || null, path: st.path, status: sys.status(st), files: [...index, ...sys.pages(st)], raw: sys.raw(st), titles: Object.fromEntries([...index, ...sys.pages(st)].map((f) => [f, pageTitle(f, readText(path.join(st.dir, f), ''))])), history: memGit.log(st.dir, 100), versioned: memGit.hasRepo(st.dir), pendingCommit: memGit.pendingChanges(st.dir), fixed: st.system === 'karpathy' ? [...index, 'wiki/overview.md'] : { notes: ['MEMORY.md'], facts: ['MEMORY.md'], journal: ['NOW.md'], lessons: ['LESSONS.md'], graph: ['GRAFO.md'] }[st.system] || ['INDEX.md'] };
   });
   route('GET', '/api/workspaces/:ws/memory/:name/file', ({ ws, name }, _, q) => ({ path: q.get('path'), content: readText(safeJoin(mem(ws, name).st.dir, q.get('path')), '') }));
   route('PUT', '/api/workspaces/:ws/memory/:name/file', ({ ws, name }, b, q) => {
     const { st } = mem(ws, name), file = q.get('path') || '';
     if (/^raw\//.test(file) && exists(path.join(st.dir, file))) throw new NecoError('Las fuentes de raw/ son inmutables');
     if (!file.endsWith('.md')) throw new NecoError('Solo se pueden editar ficheros .md');
+    if (st.system === 'graph' && file === 'GRAFO.md') throw new NecoError('GRAFO.md se genera desde graph.jsonl: añade una observación o pídeselo a la IA');
     writeText(safeJoin(st.dir, file), b.content ?? '');
     commitMemory(st, `Edita ${file}`);
     return { ok: true };
@@ -360,8 +361,9 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('POST', '/api/workspaces/:ws/memory/:name/restore', ({ ws, name }, b) => { if (!memGit.restore(mem(ws, name).st.dir, String(b.commit || ''))) throw new NecoError('No se ha podido volver a esa versión'); return { ok: true }; });
   route('POST', '/api/workspaces/:ws/memory/:name/source', async ({ ws, name }, b) => {
     const { st, sys } = mem(ws, name);
-    const p = await sys.addSource(st, { text: b.text, title: b.title, context: b.context, consequences: b.consequences, supersedes: b.supersedes || undefined });
-    commitMemory(st, `${st.system === 'decisions' ? 'Decisión' : 'Nota'}: ${b.title || p}`);
+    // Cada sistema toma los campos de su formulario (entry.fields); los demás se ignoran.
+    const p = await sys.addSource(st, { ...b, supersedes: b.supersedes || undefined });
+    commitMemory(st, `${{ decisions: 'Decisión', facts: 'Hecho', journal: 'Diario', lessons: 'Lección', graph: 'Grafo' }[st.system] || 'Nota'}: ${b.title || p}`);
     return { path: p };
   });
   route('POST', '/api/workspaces/:ws/memory/:name/commit', ({ ws, name }, b) => { const { st } = mem(ws, name); if (!memGit.hasRepo(st.dir) && !memGit.initRepo(st.dir)) throw new NecoError('No se pudo crear el historial de la memoria (¿está git instalado?)'); return { saved: commitMemory(st, b.message || 'Actualiza la memoria') }; });

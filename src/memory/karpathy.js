@@ -90,6 +90,14 @@ export default {
   id: 'karpathy',
   name: 'LLM Wiki (Karpathy)',
   description: 'Wiki markdown mantenida por el LLM: fuentes inmutables en raw/, páginas en wiki/, index.md y log.md. Operaciones ingest, query y lint.',
+  entry: {
+    title: 'Añadir una fuente', icon: 'file', submit: 'Añadir', saved: 'Fuente añadida',
+    intro: 'Algo que la IA deba estudiar: un acta, un artículo, un correo, las notas de una reunión… Se guarda tal cual y luego lo resume en la wiki.',
+    fields: [
+      { name: 'title', label: 'Título', required: true, placeholder: 'Reunión con diseño del lunes' },
+      { name: 'text', label: 'Texto', type: 'textarea', rows: 12, required: true, placeholder: 'Pega aquí el contenido' },
+    ],
+  },
 
   init(store) {
     const d = store.dir;

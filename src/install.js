@@ -53,7 +53,7 @@ export function install(root, ws, { onLog = () => {}, skipRepos = false, dryRun 
     try { sys = getSystem(cfg.system); } catch (e) { log(e.message, 'error'); continue; }
     if (!plan && !dryRun) prepareMemory(root, st);
     const { rel, external } = linkMemory(root, rt, st, log, dryRun);
-    ctx.memories.push({ store: st, sys, rel, external, absDir: st.dir, instructions: sys.instructions(st, rel), prompts: sys.prompts(st, rel) });
+    ctx.memories.push({ store: st, sys, rel, external, absDir: st.dir, instructions: sys.instructions(st, rel), prompts: sys.prompts(st, rel), mcps: sys.mcps ? sys.mcps(st, rel) : [] });
     log(`Memoria ${st.name} (${sys.name}) → ${rel}`);
   }
 

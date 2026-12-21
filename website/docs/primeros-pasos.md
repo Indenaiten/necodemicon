@@ -46,7 +46,7 @@ neco install
 
 ```
 · Workspace root → runtimes\root
-· Memoria wiki (LLM Wiki (Karpathy)) → .memory/wiki
+· Memoria hechos (Memoria de agente) → .memory/hechos
 · Generando Claude Code…
 · Generando OpenCode…
 · Generando Codex CLI…
@@ -80,7 +80,7 @@ neco run claude          # abre una terminal nueva dentro del runtime
 neco run opencode --here # o en la terminal actual
 ```
 
-El asistente arranca en `runtimes/root/`, donde encuentra su configuración, las reglas en `AGENTS.md`, las skills, los MCPs y la memoria en `.memory/wiki`.
+El asistente arranca en `runtimes/root/`, donde encuentra su configuración, las reglas en `AGENTS.md`, las skills, los MCPs y la memoria en `.memory/hechos`.
 
 :::tip[Prueba la memoria]
 Dentro del asistente usa `/wiki-save` al final de una conversación para guardar lo aprendido, o `/wiki-query <pregunta>` para consultar la wiki. Más en [Memoria](guias/memoria.md).

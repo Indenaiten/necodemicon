@@ -10,9 +10,11 @@ import { Editor } from '../editor.js';
 import { Markdown, splitFront } from '../md.js';
 import { Diff } from '../diff.js';
 
-const NAMES = { 'index.md': ['Índice', 'layers'], 'log.md': ['Registro', 'history'], 'SCHEMA.md': ['Cómo se organiza', 'info'], 'wiki/overview.md': ['Visión general', 'star'], 'MEMORY.md': ['Notas', 'memory'] };
-const GROUPS = [['wiki/concepts/', 'Conceptos'], ['wiki/entities/', 'Piezas del sistema'], ['wiki/sources/', 'Resúmenes de fuentes'], ['', 'Más páginas']];
-const titleOf = (d, f) => NAMES[f]?.[0] || d.titles[f] || f;
+const NAMES = { 'index.md': ['Índice', 'layers'], 'log.md': ['Registro', 'history'], 'SCHEMA.md': ['Cómo se organiza', 'info'], 'wiki/overview.md': ['Visión general', 'star'], 'MEMORY.md': ['Índice', 'memory'], 'NOW.md': ['Ahora', 'play'], 'LESSONS.md': ['Lecciones', 'star'], 'GRAFO.md': ['Grafo', 'layers'] };
+const GROUPS = [['wiki/concepts/', 'Conceptos'], ['wiki/entities/', 'Piezas del sistema'], ['wiki/sources/', 'Resúmenes de fuentes'], ['journal/', 'Diario'], ['', 'Más páginas']];
+// El título de un día del diario (journal/2026-12-22.md) es su fecha.
+const DAY_TITLE = (f) => (/^journal\/(\d{4}-\d{2}(-\d{2})?)\.md$/.exec(f) || [])[1];
+const titleOf = (d, f) => (f === 'MEMORY.md' && d.system === 'notes' ? 'Notas' : NAMES[f]?.[0]) || DAY_TITLE(f) || d.titles[f] || f;
 
 /** Página a la que lleva un enlace: [[nombre]] o una ruta relativa a la página en la que está. */
 function resolveRef(files, from, to) {
@@ -30,10 +32,10 @@ function resolveRef(files, from, to) {
 /* ---------- sin memoria ---------- */
 function Choose({ p }) {
   const st = useLoad(() => p.api.get('/memory/systems'), []);
-  const [id, setId] = useState('karpathy'), [v, setV] = useState({});
+  const [id, setId] = useState('facts'), [v, setV] = useState({});
   return html`<${Card} class="choose" icon="memory" title="Este proyecto no tiene memoria" desc="Sin ella, la IA empieza de cero en cada sesión. Elige cómo quieres que recuerde.">
     <${Loaded} from=${st} rows=${1} height=${120}>${(list) => { const sys = list.find((s) => s.id === id), fields = sys?.fields || []; const values = { ...initial(fields), ...v }; return html`
-      <${Field} f=${{ type: 'choice', label: 'Tipo de memoria', options: list.map((s) => ({ value: s.id, label: MEMORY[s.id]?.[0] || s.name, hint: MEMORY[s.id]?.[1] || s.description, icon: { karpathy: 'memory', notes: 'edit', decisions: 'scroll' }[s.id] || 'memory' })) }} value=${id} set=${(x) => { setId(x); setV({}); }} />
+      <${Field} f=${{ type: 'choice', label: 'Tipo de memoria', options: list.map((s) => ({ value: s.id, label: MEMORY[s.id]?.[0] || s.name, hint: MEMORY[s.id]?.[1] || s.description, icon: MEMORY[s.id]?.[2] || 'memory' })) }} value=${id} set=${(x) => { setId(x); setV({}); }} />
       ${sys && html`<p class="muted small">${sys.description}</p>`}
       <${Fields} fields=${fields} values=${values} set=${(k, x) => setV((s) => ({ ...s, [k]: x }))} />
       <div class="actions"><${Btn} kind="primary" icon="plus" onClick=${() => change((api) => api.w.post('/memory', { system: id, options: values }), 'Memoria creada: los asistentes ya saben usarla')}>Crear la memoria<//><span class="muted small">Se guarda en <code>.necodemicon/memory/</code>, con su propio historial de versiones.</span></div>`; }}<//>
@@ -44,19 +46,16 @@ function Choose({ p }) {
 const base = (m) => `/memory/${enc(m.name)}`;
 /** Texto para la memoria: una nota (se apunta tal cual) o una fuente (la IA la resume después). */
 async function addSource(p, m, preset = {}) {
-  const notes = m.system === 'notes';
+  // Cada tipo de memoria describe su formulario (entry): una nota, un hecho, una lección, una fuente…
+  const e = (await p.api.w.get(base(m)).catch(() => null))?.entry || { title: 'Añadir a la memoria', icon: 'plus', fields: [{ name: 'title', label: 'Título' }, { name: 'text', label: 'Texto', type: 'textarea', rows: 6, required: true }] };
   const r = await form({
-    title: notes ? 'Nueva nota' : 'Añadir una fuente', icon: notes ? 'edit' : 'file', submit: 'Añadir', width: 660,
-    intro: notes ? 'Un hecho que la IA deba recordar siempre. Se guarda con la fecha de hoy.' : 'Algo que la IA deba estudiar: un acta, un artículo, un correo, las notas de una reunión… Se guarda tal cual y luego lo resume en la wiki.',
-    fields: [
-      { name: 'title', label: notes ? 'Tema' : 'Título', required: !notes, value: preset.title, placeholder: notes ? 'Despliegue' : 'Reunión con diseño del lunes' },
-      { name: 'text', label: notes ? 'Qué hay que recordar' : 'Texto', type: 'textarea', rows: notes ? 4 : 12, required: true, value: preset.text, placeholder: notes ? 'Se despliega desde la rama main, nunca en viernes' : 'Pega aquí el contenido' },
-    ],
+    title: e.title, icon: e.icon, submit: e.submit || 'Añadir', width: 660, intro: e.intro,
+    fields: e.fields.map((f) => ({ ...f, value: preset[f.name] ?? f.value })),
     onSubmit: (v) => p.api.w.post(`${base(m)}/source`, v),
   });
   if (!r) return;
-  await change(() => null, notes ? 'Nota guardada' : 'Fuente añadida');
-  if (!notes) toast('Fuente añadida. Falta que la IA la incorpore a la wiki', 'info', { label: 'Incorporar', run: () => ingest(m) });
+  await change(() => null, e.saved || 'Guardado en la memoria');
+  if (m.system === 'karpathy') toast('Fuente añadida. Falta que la IA la incorpore a la wiki', 'info', { label: 'Incorporar', run: () => ingest(m) });
 }
 async function sourceFile(p, m, file) {
   if (!file) return;
@@ -175,7 +174,7 @@ export function memory({ route, p }) {
   useEffect(() => { const f = () => { if (!document.hidden) again(); }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, [p.id, p.ws, m?.name]);
   const only = m?.system === 'decisions', d = st.data, asked = route.sub[0];
   const tabs = [
-    !only && { id: 'pages', name: m?.system === 'notes' ? 'Notas' : 'Páginas', icon: 'memory', count: d && m.system !== 'notes' ? d.status.pages : null },
+    !only && { id: 'pages', name: { notes: 'Notas', facts: 'Hechos', journal: 'Diario', lessons: 'Lecciones', graph: 'Grafo' }[m?.system] || 'Páginas', icon: 'memory', count: !d ? null : m.system === 'graph' ? d.status.entities : m.system === 'journal' ? d.status.days : ['notes', 'lessons', 'facts'].includes(m.system) ? d.status.facts : d.status.pages },
     m?.system === 'karpathy' && { id: 'sources', name: 'Fuentes', icon: 'file', count: d ? d.raw.length : null },
     { id: 'decisions', name: 'Decisiones', icon: 'scroll', count: dec.data ? dec.data.items.length : null },
     m && { id: 'history', name: 'Historial', icon: 'history' },
@@ -184,10 +183,12 @@ export function memory({ route, p }) {
   const drop = async () => { if (await confirm({ title: '¿Quitar la memoria del proyecto?', text: `Los asistentes dejarán de usarla. Sus ficheros se quedan en ${m.path}, por si la quieres de vuelta.`, yes: 'Quitar', danger: true })) await change((api) => api.w.del(base(m)), 'Memoria quitada'); };
   return html`<div class="page wide">
     <${PageHead} title="Memoria" desc="Lo que la IA recuerda entre sesiones: lo lee antes de empezar y lo actualiza cuando aprende algo.">
-      ${tab === 'decisions' || !m ? html`<${Btn} kind="primary" icon="plus" onClick=${() => newDecision()}>Nueva decisión<//>` : !broken && html`<${Btn} kind="primary" icon="plus" onClick=${() => (only ? newDecision() : addSource(p, m))}>${{ notes: 'Nueva nota', decisions: 'Nueva decisión' }[m.system] || 'Añadir fuente'}<//>`}
+      ${tab === 'decisions' || !m ? html`<${Btn} kind="primary" icon="plus" onClick=${() => newDecision()}>Nueva decisión<//>` : !broken && html`<${Btn} kind="primary" icon="plus" onClick=${() => (only ? newDecision() : addSource(p, m))}>${{ notes: 'Nueva nota', decisions: 'Nueva decisión', facts: 'Nuevo hecho', journal: 'Apuntar en el diario', lessons: 'Nueva lección', graph: 'Nueva observación' }[m.system] || 'Añadir fuente'}<//>`}
       ${m && html`<${Menu} title="Más opciones de la memoria" items=${[
         !broken && { label: 'Revisar', hint: 'Enlaces rotos, páginas sueltas y duplicados', icon: 'heart', run: () => review(p, m) },
         m.system === 'karpathy' && { label: 'Preguntar a la memoria', icon: 'chat', run: () => { void runPrompt(`${m.name}-query`, { title: 'Preguntar a la memoria', label: 'Pregunta', placeholder: '¿Por qué elegimos PostgreSQL?' }); } },
+        m.system === 'journal' && { label: 'Cerrar la sesión en el diario', hint: 'La IA apunta qué se hizo y dónde se queda', icon: 'history', run: () => { void runPrompt(`${m.name}-handoff`, { title: 'Cerrar la sesión en el diario', label: 'Algo más que apuntar', placeholder: 'Opcional' }); } },
+        m.system === 'lessons' && { label: 'Sacar lecciones de la sesión', hint: 'La IA repasa sus errores y tus correcciones', icon: 'star', run: () => { void runPrompt(`${m.name}-learn`, { title: 'Sacar lecciones', label: 'En qué fijarse', placeholder: 'Opcional' }); } },
         { label: 'Abrir la carpeta', icon: 'folderOpen', run: () => openFolder(m.path || '.necodemicon/memory') }, '-',
         { label: 'Quitar la memoria', icon: 'trash', danger: true, disabled: m.fromTemplate, why: m.fromTemplate ? 'La trae una plantilla: quita la plantilla' : undefined, run: drop },
       ]} />`}

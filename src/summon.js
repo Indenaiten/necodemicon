@@ -21,7 +21,7 @@ export const SUMMONABLE = [
   ['agent', '<nombre> [tarea]', 'Invoca un agente en el asistente'],
   ['prompt', '<nombre> [argumentos]', 'Lanza un prompt'],
   ['skill | mcp | rule | hook | tool', '<nombre>', 'Añade el recurso al workspace'],
-  ['memory', '<sistema>', 'Inicia una memoria para la IA (karpathy, notes, decisions)'],
+  ['memory', '<sistema>', 'Inicia una memoria para la IA (facts, karpathy, notes, journal, lessons, graph, decisions)'],
   ['assistant', '<id>', 'Abre un harness: claude, opencode, codex, gemini, qwen, copilot'],
   ['docs', '', 'Documentación del proyecto (Docusaurus)'],
   ['code', '', 'VS Code en el navegador para el proyecto'],

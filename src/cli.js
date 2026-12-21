@@ -84,7 +84,7 @@ ${c.b('Apps nuevas')}  (plantillas de app de los marketplaces; funciona fuera de
 
 ${c.b('Proyecto')}
   init [nombre] [--folder carpeta] [--assistants claude,opencode,codex,gemini,qwen,copilot] [--template basic,fullstack…]
-       [--memory karpathy|notes|decisions] [--docs] [--no-planner] [--no-git]
+       [--memory facts|karpathy|notes|journal|lessons|graph|decisions] [--docs] [--no-planner] [--no-git]
                                Crea el proyecto en su carpeta (o en la actual, sin nombre) y lo deja listo
   update [--check] [--yes]     Comprueba si hay una versión nueva (rama release) y la instala; --check solo consulta
   status                       Resumen del workspace
@@ -734,7 +734,7 @@ async function memoryCmd(root, ws, [sub, name, arg], opts, out) {
       return;
     case undefined: case 'list': {
       const l = resolvedMemory(root, m).map((cfg) => memoryInfo(root, cfg));
-      out(l, (x) => { if (!x.length) console.log(c.d('Sin memoria. Añade una con `neco memory add karpathy`.')); x.forEach((i) => console.log(`  ${c.b(i.name)} · ${i.systemName} · ${i.path} · ${i.status.pages} páginas${i.status.pending?.length ? c.y(` · ${i.status.pending.length} fuentes pendientes`) : ''}${i.fromTemplate ? c.c(' [TEMPLATE]') : ''}`)); });
+      out(l, (x) => { if (!x.length) console.log(c.d('Sin memoria. Añade una con `neco memory add facts` (la recomendada; `neco memory systems` lista todas).')); x.forEach((i) => console.log(`  ${c.b(i.name)} · ${i.systemName} · ${i.path} · ${i.status.pages} páginas${i.status.pending?.length ? c.y(` · ${i.status.pending.length} fuentes pendientes`) : ''}${i.fromTemplate ? c.c(' [TEMPLATE]') : ''}`)); });
       return;
     }
     case 'add': {
@@ -752,7 +752,7 @@ async function memoryCmd(root, ws, [sub, name, arg], opts, out) {
   }
   // Solo hay una memoria: el nombre es opcional (`neco memory note "texto"`).
   const mems = resolvedMemory(root, m);
-  if (!mems.length) throw new NecoError('Sin memoria. Añade una con `neco memory add karpathy`.');
+  if (!mems.length) throw new NecoError('Sin memoria. Añade una con `neco memory add facts` (la recomendada; `neco memory systems` lista todas).');
   if (mems.length === 1 && (!name || (mems[0].name !== name && arg === undefined))) { arg = name; name = mems[0].name; }
   const st = findStore(root, m, name);
   const sys = getSystem(st.system);
@@ -787,7 +787,8 @@ async function memoryCmd(root, ws, [sub, name, arg], opts, out) {
       return;
     }
     case 'note': {
-      const rel = await sys.addSource(st, { text: arg, title: opts.title });
+      // Cada sistema toma sus campos: --title, y según el tipo --type, --why, --how, --area…
+      const rel = await sys.addSource(st, { ...opts, text: arg, title: opts.title });
       commitMemory(st, `Nota: ${opts.title || String(arg || '').slice(0, 60)}`);
       console.log(`${c.g('✔')} Nota guardada en ${rel}`);
       return;
@@ -804,7 +805,7 @@ async function memoryCmd(root, ws, [sub, name, arg], opts, out) {
       return;
     }
     case 'show': {
-      const file = path.join(st.dir, arg || { karpathy: 'index.md', decisions: 'INDEX.md', notes: 'MEMORY.md' }[st.system]);
+      const file = path.join(st.dir, arg || { karpathy: 'index.md', decisions: 'INDEX.md', notes: 'MEMORY.md', facts: 'MEMORY.md', journal: 'NOW.md', lessons: 'LESSONS.md', graph: 'GRAFO.md' }[st.system]);
       if (!exists(file)) throw new NecoError(`No existe ${path.relative(root, file)}`);
       console.log(readText(file, ''));
       return;

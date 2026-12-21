@@ -105,7 +105,10 @@ function hookList(ctx) { return ctx.resources.hooks.filter((h) => !h.missing).ma
 function mcpList(ctx) {
   // En Windows «neco» es un .cmd: los asistentes necesitan lanzarlo a través de cmd.
   const win = (d) => (process.platform === 'win32' && d.command === 'neco' ? { ...d, command: 'cmd', args: ['/c', 'neco', ...(d.args || [])] } : d);
-  return ctx.resources.mcps.filter((r) => !r.missing).map((r) => win(withSecrets({ name: r.name, ...r.data })));
+  // Además de los del proyecto, los que aporta la memoria (el grafo de conocimiento, por ejemplo).
+  const own = ctx.resources.mcps.filter((r) => !r.missing).map((r) => ({ name: r.name, ...r.data }));
+  const fromMemory = (ctx.memories || []).flatMap((m) => m.mcps || []).filter((d) => !own.some((x) => x.name === d.name));
+  return [...own, ...fromMemory].map((d) => win(withSecrets(d)));
 }
 
 /**
