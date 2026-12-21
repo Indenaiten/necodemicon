@@ -1,0 +1,38 @@
+# Pasa todas las pruebas al subir a develop y en los pull requests. No publica nada: la release la hace
+# release.yml al mergear en main.
+name: tests
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            planner/package-lock.json
+      - run: npm ci
+      - run: npm --prefix planner ci
+      - name: Compilar el planner
+        run: npm --prefix planner run build
+      - name: Tests de Necodemicon
+        run: npm test
+      - name: Tests del planner
+        run: npm --prefix planner test
+      - name: Versión que saldría al mergear en main
+        run: node scripts/release.mjs plan

@@ -14,8 +14,9 @@ La rama `release` tiene la última versión publicada, con el planner compilado.
 
 ## Publicar una versión
 
-Se trabaja en `develop`, que no publica nada. Cuando está listo, se mergea en `main` y la action
-[`release`](.github/workflows/release.yml) hace el resto:
+Se trabaja en `develop`, que no publica nada: al subir (y en cada pull request) la action
+[`tests`](.github/workflows/tests.yml) pasa las pruebas de Necodemicon y del planner y dice qué versión saldría.
+Cuando está listo, se mergea en `main` y la action [`release`](.github/workflows/release.yml) hace el resto:
 
 1. Calcula la versión con los commits desde el último tag (Conventional Commits): `tipo!:` o `BREAKING CHANGE`
    sube la mayor, `feat` la menor y cualquier otro cambio el parche. Un pie `Release-As: 3.0.0` en un commit la fija a mano.
