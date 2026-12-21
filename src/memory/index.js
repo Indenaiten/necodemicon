@@ -1,7 +1,7 @@
 // Registro de sistemas de memoria. Para añadir uno nuevo, crea un módulo con la
 // misma interfaz (id, name, description, init, pages, raw, status, addSource,
-// lint, instructions, prompts, search) y regístralo aquí. addSource y search pueden ser async; mcps(store),
-// opcional, devuelve servidores MCP que install añade a los asistentes.
+// lint, instructions, prompts, search) y regístralo aquí. addSource y search pueden ser async. `fields`, opcional,
+// declara los campos extra que pide el formulario al elegir el sistema ({ name, label, placeholder, hint }): llegan en `options`.
 import path from 'node:path';
 import { NecoError, slug } from '../util.js';
 import { DIR, updateRaw, loadManifest } from '../manifest.js';
@@ -9,9 +9,9 @@ import { resolveResources } from '../resources.js';
 import karpathy from './karpathy.js';
 import notes from './notes.js';
 import decisions from './decisions.js';
-import supermemory from './supermemory.js';
+import { initRepo, commit as commitRepo } from './git.js';
 
-export const SYSTEMS = { [karpathy.id]: karpathy, [notes.id]: notes, [decisions.id]: decisions, [supermemory.id]: supermemory };
+export const SYSTEMS = { [karpathy.id]: karpathy, [notes.id]: notes, [decisions.id]: decisions };
 
 export function getSystem(id) {
   const s = SYSTEMS[id];
@@ -20,7 +20,7 @@ export function getSystem(id) {
 }
 
 export function listSystems() {
-  return Object.values(SYSTEMS).map(({ id, name, description }) => ({ id, name, description }));
+  return Object.values(SYSTEMS).map(({ id, name, description, fields }) => ({ id, name, description, fields: fields || [] }));
 }
 
 /** Build a store descriptor from a manifest memory entry. */
@@ -46,12 +46,16 @@ export function addMemory(root, ws, { system, options }) {
   const n = slug({ karpathy: 'wiki', decisions: 'decisiones' }[system] || system);
   const current = resolvedMemory(root, loadManifest(root, ws))[0];
   if (current) throw new NecoError(`Este proyecto ya tiene una memoria (${current.name}, ${getSystem(current.system).name}). Solo se admite una: ${current.fromTemplate ? 'viene de una plantilla; quita la plantilla' : `quítala antes con \`neco memory remove\``}.`);
+  // Solo se guardan las opciones que el sistema declara en `fields`.
+  const declared = new Set((sys.fields || []).map((f) => f.name));
+  options = Object.fromEntries(Object.entries(options || {}).filter(([k, v]) => declared.has(k) && v !== '' && v != null));
   updateRaw(root, ws, (m) => {
-    const opts = options && Object.keys(options).length ? options : null;
+    const opts = Object.keys(options).length ? options : null;
     m.memory = [{ name: n, system, ...(opts ? { options: opts } : {}) }];
   });
   const st = store(root, { name: n, system, options: options || {} });
   sys.init(st);
+  initRepo(st.dir);
   return st;
 }
 
@@ -63,6 +67,9 @@ export function removeMemory(root, ws, name) {
   });
   // los ficheros de la memoria se conservan a propósito
 }
+
+/** Guarda en el git de la memoria lo que haya cambiado (no hace nada si no hay git). */
+export const commitMemory = (st, message) => commitRepo(st.dir, message);
 
 export function memoryInfo(root, cfg) {
   const st = store(root, cfg);

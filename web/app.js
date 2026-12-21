@@ -66,8 +66,13 @@ function formModal(title, fields, submitLabel, onSubmit) {
     else if (f.type === 'checkbox') input = h('input', { type: 'checkbox', name: f.name, checked: !!f.value, style: 'justify-self:start' });
     else input = h('input', { name: f.name, value: f.value || '', placeholder: f.placeholder || '', required: f.required });
     inputs[f.name] = input;
-    return [h('label', {}, f.label), input, f.hint ? h('div', { class: 'hint' }, f.hint) : null];
+    const parts = [h('label', {}, f.label), input, f.hint ? h('div', { class: 'hint' }, f.hint) : null];
+    if (f.showFor) parts.forEach((el) => { if (el) { el.dataset.showFor = f.showFor; } });
+    return parts;
   }));
+  // Los campos con `showFor` solo se ven cuando el selector `system` tiene ese valor.
+  const sync = () => body.querySelectorAll('[data-show-for]').forEach((el) => { el.style.display = el.dataset.showFor === inputs.system?.value ? '' : 'none'; });
+  inputs.system?.addEventListener('change', sync); sync();
   const btn = h('button', { class: 'primary', type: 'button', onclick: async () => {
     const vals = Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, el.type === 'checkbox' ? el.checked : el.value.trim()]));
     btn.disabled = true;
@@ -565,7 +570,7 @@ function renderMemory(d) {
       h('div', { class: 'meta' }, m.systemName || m.system),
       h('div', { class: 'meta mono' }, m.path),
       m.error ? h('div', { class: 'meta' }, tag('ERROR', 'err'), ' ', m.error) : h('div', { class: 'stats' },
-        m.status.namespace ? h('span', { class: 'mono' }, m.status.namespace, m.status.mode === 'local' ? ' · local' : '') : h('span', {}, h('b', {}, m.status.pages), ' páginas'),
+        h('span', {}, h('b', {}, m.status.pages), ' páginas'),
         m.status.raw != null && m.system === 'karpathy' ? h('span', {}, h('b', {}, m.status.raw), ' fuentes') : null,
         m.status.facts != null ? h('span', {}, h('b', {}, m.status.facts), m.system === 'decisions' ? ' vigentes' : ' hechos') : null,
         m.status.pending?.length ? tag(`${m.status.pending.length} pendientes`, 'warn') : null),
@@ -584,12 +589,12 @@ async function addMemoryModal() {
   const systems = await api('GET', '/api/memory/systems');
   formModal('Añadir memoria (una por proyecto, en .necodemicon/memory/)', [
     { name: 'system', label: 'Sistema', type: 'select', options: systems.map((s) => ({ value: s.id, label: s.name })), hint: systems.map((s) => `${s.name}: ${s.description}`).join('  ·  ') },
-    { name: 'namespace', label: 'Namespace (solo Supermemory)', placeholder: 'neco:<proyecto>', hint: 'Dónde se guarda en Supermemory: letras, números, _, - y :.' },
-    { name: 'url', label: 'Servidor propio (solo Supermemory)', placeholder: 'http://localhost:6767', hint: 'Vacío = Supermemory en la nube, con MCP y OAuth para los asistentes.' },
+    // Campos extra de cada sistema (`fields`): solo se ven al elegirlo.
+    ...systems.flatMap((sy) => (sy.fields || []).map((f) => ({ ...f, showFor: sy.id }))),
   ], 'Crear', async (v) => {
-    const { namespace, url, ...rest } = v;
-    const options = v.system === 'supermemory' ? Object.fromEntries(Object.entries({ namespace, url, mode: url ? 'local' : undefined }).filter(([, x]) => x)) : {};
-    const r = await api('POST', wsUrl('/memory'), { ...Object.fromEntries(Object.entries(rest).filter(([, x]) => x)), ...(Object.keys(options).length ? { options } : {}) });
+    const fieldNames = new Set(systems.flatMap((sy) => (sy.fields || []).map((f) => f.name)));
+    const options = Object.fromEntries(Object.entries(v).filter(([k, x]) => fieldNames.has(k) && x));
+    const r = await api('POST', wsUrl('/memory'), { system: v.system, ...(Object.keys(options).length ? { options } : {}) });
     toast(`Memoria creada en ${r.path}. Instala para aplicar.`);
     reload();
   });
@@ -619,7 +624,6 @@ async function memoryBrowser(name, selected) {
   }
   const s = info.status;
   const summary = h('div', { class: 'toolbar' },
-    s.namespace ? h('div', { class: 'stats' }, h('span', { class: 'mono' }, s.namespace), h('span', {}, s.mode === 'local' ? 'servidor ' + s.api : 'nube'), h('span', {}, 'MCP ', h('b', {}, s.mcp ? 'sí' : 'no')), s.apiKey ? null : tag('sin clave API', 'warn')) :
     h('div', { class: 'stats' }, h('span', {}, h('b', {}, s.pages), ' páginas'), info.system === 'karpathy' ? h('span', {}, h('b', {}, s.raw), ' fuentes') : null,
       s.pending?.length ? h('span', {}, h('b', {}, s.pending.length), ' pendientes de ingest') : null),
     h('div', { class: 'spacer' }),
@@ -640,10 +644,9 @@ async function memoryBrowser(name, selected) {
     } }, 'Lint'),
     h('button', { type: 'button', class: 'primary', onclick: () => addSourceModal(name, info) }, { karpathy: '+ Fuente', decisions: '+ Decisión' }[info.system] || '+ Hecho'),
   );
-  const recent = h('div', { class: 'list' }, h('div', { class: 'kindhdr' }, 'Actividad reciente'), (s.lastEntries || []).map((e) => h('div', { style: 'padding:5px 10px;border-bottom:1px solid var(--border)' }, h('span', { class: 'mono muted' }, `${e.date} `), tag(e.op, 'plain'), ' ', e.title)));
+  const recent = h('div', { class: 'list' }, h('div', { class: 'kindhdr' }, 'Historial (git de la memoria)'), (info.history || []).map((e) => h('div', { style: 'padding:5px 10px;border-bottom:1px solid var(--border)' }, h('span', { class: 'mono' }, e.hash), ' ', h('span', { class: 'muted' }, e.date), ' ', e.subject)), h('div', { class: 'kindhdr' }, 'Actividad reciente'), (s.lastEntries || []).map((e) => h('div', { style: 'padding:5px 10px;border-bottom:1px solid var(--border)' }, h('span', { class: 'mono muted' }, `${e.date} `), tag(e.op, 'plain'), ' ', e.title)));
   viewer.replaceChildren(recent, h('p', { class: 'muted' }, {
     karpathy: `Flujo: añade fuentes a raw/ y pide al asistente /${name}-ingest. Consulta con /${name}-query, revisa con /${name}-lint y guarda lo aprendido con /${name}-save.`,
-    supermemory: `Vive en Supermemory, no en esta carpeta: los asistentes buscan y guardan con el MCP supermemory (o con neco memory search|note). Busca aquí arriba; «+ Hecho» guarda uno (necesita la clave API en el servidor del dashboard).`,
     decisions: `Los asistentes leen INDEX.md (solo las vigentes) y abren cada decisión cuando les afecta. Registran nuevas con /${name}-decide o tú con neco decide.`,
   }[info.system] || `Los asistentes leen MEMORY.md al empezar y añaden hechos con /${name}-remember.`));
   modal(`Memoria · ${name} · ${info.systemName}`, h('div', {}, summary, h('div', { class: 'split' }, list, viewer)), { wide: true });
@@ -670,7 +673,7 @@ function addSourceModal(name, info) {
   ], 'Guardar', async (v) => {
     const r = await api('POST', wsUrl(`/memory/${encodeURIComponent(name)}/source`), v);
     toast(k ? `${r.path} añadida. Pide al asistente /${name}-ingest.` : 'Hecho guardado');
-    setTimeout(() => memoryBrowser(name, info.system === 'supermemory' ? undefined : r.path), 50);
+    setTimeout(() => memoryBrowser(name, r.path), 50);
   });
 }
 

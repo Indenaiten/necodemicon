@@ -53,10 +53,6 @@ export function install(root, ws, { onLog = () => {}, skipRepos = false, dryRun 
     if (!plan) sys.init(st);
     const { rel, external } = linkMemory(root, rt, st, log, dryRun);
     ctx.memories.push({ store: st, sys, rel, external, absDir: st.dir, instructions: sys.instructions(st, rel), prompts: sys.prompts(st, rel) });
-    // Sistemas con servidor MCP propio (p. ej. supermemory): se añade salvo que el proyecto ya tenga uno con ese nombre.
-    for (const mcp of sys.mcps?.(st) || []) {
-      if (!resources.mcps.some((r) => r.name === mcp.name)) resources.mcps.push({ ...mcp, fromMemory: st.name });
-    }
     log(`Memoria ${st.name} (${sys.name}) → ${rel}`);
   }
 
@@ -164,7 +160,7 @@ function buildAgentsMd(ctx) {
 
   if (ctx.memories.length) {
     out.push('## Memoria del proyecto', '', 'Este proyecto tiene memoria persistente entre sesiones. Úsala.', '');
-    for (const mm of ctx.memories) out.push(mm.instructions, '');
+    for (const mm of ctx.memories) out.push(mm.instructions, '', 'La memoria tiene su propio git: al terminar, guarda los cambios con `neco memory commit "qué has cambiado"`.', '');
   }
 
   const tools = resources.tools.filter((r) => !r.missing);

@@ -93,6 +93,9 @@ neco memory lint                   # enlaces rotos, huérfanas, frontmatter, fue
 neco memory search postgres
 ```
 
+### Versionado
+La memoria tiene **su propio repositorio git** en su carpeta (`.necodemicon/memory/<sistema>/`), independiente del del proyecto, que lo ignora. `neco memory note`, `ingest`, `neco decide` y las ediciones del dashboard guardan un commit solos; si el asistente edita ficheros, él (o tú) ejecuta `neco memory commit "qué cambió"`. `neco memory log` lista el historial y `neco memory status` avisa de los cambios sin guardar. Para compartirla con el equipo, añade un remoto dentro de esa carpeta (`git remote add origin …`).
+
 ### `karpathy` — LLM Wiki
 Basado en el patrón *LLM Wiki* de Andrej Karpathy: el LLM mantiene una wiki markdown en lugar de usar RAG.
 
@@ -105,11 +108,8 @@ Al instalar se generan para cada asistente: instrucciones en `AGENTS.md`, una sk
 ### `notes` — MEMORY.md
 Un único fichero con hechos fechados por tema; comando `/<nombre>-remember`.
 
-### `supermemory` — Supermemory
-Memoria semántica fuera del repo ([supermemoryai/supermemory](https://github.com/supermemoryai/supermemory)). `neco memory add supermemory [--namespace N]` añade a los asistentes el MCP remoto `https://mcp.supermemory.ai/mcp` (OAuth) con instrucciones para usar siempre el namespace del proyecto (`neco:<proyecto>` por defecto). `neco memory note|search` usan la API v5 con `SUPERMEMORY_API_KEY`. Con `--local [--url]`, servidor propio (`npx supermemory local`, sin MCP).
-
 ### Añadir un sistema nuevo
-Crea `src/memory/<id>.js` con la interfaz `{ id, name, description, init, pages, raw, status, addSource, lint, instructions, prompts, search }` (`addSource` y `search` pueden ser async; `mcps(store)`, opcional, añade servidores MCP) y regístralo en `src/memory/index.js`. La CLI, la consola web y los generadores lo usan automáticamente.
+Crea `src/memory/<id>.js` con la interfaz `{ id, name, description, init, pages, raw, status, addSource, lint, instructions, prompts, search }` (`addSource` y `search` pueden ser async; `fields`, opcional, declara los campos extra `{ name, label, placeholder, hint }` que pide el formulario y `neco memory add --campo valor`) y regístralo en `src/memory/index.js`. La CLI, la consola web y los generadores lo usan automáticamente.
 
 ## Consola web
 

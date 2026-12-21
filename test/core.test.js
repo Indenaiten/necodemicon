@@ -126,3 +126,19 @@ test('asistentes desconocidos se rechazan', () => {
   updateRaw(root, 'root', (m) => { m.assistants = ['gemini']; });
   assert.deepEqual(loadManifest(root, 'root').assistants, ['gemini']);
 });
+
+test('memoria: repositorio git propio, commits y fields declarados', async () => {
+  const { commitMemory, SYSTEMS } = await import('../src/memory/index.js');
+  const git = await import('../src/memory/git.js');
+  const root = tmpProject(['claude']);
+  const st = addMemory(root, 'root', { system: 'notes', options: { inventado: 'x' } });
+  assert.ok(git.hasRepo(st.dir), 'la memoria tiene su .git');
+  assert.equal(loadManifest(root, 'root').memory[0].options, undefined, 'solo se guardan las opciones declaradas en fields');
+  getSystem('notes').addSource(st, { text: 'usamos pnpm' });
+  assert.equal(git.pendingChanges(st.dir), 1);
+  assert.equal(commitMemory(st, 'Nota: pnpm'), true);
+  assert.equal(commitMemory(st, 'sin cambios'), false);
+  assert.deepEqual(git.log(st.dir).map((e) => e.subject), ['Nota: pnpm', 'Memoria creada']);
+  assert.ok(Object.values(SYSTEMS).every((s) => Array.isArray(s.fields || [])));
+  assert.match(fs.readFileSync(path.join(root, '.gitignore'), 'utf8'), /\.necodemicon\/memory\//);
+});

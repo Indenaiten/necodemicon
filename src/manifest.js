@@ -76,7 +76,7 @@ export function ensureGitignore(root, m) {
   const gi = path.join(root, '.gitignore');
   const cur = readText(gi, '');
   // Además de lo generado, los ficheros de secretos más habituales (los secretos van en neco secrets).
-  const lines = ['runtimes/', '.necodemicon/cache/', '.necodemicon/planner/.neco/', '.necodemicon/sessions/', '.env', '.env.*', '!.env.example', '!.env.sample', '!.env.template', '*.pem'];
+  const lines = ['runtimes/', '.necodemicon/cache/', '.necodemicon/planner/.neco/', '.necodemicon/sessions/', '.necodemicon/memory/', '.env', '.env.*', '!.env.example', '!.env.sample', '!.env.template', '*.pem'];
   const missing = lines.filter((l) => !cur.split(/\r?\n/).includes(l));
   if (missing.length) writeText(gi, cur + (cur && !cur.endsWith('\n') ? '\n' : '') + '# necodemicon\n' + missing.join('\n') + '\n');
 }

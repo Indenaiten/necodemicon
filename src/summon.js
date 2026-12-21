@@ -9,9 +9,9 @@ import path from 'node:path';
 
 // Opciones reales de los comandos de destino: cualquier otra --x se toma como el nombre (--journey).
 const OPTIONS = new Set(['from', 'force', 'yes', 'dry-run', 'git', 'neco', 'install', 'json', 'var', 'workspace', 'name', 'assistants',
-  'planner', 'no-planner', 'port', 'open', 'no-open', 'assistant', 'agent', 'issue', 'global', 'here', 'path', 'namespace', 'local', 'url', 'description', 'help']);
+  'planner', 'no-planner', 'port', 'open', 'no-open', 'assistant', 'agent', 'issue', 'global', 'here', 'path', 'description', 'help']);
 
-const WITH_VALUE = new Set(['from', 'workspace', 'name', 'assistants', 'port', 'assistant', 'agent', 'issue', 'path', 'namespace', 'url', 'description']);
+const WITH_VALUE = new Set(['from', 'workspace', 'name', 'assistants', 'port', 'assistant', 'agent', 'issue', 'path', 'description']);
 
 export const SUMMONABLE = [
   ['planner', '[carpeta]', 'Proyecto Necodemicon con planner (crea la carpeta si no existe)'],
@@ -21,7 +21,7 @@ export const SUMMONABLE = [
   ['agent', '<nombre> [tarea]', 'Invoca un agente en el asistente'],
   ['prompt', '<nombre> [argumentos]', 'Lanza un prompt'],
   ['skill | mcp | rule | hook | tool', '<nombre>', 'Añade el recurso al workspace'],
-  ['memory', '<sistema>', 'Inicia una memoria para la IA (karpathy, notes, decisions, supermemory)'],
+  ['memory', '<sistema>', 'Inicia una memoria para la IA (karpathy, notes, decisions)'],
   ['assistant', '<id>', 'Abre un harness: claude, opencode, codex, gemini, copilot'],
   ['docs', '', 'Documentación del proyecto (Docusaurus)'],
   ['code', '', 'VS Code en el navegador para el proyecto'],

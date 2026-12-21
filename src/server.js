@@ -12,7 +12,8 @@ import { ASSISTANTS } from './assistants.js';
 import * as ops from './ops.js';
 import { addRepo, removeRepo, reposState, repoChanges, fetchRepos } from './repos.js';
 import { verifyMcp } from './mcp.js';
-import { listSystems, addMemory, removeMemory, findStore, getSystem, memoryInfo } from './memory/index.js';
+import * as memGit from './memory/git.js';
+import { listSystems, addMemory, removeMemory, findStore, getSystem, memoryInfo, commitMemory } from './memory/index.js';
 import { VERSION } from './version.js';
 import * as sync from './sync.js';
 import * as tools from './tools.js';
@@ -233,7 +234,7 @@ export function startServer({ root, workspace = 'root', port = 0, host = '127.0.
   route('GET', '/api/workspaces/:ws/memory/:name', ({ ws, name }) => {
     const { st, sys } = mem(ws, name);
     const index = st.system === 'karpathy' ? ['SCHEMA.md', 'index.md', 'log.md'] : [];
-    return { name: st.name, system: sys.id, systemName: sys.name, path: st.path, status: sys.status(st), files: [...index, ...sys.pages(st)], raw: sys.raw(st) };
+    return { name: st.name, system: sys.id, systemName: sys.name, path: st.path, status: sys.status(st), files: [...index, ...sys.pages(st)], raw: sys.raw(st), history: memGit.log(st.dir, 10) };
   });
   route('GET', '/api/workspaces/:ws/memory/:name/file', ({ ws, name }, _, q) => { const { st } = mem(ws, name); return { path: q.get('path'), content: readText(safeJoin(st.dir, q.get('path')), '') }; });
   route('PUT', '/api/workspaces/:ws/memory/:name/file', ({ ws, name }, b, q) => {
@@ -242,9 +243,10 @@ export function startServer({ root, workspace = 'root', port = 0, host = '127.0.
     if (/^raw\//.test(rel) && exists(path.join(st.dir, rel))) throw new NecoError('Las fuentes de raw/ son inmutables');
     if (!rel.endsWith('.md')) throw new NecoError('Solo se pueden editar ficheros .md');
     writeText(safeJoin(st.dir, rel), b.content ?? '');
+    commitMemory(st, `Edita ${rel}`);
     return { ok: true };
   });
-  route('POST', '/api/workspaces/:ws/memory/:name/source', async ({ ws, name }, b) => { const { st, sys } = mem(ws, name); return { path: await sys.addSource(st, { text: b.text, title: b.title }) }; });
+  route('POST', '/api/workspaces/:ws/memory/:name/source', async ({ ws, name }, b) => { const { st, sys } = mem(ws, name); const p = await sys.addSource(st, { text: b.text, title: b.title }); commitMemory(st, `Nota: ${b.title || p}`); return { path: p }; });
   route('GET', '/api/workspaces/:ws/memory/:name/lint', ({ ws, name }) => { const { st, sys } = mem(ws, name); return sys.lint(st); });
   route('GET', '/api/workspaces/:ws/memory/:name/search', ({ ws, name }, _, q) => { const { st, sys } = mem(ws, name); return sys.search(st, q.get('q') || ''); });
 

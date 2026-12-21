@@ -9,7 +9,8 @@ import { ASSISTANTS } from './assistants.js';
 import * as ops from './ops.js';
 import { addRepo, removeRepo, reposState, repoChanges } from './repos.js';
 import { verifyMcp } from './mcp.js';
-import { listSystems, addMemory, removeMemory, findStore, getSystem, memoryInfo, resolvedMemory } from './memory/index.js';
+import { listSystems, addMemory, removeMemory, findStore, getSystem, memoryInfo, resolvedMemory, commitMemory } from './memory/index.js';
+import * as memGit from './memory/git.js';
 import { startServer } from './server.js';
 import { VERSION } from './version.js';
 import * as sync from './sync.js';
@@ -131,8 +132,9 @@ ${c.b('Memoria')}
   memory systems               Sistemas disponibles
   memory list                  Memorias del workspace
   memory add <sistema>         Una sola memoria por proyecto, en .necodemicon/memory/
-  memory add supermemory [--namespace N] [--local] [--url U] [--api-key-env V] [--no-mcp]
   memory remove                (conserva los ficheros)
+  memory commit ["mensaje"]    Guarda los cambios en el git propio de la memoria
+  memory log                   Historial de la memoria
   memory status
   memory ingest <fichero>      Copia una fuente a raw/ (pendiente de ingest por el LLM)
   memory note "texto" [--title T]
@@ -387,6 +389,7 @@ export async function main(argv) {
       if (!cfg) throw new NecoError('`neco decide` guarda en la memoria «Decisiones (ADR)», y este proyecto tiene otra (o ninguna). Cámbiala con `neco memory remove` y `neco memory add decisions`.');
       const st = findStore(root, m, cfg.name);
       const file = getSystem('decisions').addSource(st, { title, text: words.join(' ') || undefined, context: opts.why, repos: opts.repos ? String(opts.repos).split(',') : undefined, supersedes: opts.supersedes });
+      commitMemory(st, `Decisión: ${title}`);
       console.log(`${c.g('✔')} Decisión guardada en ${path.join(st.path, file)}`);
       return;
     }
@@ -665,9 +668,8 @@ async function memoryCmd(root, ws, [sub, name, arg], opts, out) {
       return;
     }
     case 'add': {
-      // Opciones de cada sistema (hoy, supermemory): --namespace, --local, --url, --api-key-env, --no-mcp
-      const options = { ...(opts.namespace ? { namespace: String(opts.namespace) } : {}), ...(opts.local ? { mode: 'local' } : {}),
-        ...(opts.url ? { url: String(opts.url) } : {}), ...(opts['api-key-env'] ? { apiKeyEnv: String(opts['api-key-env']) } : {}), ...(opts.mcp === false ? { mcp: false } : {}) };
+      // Campos extra que declare cada sistema (`fields`): se pasan como --campo valor.
+      const options = Object.fromEntries((getSystem(name).fields || []).filter((f) => opts[f.name] !== undefined).map((f) => [f.name, String(opts[f.name])]));
       const st = addMemory(root, ws, { system: name, options });
       console.log(`${c.g('✔')} Memoria ${c.b(st.name)} (${getSystem(name).name}) creada en ${st.path}. Ejecuta \`neco install\`.`);
       return;
@@ -690,20 +692,33 @@ async function memoryCmd(root, ws, [sub, name, arg], opts, out) {
       const s = sys.status(st);
       out(s, (d) => {
         console.log(`${c.b(st.name)} · ${sys.name} · ${st.path}`);
-        if (d.namespace) console.log(`  ${d.mode === 'local' ? 'servidor ' + d.api : 'nube'} · namespace ${d.namespace} · MCP ${d.mcp ? 'sí' : 'no'} · clave API ${d.apiKey ? c.g('sí') : c.y('no')}`);
-        else console.log(`  páginas ${d.pages} · fuentes ${d.raw}${d.pending?.length ? c.y(` · pendientes: ${d.pending.join(', ')}`) : ''}`);
+        console.log(`  páginas ${d.pages} · fuentes ${d.raw}${d.pending?.length ? c.y(` · pendientes: ${d.pending.join(', ')}`) : ''}`);
         for (const e of d.lastEntries || []) console.log(`  ${c.d(e.date)} ${c.c(e.op.padEnd(7))} ${e.title}`);
+        const pend = memGit.pendingChanges(st.dir);
+        if (pend) console.log(c.y(`  ${pend} cambios sin guardar en el git de la memoria: neco memory commit "mensaje"`));
       });
+      return;
+    }
+    case 'commit': {
+      if (!memGit.hasRepo(st.dir)) { if (!memGit.initRepo(st.dir)) throw new NecoError('No se pudo crear el repositorio de la memoria (¿está git instalado?)'); }
+      console.log(commitMemory(st, arg || opts.message || 'Actualiza la memoria') ? `${c.g('✔')} Cambios guardados en el git de la memoria` : c.d('Nada que guardar'));
+      return;
+    }
+    case 'log': {
+      const l = memGit.log(st.dir, Number(opts.limit) || 20);
+      out(l, (x) => { if (!x.length) console.log(c.d('Sin historial (la memoria no tiene git: neco memory commit lo crea)')); x.forEach((e) => console.log(`  ${c.c(e.hash)} ${c.d(e.date)} ${e.subject}`)); });
       return;
     }
     case 'ingest': case 'add-source': {
       if (!arg || !exists(arg)) throw new NecoError('Indica un fichero existente');
       const rel = await sys.addSource(st, { file: path.resolve(arg) });
+      commitMemory(st, `Fuente añadida: ${rel}`);
       console.log(`${c.g('✔')} ${rel} añadido.${st.system === 'karpathy' ? ` Pídele al asistente \`/${st.name}-ingest\` para procesarlo.` : ''}`);
       return;
     }
     case 'note': {
       const rel = await sys.addSource(st, { text: arg, title: opts.title });
+      commitMemory(st, `Nota: ${opts.title || String(arg || '').slice(0, 60)}`);
       console.log(`${c.g('✔')} Nota guardada en ${rel}`);
       return;
     }
@@ -719,7 +734,7 @@ async function memoryCmd(root, ws, [sub, name, arg], opts, out) {
       return;
     }
     case 'show': {
-      console.log(readText(path.join(st.dir, arg || ({ karpathy: 'index.md', supermemory: 'SUPERMEMORY.md' }[st.system] || 'MEMORY.md')), ''));
+      console.log(readText(path.join(st.dir, arg || ({ karpathy: 'index.md' }[st.system] || 'MEMORY.md')), ''));
       return;
     }
     default: throw new NecoError(`Subcomando de memoria desconocido: ${sub}`);
