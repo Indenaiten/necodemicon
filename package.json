@@ -1,6 +1,6 @@
 {
   "name": "necodemicon",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Framework de desarrollo con IA: planner, agentes, skills, MCPs, prompts, memoria, repositorios y documentación en un solo proyecto.",
   "type": "module",
   "bin": {
@@ -13,7 +13,7 @@
   "scripts": {
     "setup": "npm ci && npm --prefix planner ci && npm --prefix planner run build && node scripts/changelog.mjs",
     "changelog": "node scripts/changelog.mjs",
-    "test": "node --test test/*.test.js",
+    "test": "node scripts/test.mjs",
     "test:planner": "npm --prefix planner test",
     "docs": "npm --prefix website start",
     "docs:build": "npm --prefix website run build"

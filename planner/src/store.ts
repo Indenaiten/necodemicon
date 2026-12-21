@@ -170,6 +170,9 @@ export function writeFrontmatter(meta: Record<string, unknown>, body: string) {
 }
 
 const now = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z')
+/** Milisegundos siempre crecientes: `created` solo llega al segundo y el orden de los comentarios lo decide su id. */
+let lastStamp = 0
+const stamp = () => new Date((lastStamp = Math.max(Date.now(), lastStamp + 1))).toISOString()
 const str = (v: unknown) => (v === undefined || v === null ? undefined : String(v))
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const day = (v: unknown) => {
@@ -1485,10 +1488,11 @@ export class Project {
   private commentOn(id: string, body: string, kind: 'comment' | 'work', minutes?: number) {
     this.issue(id)
     if (!body?.trim()) fail(400, 'El comentario está vacío.')
-    const at = now()
+    const ms = stamp()
+    const at = ms.replace(/\.\d{3}Z$/, 'Z')
     const dir = path.join(this.issueDir(id), 'comments')
     fs.mkdirSync(dir, { recursive: true })
-    const cid = at.replace(/[-:]/g, '').replace('Z', '') + '-' + slug(this.me()).slice(0, 20) + '-' + Math.random().toString(36).slice(2, 6)
+    const cid = ms.replace(/[-:.Z]/g, '') + '-' + slug(this.me()).slice(0, 20) + '-' + Math.random().toString(36).slice(2, 6)
     this.mark(path.join(dir, cid + '.md'))
     fs.writeFileSync(path.join(dir, cid + '.md'), writeFrontmatter({ ...(kind === 'work' ? { kind, minutes } : {}), author: this.me(), created: at, ...(this.agent ? { agent: this.agent.name, for: this.human() } : {}) }, body))
     this.log(path.join(this.issueDir(id), 'history.jsonl'), [{ at, by: this.me(), field: 'comment', to: cid }])

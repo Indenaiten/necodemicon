@@ -332,3 +332,11 @@ test('repositorios: una issue puede afectar a varios y se filtra por ellos (en m
     }).finally(() => q.index.close())
   }
 })
+
+test('los comentarios del mismo segundo conservan el orden', (t) => {
+  const p = project(t)
+  const { id } = p.create({ title: 'Orden' })
+  const bodies = Array.from({ length: 12 }, (_, i) => `comentario ${i}`)
+  for (const b of bodies) p.addComment(id, b)
+  assert.deepEqual(p.comments(id).map((c) => c.body), bodies)
+})

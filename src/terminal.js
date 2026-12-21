@@ -87,7 +87,12 @@ export class TerminalManager {
       s.resize = () => {};
       s.kill = () => {
         if (process.platform === 'win32' && child.pid) spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
-        else child.kill('SIGTERM');
+        else {
+          // una shell interactiva ignora SIGTERM: SIGHUP es la señal de «terminal cerrada»
+          child.kill('SIGHUP');
+          const t = setTimeout(() => child.kill('SIGKILL'), 2000);
+          child.once('exit', () => clearTimeout(t));
+        }
       };
       onData(`\x1b[33m[necodemicon] Terminal en modo básico (sin PTY: ${ptyError || 'forzado'}). Las aplicaciones a pantalla completa pueden no mostrarse bien.\x1b[0m\r\n`);
     }

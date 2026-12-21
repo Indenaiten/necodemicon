@@ -93,6 +93,22 @@ test('modo de respaldo sin PTY ejecuta comandos', async () => {
   await api('DELETE', `/api/terminals/${t.id}`);
 });
 
+test('cerrar una terminal sin PTY termina la shell', { skip: process.platform === 'win32' && 'en Windows se usa taskkill' }, async () => {
+  const { s, api, info } = await boot({ terminals: { forcePipe: true } });
+  const { data: t } = await api('POST', '/api/terminals', { cwd: 'root' });
+  const ws = connect(s.port, t.id, { token: info.terminal.token });
+  await new Promise((r) => ws.on('open', r));
+  const got = waitFor(ws, /pid=\d+/);
+  ws.send(JSON.stringify({ type: 'input', data: 'echo pid=$$\r' }));
+  const pid = Number((await got).match(/pid=(\d+)/)[1]);
+  await api('DELETE', `/api/terminals/${t.id}`);
+  const alive = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  for (let i = 0; i < 50 && alive(); i++) await new Promise((r) => setTimeout(r, 100));
+  const left = alive();
+  if (left) process.kill(pid, 'SIGKILL');
+  assert.equal(left, false, 'la shell sigue viva tras cerrar la terminal');
+});
+
 test('lanzar un asistente en la terminal integrada requiere el runtime instalado', async () => {
   const { root, api } = await boot();
   const r = await api('POST', '/api/workspaces/root/assistants/opencode/launch', { mode: 'integrated' });
