@@ -26,6 +26,7 @@ jobs:
       - name: Preparar paquete
         run: |
           mkdir -p ../out
+          printf '{"sha":"%s","date":"%s"}\n' "$GITHUB_SHA" "$(date -u +%FT%TZ)" > ../out/build.json
           cp -a bin src web marketplace README.md USO.md package.json package-lock.json changelog.json ../out/
           mkdir -p ../out/planner
           cp -a planner/dist ../out/planner/

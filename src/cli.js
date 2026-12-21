@@ -74,6 +74,7 @@ ${c.b('Apps nuevas')}  (plantillas de app de los marketplaces; funciona fuera de
 
 ${c.b('Proyecto')}
   init [nombre] [--folder carpeta] [--name N] [--assistants claude,opencode,codex,gemini,copilot] [--no-planner]   Crea .necodemicon/
+  update [--check] [--yes]     Comprueba si hay una versión nueva (rama release) y la instala; --check solo consulta
   status                       Resumen del workspace
   config                       Muestra el manifiesto resuelto (YAML)
   install [--dry-run] [--skip-repos] [--keep-edited]   Genera el runtime (solo escribe lo que cambia)
@@ -140,7 +141,7 @@ ${c.b('Memoria')}
 `;
 
 // opciones booleanas que nunca consumen el siguiente argumento
-const FLAGS = new Set(['staged', 'all', 'no-planner', 'verbose', 'json', 'dry-run', 'skip-repos', 'refresh', 'here', 'force', 'help', 'open', 'version', 'continue', 'abort', 'fetch', 'global', 'git', 'neco', 'install', 'yes', 'local', 'worktree', 'pr', 'draft', 'keep-edited', 'deep', 'comment-pr', 'all-cases', 'snippet', 'changelog']);
+const FLAGS = new Set(['staged', 'all', 'no-planner', 'verbose', 'json', 'dry-run', 'skip-repos', 'refresh', 'here', 'force', 'help', 'open', 'version', 'continue', 'abort', 'fetch', 'global', 'git', 'neco', 'install', 'yes', 'local', 'worktree', 'pr', 'draft', 'keep-edited', 'deep', 'comment-pr', 'all-cases', 'snippet', 'changelog', 'check']);
 
 function parseArgs(argv) {
   const args = [], opts = {};
@@ -201,6 +202,31 @@ export async function main(argv) {
       }
       if (!x.releases.length) console.log(c.d('Sin historial de cambios.'));
     })(ch);
+    return;
+  }
+
+  if (cmd === 'update') {
+    const u = await import('./update.js');
+    const r = await u.checkUpdate().catch((e) => { throw new NecoError(`${e.message}. Si aún no se ha publicado la primera release con \`neco update\`, reinstala a mano (pnpm/npm add -g github:Indenaiten/necodemicon#release).`); });
+    const short = (b) => (b?.sha || '').slice(0, 7);
+    if (opts.json) { console.log(JSON.stringify(r, null, 2)); return; }
+    if (r.state === 'source') { console.log(c.d(`Instalación desde el código fuente (${r.version}): actualiza con git pull y \`npm run setup\`.`)); return; }
+    if (r.state === 'current') { console.log(`${c.g('✔')} Necodemicon ${r.version} (${short(r.installed)}) está al día`); return; }
+    console.log(r.state === 'unknown'
+      ? `${c.y('!')} No consta qué compilación tienes instalada; la última es ${c.b(short(r.latest))} (${String(r.latest.date || '').slice(0, 10)})`
+      : `${c.y('↑')} Hay una versión nueva: ${short(r.installed)} → ${c.b(short(r.latest))} (${String(r.latest.date || '').slice(0, 10)})`);
+    if (opts.check) { process.exitCode = 1; return; }
+    const [bin, args] = u.installCommand();
+    console.log(c.d(`  ${bin} ${args.join(' ')}`));
+    if (!opts.yes) {
+      if (!process.stdin.isTTY) { console.log('Ejecuta con --yes para instalar sin preguntar.'); return; }
+      const rl = (await import('node:readline/promises')).createInterface({ input: process.stdin, output: process.stdout });
+      const a = (await rl.question('¿Actualizar ahora? [s/N] ')).trim().toLowerCase();
+      rl.close();
+      if (!['s', 'si', 'sí', 'y', 'yes'].includes(a)) return;
+    }
+    if (!u.runInstall()) throw new NecoError('La instalación ha fallado');
+    console.log(`${c.g('✔')} Actualizado. Ejecuta \`neco version\` para comprobarlo.`);
     return;
   }
 
