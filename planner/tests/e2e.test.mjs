@@ -182,7 +182,10 @@ test('páginas del proyecto, subida en el editor y Git sin remoto', { skip: !chr
   const sh = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8' }).trim()
   sh('init', '-q', '-b', 'main')
   sh('add', '-A')
-  sh('-c', 'user.name=a', '-c', 'user.email=a@a', 'commit', '-qm', 'base')
+  // Identidad propia del repositorio: el commit desde el panel de Git no depende de cómo esté configurado el equipo.
+  sh('config', 'user.name', 'a')
+  sh('config', 'user.email', 'a@a')
+  sh('commit', '-qm', 'base')
   const server = createServer({ root, assets })
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
   const base = 'http://127.0.0.1:' + server.address().port
