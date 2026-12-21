@@ -59,9 +59,9 @@ export function changelog() {
   return html`<div class="page">
     <${PageHead} title="Novedades" desc="Qué ha cambiado en cada versión de Necodemicon." ><${Seg} label="Qué se muestra" value=${all ? 'all' : 'main'} options=${[{ id: 'main', name: 'Lo importante' }, { id: 'all', name: 'Todo' }]} onChange=${(x) => setAll(x === 'all')} /><//>
     <${UpdateBanner} />
-    <${Loaded} from=${log} rows=${3} height=${160}>${(d) => d.releases.length ? d.releases.map((r, i) => {
+    <${Loaded} from=${log} rows=${3} height=${160}>${(d) => d.releases.length ? d.releases.map((r) => {
       const list = r.commits.filter((c) => all || c.type === 'feat' || c.type === 'fix' || c.breaking);
-      return list.length > 0 && html`<section class="release" key=${r.version}><header><h2>${r.version}</h2>${i === 0 && html`<${Tag} kind="accent">la tuya<//>`}<time>${ago(r.date)}</time><span class="grow" /><span class="muted small">${plural(list.length, 'cambio')}</span></header>
+      return list.length > 0 && html`<section class="release" key=${r.version}><header><h2>${r.version}</h2>${r.unreleased ? html`<${Tag} kind="warn">sin publicar<//>` : r.version === d.version && html`<${Tag} kind="accent">la tuya<//>`}<time>${ago(r.date)}</time><span class="grow" /><span class="muted small">${plural(list.length, 'cambio')}</span></header>
         <ul>${list.map((c) => { const [kind, name] = TYPE[c.type] || ['', c.type === 'other' ? 'Cambio' : c.type]; return html`<li key=${c.hash}><${Tag} kind=${c.breaking ? 'danger' : kind}>${c.breaking ? 'Rompe' : name}<//><details open=${false}><summary>${c.subject}</summary>${c.body && html`<p>${c.body}</p>`}</details></li>`; })}</ul></section>`;
     }) : html`<${Empty} title="Sin historial">Esta copia no incluye el registro de cambios.<//>`}<//>
   </div>`;

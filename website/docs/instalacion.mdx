@@ -16,20 +16,32 @@ import TabItem from '@theme/TabItem';
 
 ## Instalar la CLI
 
-Desde la carpeta del código de necodemicon:
+La última versión publicada está en la rama `release` del repositorio:
 
 ```bash
-cd necodemicon
-npm install
-npm link        # deja el comando `neco` disponible en cualquier carpeta
+pnpm add -g github:Indenaiten/necodemicon#release   # o: npm install -g github:Indenaiten/necodemicon#release
 ```
 
 Comprueba que funciona:
 
 ```bash
-necodemicon --version
+neco --version
 neco help
 ```
+
+Para actualizar, `neco update` (o el aviso del dashboard); `neco update --check` solo consulta si hay una versión nueva.
+Las versiones se publican al mergear `develop` en `main`: la action calcula la versión con los commits, crea el tag
+`vX.Y.Z`, la rama `release` y la release de GitHub con las novedades.
+
+### Desde el código fuente
+
+```bash
+cd necodemicon
+npm run setup   # dependencias y planner compilado
+npm link        # deja el comando `neco` disponible en cualquier carpeta
+```
+
+En el código fuente, `neco --version` sale del último tag (por ejemplo `2.1.0-3-gabc1234`: tres commits después de la 2.1.0).
 
 :::tip[Terminal integrada]
 `npm install` intenta instalar `@lydell/node-pty`, una dependencia **opcional** con binarios precompilados (no necesita herramientas de compilación). Si no se puede instalar, la [terminal integrada](guias/terminal.md) funciona en un modo básico sin PTY.
@@ -62,7 +74,7 @@ neco help
 ## Desinstalar
 
 ```bash
-npm unlink -g necodemicon
+pnpm remove -g necodemicon   # o npm uninstall -g necodemicon (npm unlink -g si lo instalaste con npm link)
 ```
 
 Los proyectos no se modifican: `.necodemicon/` y `runtimes/` son ficheros normales que puedes borrar.

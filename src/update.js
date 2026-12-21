@@ -1,5 +1,5 @@
 // Auto-actualización: compara la instalación con la rama `release` de GitHub (build.json, que escribe el
-// workflow release.yml con el commit de develop del que sale) y la reinstala con el gestor que la instaló.
+// workflow release.yml al publicar desde main: versión, commit y fecha) y la reinstala con el gestor que la instaló.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';

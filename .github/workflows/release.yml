@@ -1,17 +1,48 @@
+# Publica una versión de Necodemicon cada vez que llega algo nuevo a main (al mergear develop). develop no publica.
+#   1. Calcula la versión con los commits desde el último tag (Conventional Commits): «tipo!:» o
+#      «BREAKING CHANGE» → mayor, feat → menor, lo demás → parche. Un pie «Release-As: X.Y.Z» la fija a mano.
+#      Si no hay commits nuevos desde el último tag, no hace nada.
+#   2. Pasa los tests y compila el planner.
+#   3. Crea el tag vX.Y.Z, publica la rama `release` (lo que instala `pnpm add -g github:…#release` y consulta
+#      `neco update`) y la release de GitHub con las novedades.
+# Si algo falla a mitad, se puede relanzar a mano (Actions → release → Run workflow): retoma el tag ya creado.
 name: release
 on:
   push:
-    branches: [develop, main]
-    tags: ['v*']
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: write
 concurrency:
   group: release
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
-  release:
+  plan:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.plan.outputs.skip }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      tagged: ${{ steps.plan.outputs.tagged }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: plan
+        run: node scripts/release.mjs plan >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: plan
+    if: needs.plan.outputs.skip == 'false'
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      TAG: ${{ needs.plan.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,19 +54,33 @@ jobs:
       - run: npm --prefix planner ci
       - run: npm --prefix planner run build
       - run: npm test
-      - run: node scripts/changelog.mjs
+      - name: Tag ${{ needs.plan.outputs.tag }}
+        if: needs.plan.outputs.tagged != 'true'
+        run: git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" tag -a "$TAG" -m "Necodemicon $VERSION"
+      - name: Novedades
+        run: |
+          node scripts/changelog.mjs
+          node scripts/release.mjs notes > "$RUNNER_TEMP/notes.md"
       - name: Preparar paquete
         run: |
-          mkdir -p ../out
-          printf '{"sha":"%s","date":"%s"}\n' "$GITHUB_SHA" "$(date -u +%FT%TZ)" > ../out/build.json
-          cp -a bin src web marketplace README.md USO.md package.json package-lock.json changelog.json ../out/
           mkdir -p ../out/planner
+          cp -a bin src web marketplace README.md USO.md package.json package-lock.json changelog.json ../out/
           cp -a planner/dist ../out/planner/
-      - name: Publicar rama release
+          node scripts/release.mjs stamp ../out "$VERSION"
+      - name: Publicar el tag
+        if: needs.plan.outputs.tagged != 'true'
+        run: git push origin "$TAG"
+      - name: Publicar la rama release
         working-directory: ../out
         run: |
           git init -q -b release
           git add -A
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "release ${GITHUB_SHA::7}"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" release
-
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "release $TAG (${GITHUB_SHA::7})"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" release
+      - name: Release de GitHub
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release edit "$TAG" --title "Necodemicon $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          else
+            gh release create "$TAG" --title "Necodemicon $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag
+          fi

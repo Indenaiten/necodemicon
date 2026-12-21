@@ -80,7 +80,7 @@ function Sidebar({ route, mini, setMini, drawer, close }) {
     </nav>
     <div class="side-foot">
       <${Menu} icon=${theme === 'light' ? 'sun' : 'moon'} title="Tema" align="start" items=${[['dark', 'Oscuro', 'moon'], ['light', 'Claro', 'sun'], ['auto', 'El del sistema', 'settings']].map(([id, label, icon]) => ({ label, icon, checked: theme === id, run: () => saveSettings({ theme: id }) }))} />
-      <a class="version" href="/changelog" title="Novedades">v${data?.version || '…'}</a>
+      <a class="version" href="/changelog" title=${`Necodemicon ${data?.version || ''} · novedades`}>v${(data?.version || '…').replace(/^(\d+\.\d+\.\d+)-\d+-g[0-9a-f]+$/, '$1+')}</a>
       <span class="grow" />
       <${Btn} icon="sidebar" title=${mini ? 'Ampliar la barra' : 'Reducir la barra'} aria-label="Reducir o ampliar la barra lateral" class="hide-narrow" onClick=${() => setMini(!mini)} />
     </div>

@@ -1,6 +1,6 @@
 {
   "name": "necodemicon",
-  "version": "2.0.3",
+  "version": "0.0.0-development",
   "description": "Framework de desarrollo con IA: planner, agentes, skills, MCPs, prompts, memoria, repositorios y documentación en un solo proyecto.",
   "type": "module",
   "bin": {

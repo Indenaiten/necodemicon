@@ -9,8 +9,28 @@ agentes, skills, MCPs, prompts, memoria, repositorios y documentación.
 pnpm add -g github:Indenaiten/necodemicon#release
 ```
 
-La rama `release` incluye el planner compilado. Para actualizar: `neco update`
+La rama `release` tiene la última versión publicada, con el planner compilado. Para actualizar: `neco update`
 (`neco update --check` solo consulta si hay versión nueva; también se avisa en el dashboard).
+
+## Publicar una versión
+
+Se trabaja en `develop`, que no publica nada. Cuando está listo, se mergea en `main` y la action
+[`release`](.github/workflows/release.yml) hace el resto:
+
+1. Calcula la versión con los commits desde el último tag (Conventional Commits): `tipo!:` o `BREAKING CHANGE`
+   sube la mayor, `feat` la menor y cualquier otro cambio el parche. Un pie `Release-As: 3.0.0` en un commit la fija a mano.
+2. Pasa los tests, compila el planner y crea el tag `vX.Y.Z`.
+3. Publica la rama `release` (lo que se instala) y la release de GitHub con las novedades.
+
+```powershell
+git checkout main
+git merge develop
+git push origin main
+```
+
+`node scripts/release.mjs plan` dice qué versión saldría. Si no hay commits nuevos desde el último tag, no se publica nada;
+si algo falla a mitad, se relanza la action a mano y retoma el tag ya creado. En el código fuente la versión sale del
+último tag (`neco --version` da, por ejemplo, `2.1.0-3-gabc1234`).
 
 ## Instalar desde el código fuente
 

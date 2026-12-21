@@ -207,7 +207,7 @@ export async function main(argv) {
     ((x) => {
       console.log(`${c.b('Necodemicon')} ${x.version}`);
       for (const r of x.releases.slice(0, Number(opts.limit) || 5)) {
-        console.log(`\n${c.c(`v${r.version}`)} ${c.d(String(r.date || '').slice(0, 10))}`);
+        console.log(`\n${c.c(`v${r.version}`)} ${c.d(r.unreleased ? 'sin publicar' : String(r.date || '').slice(0, 10))}`);
         for (const cm of r.commits) console.log(`  ${ICON[cm.type] || '·'} ${cm.scope ? c.d(`${cm.scope}: `) : ''}${cm.subject}${cm.breaking ? c.r(' (rompe compatibilidad)') : ''}`);
       }
       if (!x.releases.length) console.log(c.d('Sin historial de cambios.'));
@@ -221,12 +221,13 @@ export async function main(argv) {
     if (opts.pid) await waitExit(Number(opts.pid));
     const r = await u.checkUpdate().catch((e) => { throw new NecoError(`${e.message}. Si aún no se ha publicado la primera release con \`neco update\`, reinstala a mano (pnpm/npm add -g github:Indenaiten/necodemicon#release).`); });
     const short = (b) => (b?.sha || '').slice(0, 7);
+    const name = (b, v) => `${b?.version || v || ''} (${short(b)})`.trim();
     if (opts.json) { console.log(JSON.stringify(r, null, 2)); return; }
     if (r.state === 'source') { console.log(c.d(`Instalación desde el código fuente (${r.version}): actualiza con git pull y \`npm run setup\`.`)); return; }
-    if (r.state === 'current') { console.log(`${c.g('✔')} Necodemicon ${r.version} (${short(r.installed)}) está al día`); return; }
+    if (r.state === 'current') { console.log(`${c.g('✔')} Necodemicon ${name(r.installed, r.version)} está al día`); return; }
     console.log(r.state === 'unknown'
-      ? `${c.y('!')} No consta qué compilación tienes instalada; la última es ${c.b(short(r.latest))} (${String(r.latest.date || '').slice(0, 10)})`
-      : `${c.y('↑')} Hay una versión nueva: ${short(r.installed)} → ${c.b(short(r.latest))} (${String(r.latest.date || '').slice(0, 10)})`);
+      ? `${c.y('!')} No consta qué compilación tienes instalada; la última es ${c.b(name(r.latest))} (${String(r.latest.date || '').slice(0, 10)})`
+      : `${c.y('↑')} Hay una versión nueva: ${name(r.installed, r.version)} → ${c.b(name(r.latest))} (${String(r.latest.date || '').slice(0, 10)})`);
     if (opts.check) { process.exitCode = 1; return; }
     const [bin, args] = u.installCommand();
     console.log(c.d(`  ${bin} ${args.join(' ')}`));
