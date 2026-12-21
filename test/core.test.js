@@ -149,5 +149,5 @@ test('neco decide funciona aunque la memoria no sea de decisiones', async () => 
   addMemory(root, 'root', { system: 'notes' });
   const r = spawnSync(process.execPath, [path.resolve('bin/neco.js'), 'decide', 'Usar Vite'], { cwd: root, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr + r.stdout);
-  assert.ok(has(root, '.necodemicon/decisions/decisions/0001-usar-vite.md'));
+  assert.ok(fs.existsSync(path.join(root, '.necodemicon/decisions/decisions/0001-usar-vite.md')));
 });
