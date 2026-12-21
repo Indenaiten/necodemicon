@@ -142,3 +142,12 @@ test('memoria: repositorio git propio, commits y fields declarados', async () =>
   assert.ok(Object.values(SYSTEMS).every((s) => Array.isArray(s.fields || [])));
   assert.match(fs.readFileSync(path.join(root, '.gitignore'), 'utf8'), /\.necodemicon\/memory\//);
 });
+
+test('neco decide funciona aunque la memoria no sea de decisiones', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const root = tmpProject(['claude']);
+  addMemory(root, 'root', { system: 'notes' });
+  const r = spawnSync(process.execPath, [path.resolve('bin/neco.js'), 'decide', 'Usar Vite'], { cwd: root, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.ok(has(root, '.necodemicon/decisions/decisions/0001-usar-vite.md'));
+});

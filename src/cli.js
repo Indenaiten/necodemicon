@@ -9,7 +9,7 @@ import { ASSISTANTS } from './assistants.js';
 import * as ops from './ops.js';
 import { addRepo, removeRepo, reposState, repoChanges } from './repos.js';
 import { verifyMcp } from './mcp.js';
-import { listSystems, addMemory, removeMemory, findStore, getSystem, memoryInfo, resolvedMemory, commitMemory } from './memory/index.js';
+import { listSystems, addMemory, removeMemory, findStore, getSystem, memoryInfo, resolvedMemory, commitMemory, store as memStore } from './memory/index.js';
 import * as memGit from './memory/git.js';
 import { startServer } from './server.js';
 import { VERSION } from './version.js';
@@ -383,14 +383,17 @@ export async function main(argv) {
     }
     case 'decide': {
       const [title, ...words] = rest;
-      if (!title) throw new NecoError('Uso: neco decide "título" ["decisión"] [--why contexto] [--repos a,b] [--supersedes 0003] [--memory nombre]');
+      if (!title) throw new NecoError('Uso: neco decide "título" ["decisión"] [--why contexto] [--repos a,b] [--supersedes 0003]');
       const m = loadManifest(root, ws);
-      const cfg = resolvedMemory(root, m).find((x) => (opts.memory ? x.name === opts.memory : x.system === 'decisions'));
-      if (!cfg) throw new NecoError('`neco decide` guarda en la memoria «Decisiones (ADR)», y este proyecto tiene otra (o ninguna). Cámbiala con `neco memory remove` y `neco memory add decisions`.');
-      const st = findStore(root, m, cfg.name);
-      const file = getSystem('decisions').addSource(st, { title, text: words.join(' ') || undefined, context: opts.why, repos: opts.repos ? String(opts.repos).split(',') : undefined, supersedes: opts.supersedes });
-      commitMemory(st, `Decisión: ${title}`);
-      console.log(`${c.g('✔')} Decisión guardada en ${path.join(st.path, file)}`);
+      // Con la memoria «Decisiones (ADR)» se guarda en ella; con otra (o ninguna), en .necodemicon/decisions/ (versionado con el proyecto).
+      const cfg = resolvedMemory(root, m).find((x) => x.system === 'decisions');
+      const own = !cfg;
+      const st = cfg ? findStore(root, m, cfg.name) : memStore(root, { name: 'decisiones', system: 'decisions', path: '.necodemicon/decisions' });
+      const sys = getSystem('decisions');
+      sys.init(st);
+      const file = sys.addSource(st, { title, text: words.join(' ') || undefined, context: opts.why, repos: opts.repos ? String(opts.repos).split(',') : undefined, supersedes: opts.supersedes });
+      console.log(`${c.g('✔')} Decisión guardada en ${path.join(st.path, file)}${own ? c.d(' (fuera de la memoria, versionada con el proyecto)') : ''}`);
+      if (!own) commitMemory(st, `Decisión: ${title}`);
       return;
     }
     case 'work': {
