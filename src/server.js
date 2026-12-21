@@ -227,7 +227,7 @@ export function startServer({ root, workspace = 'root', port = 0, host = '127.0.
 
   /* ----- memory ----- */
   route('GET', '/api/memory/systems', () => listSystems());
-  route('POST', '/api/workspaces/:ws/memory', ({ ws }, b) => { const st = addMemory(root, ws, b); return { name: st.name, path: st.path }; });
+  route('POST', '/api/workspaces/:ws/memory', ({ ws }, b) => { const st = addMemory(root, ws, { system: b.system, options: b.options }); return { name: st.name, path: st.path }; });
   route('DELETE', '/api/workspaces/:ws/memory/:name', ({ ws, name }) => { removeMemory(root, ws, name); return { ok: true }; });
   const mem = (ws, name) => { const st = findStore(root, loadManifest(root, ws), name); const sys = getSystem(st.system); sys.init(st); return { st, sys }; };
   route('GET', '/api/workspaces/:ws/memory/:name', ({ ws, name }) => {

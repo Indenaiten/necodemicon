@@ -130,14 +130,14 @@ ${c.b('MCP')}
 ${c.b('Memoria')}
   memory systems               Sistemas disponibles
   memory list                  Memorias del workspace
-  memory add <sistema> [--name N] [--path P]
+  memory add <sistema>         Una sola memoria por proyecto, en .necodemicon/memory/
   memory add supermemory [--namespace N] [--local] [--url U] [--api-key-env V] [--no-mcp]
-  memory remove <nombre>       (conserva los ficheros)
-  memory status <nombre>
-  memory ingest <nombre> <fichero>      Copia una fuente a raw/ (pendiente de ingest por el LLM)
-  memory note <nombre> "texto" [--title T]
-  memory lint <nombre>
-  memory search <nombre> <texto>
+  memory remove                (conserva los ficheros)
+  memory status
+  memory ingest <fichero>      Copia una fuente a raw/ (pendiente de ingest por el LLM)
+  memory note "texto" [--title T]
+  memory lint
+  memory search <texto>
 `;
 
 // opciones booleanas que nunca consumen el siguiente argumento
@@ -384,7 +384,7 @@ export async function main(argv) {
       if (!title) throw new NecoError('Uso: neco decide "título" ["decisión"] [--why contexto] [--repos a,b] [--supersedes 0003] [--memory nombre]');
       const m = loadManifest(root, ws);
       const cfg = resolvedMemory(root, m).find((x) => (opts.memory ? x.name === opts.memory : x.system === 'decisions'));
-      if (!cfg) throw new NecoError('No hay memoria de decisiones. Créala con `neco memory add decisions`.');
+      if (!cfg) throw new NecoError('`neco decide` guarda en la memoria «Decisiones (ADR)», y este proyecto tiene otra (o ninguna). Cámbiala con `neco memory remove` y `neco memory add decisions`.');
       const st = findStore(root, m, cfg.name);
       const file = getSystem('decisions').addSource(st, { title, text: words.join(' ') || undefined, context: opts.why, repos: opts.repos ? String(opts.repos).split(',') : undefined, supersedes: opts.supersedes });
       console.log(`${c.g('✔')} Decisión guardada en ${path.join(st.path, file)}`);
@@ -668,13 +668,20 @@ async function memoryCmd(root, ws, [sub, name, arg], opts, out) {
       // Opciones de cada sistema (hoy, supermemory): --namespace, --local, --url, --api-key-env, --no-mcp
       const options = { ...(opts.namespace ? { namespace: String(opts.namespace) } : {}), ...(opts.local ? { mode: 'local' } : {}),
         ...(opts.url ? { url: String(opts.url) } : {}), ...(opts['api-key-env'] ? { apiKeyEnv: String(opts['api-key-env']) } : {}), ...(opts.mcp === false ? { mcp: false } : {}) };
-      const st = addMemory(root, ws, { system: name, name: opts.name, path: opts.path, options });
+      const st = addMemory(root, ws, { system: name, options });
       console.log(`${c.g('✔')} Memoria ${c.b(st.name)} (${getSystem(name).name}) creada en ${st.path}. Ejecuta \`neco install\`.`);
       return;
     }
-    case 'remove': removeMemory(root, ws, name); console.log(`${c.g('✔')} Memoria ${name} desactivada (ficheros conservados)`); return;
+    case 'remove': {
+      const cur = name || (m.memory || [])[0]?.name;
+      if (!cur) throw new NecoError('No hay memoria que quitar en este workspace');
+      removeMemory(root, ws, cur); console.log(`${c.g('✔')} Memoria ${cur} desactivada (ficheros conservados)`); return;
+    }
   }
-  if (!name) throw new NecoError(`Uso: neco memory ${sub} <nombre>`);
+  // Solo hay una memoria: el nombre es opcional (`neco memory note "texto"`).
+  const mems = resolvedMemory(root, m);
+  if (!mems.length) throw new NecoError('Sin memoria. Añade una con `neco memory add karpathy`.');
+  if (mems.length === 1 && (!name || (mems[0].name !== name && arg === undefined))) { arg = name; name = mems[0].name; }
   const st = findStore(root, m, name);
   const sys = getSystem(st.system);
   sys.init(st);

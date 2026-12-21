@@ -577,22 +577,20 @@ function renderMemory(d) {
           await act(() => api('DELETE', wsUrl(`/memory/${encodeURIComponent(m.name)}`)), 'Memoria desactivada'); reload();
         } }, 'Quitar')),
     )));
-  return section('memory', 'Memoria', 'Conocimiento persistente que los asistentes leen y mantienen entre sesiones.', [h('button', { class: 'primary', onclick: addMemoryModal }, '+ Memoria')], body);
+  return section('memory', 'Memoria', 'Conocimiento persistente que los asistentes leen y mantienen entre sesiones.', d.memory.length ? [] : [h('button', { class: 'primary', onclick: addMemoryModal }, '+ Memoria')], body);
 }
 
 async function addMemoryModal() {
   const systems = await api('GET', '/api/memory/systems');
-  formModal('Añadir memoria', [
+  formModal('Añadir memoria (una por proyecto, en .necodemicon/memory/)', [
     { name: 'system', label: 'Sistema', type: 'select', options: systems.map((s) => ({ value: s.id, label: s.name })), hint: systems.map((s) => `${s.name}: ${s.description}`).join('  ·  ') },
-    { name: 'name', label: 'Nombre', placeholder: 'wiki' },
-    { name: 'path', label: 'Ruta', placeholder: '.necodemicon/memory/<nombre>', hint: 'Relativa a la raíz del proyecto. Versiónala en git para compartirla con el equipo.' },
     { name: 'namespace', label: 'Namespace (solo Supermemory)', placeholder: 'neco:<proyecto>', hint: 'Dónde se guarda en Supermemory: letras, números, _, - y :.' },
     { name: 'url', label: 'Servidor propio (solo Supermemory)', placeholder: 'http://localhost:6767', hint: 'Vacío = Supermemory en la nube, con MCP y OAuth para los asistentes.' },
   ], 'Crear', async (v) => {
     const { namespace, url, ...rest } = v;
     const options = v.system === 'supermemory' ? Object.fromEntries(Object.entries({ namespace, url, mode: url ? 'local' : undefined }).filter(([, x]) => x)) : {};
     const r = await api('POST', wsUrl('/memory'), { ...Object.fromEntries(Object.entries(rest).filter(([, x]) => x)), ...(Object.keys(options).length ? { options } : {}) });
-    toast(`Memoria ${r.name} creada en ${r.path}. Instala para aplicar.`);
+    toast(`Memoria creada en ${r.path}. Instala para aplicar.`);
     reload();
   });
 }

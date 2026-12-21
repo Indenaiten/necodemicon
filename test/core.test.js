@@ -93,7 +93,7 @@ test('recursos locales tienen prioridad y se crean con newResource', () => {
 
 test('memoria karpathy: fuentes, estado y lint', () => {
   const root = tmpProject(['claude']);
-  addMemory(root, 'root', { system: 'karpathy', name: 'wiki' });
+  addMemory(root, 'root', { system: 'karpathy' });
   const st = findStore(root, loadManifest(root, 'root'), 'wiki');
   const sys = getSystem('karpathy');
   const rel = sys.addSource(st, { text: 'Usamos PostgreSQL 16', title: 'Decisión BD' });
@@ -110,16 +110,14 @@ test('memoria karpathy: fuentes, estado y lint', () => {
   assert.equal(sys.search(st, 'postgresql').length > 0, true);
 });
 
-test('memoria notes y varias memorias a la vez', () => {
+test('memoria notes: solo se admite una memoria por proyecto', () => {
   const root = tmpProject(['codex']);
-  addMemory(root, 'root', { system: 'karpathy', name: 'wiki' });
-  addMemory(root, 'root', { system: 'notes', name: 'decisiones' });
-  assert.throws(() => addMemory(root, 'root', { system: 'notes', name: 'decisiones' }), /Ya existe/);
+  addMemory(root, 'root', { system: 'notes' });
+  assert.throws(() => addMemory(root, 'root', { system: 'karpathy' }), /ya tiene una memoria/);
   install(root, 'root');
   const agents = read(root, 'AGENTS.md');
-  assert.match(agents, /Memoria "wiki"/);
-  assert.match(agents, /Memoria "decisiones"/);
-  assert.ok(has(root, '.agents/skills/prompt-decisiones-remember/SKILL.md'));
+  assert.match(agents, /Memoria "notes"/);
+  assert.ok(has(root, '.agents/skills/prompt-notes-remember/SKILL.md'));
 });
 
 test('asistentes desconocidos se rechazan', () => {

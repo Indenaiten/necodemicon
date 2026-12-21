@@ -4,7 +4,7 @@
 // opcional, devuelve servidores MCP que install añade a los asistentes.
 import path from 'node:path';
 import { NecoError, slug } from '../util.js';
-import { DIR, updateRaw } from '../manifest.js';
+import { DIR, updateRaw, loadManifest } from '../manifest.js';
 import { resolveResources } from '../resources.js';
 import karpathy from './karpathy.js';
 import notes from './notes.js';
@@ -40,17 +40,17 @@ export function findStore(root, m, name) {
   return store(root, cfg);
 }
 
-export function addMemory(root, ws, { system, name, path: p, options }) {
+/** Cada proyecto tiene una sola memoria. Se guarda en `.necodemicon/memory/<nombre>`, con el nombre que da el sistema. */
+export function addMemory(root, ws, { system, options }) {
   const sys = getSystem(system);
-  const n = slug(name || ({ karpathy: 'wiki', decisions: 'decisiones' }[system] || system));
-  if (!n) throw new NecoError('Nombre de memoria inválido');
+  const n = slug({ karpathy: 'wiki', decisions: 'decisiones' }[system] || system);
+  const current = resolvedMemory(root, loadManifest(root, ws))[0];
+  if (current) throw new NecoError(`Este proyecto ya tiene una memoria (${current.name}, ${getSystem(current.system).name}). Solo se admite una: ${current.fromTemplate ? 'viene de una plantilla; quita la plantilla' : `quítala antes con \`neco memory remove\``}.`);
   updateRaw(root, ws, (m) => {
-    m.memory = m.memory || [];
-    if (m.memory.some((x) => x.name === n)) throw new NecoError(`Ya existe una memoria "${n}"`);
     const opts = options && Object.keys(options).length ? options : null;
-    m.memory.push({ name: n, system, ...(p ? { path: p } : {}), ...(opts ? { options: opts } : {}) });
+    m.memory = [{ name: n, system, ...(opts ? { options: opts } : {}) }];
   });
-  const st = store(root, { name: n, system, path: p, options: options || {} });
+  const st = store(root, { name: n, system, options: options || {} });
   sys.init(st);
   return st;
 }

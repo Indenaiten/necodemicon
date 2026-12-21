@@ -20,7 +20,7 @@ cd mi-proyecto
 neco init                        # OpenCode (por defecto) y Claude Code; incluye el planner
 neco template add basic          # reglas + commits convencionales + memoria LLM Wiki
 neco add mcp context7            # recursos sueltos del marketplace
-neco memory add notes --name decisiones
+neco memory add notes              # una sola memoria por proyecto
 neco install                     # genera runtimes/root/
 neco run claude                  # lanza el asistente dentro del runtime
 neco planner new "Pantalla de pago"
@@ -85,12 +85,12 @@ Eventos de hook: `session-start`, `pre-tool`, `post-tool`, `prompt-submit`, `sto
 
 ```bash
 neco memory systems                     # sistemas disponibles
-neco memory add karpathy [--name wiki]  # crea .necodemicon/memory/wiki
-neco memory ingest wiki docs/adr-12.md  # copia una fuente a raw/ (pendiente de ingest)
-neco memory note wiki "texto" --title "Reunión"
-neco memory status wiki
-neco memory lint wiki                   # enlaces rotos, huérfanas, frontmatter, fuentes sin ingest
-neco memory search wiki postgres
+neco memory add karpathy                # una sola memoria por proyecto: crea .necodemicon/memory/wiki
+neco memory ingest docs/adr-12.md       # copia una fuente a raw/ (pendiente de ingest)
+neco memory note "texto" --title "Reunión"
+neco memory status
+neco memory lint                   # enlaces rotos, huérfanas, frontmatter, fuentes sin ingest
+neco memory search postgres
 ```
 
 ### `karpathy` — LLM Wiki
@@ -106,7 +106,7 @@ Al instalar se generan para cada asistente: instrucciones en `AGENTS.md`, una sk
 Un único fichero con hechos fechados por tema; comando `/<nombre>-remember`.
 
 ### `supermemory` — Supermemory
-Memoria semántica fuera del repo ([supermemoryai/supermemory](https://github.com/supermemoryai/supermemory)). `neco memory add supermemory [--namespace N]` añade a los asistentes el MCP remoto `https://mcp.supermemory.ai/mcp` (OAuth) con instrucciones para usar siempre el namespace del proyecto (`neco:<proyecto>` por defecto). `neco memory note|search supermemory` usan la API v5 con `SUPERMEMORY_API_KEY`. Con `--local [--url]`, servidor propio (`npx supermemory local`, sin MCP).
+Memoria semántica fuera del repo ([supermemoryai/supermemory](https://github.com/supermemoryai/supermemory)). `neco memory add supermemory [--namespace N]` añade a los asistentes el MCP remoto `https://mcp.supermemory.ai/mcp` (OAuth) con instrucciones para usar siempre el namespace del proyecto (`neco:<proyecto>` por defecto). `neco memory note|search` usan la API v5 con `SUPERMEMORY_API_KEY`. Con `--local [--url]`, servidor propio (`npx supermemory local`, sin MCP).
 
 ### Añadir un sistema nuevo
 Crea `src/memory/<id>.js` con la interfaz `{ id, name, description, init, pages, raw, status, addSource, lint, instructions, prompts, search }` (`addSource` y `search` pueden ser async; `mcps(store)`, opcional, añade servidores MCP) y regístralo en `src/memory/index.js`. La CLI, la consola web y los generadores lo usan automáticamente.

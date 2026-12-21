@@ -112,7 +112,7 @@ test('invocaciones de agentes y prompts por asistente', () => {
   ops.addResource(root, 'root', 'agent', 'architect');
   ops.addResource(root, 'root', 'prompt', 'review-pr');
   ops.addResource(root, 'root', 'mcp', 'context7');
-  addMemory(root, 'root', { system: 'notes', name: 'notas' });
+  addMemory(root, 'root', { system: 'notes' });
   install(root, 'root');
   assert.throws(() => agentInvocation(root, 'root', 'nadie', ''), /No existe el agente/);
   assert.throws(() => agentInvocation(root, 'root', 'architect', '', { assistant: 'gemini' }), /no está activo/);
@@ -120,8 +120,8 @@ test('invocaciones de agentes y prompts por asistente', () => {
   assert.deepEqual(inv.args.slice(0, 2), ['--additional-mcp-config', '@.copilot/mcp-config.json']);
   assert.equal(shellLine(inv, 'win32'), "& copilot --additional-mcp-config '@.copilot/mcp-config.json' --agent architect -i 'it''s ok'");
   assert.equal(shellLine({ command: 'claude', args: ['/x', "a'b"] }, 'linux'), "claude /x 'a'\\''b'");
-  assert.deepEqual(listPrompts(root, 'root').map((p) => p.name), ['review-pr', 'notas-remember']);
-  assert.deepEqual(promptInvocation(root, 'root', 'notas-remember', 'usamos pnpm').args, ['/notas-remember usamos pnpm']);
+  assert.deepEqual(listPrompts(root, 'root').map((p) => p.name), ['review-pr', 'notes-remember']);
+  assert.deepEqual(promptInvocation(root, 'root', 'notes-remember', 'usamos pnpm').args, ['/notes-remember usamos pnpm']);
 });
 
 test('ediciones a mano en lo generado: se detectan y se guarda copia', () => {
