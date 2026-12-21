@@ -97,20 +97,23 @@ export function codexPermissions(p, warn = () => {}) {
   return lines.join('\n');
 }
 
-/* ---------- Gemini CLI: tools.exclude / tools.allowed ---------- */
+/* ---------- Gemini CLI y Qwen Code (derivado de Gemini): tools.exclude / tools.allowed ---------- */
 const GEMINI = { shell: ['run_shell_command'], edit: ['write_file', 'replace'], read: ['read_file', 'read_many_files'], web: ['web_fetch', 'google_web_search'] };
-export function geminiPermissions(p, warn = () => {}) {
+// Qwen Code cambia el nombre de algunas herramientas: replace → edit y google_web_search → web_search.
+const QWEN = { shell: ['run_shell_command'], edit: ['write_file', 'edit'], read: ['read_file', 'read_many_files'], web: ['web_fetch', 'web_search'] };
+export function geminiPermissions(p, warn = () => {}, { qwen = false } = {}) {
+  const T = qwen ? QWEN : GEMINI, tag = qwen ? 'qwen' : 'gemini';
   const tools = {}, mcp = {};
-  const name = (r) => (r.tool === 'shell' && r.pattern ? [`run_shell_command(${r.pattern})`] : GEMINI[r.tool] || []);
+  const name = (r) => (r.tool === 'shell' && r.pattern ? [`run_shell_command(${r.pattern})`] : T[r.tool] || []);
   const allowed = [], exclude = [], mcpExcluded = [];
-  if (p.profile === 'open') allowed.push('run_shell_command', 'write_file', 'replace', 'web_fetch');
-  for (const r of p.allow) { if (r.tool === 'mcp') continue; if (r.pattern && r.tool !== 'shell') warn(`[gemini] «${r.tool}:${r.pattern}»: el patrón solo se admite en shell`); allowed.push(...name(r)); }
+  if (p.profile === 'open') allowed.push('run_shell_command', ...T.edit, 'web_fetch');
+  for (const r of p.allow) { if (r.tool === 'mcp') continue; if (r.pattern && r.tool !== 'shell') warn(`[${tag}] «${r.tool}:${r.pattern}»: el patrón solo se admite en shell`); allowed.push(...name(r)); }
   for (const r of p.deny) {
-    if (r.tool === 'mcp') { if (r.pattern) mcpExcluded.push(r.pattern); else warn('[gemini] «mcp» sin nombre no se puede denegar'); continue; }
-    if (r.pattern && r.tool !== 'shell') { warn(`[gemini] «${r.tool}:${r.pattern}»: el patrón solo se admite en shell; se omite`); continue; }
+    if (r.tool === 'mcp') { if (r.pattern) mcpExcluded.push(r.pattern); else warn(`[${tag}] «mcp» sin nombre no se puede denegar`); continue; }
+    if (r.pattern && r.tool !== 'shell') { warn(`[${tag}] «${r.tool}:${r.pattern}»: el patrón solo se admite en shell; se omite`); continue; }
     exclude.push(...name(r));
   }
-  if (p.profile === 'strict') warn('[gemini] perfil strict: Gemini CLI ya pide confirmación por defecto');
+  if (p.profile === 'strict') warn(`[${tag}] perfil strict: ${qwen ? 'Qwen Code' : 'Gemini CLI'} ya pide confirmación por defecto`);
   if (allowed.length) tools.allowed = [...new Set(allowed)].filter((x) => !exclude.includes(x));
   if (exclude.length) tools.exclude = [...new Set(exclude)];
   if (mcpExcluded.length) mcp.excluded = mcpExcluded;

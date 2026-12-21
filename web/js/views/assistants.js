@@ -11,6 +11,7 @@ const ABOUT = {
   claude: 'El asistente de Anthropic. Necesita una cuenta de Claude o una clave de su API.',
   codex: 'El asistente de OpenAI. Entra con tu cuenta de ChatGPT o con una clave de API.',
   gemini: 'El asistente de Google. Entra con tu cuenta de Google.',
+  qwen: 'El asistente de Qwen (Alibaba), derivado de Gemini CLI. Entra con tu cuenta de Qwen o con la clave de un proveedor compatible con OpenAI.',
   copilot: 'El asistente de GitHub para la terminal. Necesita una suscripción de Copilot.',
 };
 

@@ -2,7 +2,7 @@
 
 > Documentación completa (Docusaurus) en [`website/`](website/README.md): `npm run docs` la abre en local.
 
-Framework de desarrollo con IA: una CLI y un dashboard local para **declarar una vez el contexto de IA** de un proyecto e instalarlo para **Claude Code, OpenCode, Codex CLI, Gemini CLI y GitHub Copilot**, con **planner** (tickets y sprints), **sesiones de IA enlazadas a los tickets**, **componentes probados**, **memoria** y **decisiones**.
+Framework de desarrollo con IA: una CLI y un dashboard local para **declarar una vez el contexto de IA** de un proyecto e instalarlo para **Claude Code, OpenCode, Codex CLI, Gemini CLI, Qwen Code y GitHub Copilot**, con **planner** (tickets y sprints), **sesiones de IA enlazadas a los tickets**, **componentes probados**, **memoria** y **decisiones**.
 
 ## Instalación
 
@@ -45,7 +45,7 @@ mi-proyecto/
   docs/                            # documentación en Markdown, en la raíz (y docs/decisions/)
   runtimes/<ws>/                   # generado por `neco install` (ignorado)
     AGENTS.md  CLAUDE.md  GEMINI.md  opencode.json  .mcp.json
-    .claude/  .opencode/  .agents/skills/  .codex/  .gemini/
+    .claude/  .opencode/  .agents/skills/  .codex/  .gemini/  .qwen/
     .memory/<nombre> -> ../../.necodemicon/memory/<nombre>   (junction/symlink)
     repos/<repo>/                  # clone o worktree
 ```
@@ -67,15 +67,15 @@ memory: { name: wiki, system: karpathy }
 
 ## Qué genera cada asistente
 
-| Recurso | Claude Code | OpenCode | Codex CLI | Gemini CLI | GitHub Copilot |
-|---|---|---|---|---|---|
-| Reglas + memoria | `AGENTS.md` vía `CLAUDE.md` (`@AGENTS.md`) | `AGENTS.md` | `AGENTS.md` | `AGENTS.md` vía `GEMINI.md` (`@./AGENTS.md`) | `AGENTS.md` + `.github/copilot-instructions.md` |
-| Agentes | `.claude/agents/` | `.opencode/agents/` (subagent) | `.codex/agents/` + sección en AGENTS.md | `.gemini/agents/` | `.github/agents/*.agent.md` |
-| Skills | `.claude/skills/` | `.opencode/skills/` (o `.agents/skills/` si Codex está activo) | `.agents/skills/` | `.gemini/skills/` | `.github/skills/` (o `.claude/skills/` si Claude está activo) |
-| Prompts | `.claude/commands/` | `.opencode/commands/` | skills `prompt-<nombre>` | `.gemini/commands/*.toml` | `.github/prompts/*.prompt.md` |
-| MCPs | `.mcp.json` | `opencode.json` | `.codex/config.toml` | `.gemini/settings.json` | `.vscode/mcp.json` y `.copilot/mcp-config.json` |
-| Hooks | `.claude/settings.json` | plugin `.opencode/plugins/neco-hooks.js` | no soportado (aviso) | `.gemini/settings.json` | no soportado (aviso) |
-| [Permisos](#permisos-de-los-agentes) | `.claude/settings.json` | `opencode.json` | `.codex/config.toml` | `.gemini/settings.json` | `--allow-tool`/`--deny-tool` al lanzarlo |
+| Recurso | Claude Code | OpenCode | Codex CLI | Gemini CLI | Qwen Code | GitHub Copilot |
+|---|---|---|---|---|---|---|
+| Reglas + memoria | `AGENTS.md` vía `CLAUDE.md` (`@AGENTS.md`) | `AGENTS.md` | `AGENTS.md` | `AGENTS.md` vía `GEMINI.md` (`@./AGENTS.md`) | `AGENTS.md` vía `QWEN.md` | `AGENTS.md` + `.github/copilot-instructions.md` |
+| Agentes | `.claude/agents/` | `.opencode/agents/` (subagent) | `.codex/agents/` + sección en AGENTS.md | `.gemini/agents/` | `.qwen/agents/` | `.github/agents/*.agent.md` |
+| Skills | `.claude/skills/` | `.opencode/skills/` (o `.agents/skills/` si Codex está activo) | `.agents/skills/` | `.gemini/skills/` | `.qwen/skills/` | `.github/skills/` (o `.claude/skills/` si Claude está activo) |
+| Prompts | `.claude/commands/` | `.opencode/commands/` | skills `prompt-<nombre>` | `.gemini/commands/*.toml` | `.qwen/commands/*.toml` | `.github/prompts/*.prompt.md` |
+| MCPs | `.mcp.json` | `opencode.json` | `.codex/config.toml` | `.gemini/settings.json` | `.qwen/settings.json` | `.vscode/mcp.json` y `.copilot/mcp-config.json` |
+| Hooks | `.claude/settings.json` | plugin `.opencode/plugins/neco-hooks.js` | no soportado (aviso) | `.gemini/settings.json` | no soportado (aviso) | no soportado (aviso) |
+| [Permisos](#permisos-de-los-agentes) | `.claude/settings.json` | `opencode.json` | `.codex/config.toml` | `.gemini/settings.json` | `.qwen/settings.json` | `--allow-tool`/`--deny-tool` al lanzarlo |
 
 Eventos de hook: `session-start`, `pre-tool`, `post-tool`, `prompt-submit`, `stop`. El `matcher` admite alias comunes (`shell`, `edit`, `read`) que se traducen al nombre de herramienta de cada asistente.
 
@@ -231,7 +231,7 @@ neco summon component toast src/ui # componente o snippet de la biblioteca
 neco summon agent architect "tarea"
 neco summon mcp sentry             # añade un recurso (skill, mcp, rule, hook, tool)
 neco summon memory karpathy        # memoria para la IA
-neco summon claude                 # abre un harness (claude, opencode, codex, gemini, copilot)
+neco summon claude                 # abre un harness (claude, opencode, codex, gemini, qwen, copilot)
 neco summon code                   # VS Code en el navegador
 neco summon secret GITHUB_TOKEN    # guarda un secreto (lo pide sin mostrarlo)
 ```
@@ -285,7 +285,7 @@ Vista **Git**, para el repo del proyecto y los de cada workspace:
 
 ## IA: harnesses y chat
 
-Vista **IA**: cada harness (Claude Code, OpenCode, Codex CLI, Gemini CLI, GitHub Copilot) con su versión, instalar/actualizar (npm global, en la terminal integrada), activarlo y abrir su TUI. Muestra qué ficheros de configuración genera Necodemicon para cada uno (agentes, skills, prompts, MCPs y hooks traducidos a su formato).
+Vista **IA**: cada harness (Claude Code, OpenCode, Codex CLI, Gemini CLI, Qwen Code, GitHub Copilot) con su versión, instalar/actualizar (npm global, en la terminal integrada), activarlo y abrir su TUI. Muestra qué ficheros de configuración genera Necodemicon para cada uno (agentes, skills, prompts, MCPs y hooks traducidos a su formato).
 
 **Chat web de OpenCode**: arranca `opencode serve` en el runtime del workspace (solo local, con contraseña aleatoria) y lo muestra dentro del dashboard; entra con un enlace de emparejamiento de un solo uso, sin escribir la contraseña. Abre el dashboard en `127.0.0.1` (lo hace solo si entras por `localhost`).
 
@@ -305,7 +305,7 @@ Los proyectos nuevos empiezan con `assistants: [opencode, claude]` y `default: o
 
 ## Uso y coste
 
-Al cerrar una sesión se leen sus tokens (Claude Code: `~/.claude/projects`; OpenCode: `opencode export`; Codex: `~/.codex/sessions`; Gemini y Copilot no dejan datos) y se calcula el coste con `marketplace/catalog/pricing.yaml` (o `pricing:` en el manifiesto). Queda en la sesión y en el comentario del ticket. `neco usage [--issue ID] [--since 7d]` da los totales por ticket, asistente y día; en el dashboard, la tarjeta «Uso de IA».
+Al cerrar una sesión se leen sus tokens (Claude Code: `~/.claude/projects`; OpenCode: `opencode export`; Codex: `~/.codex/sessions`; Gemini, Qwen y Copilot no dejan datos) y se calcula el coste con `marketplace/catalog/pricing.yaml` (o `pricing:` en el manifiesto). Queda en la sesión y en el comentario del ticket. `neco usage [--issue ID] [--since 7d]` da los totales por ticket, asistente y día; en el dashboard, la tarjeta «Uso de IA».
 
 ## Revisión con IA
 

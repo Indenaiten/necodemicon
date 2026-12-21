@@ -29,13 +29,13 @@ permissions:
 
 ## Cómo se traduce
 
-| | Claude Code | OpenCode | Codex CLI | Gemini CLI | Copilot |
-|---|---|---|---|---|---|
-| Dónde | `.claude/settings.json` (`permissions`) | `opencode.json` (`permission`) | `.codex/config.toml` | `.gemini/settings.json` (`tools`) | argumentos al lanzarlo |
-| `shell:npm test` | `Bash(npm test:*)` | `bash: {"npm test*": allow}` | — | `run_shell_command(npm test)` | `--allow-tool 'shell(npm test)'` |
-| `web` | `WebFetch`, `WebSearch` | `webfetch` | `network_access` | `web_fetch`, `google_web_search` | — |
-| `mcp:github` | `mcp__github` | `github_*` | — | `mcp.excluded` | `--deny-tool github` |
-| perfil | `ask` / `defaultMode` | `ask` / `allow` | `approval_policy`, `sandbox_mode` | `tools.allowed` | `--allow-all-tools` |
+| | Claude Code | OpenCode | Codex CLI | Gemini CLI | Qwen Code | Copilot |
+|---|---|---|---|---|---|---|
+| Dónde | `.claude/settings.json` (`permissions`) | `opencode.json` (`permission`) | `.codex/config.toml` | `.gemini/settings.json` (`tools`) | `.qwen/settings.json` (`tools`) | argumentos al lanzarlo |
+| `shell:npm test` | `Bash(npm test:*)` | `bash: {"npm test*": allow}` | — | `run_shell_command(npm test)` | `run_shell_command(npm test)` | `--allow-tool 'shell(npm test)'` |
+| `web` | `WebFetch`, `WebSearch` | `webfetch` | `network_access` | `web_fetch`, `google_web_search` | `web_fetch`, `web_search` | — |
+| `mcp:github` | `mcp__github` | `github_*` | — | `mcp.excluded` | `mcp.excluded` | `--deny-tool github` |
+| perfil | `ask` / `defaultMode` | `ask` / `allow` | `approval_policy`, `sandbox_mode` | `tools.allowed` | `tools.allowed` | `--allow-all-tools` |
 
 Lo que un asistente no puede expresar se avisa en `neco install` (Codex, por ejemplo, solo entiende el perfil).
 

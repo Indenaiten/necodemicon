@@ -23,7 +23,7 @@ export function textArgs(assistant, text) {
   switch (assistant) {
     case 'claude': case 'codex': return [text];
     case 'opencode': return ['--prompt', text];
-    case 'gemini': case 'copilot': return ['-i', text];
+    case 'gemini': case 'qwen': case 'copilot': return ['-i', text];
     default: throw new NecoError(`Asistente desconocido: ${assistant}`);
   }
 }
@@ -38,7 +38,7 @@ export function promptArgs(assistant, name, args) {
   const read = `Sigue las instrucciones de ${file}${args ? ` con estos datos: ${args}` : '.'}`;
   switch (assistant) {
     case 'claude': return [slash];
-    case 'gemini': return ['-i', slash];
+    case 'gemini': case 'qwen': return ['-i', slash];
     case 'opencode': return ['--prompt', read];
     case 'codex': return [read];
     case 'copilot': return ['-i', read];

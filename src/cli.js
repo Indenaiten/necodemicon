@@ -83,7 +83,7 @@ ${c.b('Apps nuevas')}  (plantillas de app de los marketplaces; funciona fuera de
   create <plantilla> <carpeta> [var=valor…] [--from marketplace] [--git] [--neco] [--install] [--force] [--dry-run] [--yes]
 
 ${c.b('Proyecto')}
-  init [nombre] [--folder carpeta] [--assistants claude,opencode,codex,gemini,copilot] [--template basic,fullstack…]
+  init [nombre] [--folder carpeta] [--assistants claude,opencode,codex,gemini,qwen,copilot] [--template basic,fullstack…]
        [--memory karpathy|notes|decisions] [--docs] [--no-planner] [--no-git]
                                Crea el proyecto en su carpeta (o en la actual, sin nombre) y lo deja listo
   update [--check] [--yes]     Comprueba si hay una versión nueva (rama release) y la instala; --check solo consulta

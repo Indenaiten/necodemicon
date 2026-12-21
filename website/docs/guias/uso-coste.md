@@ -18,7 +18,7 @@ Al cerrar una sesión de `neco work`, Necodemicon lee cuántos tokens ha gastado
 | Claude Code | `~/.claude/projects/*/<sesión>.jsonl` | estimado con los precios |
 | OpenCode | `opencode export <sesión>` | el que da OpenCode |
 | Codex CLI | `~/.codex/sessions/**/rollout-*.jsonl` | estimado con los precios |
-| Gemini CLI, Copilot | — | solo minutos |
+| Gemini CLI, Qwen Code, Copilot | — | solo minutos |
 
 Todo se lee en local: no se llama a ninguna API.
 

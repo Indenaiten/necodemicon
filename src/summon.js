@@ -22,7 +22,7 @@ export const SUMMONABLE = [
   ['prompt', '<nombre> [argumentos]', 'Lanza un prompt'],
   ['skill | mcp | rule | hook | tool', '<nombre>', 'Añade el recurso al workspace'],
   ['memory', '<sistema>', 'Inicia una memoria para la IA (karpathy, notes, decisions)'],
-  ['assistant', '<id>', 'Abre un harness: claude, opencode, codex, gemini, copilot'],
+  ['assistant', '<id>', 'Abre un harness: claude, opencode, codex, gemini, qwen, copilot'],
   ['docs', '', 'Documentación del proyecto (Docusaurus)'],
   ['code', '', 'VS Code en el navegador para el proyecto'],
   ['dashboard', '', 'La aplicación web de Necodemicon'],

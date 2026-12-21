@@ -25,6 +25,7 @@ neco agent run architect --dry-run        # muestra el comando sin ejecutarlo
 | OpenCode | `opencode --prompt "Usa el agente «a»…"` | `--prompt` con las instrucciones de `.opencode/commands/` |
 | Codex CLI | primer mensaje | la skill `prompt-nombre` |
 | Gemini CLI | `gemini -i "…"` | `gemini -i "/nombre args"` |
+| Qwen Code | `qwen -i "…"` | `qwen -i "/nombre args"` |
 | GitHub Copilot | `copilot --agent a -i "tarea"` | `-i` con `.github/prompts/nombre.prompt.md` |
 
 ## Desde el dashboard

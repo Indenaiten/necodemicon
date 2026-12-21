@@ -21,6 +21,7 @@ export const HARNESS_PACKAGES = {
   opencode: { npm: '@opencode/cli', replaces: 'opencode-ai', docs: 'https://opencode.ai/docs', maker: 'Código abierto · cualquier modelo', login: 'opencode auth login', auth: ['.local/share/opencode/auth.json'] },
   codex: { npm: '@openai/codex', docs: 'https://github.com/openai/codex', maker: 'OpenAI', login: 'codex login', auth: ['.codex/auth.json'] },
   gemini: { npm: '@google/gemini-cli', docs: 'https://github.com/google-gemini/gemini-cli', maker: 'Google', login: 'gemini', auth: ['.gemini/oauth_creds.json'] },
+  qwen: { npm: '@qwen-code/qwen-code', docs: 'https://github.com/QwenLM/qwen-code', maker: 'Alibaba · Qwen', login: 'qwen', auth: ['.qwen/oauth_creds.json'] },
   copilot: { npm: '@github/copilot', docs: 'https://docs.github.com/copilot/how-tos/use-copilot-agents/use-copilot-cli', maker: 'GitHub', login: 'copilot', auth: [] },
 };
 

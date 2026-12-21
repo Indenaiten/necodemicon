@@ -16,6 +16,7 @@ export function headlessArgs(assistant, text, { agent, auto = false } = {}) {
     case 'opencode': return ['run', ask];
     case 'codex': return ['exec', ...(auto ? ['--full-auto'] : []), ask];
     case 'gemini': return ['-p', ask, ...(auto ? ['--approval-mode', 'auto_edit'] : [])];
+    case 'qwen': return ['-p', ask, ...(auto ? ['--approval-mode', 'auto-edit'] : [])];
     case 'copilot': return ['-p', ask, ...(agent ? ['--agent', agent] : []), ...(auto ? ['--allow-all-tools'] : [])];
     default: throw new NecoError(`Asistente desconocido: ${assistant}`);
   }

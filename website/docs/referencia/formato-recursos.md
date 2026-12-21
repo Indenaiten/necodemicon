@@ -17,6 +17,7 @@ model: sonnet                      # opcional
 claude: { color: blue }            # campos extra solo para Claude Code
 opencode: { temperature: 0.1 }     # campos extra solo para OpenCode
 gemini: {}                         # campos extra solo para Gemini CLI
+qwen: {}                           # campos extra solo para Qwen Code
 ---
 Eres un revisor de código senior…
 ```

@@ -4,7 +4,7 @@ import { KINDS, readYaml, writeYaml, exists, listDir, NecoError, uniqBy, writeTe
 
 export const DIR = '.necodemicon';
 export const ROOT_WS = 'root';
-export const ASSISTANT_IDS = ['claude', 'opencode', 'codex', 'gemini', 'copilot'];
+export const ASSISTANT_IDS = ['claude', 'opencode', 'codex', 'gemini', 'qwen', 'copilot'];
 
 export function findProjectRoot(start = process.cwd()) {
   let dir = path.resolve(start);

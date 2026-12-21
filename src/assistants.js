@@ -39,6 +39,11 @@ export const ASSISTANTS = {
     files: ['GEMINI.md', '.gemini/'],
     generate: genGemini,
   },
+  qwen: {
+    id: 'qwen', name: 'Qwen Code', command: 'qwen',
+    files: ['QWEN.md', '.qwen/'],
+    generate: genQwen,
+  },
   copilot: {
     id: 'copilot', name: 'GitHub Copilot', command: 'copilot',
     files: ['.github/', '.vscode/mcp.json', '.copilot/mcp-config.json'],
@@ -315,6 +320,37 @@ function genGemini(ctx) {
   if (gp.tools) settings.tools = gp.tools;
   if (gp.mcp) settings.mcp = gp.mcp;
   if (Object.keys(settings).length) ctx.write('.gemini/settings.json', JSON.stringify(settings, null, 2) + '\n');
+}
+
+/* ---------- Qwen Code (derivado de Gemini CLI: QWEN.md y .qwen/) ---------- */
+function genQwen(ctx) {
+  ctx.write('QWEN.md', `# ${ctx.m.name}\n\n@./AGENTS.md\n`);
+  for (const r of ctx.resources.agents.filter((a) => !a.missing)) {
+    ctx.write(`.qwen/agents/${r.name}.md`, withFrontmatter({ name: r.name, description: r.description, ...(r.data?.qwen || {}) }, agentBody(r)));
+  }
+  for (const r of ctx.resources.skills.filter((s) => !s.missing)) copySkill(ctx, r, '.qwen/skills');
+  for (const s of memorySkills(ctx)) copySkill(ctx, s, '.qwen/skills');
+  for (const p of allPrompts(ctx)) {
+    const body = (p.body || '').replace(/\$ARGUMENTS/g, '{{args}}');
+    ctx.write(`.qwen/commands/${p.name}.toml`, `description = ${tomlString(p.description || p.name)}\nprompt = ${tomlMultiline(body.endsWith('\n') ? body : body + '\n')}\n`);
+  }
+  const settings = {};
+  const mcps = mcpList(ctx);
+  if (mcps.length) {
+    settings.mcpServers = {};
+    for (const s of mcps) {
+      settings.mcpServers[s.name] = s.url
+        ? { [s.transport === 'sse' ? 'url' : 'httpUrl']: s.url, ...(s.headers ? { headers: s.headers } : {}) }
+        : { command: s.command, args: s.args || [], ...(s.env ? { env: s.env } : {}) };
+    }
+  }
+  const extra = extraDirs(ctx);
+  if (extra.length) settings.context = { includeDirectories: extra };
+  const qp = geminiPermissions(ctx.perms || resolvePermissions(null), ctx.warn, { qwen: true });
+  if (qp.tools) settings.tools = qp.tools;
+  if (qp.mcp) settings.mcp = qp.mcp;
+  if (Object.keys(settings).length) ctx.write('.qwen/settings.json', JSON.stringify(settings, null, 2) + '\n');
+  if (hookList(ctx).length) ctx.warn('[qwen] los hooks no se generan para Qwen Code');
 }
 
 export function launchCommand(id) { return ASSISTANTS[id]?.command; }

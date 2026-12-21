@@ -48,7 +48,7 @@ npm link
 ## Usar
 
 Lo más cómodo es el **dashboard**: `neco` lo abre en el navegador. Desde él se crean y abren
-proyectos, se instalan y actualizan los asistentes (OpenCode, Claude Code, Codex, Gemini CLI y
+proyectos, se instalan y actualizan los asistentes (OpenCode, Claude Code, Codex, Gemini CLI, Qwen Code y
 Copilot) y se maneja todo lo del proyecto: planner, recursos y marketplace, memoria con su
 historial, repositorios, Git (cambios, historial con ramas, rebase, conflictos, apartado),
 VS Code en el navegador, documentación, servicios con Docker, secretos, actividad de la IA
@@ -105,4 +105,4 @@ El dashboard lo enseña en *Ajustes → Dónde está cada cosa*.
 `src/` núcleo y CLI · `web/` dashboard · `planner/` planner (TypeScript y React) ·
 `marketplace/` recursos incluidos · `website/` documentación · `test/` pruebas.
 
-Asistentes: Claude Code, OpenCode, Codex CLI, Gemini CLI y GitHub Copilot.
+Asistentes: Claude Code, OpenCode, Codex CLI, Gemini CLI, Qwen Code y GitHub Copilot.
