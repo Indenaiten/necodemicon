@@ -47,7 +47,8 @@ neco <comando> [opciones]
 
 | Comando | Descripción |
 |---|---|
-| `init [--name N] [--assistants a,b] [--no-planner]` | Crea `.necodemicon/` con el manifiesto y el planner |
+| `init [nombre] [--folder carpeta] [--assistants a,b] [--template t] [--no-planner]` | Crea la carpeta (con el nombre del proyecto o la de `--folder`) y el proyecto dentro; sin nombre, en la carpeta actual |
+| `update [--check] [--yes]` | Instala la última versión publicada; `--check` solo consulta |
 | `status` | Resumen del workspace |
 | `config` | Manifiesto resuelto (YAML) |
 | `install [--dry-run] [--skip-repos] [--keep-edited]` | Genera el runtime para los asistentes activos. Solo escribe lo que cambia («N nuevos · M actualizados · K sin cambios · R eliminados»); `--dry-run` lista qué cambiaría; `--keep-edited` no pisa los ficheros editados a mano |
@@ -92,8 +93,8 @@ Tipos: `agents`, `skills`, `rules`, `hooks`, `prompts`, `mcps`, `tools`, `compon
 |---|---|
 | `memory systems` | Sistemas disponibles |
 | `memory list` | Memorias del workspace |
-| `memory add <sistema> [--name N] [--path P]` | Crear |
-| `memory add supermemory [--namespace N] [--local] [--url U] [--api-key-env V] [--no-mcp]` | [Supermemory](../guias/memoria.md#supermemory-supermemory): MCP remoto con OAuth o servidor propio |
+| `memory add <sistema> [--campo valor]` | Crear la memoria del proyecto (una sola, con su propio git) |
+| `memory log`, `memory commit "mensaje"` | Historial de la memoria y guardar una versión |
 | `memory remove <nombre>` | Desactivar (conserva los ficheros) |
 | `memory status <nombre>` | Páginas, fuentes y últimas operaciones |
 | `memory ingest <nombre> <fichero>` | Copiar una fuente a `raw/` |

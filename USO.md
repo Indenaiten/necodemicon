@@ -7,17 +7,16 @@ Framework de desarrollo con IA: una CLI y un dashboard local para **declarar una
 ## Instalación
 
 ```bash
-cd necodemicon-v2
-npm run setup     # dependencias y compilación del planner
-npm link          # deja el comando `neco` disponible globalmente
+pnpm add -g github:Indenaiten/necodemicon#release   # versión publicada (o npm install -g …)
+neco update --check                                 # ¿hay versión nueva? `neco update` la instala
 ```
-Requiere Node ≥ 20 y git.
+Desde el código fuente: `npm run setup` y `npm link`. Requiere Node ≥ 20 y git.
 
 ## Flujo rápido
 
 ```bash
+neco init mi-proyecto            # crea la carpeta y el proyecto (OpenCode por defecto, con planner)
 cd mi-proyecto
-neco init                        # OpenCode (por defecto) y Claude Code; incluye el planner
 neco template add basic          # reglas + commits convencionales + memoria LLM Wiki
 neco add mcp context7            # recursos sueltos del marketplace
 neco memory add notes              # una sola memoria por proyecto
@@ -38,11 +37,12 @@ mi-proyecto/
     manifest.yaml                  # manifiesto root (fuente de verdad, versionar en git)
     workspaces/<ws>/manifest.yaml  # hereda del root (extends: root)
     resources/                     # recursos locales (prioridad sobre el marketplace)
-    memory/<nombre>/               # almacenes de memoria (versionar en git)
+    memory/<sistema>/              # la memoria del proyecto, con su propio git
     planner/                       # tickets, sprints y tablero (versionar en git)
     sessions/                      # sesiones de IA (ignorado)
-    docs/                          # sitio Docusaurus (opcional)
-    cache/                         # marketplaces git clonados (ignorado)
+    site/                          # web de la documentación con Docusaurus (opcional)
+    cache/                         # cachés (ignorado)
+  docs/                            # documentación en Markdown, en la raíz (y docs/decisions/)
   runtimes/<ws>/                   # generado por `neco install` (ignorado)
     AGENTS.md  CLAUDE.md  GEMINI.md  opencode.json  .mcp.json
     .claude/  .opencode/  .agents/skills/  .codex/  .gemini/
@@ -62,9 +62,7 @@ repos:
   - { name: spa-checkout, source: github:org/spa-checkout@main, mode: clone, depth: 1 }
 rules: [language-es]
 mcps: [context7, { name: interno, from: github:org/marketplace-repo }]
-memory:
-  - { name: wiki, system: karpathy }
-  - { name: decisiones, system: notes }
+memory: { name: wiki, system: karpathy }
 ```
 
 ## Qué genera cada asistente
@@ -111,17 +109,18 @@ Un único fichero con hechos fechados por tema; comando `/<nombre>-remember`.
 ### Añadir un sistema nuevo
 Crea `src/memory/<id>.js` con la interfaz `{ id, name, description, init, pages, raw, status, addSource, lint, instructions, prompts, search }` (`addSource` y `search` pueden ser async; `fields`, opcional, declara los campos extra `{ name, label, placeholder, hint }` que pide el formulario y `neco memory add --campo valor`) y regístralo en `src/memory/index.js`. La CLI, la consola web y los generadores lo usan automáticamente.
 
-## Consola web
+## Dashboard
 
-`neco dashboard [--port 8765] [--host 127.0.0.1] [--no-open] [--allowed-origin URL] [-w ws]` (o solo `neco`)
+`neco dashboard [--port 8765] [--host 127.0.0.1] [--no-open] [--allowed-origin URL] [-w ws]` (o solo `neco`). Un solo servidor sirve todos tus proyectos (`/p/<id>/…`), con la piel arcana del Necodemicon original (oscura o clara) y su cultista.
 
-- Cabecera: selector de workspace (y creación), ruta del proyecto, versión, tema claro/oscuro.
-- **Asistentes**: activar/desactivar y lanzar en una terminal nueva dentro del runtime.
-- **Repositorios**: tabla con tags (WORKTREE/CLONE, FULL/DEPTH), rama, commit, estado, ↑↓; fetch; vista `/changes` con diff.
-- **Memoria**: tarjetas por memoria, explorador de páginas/fuentes con edición, alta de fuentes, lint y búsqueda.
-- **Recursos**: plantillas activas y tablas de agentes, skills, reglas, hooks, prompts y MCPs (etiqueta TEMPLATE, verificación CONNECTED/ERROR, crear recurso local, editor de hooks).
-- **Trabajo**: vistas Código (VS Code web), Git, IA (harnesses y chat de OpenCode), Servicios y Secretos (ver sus secciones).
-- Pie: Diagnóstico, Marketplace (búsqueda + vista previa + añadir, gestionar marketplaces), Ver config (editor YAML y vista resuelta), Ficheros generados, **Instalar configuración** con log en vivo.
+- **Proyectos** (portada): crear un proyecto nuevo (carpeta, plantilla, asistentes, memoria, documentación), abrir una carpeta existente, recientes y favoritos; **Asistentes** del equipo (instalar, actualizar, iniciar sesión, desinstalar); **Marketplaces** para todos los proyectos; **Ajustes** del equipo y **Novedades**.
+- **Inicio** del proyecto: primeros pasos, trabajo del planner, salud, asistentes, conocimiento y recursos.
+- **Planner** integrado. **Asistentes**: activar, elegir el de por defecto, lanzar (terminal integrada o ventana aparte) y chat web de OpenCode.
+- **Recursos** (agentes, skills, reglas, prompts, MCP, hooks, herramientas, componentes) y **Marketplace** con filtros, detalle y añadir o quitar en un clic.
+- **Memoria**: páginas con editor y enlaces, fuentes por incorporar, decisiones (sustituir una por otra), **historial** con diff y volver a una versión; revisar (lint) y preguntar a la memoria.
+- **Repositorios** y **Git**: cambios con diff y commit (amend), historial con gráfico de ramas, cherry-pick, revert, reword, squash, reset, ramas, rebase y conflictos, remotos, apartado (stash).
+- **Editor** (VS Code web o el de escritorio), **Documentación** (`docs/` con editor y web Docusaurus), **Servicios** (Docker), **Secretos**, **Actividad** (sesiones, uso y coste, pull requests, revisiones y evaluaciones).
+- **Ajustes** del proyecto: datos y workspaces, compartir la configuración (sync), manifiesto, ficheros generados, dónde está cada cosa y diagnóstico con arreglos en un clic.
 
 Seguridad: escucha solo en `127.0.0.1`, rechaza cabeceras `Host` no locales (DNS rebinding) y las mutaciones exigen la cabecera `X-Neco` (CSRF).
 

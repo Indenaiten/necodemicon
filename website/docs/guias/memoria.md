@@ -5,9 +5,9 @@ description: Memoria persistente para los asistentes con sistemas enchufables (L
 
 # Memoria
 
-La memoria permite que el conocimiento del proyecto **sobreviva entre sesiones y entre asistentes**: decisiones, arquitectura, glosario, incidencias… Normalmente se guarda como markdown en `.necodemicon/memory/<nombre>/`, se versiona con el proyecto y se enlaza a cada runtime en `.memory/<nombre>`; con [Supermemory](#supermemory-supermemory) vive fuera, en un servicio de memoria semántica.
+La memoria permite que el conocimiento del proyecto **sobreviva entre sesiones y entre asistentes**: decisiones, arquitectura, glosario, incidencias… Se guarda como markdown en `.necodemicon/memory/<nombre>/`, con **su propio repositorio git** (independiente del del proyecto), y se enlaza a cada runtime en `.memory/<nombre>`. Todo es local: no depende de ningún servicio externo.
 
-Un proyecto puede tener **varias memorias**, cada una gestionada por un **sistema**.
+Cada proyecto tiene **una sola memoria**, gestionada por uno de estos **sistemas**:
 
 ```bash
 neco memory systems
@@ -18,22 +18,22 @@ neco memory systems
              Wiki markdown mantenida por el LLM: fuentes inmutables en raw/, páginas en wiki/, index.md y log.md…
   notes      Notas (MEMORY.md)
              Un único fichero MEMORY.md con hechos breves y fechados, agrupados por tema…
-  supermemory Supermemory
-             Memoria semántica en Supermemory (nube con MCP y OAuth, o servidor propio)…
+  decisions  Solo decisiones
+             Registro de decisiones (ADR): una por fichero, con contexto, consecuencias y a cuál sustituye…
 ```
 
-## Crear y gestionar memorias
+## Crear y gestionar la memoria
 
 ```bash
-neco memory add karpathy --name wiki       # crea .necodemicon/memory/wiki
-neco memory add notes --name decisiones
-neco memory list
-neco memory status wiki
-neco memory remove decisiones              # la desactiva; los ficheros se conservan
+neco memory add karpathy                   # crea .necodemicon/memory/wiki con su git
+neco memory status
+neco memory log                            # historial de versiones
+neco memory commit "qué cambió"            # guarda lo que haya escrito el asistente
+neco memory remove                         # la desactiva; los ficheros se conservan
 neco install                               # genera instrucciones, skills y comandos
 ```
 
-`--path` permite guardar la memoria en otra carpeta del proyecto.
+Si un sistema necesita datos extra, el formulario del dashboard los pide y la CLI los acepta como `--campo valor`.
 
 Al instalar, para cada memoria se genera:
 
@@ -100,56 +100,22 @@ Un único fichero `MEMORY.md` con hechos breves y fechados, agrupados por tema. 
 - Comando del asistente: `/<nombre>-remember <hecho>`.
 - Desde la CLI: `neco memory note decisiones "Los IDs públicos son UUIDv7"`.
 
-## `supermemory`: Supermemory
+## `decisions`: solo decisiones
 
-[Supermemory](https://github.com/supermemoryai/supermemory) (MIT) es una memoria **semántica fuera del repositorio**: busca por significado, no por palabras, y la comparten todos los asistentes y sesiones (y el equipo, si usa la misma cuenta). Útil cuando la memoria crece mucho para un markdown o cuando quieres que lo aprendido en un proyecto esté disponible en otro.
+Un registro de decisiones (ADR) en `decisions/NNNN-titulo.md` con un `INDEX.md` que se rehace solo. Cada decisión guarda el contexto, la decisión, las consecuencias y, si la hay, a cuál sustituye.
 
-```bash
-neco memory add supermemory                         # nube, namespace neco:<proyecto>
-neco memory add supermemory --namespace equipo:web  # otro namespace (letras, números, _, - y :)
-neco install
-```
+- Comando del asistente: `/<nombre>-decide`.
+- Desde la CLI: `neco decide "Usar Vite" --context "…" --supersedes 0002`.
 
-Al instalar, Necodemicon añade a Claude Code, Codex, Gemini CLI, OpenCode y Copilot el **MCP remoto** `https://mcp.supermemory.ai/mcp`. No necesita clave: la primera vez el asistente abre el navegador para entrar con **OAuth**. Las instrucciones de `AGENTS.md` y los comandos `/<nombre>-recall` y `/<nombre>-remember` les dicen que usen `search_memory` y `add_memory` **siempre con el namespace del proyecto**, para no mezclarlo con el resto de la cuenta.
-
-Desde la terminal y el dashboard se usa la API REST v5 (`/ns/<namespace>/document` y `/ns/<namespace>/search`) con una clave en `SUPERMEMORY_API_KEY`:
-
-```bash
-export SUPERMEMORY_API_KEY=sm_...                  # console.supermemory.ai → API Keys
-neco memory note supermemory "Desplegamos con Docker Compose en el VPS" --title infra
-neco memory search supermemory "cómo se despliega"
-neco memory status supermemory                     # modo, namespace, MCP y si hay clave
-```
-
-### Servidor propio
-
-```bash
-npx supermemory local                              # http://localhost:6767; imprime la clave al arrancar
-neco memory add supermemory --local [--url http://otra-maquina:6767]
-```
-
-El servidor propio no tiene MCP documentado, así que en modo `local` los asistentes usan `neco memory search|note` (las instrucciones de `AGENTS.md` ya lo dicen) y necesitan `SUPERMEMORY_API_KEY` en su entorno.
-
-| Opción (`neco memory add supermemory …`) | En el manifiesto | Para qué |
-|---|---|---|
-| `--namespace N` | `options.namespace` | Dónde se guarda (por defecto `neco:<carpeta del proyecto>`) |
-| `--local`, `--url U` | `options.mode: local`, `options.url` | Servidor propio |
-| `--api-key-env V` | `options.apiKeyEnv` | Otra variable para la clave |
-| `--no-mcp` | `options.mcp: false` | No añadir el MCP a los asistentes |
-
-Si el proyecto ya tiene un MCP propio llamado `supermemory`, se respeta. Solo se usa la API v5: las rutas v3/v4 y `containerTag` se apagan el 31 de diciembre de 2026.
-
-:::caution
-Lo que se guarda va a un servicio externo (o a tu servidor). Ni los asistentes ni tú debéis guardar secretos, claves ni datos personales.
-:::
+Sin una memoria de decisiones, `neco decide` las guarda en `docs/decisions/`, junto a la documentación.
 
 ## Memoria desde la consola web
 
-La sección **Memoria** muestra una tarjeta por memoria con su estado (páginas, fuentes, pendientes). El explorador permite navegar páginas y fuentes, editar páginas, añadir fuentes, ejecutar el lint y buscar.
+La sección **Memoria** del dashboard tiene pestañas de páginas (con editor, enlaces entre páginas y búsqueda), fuentes por incorporar (arrastrar ficheros y pedir a la IA que las incorpore), decisiones (con «Sustituir») e **historial**: cambios pendientes, versiones con su diff y «Volver a esta versión». Desde su menú se revisa (lint, con «Arreglar con IA»), se pregunta a la memoria o se quita.
 
-## Memorias en plantillas
+## Memoria en plantillas
 
-Las plantillas pueden declarar memorias (`basic` trae `wiki`). Se crean al instalar como cualquier otra.
+Las plantillas pueden declarar la memoria (`basic` trae `wiki`). Se crea al instalar, con su git.
 
 ## Añadir un sistema de memoria nuevo
 

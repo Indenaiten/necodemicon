@@ -6,13 +6,11 @@ agentes, skills, MCPs, prompts, memoria, repositorios y documentación.
 ## Instalar la versión compilada
 
 ```powershell
-npm install -g github:Indenaiten/necodemicon#release
-# o
 pnpm add -g github:Indenaiten/necodemicon#release
 ```
 
-La rama `release` incluye el planner compilado y las dependencias se instalan
-con el gestor de paquetes.
+La rama `release` incluye el planner compilado. Para actualizar: `neco update`
+(`neco update --check` solo consulta si hay versión nueva; también se avisa en el dashboard).
 
 ## Instalar desde el código fuente
 
@@ -26,11 +24,22 @@ npm link
 
 `npm link` sustituye el comando `neco` de Necodemicon 1.x si estaba instalado.
 
-## Usar (en la carpeta de tu proyecto)
+## Usar
+
+Lo más cómodo es el **dashboard**: `neco` lo abre en el navegador. Desde él se crean y abren
+proyectos, se instalan y actualizan los asistentes (OpenCode, Claude Code, Codex, Gemini CLI y
+Copilot) y se maneja todo lo del proyecto: planner, recursos y marketplace, memoria con su
+historial, repositorios, Git (cambios, historial con ramas, rebase, conflictos, apartado),
+VS Code en el navegador, documentación, servicios con Docker, secretos, actividad de la IA
+(sesiones, coste, pull requests, revisiones y evaluaciones), sincronización y diagnóstico.
+`Ctrl+K` busca y ejecuta cualquier cosa; `Ctrl+J` abre la terminal integrada.
+
+La CLI hace lo mismo desde la terminal:
 
 | Comando | Qué hace |
 |---|---|
-| `neco init` | Crea `.necodemicon/` (manifiesto y planner) |
+| `neco init <nombre> [--folder carpeta]` | Crea la carpeta (con el nombre del proyecto, o la de `--folder`) y el proyecto dentro; sin nombre, usa la carpeta actual |
+| `neco update [--check]` | Actualiza Necodemicon a la última versión publicada |
 | `neco summon <qué> …` | Invoca cualquier cosa: `planner .`, `app --web-viaje .`, `service postgres`, `component toast`, `claude`, `code`… |
 | `neco` o `neco dashboard` | Dashboard web |
 | `neco planner` | Abre el planner; `neco planner help` para sus comandos |
@@ -55,18 +64,19 @@ npm link
 | `neco secrets set TOKEN`, `neco secrets protect` | Secretos cifrados fuera del repo; pre-commit que impide versionarlos |
 | `neco code` | VS Code en el navegador (no hace falta tenerlo instalado) |
 
-El dashboard tiene además vistas de **Código** (VS Code web), **Git** (commits, amend, reword, squash, ramas, rebase, conflictos, stash, push/pull, fork), **IA** (instalar y configurar harnesses, chat web de OpenCode), **Servicios** y **Secretos**, una terminal integrada y editor de hooks.
-
-**Pendiente**: automatizaciones del proyecto (disparadores → acciones), probablemente con Node-RED embebido o un formato YAML propio. Ver [USO.md](USO.md#automatizaciones-pendiente).
-
 Guía del resto de comandos: [USO.md](USO.md) y la documentación en `website/` (`npm run docs`).
 
-## Qué se guarda en el proyecto
+## Dónde se guarda cada cosa
 
-```
-.necodemicon/   manifest.yaml, resources/, memory/, planner/, docs/ (sessions/ no se versiona)
-runtimes/       generado por `neco install`; no se versiona
-```
+| Dónde | Qué | Por qué |
+|---|---|---|
+| Raíz del proyecto | `docs/` (documentación) y `docs/decisions/` (decisiones, si no hay memoria de decisiones) | Lo lee cualquiera en el repositorio, sin Necodemicon, y se versiona con el código |
+| `.necodemicon/` | `manifest.yaml`, `workspaces/`, `resources/`, `planner/`, `evals/`, `reviews/`, `services/` | La configuración de la IA del proyecto: se comparte con git o con `neco sync` |
+| `.necodemicon/memory/` | La memoria (una por proyecto) | Tiene **su propio git**: historial, ver cambios y volver a una versión desde el dashboard |
+| `runtimes/<ws>/` | Lo que leen los asistentes y los repositorios descargados | Se genera desde `.necodemicon/`; no se versiona |
+| `~/.necodemicon/` (este equipo) | Secretos cifrados, lista de proyectos, preferencias, colecciones del marketplace para todos los proyectos, cachés y VS Code web | No debe salir del equipo o no es de ningún proyecto. `NECO_HOME` cambia la carpeta |
+
+El dashboard lo enseña en *Ajustes → Dónde está cada cosa*.
 
 ## Estructura de este repositorio
 
