@@ -111,7 +111,9 @@ Crea `src/memory/<id>.js` con la interfaz `{ id, name, description, init, pages,
 
 ## Dashboard
 
-`neco dashboard [--port 8765] [--host 127.0.0.1] [--no-open] [--allowed-origin URL] [-w ws]` (o solo `neco`). Un solo servidor sirve todos tus proyectos (`/p/<id>/…`), con la piel arcana del Necodemicon original (oscura o clara) y su cultista.
+`neco dashboard [--port 8765] [--host 127.0.0.1] [--no-open] [--allowed-origin URL] [-w ws]`. Un solo servidor sirve todos tus proyectos (`/p/<id>/…`), con la piel arcana del Necodemicon original (oscura o clara) y su cultista.
+
+`neco start [carpeta] [--port P] [--no-open] [-w ws]` (o solo `neco` dentro de un proyecto) abre otro servidor solo para un proyecto, en el puerto 4667 o el siguiente libre: la pantalla de proyectos lleva a él y los demás ni se ven ni se abren.
 
 - **Proyectos** (portada): crear un proyecto nuevo (carpeta, plantilla, asistentes, memoria, documentación), abrir una carpeta existente, recientes y favoritos; **Asistentes** del equipo (instalar, actualizar, iniciar sesión, desinstalar); **Marketplaces** para todos los proyectos; **Ajustes** del equipo y **Novedades**.
 - **Inicio** del proyecto: primeros pasos, trabajo del planner, salud, asistentes, conocimiento y recursos.

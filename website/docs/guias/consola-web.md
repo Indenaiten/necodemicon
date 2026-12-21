@@ -6,15 +6,20 @@ description: El proyecto entero desde el navegador.
 # Dashboard
 
 ```bash
-neco              # dentro de un proyecto
-neco dashboard    # equivalente (alias: console, web, ui)
+neco dashboard               # todos los proyectos de este equipo (alias: console, web, ui)
+neco start                   # solo el proyecto de la carpeta en la que estás
+neco start D:/develop/tienda # solo ese proyecto
+neco                         # dentro de un proyecto, neco start; fuera, neco dashboard
 ```
 
 Abre en el navegador un dashboard local con todo lo que hace la CLI.
 
+- `neco dashboard` es el de todo el equipo: la lista de proyectos, crear y abrir proyectos, instalar asistentes… Va en el puerto 4666 y hay uno solo: si ya está abierto, se usa ese.
+- `neco start [carpeta]` abre otro proceso solo para un proyecto, en el puerto 4667 o el siguiente libre. Los demás proyectos ni se ven ni se pueden abrir desde él. Si ese proyecto ya tiene su `neco start` abierto, se usa ese.
+
 | Opción | Uso |
 |---|---|
-| `--port 8765` | Puerto (por defecto, uno libre) |
+| `--port 8765` | Puerto (por defecto, 4666 para `dashboard` y 4667 o el siguiente libre para `start`) |
 | `--host 127.0.0.1` | Interfaz de escucha |
 | `--no-open` | No abrir el navegador |
 | `-w frontend` | Workspace inicial |

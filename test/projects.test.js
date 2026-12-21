@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { loadManifest } from '../src/manifest.js';
 import { isBuilt } from '../src/planner.js';
 import { normalizeSource, parseSource, repoName } from '../src/repos.js';
@@ -181,6 +181,34 @@ test('pantalla de proyectos: API sin ningún proyecto abierto', async () => {
   assert.equal(settings().theme, 'light');
   assert.equal((await call('POST', `/api/hub/projects/${end.id}/forget`)).status, 200);
   assert.ok(!(await call('GET', '/api/hub')).data.projects.some((p) => p.id === end.id));
+});
+
+test('neco start: un dashboard solo para un proyecto', async () => {
+  const other = await projects.createProject({ dir: at('otro'), assistants: ['opencode'], planner: false });
+  const s = await startServer({ root: at('tienda'), single: true, port: 0, open: false, quiet: true });
+  servers.push(s);
+  const url = `http://127.0.0.1:${s.port}`, id = projects.projectId(at('tienda'));
+  const call = async (method, p, body) => {
+    const r = await fetch(url + p, { method, headers: { 'content-type': 'application/json', 'x-neco': '1' }, body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, data: await r.json().catch(() => null) };
+  };
+  assert.equal((await call('GET', '/api/ping')).data.single, id, 'neco start lo encuentra si ya está abierto');
+  const hub = (await call('GET', '/api/hub')).data;
+  assert.equal(hub.single, id);
+  assert.deepEqual(hub.projects.map((p) => p.id), [id], 'los demás proyectos no se ven');
+  assert.deepEqual(Object.keys((await call('GET', '/api/hub/git')).data), [id]);
+  const home = await fetch(`${url}/`, { redirect: 'manual' });
+  assert.deepEqual([home.status, home.headers.get('location')], [302, `/p/${id}/root`], 'la pantalla de proyectos lleva al proyecto');
+  assert.equal((await call('GET', `/p/${id}/api/info`)).data.name, 'Mi tienda');
+  assert.equal((await call('GET', `/p/${other.id}/api/info`)).data.code, 'no-project', 'ni se abren');
+  assert.equal((await call('POST', '/api/hub/open', { path: at('otro') })).data.code, 'single');
+  assert.equal((await call('POST', '/api/hub/projects', { dir: at('nuevo') })).data.code, 'single');
+  assert.ok(!fs.existsSync(at('nuevo')), 'ni se crean');
+
+  // Fuera de un proyecto, neco start lo dice y no arranca nada.
+  const cli = spawnSync(process.execPath, [path.resolve('bin/neco.js'), 'start', base, '--no-open'], { encoding: 'utf8', env: process.env });
+  assert.equal(cli.status, 1);
+  assert.match(cli.stderr, /no es un proyecto de Necodemicon/);
 });
 
 test('dashboard: historial de la memoria, decisiones y colecciones de todo el equipo', async () => {

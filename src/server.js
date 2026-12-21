@@ -2,6 +2,8 @@
 //   /                         pantalla de proyectos          → server/hub.js      (/api/hub/…)
 //   /p/<proyecto>/<ws>/…      dashboard de un proyecto       → server/project.js  (/p/<proyecto>/api/…)
 //   /api/…                    lo mismo, para el proyecto desde el que se abrió Necodemicon
+// `neco dashboard` lo abre para todos los proyectos; `neco start` abre otro proceso solo para un proyecto (single),
+// que no enseña ni abre los demás.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,6 +22,8 @@ import { hubApp } from './server/hub.js';
 import { MIME, json, sendFile } from './server/http.js';
 
 export const DEFAULT_PORT = 4666;
+/** Puertos de `neco start`: el primero libre a partir de este, para que se puedan encontrar. */
+export const START_PORT = 4667;
 const WEB = path.join(PKG_ROOT, 'web');
 
 const requireCjs = createRequire(import.meta.url);
@@ -31,7 +35,7 @@ const VENDOR = { '/vendor/xterm/': pkgDir('@xterm/xterm'), '/vendor/xterm-fit/':
 /** Dirección del dashboard de un proyecto. */
 export const projectPath = (root, ws = 'root') => `/p/${projects.projectId(root)}/${encodeURIComponent(ws)}`;
 
-/** Necodemicon que ya esté escuchando en un puerto, o null: { version, home, pid }. */
+/** Necodemicon que ya esté escuchando en un puerto, o null: { version, home, pid, single }. */
 export async function ping(port, host = '127.0.0.1') {
   try {
     const r = await fetch(`http://${host}:${port}/api/ping`, { signal: AbortSignal.timeout(1500) });
@@ -42,17 +46,20 @@ export async function ping(port, host = '127.0.0.1') {
 
 /**
  * `root` es opcional: sin él solo se abre la pantalla de proyectos.
- * `port`: si está ocupado y `fallback` es true, se usa uno libre.
+ * `single`: solo ese proyecto (`neco start`); los demás ni se ven ni se abren.
+ * `port`: si está ocupado y `fallback` es true, se prueban los diez siguientes y después uno libre cualquiera.
  */
-export function startServer({ root = null, workspace = 'root', port = 0, fallback = false, host = '127.0.0.1', open = true, allowedOrigin, quiet = false, terminals: termOpts = {} } = {}) {
+export function startServer({ root = null, workspace = 'root', single = false, port = 0, fallback = false, host = '127.0.0.1', open = true, allowedOrigin, quiet = false, terminals: termOpts = {} } = {}) {
   const terms = new TerminalManager(termOpts);
   const token = crypto.randomBytes(24).toString('hex');
   const homeId = root ? projects.projectId(root) : null;
+  const only = single && root ? homeId : null;
   const apps = new Map();
   if (root) projects.register(root, { opened: true, name: projects.projectName(root) });
 
   /** Aplicación de un proyecto de la lista (o del que abrió el servidor), o null. */
   function appFor(id) {
+    if (only && id !== only) return null;
     if (apps.has(id)) return apps.get(id);
     const dir = id === homeId ? path.resolve(root) : projects.findProject(id)?.path;
     if (!dir || projects.kindOf(dir) !== 'project') return null;
@@ -61,7 +68,7 @@ export function startServer({ root = null, workspace = 'root', port = 0, fallbac
     return app;
   }
 
-  const hub = hubApp({ terms, token, currentId: homeId, quit: () => { cleanup(); process.exit(0); } });
+  const hub = hubApp({ terms, token, currentId: homeId, single: only && { id: only, root: path.resolve(root) }, quit: () => { cleanup(); process.exit(0); } });
   const localHost = (h = '') => ['127.0.0.1', 'localhost', '[::1]', host].includes(h.replace(/:\d+$/, ''));
   const projectUrl = (pathname) => /^\/p\/([^/]+)(\/.*)?$/.exec(pathname);
 
@@ -88,7 +95,7 @@ export function startServer({ root = null, workspace = 'root', port = 0, fallbac
     if (rest.startsWith('/api/')) {
       // CSRF: los cambios exigen la cabecera X-Neco, que otra web no puede mandar sin permiso de CORS.
       if (req.method !== 'GET' && req.headers['x-neco'] !== '1') { json(res, 403, { error: 'Falta cabecera X-Neco' }); return; }
-      if (!p && rest === '/api/ping') { json(res, 200, { app: 'necodemicon', version: VERSION, home: necoHome(), pid: process.pid }); return; }
+      if (!p && rest === '/api/ping') { json(res, 200, { app: 'necodemicon', version: VERSION, home: necoHome(), pid: process.pid, single: only }); return; }
       if (!p && /^\/api\/hub(\/|$)/.test(rest)) { if (!(await hub.handle(req, res, rest, url.searchParams, { quiet }))) json(res, 404, { error: 'No encontrado' }); return; }
       const id = p ? decodeURIComponent(p[1]) : homeId;
       const app = id && appFor(id);
@@ -101,6 +108,8 @@ export function startServer({ root = null, workspace = 'root', port = 0, fallbac
     // Direcciones de versiones anteriores: /workspace/<ws>/<vista>
     const old = /^\/workspace(\/.*)?$/.exec(url.pathname);
     if (old) { res.writeHead(302, { location: homeId ? `/p/${homeId}${old[1] || `/${workspace}`}` : '/' }); res.end(); return; }
+    // Con un solo proyecto, la pantalla de proyectos y la de crear uno llevan a él.
+    if (only && /^\/(new\/?)?$/.test(url.pathname)) { res.writeHead(302, { location: projectPath(root, workspace) }); res.end(); return; }
 
     for (const [prefix, dir] of Object.entries(VENDOR)) {
       if (!dir || !url.pathname.startsWith(prefix)) continue;
@@ -151,8 +160,9 @@ export function startServer({ root = null, workspace = 'root', port = 0, fallbac
   server.terminals = terms;
 
   return new Promise((resolve, reject) => {
+    let tries = 0;
     server.on('error', (e) => {
-      if (e.code === 'EADDRINUSE' && fallback && port) { port = 0; server.listen(0, host); }
+      if (e.code === 'EADDRINUSE' && fallback && port) { port = ++tries <= 10 ? port + 1 : 0; server.listen(port, host); }
       else reject(e.code === 'EADDRINUSE' ? new NecoError(`El puerto ${port} está ocupado por otro programa: elige otro con --port`) : e);
     });
     server.on('listening', () => {

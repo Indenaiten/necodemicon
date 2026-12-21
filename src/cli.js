@@ -11,7 +11,7 @@ import { addRepo, removeRepo, reposState, repoChanges } from './repos.js';
 import { verifyMcp } from './mcp.js';
 import { listSystems, addMemory, removeMemory, findStore, getSystem, memoryInfo, resolvedMemory, commitMemory, addDecision, listDecisions } from './memory/index.js';
 import * as memGit from './memory/git.js';
-import { DEFAULT_PORT, ping, projectPath, startServer } from './server.js';
+import { DEFAULT_PORT, START_PORT, ping, projectPath, startServer } from './server.js';
 import * as projects from './projects.js';
 import { locations } from './locations.js';
 import { necoHome } from './home.js';
@@ -47,8 +47,11 @@ const HELP = `${c.b('Necodemicon')} ${VERSION} — framework de desarrollo con I
 ${c.b('Uso')}: neco <comando> [opciones]   (globales: -w/--workspace <ws>, --json)
 
 ${c.b('Necodemicon')}
-  (sin comando)                Abre el dashboard: el del proyecto en el que estás o, fuera de uno, la pantalla de proyectos
-  dashboard [--port P] [--no-open]   Lo mismo, eligiendo el puerto (por defecto, el 4666)
+  (sin comando)                Dentro de un proyecto, \`neco start\`; fuera, \`neco dashboard\`
+  start [carpeta] [--port P] [--no-open]
+                               Dashboard solo de un proyecto: el de la carpeta en la que estás o el que indiques
+                               (en el puerto 4667 o el siguiente libre; los demás proyectos no se ven)
+  dashboard [--port P] [--no-open]   Dashboard de todos los proyectos de este equipo (por defecto, en el puerto 4666)
   projects [list | clean | forget <carpeta>]   Proyectos de este equipo
   paths                        Dónde guarda Necodemicon cada cosa y qué se versiona
   doctor [--deep]              Comprueba el equipo y el proyecto (--deep: conecta con los MCP y prueba los componentes)
@@ -196,7 +199,7 @@ export async function main(argv) {
   }
   const { args, opts } = parseArgs(argv);
   const [cmd, ...rest] = args;
-  if (!cmd && !opts.help && !opts.version && (findProjectRoot() || process.stdout.isTTY)) return main(['dashboard', ...argv]);
+  if (!cmd && !opts.help && !opts.version && (findProjectRoot() || process.stdout.isTTY)) return main([findProjectRoot() ? 'start' : 'dashboard', ...argv]);
   if ((!cmd && !opts.version) || opts.help || cmd === 'help') { console.log(HELP); return; }
   if (cmd === '--version' || cmd === 'version' || opts.version) {
     if (!opts.changelog) { console.log(VERSION); return; }
@@ -240,7 +243,9 @@ export async function main(argv) {
     }
     if (!u.runInstall()) throw new NecoError('La instalación ha fallado');
     console.log(`${c.g('✔')} Actualizado. Ejecuta \`neco version\` para comprobarlo.`);
-    if (opts.reopen) spawnSync('neco', ['dashboard'], { stdio: 'inherit', shell: process.platform === 'win32' });
+    // --reopen=<carpeta>: venía del dashboard de un solo proyecto (neco start).
+    const win = process.platform === 'win32';
+    if (opts.reopen) spawnSync('neco', typeof opts.reopen === 'string' ? ['start', win ? `"${opts.reopen}"` : opts.reopen] : ['dashboard'], { stdio: 'inherit', shell: win });
     return;
   }
 
@@ -281,7 +286,13 @@ export async function main(argv) {
     return;
   }
 
-  if (cmd === 'dashboard' || cmd === 'console' || cmd === 'web' || cmd === 'ui') return openDashboard(findProjectRoot(), ws, opts);
+  if (cmd === 'dashboard' || cmd === 'console' || cmd === 'web' || cmd === 'ui') {
+    // El proyecto en el que estás aparece en la lista, aunque el dashboard se abra en la pantalla de todos.
+    const here = findProjectRoot();
+    if (here) projects.register(here, { opened: true, name: projects.projectName(here) });
+    return openDashboard(null, ws, opts);
+  }
+  if (cmd === 'start') return startProject(rest[0], ws, opts);
   if (cmd === 'projects') {
     const [sub = 'list', dir] = rest;
     if (sub === 'clean') { const n = projects.forgetMissing(); console.log(`${c.g('✔')} ${n} proyectos quitados de la lista (su carpeta ya no existe)`); return; }
@@ -947,12 +958,12 @@ async function waitExit(pid) {
   }
 }
 
-/** Abre el dashboard. Si Necodemicon ya está abierto, el proyecto se abre en él: un solo proceso para todos. */
+/** Abre el dashboard de todos los proyectos. Si ya está abierto, se usa ese: un solo proceso para todos. */
 async function openDashboard(root, ws, opts) {
   const port = opts.port ? Number(opts.port) : DEFAULT_PORT;
   const host = opts.host || '127.0.0.1';
   const running = await ping(port, host);
-  if (running?.version === VERSION && running.home === necoHome()) {
+  if (running && !running.single && running.version === VERSION && running.home === necoHome()) {
     if (root) projects.register(root, { opened: true, name: loadManifest(root).name });
     const url = `http://${host}:${port}${root ? projectPath(root, ws) : '/'}`;
     console.log(`Necodemicon ya está abierto → ${c.c(url)}`);
@@ -960,6 +971,28 @@ async function openDashboard(root, ws, opts) {
     return undefined;
   }
   await startServer({ root, workspace: ws, port, fallback: !opts.port, host, open: opts.open !== false, allowedOrigin: opts['allowed-origin'] });
+  return new Promise(() => {}); // mantener vivo
+}
+
+/**
+ * `neco start [carpeta]`: el dashboard solo de un proyecto, en su propio proceso. Si ya hay uno abierto para ese
+ * proyecto (en los puertos de `neco start`), se abre ese.
+ */
+async function startProject(dir, ws, opts) {
+  const from = path.resolve(dir || '.');
+  if (!fs.existsSync(from)) throw new NecoError(`No existe la carpeta ${from}`);
+  const root = findProjectRoot(from);
+  if (!root) throw new NecoError(`${dir ? from : 'Esta carpeta'} no es un proyecto de Necodemicon. Créalo con \`neco init${dir ? ` ${dir}` : ''}\` o abre todos con \`neco dashboard\``);
+  const host = opts.host || '127.0.0.1', id = projects.projectId(root);
+  for (let port = START_PORT; port <= START_PORT + 10 && !opts.port; port++) {
+    const running = await ping(port, host);
+    if (running?.single !== id || running.version !== VERSION || running.home !== necoHome()) continue;
+    const url = `http://${host}:${port}${projectPath(root, ws)}`;
+    console.log(`El dashboard de ${projects.projectName(root)} ya está abierto → ${c.c(url)}`);
+    if (opts.open !== false) ops.openUrl(url);
+    return undefined;
+  }
+  await startServer({ root, workspace: ws, single: true, port: opts.port ? Number(opts.port) : START_PORT, fallback: !opts.port, host, open: opts.open !== false, allowedOrigin: opts['allowed-origin'] });
   return new Promise(() => {}); // mantener vivo
 }
 

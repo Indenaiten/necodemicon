@@ -62,7 +62,8 @@ La CLI hace lo mismo desde la terminal:
 | `neco init <nombre> [--folder carpeta]` | Crea la carpeta (con el nombre del proyecto, o la de `--folder`) y el proyecto dentro; sin nombre, usa la carpeta actual |
 | `neco update [--check]` | Actualiza Necodemicon a la última versión publicada |
 | `neco summon <qué> …` | Invoca cualquier cosa: `planner .`, `app --web-viaje .`, `service postgres`, `component toast`, `claude`, `code`… |
-| `neco` o `neco dashboard` | Dashboard web |
+| `neco dashboard` | Dashboard web de todos los proyectos de este equipo |
+| `neco start [carpeta]` | Dashboard solo de un proyecto: el de la carpeta en la que estás o el que indiques (`neco` a secas hace lo mismo dentro de un proyecto) |
 | `neco planner` | Abre el planner; `neco planner help` para sus comandos |
 | `neco planner import <carpeta>` | Trae un tablero de Necodemicon 1.x sin tocar el original |
 | `neco add mcp planner` | Da a los agentes acceso a los tickets |

@@ -23,9 +23,16 @@ import { offload } from './offload.js';
 
 export const HUB_TERMINALS = 'hub';
 
-export function hubApp({ terms, token, currentId = null, quit = () => {} }) {
+/** `single`: { id, root } si el dashboard es solo de un proyecto (`neco start`): los demás ni se ven ni se abren. */
+export function hubApp({ terms, token, currentId = null, single = null, quit = () => {} }) {
   const { route, handle } = createRouter();
-  const project = (id) => { const e = projects.findProject(id); if (!e) throw Object.assign(new NecoError('Ese proyecto no está en la lista'), { code: 'no-project' }); return e; };
+  const solo = () => { if (single) throw Object.assign(new NecoError('Este dashboard es solo de este proyecto. Para crear o abrir otros, usa neco dashboard'), { code: 'single' }); };
+  const project = (id) => {
+    if (single && id !== single.id) solo();
+    const e = projects.findProject(id);
+    if (!e) throw Object.assign(new NecoError('Ese proyecto no está en la lista'), { code: 'no-project' });
+    return e;
+  };
   let managing = null;
 
   /** Dónde proponer los proyectos nuevos: la última carpeta usada, la del último proyecto o la personal. */
@@ -36,9 +43,9 @@ export function hubApp({ terms, token, currentId = null, quit = () => {} }) {
   route('GET', '/api/hub', () => {
     const list = projects.listProjects();
     editor ??= hasEditor();
-    return { version: VERSION, platform: process.platform, home: necoHome(), sep: path.sep, current: currentId, settings: settings(), projectsDir: newProjectsDir(list), editor, projects: list, terminal: { ...terms.info(), token } };
+    return { version: VERSION, platform: process.platform, home: necoHome(), sep: path.sep, current: currentId, single: single?.id || null, settings: settings(), projectsDir: newProjectsDir(list), editor, projects: single ? list.filter((p) => p.id === single.id) : list, terminal: { ...terms.info(), token } };
   });
-  route('GET', '/api/hub/git', () => projects.gitStates());
+  route('GET', '/api/hub/git', async () => { const all = await projects.gitStates(); return single ? Object.fromEntries(Object.entries(all).filter(([id]) => id === single.id)) : all; });
 
   /* ----- proyectos ----- */
   route('GET', '/api/hub/templates', () => {
@@ -52,12 +59,13 @@ export function hubApp({ terms, token, currentId = null, quit = () => {} }) {
       appWarnings: apps.warnings || [], memory: listSystems(),
     };
   });
-  route('POST', '/api/hub/projects', (_, b, __, res) => streamRun(res, async (onOutput) => {
+  route('POST', '/api/hub/projects', (_, b, __, res) => solo() || streamRun(res, async (onOutput) => {
     const r = await projects.createProject(b, { onLog: (level, msg) => onOutput(level, msg) });
     return { ok: true, ...r };
   }));
   /** Abre una carpeta. Si no es un proyecto lo dice, para que el dashboard ofrezca convertirla en uno. */
   route('POST', '/api/hub/open', (_, b) => {
+    solo();
     const dir = path.resolve(String(b.path || '').trim());
     if (!b.path || !isDir(dir)) throw new NecoError(`No existe la carpeta ${b.path || ''}`);
     const kind = projects.kindOf(dir);
@@ -79,10 +87,10 @@ export function hubApp({ terms, token, currentId = null, quit = () => {} }) {
     spawn('code', [win ? `"${dir}"` : dir], { shell: win, detached: true, stdio: 'ignore', windowsHide: true }).on('error', () => {}).unref();
     return { ok: true };
   });
-  route('POST', '/api/hub/clean', () => ({ removed: projects.forgetMissing() }));
+  route('POST', '/api/hub/clean', () => solo() || { removed: projects.forgetMissing() });
   route('GET', '/api/hub/browse', (_, __, q) => projects.browse(q.get('dir') || newProjectsDir(projects.listProjects())));
   route('POST', '/api/hub/mkdir', (_, b) => ({ path: projects.makeFolder(b.parent, b.name) }));
-  route('POST', '/api/hub/scan', (_, b) => projects.scan(b.from || undefined));
+  route('POST', '/api/hub/scan', (_, b) => solo() || projects.scan(b.from || undefined));
 
   /* ----- asistentes de este equipo ----- */
   route('GET', '/api/hub/assistants', (_, __, q) => detectAssistants({ refresh: q.get('refresh') === '1' }));
@@ -125,7 +133,8 @@ export function hubApp({ terms, token, currentId = null, quit = () => {} }) {
   // termine y vuelve a abrir el dashboard.
   route('POST', '/api/hub/update', async () => {
     if ((await checkUpdate()).state === 'source') throw new NecoError('Esta copia se ejecuta desde el código fuente: actualízala con git pull y npm run setup');
-    openNecoTerminal(os.homedir(), ['update', '--yes', '--reopen', '--pid', String(process.pid)], { title: 'Actualizando Necodemicon' });
+    // Al terminar vuelve a abrir lo mismo: el dashboard de todos o el de este proyecto.
+    openNecoTerminal(os.homedir(), ['update', '--yes', single ? `--reopen=${single.root}` : '--reopen', '--pid', String(process.pid)], { title: 'Actualizando Necodemicon' });
     setTimeout(quit, 800);
     return { ok: true };
   });
