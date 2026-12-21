@@ -1,7 +1,8 @@
 name: release
 on:
   push:
-    branches: [develop]
+    branches: [develop, main]
+    tags: ['v*']
   workflow_dispatch:
 permissions:
   contents: write
