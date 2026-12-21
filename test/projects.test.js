@@ -9,6 +9,7 @@ import { loadManifest } from '../src/manifest.js';
 import { isBuilt } from '../src/planner.js';
 import { normalizeSource, parseSource, repoName } from '../src/repos.js';
 import { locations } from '../src/locations.js';
+import { docSets } from '../src/docs.js';
 import { settings } from '../src/home.js';
 import { isInside } from '../src/util.js';
 import * as ops from '../src/ops.js';
@@ -209,6 +210,37 @@ test('neco start: un dashboard solo para un proyecto', async () => {
   const cli = spawnSync(process.execPath, [path.resolve('bin/neco.js'), 'start', base, '--no-open'], { encoding: 'utf8', env: process.env });
   assert.equal(cli.status, 1);
   assert.match(cli.stderr, /no es un proyecto de Necodemicon/);
+});
+
+test('documentación: la de docs/ y la del resto del proyecto, por conjuntos', async () => {
+  const put = (f, text) => { fs.mkdirSync(path.dirname(at('tienda', f)), { recursive: true }); fs.writeFileSync(at('tienda', f), text); };
+  put('README.md', '# La tienda\n');
+  put('repos/api/README.md', '# API\n');
+  put('repos/api/docs/uso.md', '# Uso de la API\n');
+  put('repos/api/node_modules/x/README.md', '# no\n');
+  put('lib/notas.md', '# Un .md suelto entre el código\n');
+  const sets = docSets(at('tienda'));
+  assert.deepEqual(sets.map((x) => x.id), ['', '.', 'repos/api']);
+  assert.ok(sets[0].main && sets[0].pages.includes('index.md'));
+  assert.deepEqual(sets[2].pages, ['README.md', 'docs/uso.md'], 'el README primero; sin dependencias');
+
+  const s = await startServer({ port: 0, open: false, quiet: true });
+  servers.push(s);
+  const url = `http://127.0.0.1:${s.port}`;
+  const call = async (method, p, body) => {
+    const r = await fetch(url + p, { method, headers: { 'content-type': 'application/json', 'x-neco': '1' }, body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, data: await r.json().catch(() => null) };
+  };
+  const { id } = (await call('POST', '/api/hub/open', { path: at('tienda') })).data;
+  const D = `/p/${id}/api/docs`;
+  const d = (await call('GET', D)).data;
+  assert.equal(d.sets.find((x) => x.id === 'repos/api').titles['docs/uso.md'], 'Uso de la API');
+  assert.equal((await call('GET', `${D}/file?path=docs/uso.md&set=repos/api`)).data.content, '# Uso de la API\n');
+  await call('PUT', `${D}/file?path=docs/nueva.md&set=repos/api`, { create: true, content: '# Nueva\n' });
+  assert.ok(fs.existsSync(at('tienda', 'repos', 'api', 'docs', 'nueva.md')), 'se escribe en su carpeta');
+  assert.equal((await call('GET', `${D}/file?path=../../README.md&set=repos/api`)).status, 400, 'no se sale de su carpeta');
+  assert.equal((await call('GET', `${D}/file?path=x.md&set=lib`)).status, 400, 'una carpeta que no es documentación no vale');
+  assert.equal((await call('GET', `${D}/file?path=index.md`)).data.content.length > 0, true, 'sin set, la de docs/');
 });
 
 test('dashboard: historial de la memoria, decisiones y colecciones de todo el equipo', async () => {

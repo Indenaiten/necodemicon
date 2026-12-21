@@ -84,18 +84,20 @@ export async function newDecision({ supersedes = '' } = {}) {
     onSubmit: async (v) => { const r = await api.w.post('/decisions', v); project.set((s) => ({ version: s.version + 1 })); toast('Decisión guardada'); return r; },
   });
 }
-export function newDoc(folder = '') {
+/** Página nueva en la documentación de docs/ o, con `set`, en otra del proyecto (ver la vista de Documentación). */
+export function newDoc(folder = '', set = null) {
   const { api } = project.get();
+  const other = set && !set.main, q = other ? `&set=${encodeURIComponent(set.id)}` : '';
   return form({
     title: 'Nueva página', icon: 'docs', submit: 'Crear página',
-    fields: [{ name: 'title', label: 'Título', required: true, placeholder: 'Cómo desplegar' }, { name: 'folder', label: 'Carpeta', value: folder, placeholder: 'guias', hint: 'Déjalo vacío para la raíz de docs/' }],
+    fields: [{ name: 'title', label: 'Título', required: true, placeholder: 'Cómo desplegar' }, { name: 'folder', label: 'Carpeta', value: folder, placeholder: 'guias', hint: `Déjalo vacío para la raíz de ${other ? (set.dir === '.' ? 'el proyecto' : `${set.dir}/`) : 'docs/'}` }],
     onSubmit: async ({ title, folder: dir }) => {
       const name = title.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-') || 'pagina';
       const path = `${dir ? `${dir.replace(/^\/+|\/+$/g, '')}/` : ''}${name}.md`;
-      if (!(await api.get('/docs')).created) await api.post('/docs/init');
-      await api.put(`/docs/file?path=${encodeURIComponent(path)}`, { create: true, content: `# ${title}\n\n` });
+      if (!other && !(await api.get('/docs')).created) await api.post('/docs/init');
+      await api.put(`/docs/file?path=${encodeURIComponent(path)}${q}`, { create: true, content: `# ${title}\n\n` });
       project.set((s) => ({ version: s.version + 1 }));
-      void navigate(href('docs', path, 'edit=1'));
+      void navigate(href('docs', path, `edit=1${q}`));
     },
   });
 }

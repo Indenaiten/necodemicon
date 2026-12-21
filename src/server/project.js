@@ -18,7 +18,7 @@ import { addDecision, addMemory, commitMemory, decisionStore, findStore, getSyst
 import * as sync from '../sync.js';
 import * as tools from '../tools.js';
 import { createTicket, hasPlanner, importPlanner, initPlanner, isBuilt, openPlanner, openTickets, plannerSummary, servePlanner, ticketTypes } from '../planner.js';
-import { DocsServer, buildDocs, contentDir, docsInfo, initDocs, moveDocs } from '../docs.js';
+import { DocsServer, buildDocs, contentDir, docSetDir, docSets, docsInfo, initDocs, moveDocs } from '../docs.js';
 import { getComponent, listComponents, newComponent, testComponent } from '../components.js';
 import { agentInvocation, listPrompts, promptInvocation, shellLine } from '../launch.js';
 import { getSession, listSessions, planner as plannerProject, startSession } from '../sessions.js';
@@ -379,15 +379,21 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   });
 
   /* ----- documentación ----- */
-  const docFile = (p) => { if (!/\.mdx?$/.test(p || '')) throw new NecoError('Las páginas son ficheros .md'); return safeJoin(contentDir(root), p); };
-  route('GET', '/api/docs', () => ({ ...docsInfo(root), web: docsWeb.info(), titles: Object.fromEntries(docsInfo(root).pages.map((p) => [p, pageTitle(p, readText(path.join(contentDir(root), p), ''))])) }));
+  // `set`: el conjunto de documentación (ver docSets); sin él, la de docs/.
+  const docFile = (p, set) => { if (!/\.mdx?$/.test(p || '')) throw new NecoError('Las páginas son ficheros .md'); return safeJoin(docSetDir(root, set), p); };
+  const titlesOf = (dir, pages) => Object.fromEntries(pages.map((p) => [p, pageTitle(p, readText(path.join(dir, p), ''))]));
+  route('GET', '/api/docs', () => {
+    const info = docsInfo(root);
+    const sets = docSets(root).map((s) => (s.main ? { ...s, pages: info.pages } : { ...s, titles: titlesOf(path.join(root, s.dir), s.pages) }));
+    return { ...info, web: docsWeb.info(), titles: titlesOf(contentDir(root), info.pages), sets };
+  });
   route('GET', '/api/docs/web', () => docsWeb.info());
   route('POST', '/api/docs/init', () => ({ path: rel(initDocs(root, projectName())) }));
   route('POST', '/api/docs/move', () => { docsWeb.stop(); return { path: rel(moveDocs(root, projectName())) }; });
-  route('GET', '/api/docs/file', (_, __, q) => ({ path: q.get('path'), content: readText(docFile(q.get('path')), '') }));
-  route('PUT', '/api/docs/file', (_, b, q) => { const f = docFile(q.get('path')); if (b.create && exists(f)) throw new NecoError(`Ya existe ${q.get('path')}`); writeText(f, b.content ?? ''); return { ok: true }; });
+  route('GET', '/api/docs/file', (_, __, q) => ({ path: q.get('path'), content: readText(docFile(q.get('path'), q.get('set')), '') }));
+  route('PUT', '/api/docs/file', (_, b, q) => { const f = docFile(q.get('path'), q.get('set')); if (b.create && exists(f)) throw new NecoError(`Ya existe ${q.get('path')}`); writeText(f, b.content ?? ''); return { ok: true }; });
   route('DELETE', '/api/docs/file', (_, __, q) => {
-    const from = docFile(q.get('path'));
+    const from = docFile(q.get('path'), q.get('set'));
     const to = path.join(root, DIR, 'cache', 'papelera', `${Date.now()}-${path.basename(from)}`);
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.renameSync(from, to);
@@ -504,9 +510,9 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   }
 
   /** Imágenes que usan las páginas de la documentación. */
-  function docsAsset(res, file) {
+  function docsAsset(res, file, set) {
     try {
-      const f = safeJoin(contentDir(root), file);
+      const f = safeJoin(docSetDir(root, set), file);
       if (!exists(f) || !/^image\//.test(MIME[path.extname(f).toLowerCase()] || '')) { res.writeHead(404); res.end(); return; }
       sendFile(res, f, { 'content-security-policy': "default-src 'none'; sandbox" });
     } catch { res.writeHead(404); res.end(); }
@@ -520,7 +526,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
         const pv = parts(/^\/api\/workspaces\/([^/]+)\/components\/([^/]+)\/preview\/(.+)$/);
         if (pv) return preview(req, res, pv);
         const img = parts(/^\/api\/docs\/asset\/(.+)$/);
-        if (img) return docsAsset(res, img[0]);
+        if (img) return docsAsset(res, img[0], query.get('set'));
       }
       if (!(await handle(req, res, pathname, query, { quiet }))) json(res, 404, { error: 'No encontrado' });
       return undefined;

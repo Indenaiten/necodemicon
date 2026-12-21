@@ -1,6 +1,8 @@
 // Documentación del proyecto.
 //   docs/                 contenido en Markdown, en la raíz: se lee en el repositorio sin Necodemicon
 //   .necodemicon/docs/    Docusaurus, que convierte ese contenido en una web (configuración y dependencias)
+// Además, `docSets` encuentra el resto de documentación del proyecto: los Markdown de la raíz y los README y las
+// carpetas de docs de cada repositorio, app o subcarpeta.
 // Los proyectos creados con versiones anteriores tenían el contenido en .necodemicon/docs/docs: siguen funcionando
 // y `moveDocs` lo lleva a docs/.
 import fs from 'node:fs';
@@ -82,6 +84,75 @@ export function docsInfo(root) {
     installed: exists(path.join(docsDir(root), 'node_modules', '@docusaurus', 'core')),
     built: exists(path.join(docsDir(root), 'build', 'index.html')) ? rel(path.join(docsDir(root), 'build')) : null,
   };
+}
+
+/* ---------- toda la documentación del proyecto ---------- */
+
+// Carpetas que no son documentación: dependencias, compilados, lo generado para los asistentes, Necodemicon…
+const SKIP = new Set(['node_modules', 'runtimes', 'dist', 'build', 'out', 'coverage', 'vendor', 'target', 'venv', '__pycache__']);
+const DOC_DIR = /^(docs?|documentation|documentaci[oó]n|wiki|guides?|gu[ií]as|manual)$/i;
+const MD = /\.mdx?$/i;
+const posix = (p) => p.split(path.sep).join('/');
+const skip = (name) => SKIP.has(name) || name.startsWith('.');
+// README e índices primero; después, por nombre.
+const first = (f) => (/^(readme|index|intro)\.mdx?$/i.test(path.posix.basename(f)) ? 0 : 1);
+const byName = (a, b) => a.split('/').length - b.split('/').length || first(a) - first(b) || a.localeCompare(b);
+
+/** Los Markdown que hay dentro de `dir` (rutas relativas a ella). */
+function mdFiles(dir, depth = 6) {
+  const out = [];
+  const visit = (d, prefix, left) => {
+    for (const e of listDir(d)) {
+      if (e.isFile() && MD.test(e.name)) out.push(prefix + e.name);
+      else if (e.isDirectory() && left > 0 && !skip(e.name)) visit(path.join(d, e.name), `${prefix}${e.name}/`, left - 1);
+    }
+  };
+  visit(dir, '', depth);
+  return out;
+}
+
+/**
+ * Toda la documentación del proyecto, por conjuntos: la de docs/ (la principal, con su web), los Markdown de la raíz y,
+ * en cada repositorio, app o subcarpeta (dos niveles), su README y sus carpetas de documentación.
+ * Cada uno: { id, name, dir, main, pages }. `id`: '' la principal, '.' la raíz y la carpeta en los demás.
+ */
+export function docSets(root) {
+  const main = contentDir(root);
+  const taken = new Set([path.resolve(main)]);
+  /** Los Markdown de una carpeta y los de sus carpetas de documentación. */
+  const own = (dir) => {
+    const pages = [];
+    for (const e of listDir(dir)) {
+      const full = path.resolve(dir, e.name);
+      if (e.isFile() && MD.test(e.name)) pages.push(e.name);
+      else if (e.isDirectory() && DOC_DIR.test(e.name) && !taken.has(full)) { taken.add(full); pages.push(...mdFiles(full).map((f) => `${e.name}/${f}`)); }
+    }
+    return pages.sort(byName);
+  };
+  const sets = [{ id: '', name: 'Proyecto', dir: posix(path.relative(root, main)), main: true, pages: exists(main) ? mdFiles(main).sort(byName) : [] }];
+  const rootPages = own(root);
+  if (rootPages.length) sets.push({ id: '.', name: 'Raíz', dir: '.', pages: rootPages });
+  const visit = (dir, depth) => {
+    for (const e of listDir(dir)) {
+      if (!e.isDirectory() || skip(e.name) || DOC_DIR.test(e.name)) continue;
+      const sub = path.join(dir, e.name);
+      if (taken.has(path.resolve(sub))) continue;
+      const pages = own(sub);
+      // Una subcarpeta cuenta si tiene README o carpeta de documentación: un .md suelto entre el código no.
+      if (pages.some((f) => f.includes('/') || /^readme\.mdx?$/i.test(f))) { const rel = posix(path.relative(root, sub)); sets.push({ id: rel, name: e.name, dir: rel, pages }); }
+      if (depth < 2) visit(sub, depth + 1);
+    }
+  };
+  visit(root, 1);
+  return sets.slice(0, 60);
+}
+
+/** Carpeta de un conjunto de documentación (el de docs/ si `id` está vacío). */
+export function docSetDir(root, id) {
+  if (!id) return contentDir(root);
+  const set = docSets(root).find((s) => s.id === id && !s.main);
+  if (!set) throw new NecoError(`No hay documentación en ${id}`);
+  return path.join(root, set.dir);
 }
 
 /* ---------- Docusaurus ---------- */
