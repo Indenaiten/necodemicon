@@ -16,7 +16,7 @@ export const installedBuild = () => {
 export const isSourceCheckout = () => fs.existsSync(path.join(PKG_ROOT, '.git'));
 
 export const latestBuild = async () => {
-  const res = await fetch(RAW, { headers: process.env.GH_TOKEN ? { Authorization: `Bearer ${process.env.GH_TOKEN}` } : {}, signal: AbortSignal.timeout(10000) });
+  const res = await fetch(`${RAW}?t=${Date.now()}`, { headers: process.env.GH_TOKEN ? { Authorization: `Bearer ${process.env.GH_TOKEN}` } : {}, signal: AbortSignal.timeout(10000) });
   if (!res.ok) throw new Error(`No se pudo consultar la rama release (HTTP ${res.status})`);
   return res.json();
 };
