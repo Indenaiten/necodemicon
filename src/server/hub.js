@@ -1,0 +1,141 @@
+// API de la pantalla de proyectos y de lo que es de este equipo y no de un proyecto: la lista de proyectos,
+// los asistentes instalados, las preferencias, los marketplaces globales y la actualización de Necodemicon.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import * as projects from '../projects.js';
+import { HARNESS_PACKAGES, assistantUpdates, detectAssistants, manageAssistant } from '../harness.js';
+import { addGlobalMarketplace, globalMarketplaces, listTemplates, marketplaceDir, removeGlobalMarketplace } from '../resources.js';
+import { listApps } from '../apps.js';
+import { listSystems } from '../memory/index.js';
+import { ASSISTANTS } from '../assistants.js';
+import { necoHome, saveSettings, settings } from '../home.js';
+import { locations } from '../locations.js';
+import { getChangelog } from '../changelog.js';
+import { checkUpdate, installCommand as updateCommand } from '../update.js';
+import { openNecoTerminal } from '../external.js';
+import { openUrl } from '../ops.js';
+import { VERSION } from '../version.js';
+import { NecoError, exists, isDir } from '../util.js';
+import { createRouter, streamRun } from './http.js';
+import { offload } from './offload.js';
+
+export const HUB_TERMINALS = 'hub';
+
+export function hubApp({ terms, token, currentId = null, quit = () => {} }) {
+  const { route, handle } = createRouter();
+  const project = (id) => { const e = projects.findProject(id); if (!e) throw Object.assign(new NecoError('Ese proyecto no está en la lista'), { code: 'no-project' }); return e; };
+  let managing = null;
+
+  /** Dónde proponer los proyectos nuevos: la última carpeta usada, la del último proyecto o la personal. */
+  const newProjectsDir = (list) => [settings().projectsDir, ...list.filter((p) => !p.missing).map((p) => path.dirname(p.path)), os.homedir()].find((d) => d && isDir(d));
+  const hasEditor = () => spawnSync(process.platform === 'win32' ? 'where' : 'which', ['code'], { windowsHide: true }).status === 0;
+  let editor = null;
+
+  route('GET', '/api/hub', () => {
+    const list = projects.listProjects();
+    editor ??= hasEditor();
+    return { version: VERSION, platform: process.platform, home: necoHome(), sep: path.sep, current: currentId, settings: settings(), projectsDir: newProjectsDir(list), editor, projects: list, terminal: { ...terms.info(), token } };
+  });
+  route('GET', '/api/hub/git', () => projects.gitStates());
+
+  /* ----- proyectos ----- */
+  route('GET', '/api/hub/templates', () => {
+    const apps = listApps({ cwd: necoHome() });
+    const templates = ['builtin', ...globalMarketplaces()].flatMap((ref) => {
+      try { return listTemplates(marketplaceDir(necoHome(), ref)).map((t) => ({ ...t, id: ref === 'builtin' ? t.id : `${ref}#templates/${t.id}` })); } catch { return []; }
+    });
+    return {
+      templates: templates.map(({ id, name, description, data }) => ({ id, name, description, resources: Object.entries(data).filter(([, v]) => Array.isArray(v)).flatMap(([kind, v]) => v.map((r) => ({ kind, name: typeof r === 'string' ? r : r.name }))) })),
+      apps: apps.map(({ name, description, source, stack, variables, after, notes }) => ({ name, description, source, stack, variables, after, notes })),
+      appWarnings: apps.warnings || [], memory: listSystems(),
+    };
+  });
+  route('POST', '/api/hub/projects', (_, b, __, res) => streamRun(res, async (onOutput) => {
+    const r = await projects.createProject(b, { onLog: (level, msg) => onOutput(level, msg) });
+    return { ok: true, ...r };
+  }));
+  /** Abre una carpeta. Si no es un proyecto lo dice, para que el dashboard ofrezca convertirla en uno. */
+  route('POST', '/api/hub/open', (_, b) => {
+    const dir = path.resolve(String(b.path || '').trim());
+    if (!b.path || !isDir(dir)) throw new NecoError(`No existe la carpeta ${b.path || ''}`);
+    const kind = projects.kindOf(dir);
+    if (kind === 'project') projects.register(dir, { opened: true });
+    return { kind, path: dir, id: kind === 'project' ? projects.projectId(dir) : null };
+  });
+  route('POST', '/api/hub/projects/:id/pin', ({ id }, b) => { projects.pin(project(id).path, b.pinned); return { ok: true }; });
+  route('POST', '/api/hub/projects/:id/forget', ({ id }) => { projects.forget(project(id).path); return { ok: true }; });
+  route('POST', '/api/hub/projects/:id/relocate', ({ id }, b) => {
+    const to = path.resolve(String(b.path || ''));
+    projects.relocate(project(id).path, to);
+    return { id: projects.projectId(to) };
+  });
+  route('POST', '/api/hub/projects/:id/folder', ({ id }) => { const { path: dir } = project(id); if (!exists(dir)) throw new NecoError(`No existe ${dir}`); openUrl(dir); return { ok: true }; });
+  route('POST', '/api/hub/projects/:id/editor', ({ id }) => {
+    const { path: dir } = project(id);
+    if (!exists(dir)) throw new NecoError(`No existe ${dir}`);
+    const win = process.platform === 'win32';
+    spawn('code', [win ? `"${dir}"` : dir], { shell: win, detached: true, stdio: 'ignore', windowsHide: true }).on('error', () => {}).unref();
+    return { ok: true };
+  });
+  route('POST', '/api/hub/clean', () => ({ removed: projects.forgetMissing() }));
+  route('GET', '/api/hub/browse', (_, __, q) => projects.browse(q.get('dir') || newProjectsDir(projects.listProjects())));
+  route('POST', '/api/hub/mkdir', (_, b) => ({ path: projects.makeFolder(b.parent, b.name) }));
+  route('POST', '/api/hub/scan', (_, b) => projects.scan(b.from || undefined));
+
+  /* ----- asistentes de este equipo ----- */
+  route('GET', '/api/hub/assistants', (_, __, q) => detectAssistants({ refresh: q.get('refresh') === '1' }));
+  route('GET', '/api/hub/assistants/updates', () => assistantUpdates());
+  route('POST', '/api/hub/assistants/:id/login', ({ id }, b) => {
+    const p = HARNESS_PACKAGES[id];
+    if (!p) throw new NecoError(`Asistente desconocido: ${id}`);
+    const owner = b.project ? project(b.project) : null;
+    return terms.create({ cwd: owner?.path || os.homedir(), project: owner ? b.project : HUB_TERMINALS, title: `Cuenta · ${ASSISTANTS[id].name}`, command: p.login, cols: b.cols, rows: b.rows });
+  });
+  route('POST', '/api/hub/assistants/:id/:action', ({ id, action }, _, __, res) => {
+    if (!ASSISTANTS[id]) throw new NecoError(`Asistente desconocido: ${id}`);
+    // Dos npm globales a la vez se pisan.
+    if (managing) throw new NecoError(`Espera: ${ASSISTANTS[managing].name} se está instalando o actualizando`);
+    managing = id;
+    return streamRun(res, (onOutput) => manageAssistant(id, action, onOutput)).finally(() => { managing = null; });
+  });
+
+  /* ----- preferencias y equipo ----- */
+  route('GET', '/api/hub/settings', () => settings());
+  route('PUT', '/api/hub/settings', (_, b) => saveSettings(b));
+  route('GET', '/api/hub/locations', () => locations(null));
+  route('POST', '/api/hub/home/open', () => { fs.mkdirSync(necoHome(), { recursive: true }); openUrl(necoHome()); return { ok: true }; });
+  route('GET', '/api/hub/marketplaces', () => globalMarketplaces());
+  route('POST', '/api/hub/marketplaces', async (_, b) => {
+    const ref = String(b.ref || '').trim();
+    if (!ref) throw new NecoError('Indica el origen: una carpeta, github:org/repo o una dirección de git');
+    const dir = await offload('resources', 'marketplaceDir', necoHome(), ref);
+    if (!exists(dir)) throw new NecoError(`No existe la carpeta ${dir}`);
+    return { ref: addGlobalMarketplace(ref) };
+  });
+  route('DELETE', '/api/hub/marketplaces', (_, __, q) => { removeGlobalMarketplace(q.get('ref')); return { ok: true }; });
+  route('GET', '/api/hub/changelog', (_, __, q) => getChangelog({ refresh: q.get('refresh') === '1' }));
+
+  /* ----- actualización ----- */
+  route('GET', '/api/hub/update', async () => {
+    try { return { ...(await checkUpdate()), command: updateCommand().flat().join(' ') }; } catch (e) { return { state: 'error', version: VERSION, error: e.message, command: updateCommand().flat().join(' ') }; }
+  });
+  // La actualización sustituye los ficheros en uso: la hace una terminal aparte, que espera a que este proceso
+  // termine y vuelve a abrir el dashboard.
+  route('POST', '/api/hub/update', async () => {
+    if ((await checkUpdate()).state === 'source') throw new NecoError('Esta copia se ejecuta desde el código fuente: actualízala con git pull y npm run setup');
+    openNecoTerminal(os.homedir(), ['update', '--yes', '--reopen', '--pid', String(process.pid)], { title: 'Actualizando Necodemicon' });
+    setTimeout(quit, 800);
+    return { ok: true };
+  });
+  route('POST', '/api/hub/quit', () => { setTimeout(quit, 300); return { ok: true }; });
+
+  /* ----- terminales de la pantalla de proyectos ----- */
+  route('GET', '/api/hub/terminals', () => terms.list(HUB_TERMINALS));
+  route('POST', '/api/hub/terminals', (_, b) => terms.create({ cwd: isDir(b.cwd || '') ? b.cwd : os.homedir(), project: HUB_TERMINALS, title: b.title || 'Terminal', cols: b.cols, rows: b.rows }));
+  route('PUT', '/api/hub/terminals/:tid', ({ tid }, b) => terms.rename(tid, b.title));
+  route('DELETE', '/api/hub/terminals/:tid', ({ tid }) => { terms.kill(tid); return { ok: true }; });
+
+  return { handle };
+}

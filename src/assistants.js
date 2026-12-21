@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withFrontmatter, tomlString, tomlMultiline } from './util.js';
 import { placeholders } from './secrets.js';
+import { findProjectRoot } from './manifest.js';
 import { resolvePermissions, claudePermissions, claudeAgentPermissions, opencodePermissions, codexPermissions, geminiPermissions, copilotArgs } from './permissions.js';
 
 /** Permisos de un agente (frontmatter `permissions:`), o null. */
@@ -31,6 +32,7 @@ export const ASSISTANTS = {
     id: 'codex', name: 'Codex CLI', command: 'codex',
     files: ['AGENTS.md', '.agents/skills/', '.codex/config.toml'],
     generate: genCodex,
+    launchArgs: addProjectDir,
   },
   gemini: {
     id: 'gemini', name: 'Gemini CLI', command: 'gemini',
@@ -43,11 +45,19 @@ export const ASSISTANTS = {
     generate: genCopilot,
     // Copilot CLI no lee los MCP del proyecto: se le pasan al lanzarlo.
     launchArgs: (rt) => [
+      ...addProjectDir(rt),
       ...(fs.existsSync(path.join(rt, '.copilot', 'mcp-config.json')) ? ['--additional-mcp-config', '@.copilot/mcp-config.json'] : []),
       ...(() => { try { return JSON.parse(fs.readFileSync(path.join(rt, '.copilot', 'neco-permissions.json'), 'utf8')).args || []; } catch { return []; } })(),
     ],
   },
 };
+
+/** Codex y Copilot solo escriben en la carpeta donde arrancan: se les añade la del proyecto. */
+function addProjectDir(rt) {
+  const root = findProjectRoot(rt);
+  const up = root ? path.relative(rt, root).split(path.sep).join('/') : '';
+  return up ? ['--add-dir', up] : [];
+}
 
 /** Comando y argumentos para lanzar un asistente en el runtime. */
 export function launchSpec(id, rt) {
@@ -56,6 +66,9 @@ export function launchSpec(id, rt) {
 }
 
 /* ---------- helpers ---------- */
+
+/** Carpetas fuera del runtime en las que el asistente trabaja: el proyecto y las memorias que no se pudieron enlazar. */
+const extraDirs = (ctx) => [...(ctx.up ? [ctx.up] : []), ...ctx.memories.filter((mm) => mm.external).map((mm) => mm.absDir)];
 
 function agentBody(r) { return r.body?.trim() || r.description || ''; }
 
@@ -155,7 +168,7 @@ function genClaude(ctx) {
   const hooks = jsonHooks(ctx, 'claude');
   if (Object.keys(hooks).length) settings.hooks = hooks;
   if (mcps.length) settings.enableAllProjectMcpServers = true;
-  const extra = ctx.memories.filter((mm) => mm.external).map((mm) => mm.absDir);
+  const extra = extraDirs(ctx);
   // Que la IA no lea secretos: ni ficheros .env ni el almacén de Necodemicon.
   const perms = claudePermissions(ctx.perms || resolvePermissions(null));
   settings.permissions = { ...perms, ...(extra.length ? { additionalDirectories: extra } : {}), deny: [...SECRET_DENY, ...(perms.deny || [])] };
@@ -189,6 +202,8 @@ function genOpencode(ctx) {
   }
   const op = opencodePermissions(ctx.perms || resolvePermissions(null), ctx.warn);
   if (op.permission) cfg.permission = op.permission;
+  // Leer y escribir en el proyecto no es «salir» de él; editar y ejecutar siguen pidiendo lo que diga el perfil.
+  if (ctx.up) cfg.permission = { ...cfg.permission, external_directory: { [`${ctx.root.split(path.sep).join('/')}/**`]: 'allow' } };
   if (op.tools) cfg.tools = op.tools;
   ctx.write('opencode.json', JSON.stringify(cfg, null, 2) + '\n');
   const hooks = hookList(ctx);
@@ -294,7 +309,7 @@ function genGemini(ctx) {
   }
   const hooks = jsonHooks(ctx, 'gemini');
   if (Object.keys(hooks).length) settings.hooks = hooks;
-  const extra = ctx.memories.filter((mm) => mm.external).map((mm) => mm.absDir);
+  const extra = extraDirs(ctx);
   if (extra.length) settings.context = { includeDirectories: extra };
   const gp = geminiPermissions(ctx.perms || resolvePermissions(null), ctx.warn);
   if (gp.tools) settings.tools = gp.tools;

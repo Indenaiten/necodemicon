@@ -5,19 +5,31 @@
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { NecoError } from './util.js';
-
-// Shims para que `neco` funcione en las terminales integradas aunque no se haya hecho `npm link`
-const SHIMS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'shims');
+import { NecoError, necoEnv } from './util.js';
 
 const require = createRequire(import.meta.url);
 let pty = null;
 let ptyError = null;
 try { pty = require('@lydell/node-pty'); } catch (e) { ptyError = e.message; }
 
-const MAX_SESSIONS = 16;
+/**
+ * Los comandos que instala npm son scripts .ps1 y la política de PowerShell por defecto en Windows (Restricted) no
+ * deja ejecutarlos: OpenCode o Claude Code fallarían al abrirse. Solo en ese caso, y solo en las terminales de
+ * Necodemicon, se permiten los scripts locales. Una política elegida por la persona o la empresa se respeta.
+ */
+let policyEnv = null;
+function shellPolicy() {
+  policyEnv ??= process.platform !== 'win32' ? Promise.resolve({}) : new Promise((resolve) => {
+    const child = spawn('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', 'Get-ExecutionPolicy'], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.on('error', () => resolve({}));
+    child.on('close', () => resolve(out.trim() === 'Restricted' ? { PSExecutionPolicyPreference: 'RemoteSigned' } : {}));
+  });
+  return policyEnv;
+}
+
+const MAX_SESSIONS = 32;
 const MAX_BUFFER = 256 * 1024;
 
 export function defaultShell() {
@@ -29,12 +41,15 @@ export class TerminalManager {
   constructor({ forcePipe = false } = {}) {
     this.sessions = new Map();
     this.mode = pty && !forcePipe ? 'pty' : 'pipe';
+    this.policy = {};
+    shellPolicy().then((env) => { this.policy = env; });
   }
 
   info() { return { mode: this.mode, ptyError: this.mode === 'pipe' ? (ptyError || 'modo tuberías forzado') : null, max: MAX_SESSIONS }; }
 
-  list() {
-    return [...this.sessions.values()].map((s) => ({ id: s.id, title: s.title, cwd: s.cwd, workspace: s.workspace, command: s.command, mode: s.mode, exited: s.exited, exitCode: s.exitCode, createdAt: s.createdAt, clients: s.clients.size }));
+  /** Terminales abiertas; con `project`, solo las de ese proyecto. */
+  list(project) {
+    return [...this.sessions.values()].filter((s) => !project || s.project === project).map((s) => ({ id: s.id, project: s.project, title: s.title, cwd: s.cwd, workspace: s.workspace, command: s.command, mode: s.mode, exited: s.exited, exitCode: s.exitCode, createdAt: s.createdAt, clients: s.clients.size }));
   }
 
   get(id) {
@@ -44,13 +59,12 @@ export class TerminalManager {
   }
 
   /** Crea una sesión. `command` (opcional) se escribe en la shell al arrancar. */
-  create({ cwd, title, command, workspace, env = {}, cols = 100, rows = 30 }) {
+  create({ cwd, title, command, workspace, project, env = {}, cols = 100, rows = 30 }) {
     if ([...this.sessions.values()].filter((s) => !s.exited).length >= MAX_SESSIONS) throw new NecoError(`Máximo ${MAX_SESSIONS} terminales abiertas`);
     const id = crypto.randomBytes(6).toString('hex');
     const shell = defaultShell();
-    const pathKey = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH') || 'PATH';
-    const fullEnv = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor', ...env, [pathKey]: `${SHIMS}${path.delimiter}${process.env[pathKey] || ''}` };
-    const s = { id, title: title || 'Terminal', cwd, workspace, command: command || null, mode: this.mode, buffer: '', clients: new Set(), exited: false, exitCode: null, createdAt: new Date().toISOString() };
+    const fullEnv = necoEnv({ TERM: 'xterm-256color', COLORTERM: 'truecolor', ...this.policy, ...env });
+    const s = { id, title: title || 'Terminal', cwd, workspace, project: project || null, command: command || null, mode: this.mode, buffer: '', clients: new Set(), exited: false, exitCode: null, createdAt: new Date().toISOString() };
 
     const onData = (d) => {
       s.buffer += d;
@@ -98,7 +112,7 @@ export class TerminalManager {
     }
     this.sessions.set(id, s);
     if (command) setTimeout(() => !s.exited && s.write(`${command}\r`), this.mode === 'pty' ? 400 : 50);
-    return { id, title: s.title, mode: s.mode };
+    return { id, title: s.title, mode: s.mode, project: s.project };
   }
 
   /** Conecta un socket (interfaz mínima: send(str), on('message'), on('close')). */

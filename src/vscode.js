@@ -3,15 +3,14 @@
 // oficial independiente (≈ 10 MB) en ~/.necodemicon/vscode y este baja el servidor web la primera
 // vez que se arranca. Escucha solo en 127.0.0.1 y con un token de conexión aleatorio.
 import fs from 'node:fs';
-import os from 'node:os';
 import net from 'node:net';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { NecoError, exists } from './util.js';
+import { homePath } from './home.js';
 
-const HOME = () => process.env.NECO_HOME || path.join(os.homedir(), '.necodemicon');
-const DIR = () => path.join(HOME(), 'vscode');
+const DIR = () => homePath('vscode');
 const win = process.platform === 'win32';
 const standaloneBin = () => path.join(DIR(), 'bin', win ? 'code.exe' : 'code');
 

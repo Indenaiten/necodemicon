@@ -8,6 +8,8 @@ import { initProject } from '../src/manifest.js';
 import { install } from '../src/install.js';
 import * as ops from '../src/ops.js';
 import { startServer } from '../src/server.js';
+import { detectAssistant } from '../src/harness.js';
+import { fakeBin } from './fixtures/fake-bin.js';
 
 const servers = [];
 after(() => { for (const s of servers) { s.server.terminals.killAll(); s.server.close(); } });
@@ -109,15 +111,20 @@ test('cerrar una terminal sin PTY termina la shell', { skip: process.platform ==
   assert.equal(left, false, 'la shell sigue viva tras cerrar la terminal');
 });
 
-test('lanzar un asistente en la terminal integrada requiere el runtime instalado', async () => {
+test('lanzar un asistente: si falta se avisa y, si está, se genera su configuración', async () => {
   const { root, api } = await boot();
+  const bin = fakeBin({ opencode: 'exit 1' });
+  await detectAssistant('opencode', { refresh: true });
   const r = await api('POST', '/api/workspaces/root/assistants/opencode/launch', { mode: 'integrated' });
   assert.equal(r.status, 400);
+  assert.equal(r.data.code, 'assistant-missing');
   assert.match(r.data.error, /no está instalado/);
-  install(root, 'root');
+  bin.add('opencode', 'echo 9.9.9');
+  assert.equal((await detectAssistant('opencode', { refresh: true })).version, '9.9.9');
   const ok = await api('POST', '/api/workspaces/root/assistants/opencode/launch', { mode: 'integrated' });
-  assert.equal(ok.status, 200);
+  assert.equal(ok.status, 200, JSON.stringify(ok.data));
   assert.match(ok.data.title, /OpenCode/);
+  assert.ok(fs.existsSync(path.join(root, 'runtimes', 'root', 'AGENTS.md')), 'no hay que ejecutar neco install antes');
   await api('DELETE', `/api/terminals/${ok.data.id}`);
 });
 

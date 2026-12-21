@@ -1,8 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
 import crypto from 'node:crypto';
+
+const SHIMS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'shims');
 
 export const KINDS = ['agents', 'skills', 'rules', 'hooks', 'prompts', 'mcps', 'tools', 'components'];
 export const KIND_SINGULAR = { agents: 'agent', skills: 'skill', rules: 'rule', hooks: 'hook', prompts: 'prompt', mcps: 'mcp', tools: 'tool', components: 'component' };
@@ -30,6 +33,21 @@ export function writeYaml(p, data) {
 }
 
 export function exists(p) { return fs.existsSync(p); }
+
+/** «1 fichero», «3 ficheros». */
+export const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** ¿Está `p` dentro de `base`? En Windows path.relative entre dos unidades devuelve una ruta absoluta, no «..». */
+export function isInside(base, p) {
+  const rel = path.relative(base, p);
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+/** Entorno en el que `neco` es siempre esta instalación, aunque no esté en el PATH. */
+export function necoEnv(extra = {}) {
+  const key = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH') || 'PATH';
+  return { ...process.env, ...extra, [key]: `${SHIMS}${path.delimiter}${process.env[key] || ''}` };
+}
 
 export function isDir(p) {
   try { return fs.statSync(p).isDirectory(); } catch { return false; }
@@ -74,6 +92,14 @@ export function withFrontmatter(data, body) {
 export function git(cwd, args, opts = {}) {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, ...opts });
   return { ok: r.status === 0, out: (r.stdout || '').trim(), raw: r.stdout || '', err: (r.stderr || '').trim() };
+}
+
+/** Crea un repositorio con la rama main (git < 2.28 no admite -b). */
+export function gitInit(dir) {
+  if (git(dir, ['init', '-q', '-b', 'main']).ok) return true;
+  if (!git(dir, ['init', '-q']).ok) return false;
+  git(dir, ['symbolic-ref', 'HEAD', 'refs/heads/main']);
+  return true;
 }
 
 export function slug(s) {

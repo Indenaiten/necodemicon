@@ -4,7 +4,8 @@ import { spawnSync } from 'node:child_process';
 import { ASSISTANTS, launchSpec } from './assistants.js';
 import { loadManifest, runtimeDir, defaultAssistant } from './manifest.js';
 import { resolveResources } from './resources.js';
-import { NecoError, exists } from './util.js';
+import { ensureRuntime } from './install.js';
+import { NecoError } from './util.js';
 
 /**
  * Argumentos para empezar con un agente. Codex y OpenCode 2 no eligen agente al abrir la sesión interactiva
@@ -45,12 +46,13 @@ export function promptArgs(assistant, name, args) {
   }
 }
 
-export function prepare(root, ws, assistant) {
+/** Asistente elegido y carpeta desde la que arranca, con su configuración generada (salvo en `dryRun`). */
+export function prepare(root, ws, assistant, { dryRun = false } = {}) {
   const m = loadManifest(root, ws);
   const id = assistant || defaultAssistant(m);
   if (!id) throw new NecoError('No hay ningún asistente activo. Actívalo con `neco assistants add claude`.');
   if (!m.assistants.includes(id)) throw new NecoError(`${ASSISTANTS[id]?.name || id} no está activo en este workspace (activos: ${m.assistants.join(', ')}).`);
-  return { m, id, cwd: runtimeDir(root, m) };
+  return { m, id, cwd: dryRun ? runtimeDir(root, m) : ensureRuntime(root, ws) };
 }
 
 /** Prepara la invocación de un agente: { assistant, cwd, command, args }. */
@@ -88,16 +90,24 @@ function cmdQuote(arg) {
 
 /** Ejecuta la invocación en esta terminal. */
 export function runInvocation(inv, env = {}) {
-  if (!exists(path.join(inv.cwd, 'AGENTS.md'))) throw new NecoError('El runtime no está instalado. Ejecuta `neco install` primero.');
   const win = process.platform === 'win32';
   const r = spawnSync(inv.command, win ? inv.args.map(cmdQuote) : inv.args, { cwd: inv.cwd, stdio: 'inherit', shell: win, env: { ...process.env, ...env } });
   return r.status ?? 1;
 }
 
+/**
+ * Un argumento para un programa, escrito en PowerShell 5. No escapa las comillas dobles al pasárselo (se perderían):
+ * hay que dárselas ya escapadas, igual que las barras que tengan delante.
+ */
+export function psArg(a) {
+  const s = String(a).replace(/[\r\n]+/g, ' ').replace(/(\\*)"/g, '$1$1\\"');
+  return `'${(/\s/.test(s) ? s.replace(/(\\+)$/, '$1$1') : s).replace(/'/g, "''")}'`;
+}
+
 /** La invocación como línea de shell (PowerShell en Windows, sh en el resto), para la terminal integrada. */
 export function shellLine(inv, platform = process.platform) {
   const q = platform === 'win32'
-    ? (a) => (/^[\w./:=-]+$/.test(a) ? a : `'${a.replace(/'/g, "''").replace(/[\r\n]+/g, ' ')}'`)
+    ? (a) => (/^[\w./:=-]+$/.test(a) ? a : psArg(a))
     : (a) => (/^[\w./:=-]+$/.test(a) ? a : `'${a.replace(/'/g, "'\\''")}'`);
   // En PowerShell "&" permite que el comando vaya seguido de argumentos entrecomillados.
   return `${platform === 'win32' ? '& ' : ''}${[inv.command, ...inv.args].map(q).join(' ')}`;
