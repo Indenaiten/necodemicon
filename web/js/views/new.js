@@ -1,0 +1,166 @@
+// Alta de un proyecto: de cero, desde una carpeta con código, clonando un repositorio o importando un tablero 1.x.
+import { html, useEffect, useRef, useState, cx, plural, baseName } from '../lib.js';
+import { get, stream } from '../api.js';
+import { AssistantMark, Icon, Mage } from '../icons.js';
+import { Btn, Empty, Field, Log, Note, PageHead, Skeleton, Switch, Tag, useLoad } from '../ui.js';
+import { navigate, projectHref } from '../router.js';
+import { hub, loadGit, loadHub, manageAssistant } from '../state.js';
+import { MEMORY, pickFolder } from '../dialogs.js';
+
+const ORIGINS = [
+  { id: 'new', icon: 'star', name: 'Desde cero', hint: 'Una carpeta nueva y vacía' }, { id: 'folder', icon: 'folder', name: 'Con código que ya tengo', hint: 'Añade Necodemicon a una carpeta' },
+  { id: 'clone', icon: 'cloud', name: 'Clonando un repositorio', hint: 'GitHub, GitLab o cualquier git' }, { id: 'board', icon: 'board', name: 'De un tablero 1.x', hint: 'Importa sus tickets' },
+  { id: 'app', icon: 'cube', name: 'De una plantilla de aplicación', hint: 'Código de partida incluido' },
+];
+/** Nombre de carpeta válido en cualquier sistema a partir del nombre del proyecto. */
+const folderName = (s) => s.trim().replace(/[<>:"/\\|?*\u0000-\u001f]/g, '').replace(/\s+/g, '-').replace(/[. ]+$/, '');
+const repoName = (url) => baseName(url.trim().replace(/[#?].*$/, '').replace(/\.git\/?$/, '').replace(/:(?!\/)/g, '/'));
+
+/** Qué hay ya en la carpeta elegida: { exists, empty, kind } */
+function useFolder(dir) {
+  const [st, setSt] = useState(null);
+  useEffect(() => {
+    if (!dir) { setSt(null); return undefined; }
+    let off = false;
+    const t = setTimeout(() => get(`/api/hub/browse?dir=${encodeURIComponent(dir)}`).then((r) => !off && setSt({ exists: true, dir, ...r, names: r.dirs.map((d) => d.name.toLowerCase()) }), () => !off && setSt({ exists: false, dir })), 250);
+    return () => { off = true; clearTimeout(t); };
+  }, [dir]);
+  return st?.dir === dir ? st : null;
+}
+
+/** Lo que quedará en el disco, para que se vea antes de crearlo. */
+function Tree({ dir, v, st }) {
+  const rows = [
+    ['.necodemicon/', ['configuración', v.planner && 'planner', v.memory && 'memoria'].filter(Boolean).join(', '), true],
+    v.docs && ['docs/', st?.names?.includes('docs') ? 'la que ya tienes' : 'documentación', !st?.names?.includes('docs')],
+    ['runtimes/', 'donde arrancan los asistentes; no se sube a git', true],
+    v.git && ['.git/', st?.git ? 'el repositorio que ya tienes' : v.origin === 'clone' ? 'el del repositorio clonado' : 'repositorio nuevo', !st?.git && v.origin !== 'clone'],
+  ].filter(Boolean);
+  return html`<div class="tree"><p class="mono"><${Icon} name="folderOpen" size=${16} />${dir || 'Elige un nombre'}</p>
+    <ul>${v.origin !== 'new' && html`<li class="old"><code>…</code><span>${v.origin === 'app' ? 'la aplicación' : 'tu código, sin tocar'}</span></li>`}${rows.map(([name, what, fresh]) => html`<li key=${name} class=${fresh ? '' : 'old'}><code>${name}</code><span>${what}</span></li>`)}</ul></div>`;
+}
+
+function Working({ lines, end, retry }) {
+  const btn = useRef();
+  useEffect(() => { if (end?.ok) btn.current?.querySelector('a')?.focus(); }, [end]);
+  return html`<div class="page"><section class=${cx('invoking', end && (end.ok ? 'done' : 'failed'))}>
+    <${Mage} vortex=${!end?.ok} size=${220} />
+    <h1>${!end ? 'Invocando el proyecto…' : end.ok ? `${end.name} ha despertado` : 'La invocación ha fallado'}</h1>
+    ${end?.ok && html`<p class="lead">Todo listo en <code>${end.root}</code></p>`}
+    ${end?.ok && end.warnings.length > 0 && html`<${Note} kind="warn" title="Con algún aviso:"><ul>${end.warnings.map((w, i) => html`<li key=${i}>${w}</li>`)}</ul><//>`}
+    ${end && !end.ok && html`<${Note} kind="error">${end.error || 'Mira el detalle de abajo.'}<//>`}
+    <div class="actions" ref=${btn}>${end?.ok && html`<${Btn} kind="primary" size="lg" iconEnd="right" href=${projectHref(end.id, 'root')}>Entrar en ${end.name}<//>`}${end && !end.ok && html`<${Btn} kind="primary" icon="left" onClick=${retry}>Volver y corregirlo<//>`}</div>
+    <${Log} lines=${lines} />
+  </section></div>`;
+}
+
+export default function New({ route }) {
+  const { data, assistants } = hub.use();
+  const catalog = useLoad(() => get('/api/hub/templates'), []);
+  const given = route.query.get('path') || '', from = route.query.get('from') || 'new';
+  const [v, setV] = useState({ origin: from, name: from === 'new' ? '' : baseName(given), description: '', parent: data.projectsDir, folder: from === 'new' ? '' : baseName(given), dir: given, url: '', board: from === 'board' ? given : '', app: '', vars: {}, assistants: null, templates: [], planner: true, memory: 'karpathy', docs: true, git: true });
+  const [touched, setTouched] = useState({ name: from !== 'new' && !!given, folder: false }), [run, setRun] = useState(null), [error, setError] = useState(null), [more, setMore] = useState(false);
+  const set = (patch) => { setError(null); setV((x) => ({ ...x, ...patch })); };
+  // OpenCode por defecto; si no está y hay otro instalado, ese.
+  useEffect(() => { if (assistants && !v.assistants) { const have = assistants.filter((a) => a.installed).map((a) => a.id); set({ assistants: have.length && !have.includes('opencode') ? [have[0]] : ['opencode'] }); } }, [assistants]);
+
+  const own = v.origin === 'folder' || v.origin === 'board';
+  const dir = own ? v.dir : v.folder && v.parent ? v.parent.replace(/[\\/]+$/, '') + data.sep + v.folder : '';
+  const st = useFolder(dir);
+  const setName = (name) => { setTouched((t) => ({ ...t, name: true })); set({ name, ...(touched.folder ? {} : { folder: folderName(name) }) }); };
+  const setOrigin = (origin) => { setTouched({ name: false, folder: false }); set({ origin, name: '', folder: '', dir: '', board: '' }); };
+  const choose = async (key, title, start) => {
+    const path = await pickFolder({ title, start: start || data.projectsDir });
+    if (!path) return;
+    if (key === 'parent') { set({ parent: path }); return; }
+    set({ [key]: path, ...(key === 'board' && !v.dir ? { dir: path } : {}), ...(touched.name ? {} : { name: baseName(path) }) });
+  };
+  const setUrl = (url) => { const n = repoName(url); set({ url, ...(touched.name ? {} : { name: n, folder: folderName(n) }) }); };
+
+  let problem = null;
+  if (v.origin === 'clone' && !v.url.trim()) problem = 'Escribe la dirección del repositorio';
+  else if (v.origin === 'board' && !v.board) problem = 'Elige la carpeta del tablero';
+  else if (v.origin === 'app' && !v.app) problem = 'Elige una plantilla de aplicación';
+  else if (own && !v.dir) problem = 'Elige la carpeta';
+  else if (!v.name.trim()) problem = 'Ponle un nombre';
+  else if (!dir) problem = 'Elige dónde se crea';
+  else if (st?.kind === 'project') problem = 'Esa carpeta ya es un proyecto';
+  else if ((v.origin === 'clone' || v.origin === 'app') && st?.exists && !st.empty) problem = 'Esa carpeta no está vacía: elige otra';
+
+  const app = catalog.data?.apps.find((a) => a.name === v.app);
+  const create = async () => {
+    if (problem) { setError(problem); return; }
+    const lines = [];
+    setRun({ lines, end: null });
+    let timer = null;
+    const paint = () => { timer = null; setRun((r) => r && { ...r, lines: [...lines] }); };
+    const body = { dir, name: v.name.trim(), description: v.description.trim(), assistants: v.assistants || [], templates: v.templates, planner: v.planner, memory: v.memory || undefined, docs: v.docs, git: v.git, clone: v.origin === 'clone' ? v.url.trim() : undefined, board: v.origin === 'board' ? v.board : undefined, app: v.origin === 'app' ? v.app : undefined, vars: v.vars };
+    const end = await stream('POST', '/api/hub/projects', body, (l) => { lines.push(l); timer ??= setTimeout(paint, 50); }).catch((e) => ({ ok: false, error: e.message }));
+    setRun({ lines: [...lines], end });
+    if (end.ok) { await loadHub(); void loadGit(); }
+  };
+  if (run) return html`<${Working} ...${run} retry=${() => setRun(null)} />`;
+
+  const origins = ORIGINS.filter((o) => (o.id !== 'app' || catalog.data?.apps.length) && (o.id !== 'board' || v.origin === 'board' || more));
+  const fromTemplates = (catalog.data?.templates || []).filter((t) => v.templates.includes(t.id)).flatMap((t) => t.resources);
+  const memoryFromTemplate = fromTemplates.some((r) => r.kind === 'memory');
+  return html`<div class="page wide new-project">
+    <${PageHead} title="Nuevo proyecto" back="/" desc="Elige de dónde sale y qué lleva. Todo se puede cambiar después." />
+    <div class="two-cols">
+      <div class="stack">
+        <section class="card">
+          <div class="choices origins" role="radiogroup" aria-label="Origen del proyecto">${origins.map((o) => html`<button key=${o.id} type="button" role="radio" aria-checked=${v.origin === o.id} class="choice" onClick=${() => setOrigin(o.id)}><${Icon} name=${o.icon} size=${20} /><span><strong>${o.name}</strong><small>${o.hint}</small></span></button>`)}</div>
+          ${!more && v.origin !== 'board' && html`<button type="button" class="linkish" onClick=${() => setMore(true)}>¿Vienes de Necodemicon 1.x? Importa tu tablero</button>`}
+          ${v.origin === 'clone' && html`<${Field} f=${{ name: 'url', label: 'Dirección del repositorio', required: true, mono: true, placeholder: 'https://github.com/org/repo', hint: 'También vale org/repo de GitHub o git@…' }} value=${v.url} set=${setUrl} />`}
+          ${v.origin === 'app' && html`<${Field} f=${{ name: 'app', label: 'Plantilla', type: 'choice', options: catalog.data.apps.map((a) => ({ value: a.name, label: a.name, hint: a.description, icon: 'cube' })) }} value=${v.app} set=${(x) => set({ app: x, vars: {} })} />
+            ${app?.variables.map((x) => html`<${Field} key=${x.name} f=${{ name: x.name, label: x.description || x.name, placeholder: String(x.default ?? '') }} value=${v.vars[x.name]} set=${(val) => set({ vars: { ...v.vars, [x.name]: val } })} />`)}`}
+          ${v.origin === 'board' && html`<div class="field"><span class="label">Carpeta del tablero</span><div class="with-end"><input class="mono" readonly value=${v.board} placeholder="La que tiene necodemicon.yaml" /><${Btn} icon="folder" onClick=${() => choose('board', 'Carpeta del tablero')}>Elegir…<//></div><small>Se copian sus tickets y sprints. El original no se toca.</small></div>`}
+          ${own && html`<div class="field"><span class="label">${v.origin === 'board' ? 'Carpeta del proyecto' : 'Carpeta de tu código'}</span><div class="with-end"><input class="mono" value=${v.dir} placeholder="Elige la carpeta" aria-label="Carpeta del proyecto" onInput=${(e) => set({ dir: e.target.value, ...(touched.name ? {} : { name: baseName(e.target.value) }) })} /><${Btn} icon="folder" onClick=${() => choose('dir', 'Carpeta del proyecto', v.dir)}>Elegir…<//></div></div>`}
+          <${Field} f=${{ name: 'name', label: 'Nombre', required: true, placeholder: 'tienda' }} value=${v.name} set=${setName} />
+          ${!own && html`<div class="field-row">
+            <div class="field"><label class="label" for="np-parent">Se crea dentro de</label><div class="with-end"><input id="np-parent" class="mono" value=${v.parent} onInput=${(e) => set({ parent: e.target.value })} /><${Btn} icon="folder" title="Elegir otra carpeta" aria-label="Elegir otra carpeta" onClick=${() => choose('parent', 'Dónde se crea', v.parent)} /></div></div>
+            <div class="field"><label class="label" for="np-folder">Carpeta</label><input id="np-folder" class="mono" value=${v.folder} placeholder="la del nombre" onInput=${(e) => { setTouched((t) => ({ ...t, folder: true })); set({ folder: e.target.value }); }} /></div>
+          </div>`}
+          ${st?.kind === 'project' ? html`<${Note} kind="warn" actions=${html`<${Btn} size="sm" onClick=${async () => { const r = await (await import('../api.js')).post('/api/hub/open', { path: dir }); await loadHub(); void navigate(projectHref(r.id, 'root')); }}>Abrirlo<//>`}>Esa carpeta ya es un proyecto de Necodemicon.<//>`
+            : !own && st?.exists && !st.empty && html`<${Note} kind=${v.origin === 'new' ? 'info' : 'warn'}>${v.origin === 'new' ? 'Esa carpeta ya tiene ficheros: se quedan como están y Necodemicon se añade al lado.' : 'Esa carpeta no está vacía. Elige otra para no mezclar.'}<//>`}
+          ${own && v.dir && st && !st.exists && html`<${Note} kind="info">La carpeta no existe todavía: se creará.<//>`}
+          <${Field} f=${{ name: 'description', label: 'Descripción', placeholder: 'De qué va, en una frase', hint: 'Los asistentes la leen para entender el proyecto' }} value=${v.description} set=${(description) => set({ description })} />
+        </section>
+
+        <section class="card">
+          <header><${Icon} name="bot" size=${18} /><div class="grow"><h2>Asistentes</h2><p>Quién va a programar. Puedes usar varios con la misma configuración.</p></div></header>
+          ${!assistants ? html`<${Skeleton} rows=${2} height=${52} />` : html`<div class="picks">${assistants.map((a) => {
+            const on = (v.assistants || []).includes(a.id);
+            return html`<div key=${a.id} class=${cx('pick', on && 'on')}><button type="button" role="checkbox" aria-checked=${on} onClick=${() => set({ assistants: on ? v.assistants.filter((x) => x !== a.id) : [...(v.assistants || []), a.id] })}><${AssistantMark} id=${a.id} size=${32} /><span><strong>${a.name}</strong><small>${a.installed ? `Instalado · v${a.version}` : a.maker}</small></span></button>${!a.installed && html`<${Btn} size="sm" kind="ghost" onClick=${() => manageAssistant(a, 'install')}>Instalar<//>`}</div>`;
+          })}</div>`}
+        </section>
+
+        <section class="card">
+          <header><${Icon} name="layers" size=${18} /><div class="grow"><h2>Qué lleva</h2></div></header>
+          <div class="options">
+            ${[['planner', 'board', 'Planner', 'Tickets, tablero y sprints en Markdown. La IA los lee y los actualiza'], ['docs', 'docs', 'Documentación', 'Páginas en docs/, con web propia si la quieres'], ['git', 'git', 'Repositorio git', st?.git ? 'La carpeta ya lo tiene' : 'Con revisión de secretos en cada commit']].map(([key, icon, name, hint]) => html`<label key=${key} class="option"><${Icon} name=${icon} size=${20} /><span class="grow"><strong>${name}</strong><small>${hint}</small></span><${Switch} checked=${(key === 'git' && (st?.git || v.origin === 'clone')) || v[key]} disabled=${key === 'git' && (st?.git || v.origin === 'clone')} label=${name} onChange=${(on) => set({ [key]: on })} /></label>`)}
+            <div class="option"><${Icon} name="memory" size=${20} /><span class="grow"><strong>Memoria</strong><small>${memoryFromTemplate ? 'La trae la plantilla que has elegido' : v.memory ? MEMORY[v.memory]?.[1] : 'La IA empezará de cero en cada sesión'}</small></span>
+              <select aria-label="Tipo de memoria" value=${memoryFromTemplate ? 'karpathy' : v.memory} disabled=${memoryFromTemplate} onChange=${(e) => set({ memory: e.target.value })}>${Object.entries(MEMORY).map(([id, [name]]) => html`<option key=${id} value=${id}>${name}</option>`)}<option value="">Sin memoria</option></select></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <header><${Icon} name="wand" size=${18} /><div class="grow"><h2>Punto de partida</h2><p>Agentes, reglas y herramientas ya preparados. Elige los que encajen, o ninguno.</p></div></header>
+          ${!catalog.data ? html`<${Skeleton} rows=${2} height=${70} />` : catalog.data.templates.length ? html`<div class="templates">${catalog.data.templates.map((t) => {
+            const on = v.templates.includes(t.id);
+            return html`<button key=${t.id} type="button" role="checkbox" aria-checked=${on} class=${cx('template', on && 'on')} onClick=${() => set({ templates: on ? v.templates.filter((x) => x !== t.id) : [...v.templates, t.id] })}><strong>${t.name}</strong><small>${t.description}</small><span class="tags">${t.resources.slice(0, 5).map((r) => html`<${Tag} key=${r.kind + r.name}>${r.name}<//>`)}${t.resources.length > 5 && html`<${Tag}>+${t.resources.length - 5}<//>`}</span></button>`;
+          })}</div>` : html`<${Empty} small icon="wand" title="No hay plantillas" />`}
+        </section>
+      </div>
+
+      <aside class="summary"><div class="card">
+        <${Mage} size=${132} />
+        <h2>${v.name.trim() || 'Tu proyecto'}</h2>
+        <${Tree} dir=${dir} v=${v} st=${st} />
+        ${fromTemplates.length > 0 && html`<p class="muted small">Con ${plural(fromTemplates.length, 'recurso')} de partida.</p>`}
+        ${error && html`<${Note} kind="error">${error}<//>`}
+        <${Btn} kind="primary" size="lg" icon="wand" class="block" onClick=${create}>Crear proyecto<//>
+      </div></aside>
+    </div>
+  </div>`;
+}

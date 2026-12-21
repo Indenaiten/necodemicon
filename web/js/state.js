@@ -1,0 +1,137 @@
+// Estado de la aplicación: este equipo (proyectos, asistentes, preferencias) y el proyecto abierto.
+import { store } from './lib.js';
+import { get, post, put, stream, projectApi } from './api.js';
+import { attempt, confirm, fail, runDialog, toast } from './ui.js';
+import { navigate, projectHref } from './router.js';
+import { newTerminal, setScope, showTerminal, termSize } from './terminal.js';
+
+/* ---------- este equipo ---------- */
+export const hub = store({ data: null, error: null, git: {}, assistants: null, updates: {}, update: null });
+
+export async function loadHub() {
+  try { const data = await get('/api/hub'); hub.set({ data, error: null }); return data; } catch (error) { hub.set({ error }); return null; }
+}
+export const loadGit = () => get('/api/hub/git').then((git) => hub.set({ git }), () => {});
+export async function loadAssistants(refresh = false) {
+  const assistants = await get(`/api/hub/assistants${refresh ? '?refresh=1' : ''}`);
+  hub.set({ assistants });
+  get('/api/hub/assistants/updates').then((updates) => hub.set({ updates }), () => {});
+  return assistants;
+}
+export const checkUpdate = () => get('/api/hub/update').then((update) => hub.set({ update }), () => {});
+
+const DEFAULTS = { theme: 'dark', autoApply: true, launchMode: 'integrated', projectsDir: '' };
+export const settings = () => hub.get().data?.settings || DEFAULTS;
+export async function saveSettings(patch) {
+  if (patch.theme) window.necoTheme.set(patch.theme);
+  hub.set((s) => ({ data: { ...s.data, settings: { ...s.data.settings, ...patch } } }));
+  const saved = await put('/api/hub/settings', patch);
+  hub.set((s) => ({ data: { ...s.data, settings: saved } }));
+}
+
+const VERB = { install: ['Instalar', 'instalado'], update: ['Actualizar', 'actualizado'], uninstall: ['Desinstalar', 'desinstalado'] };
+/** Instala, actualiza o desinstala un asistente enseñando lo que hace npm. Devuelve si terminó bien. */
+export async function manageAssistant(a, action) {
+  const [verb, done] = VERB[action];
+  const r = await runDialog({ title: `${verb} ${a.name}`, icon: action === 'uninstall' ? 'trash' : 'download', okText: `${a.name} ${done}`, run: (onLine) => stream('POST', `/api/hub/assistants/${a.id}/${action}`, {}, onLine) });
+  await Promise.all([loadAssistants(), project.get().id && refresh()]);
+  return !!r?.ok;
+}
+export const uninstallAssistant = async (a) => (await confirm({ title: `¿Desinstalar ${a.name}?`, text: 'Se quita de este equipo. Tus proyectos y tu cuenta no se tocan, y puedes volver a instalarlo cuando quieras.', yes: 'Desinstalar', danger: true })) && manageAssistant(a, 'uninstall');
+/** Abre una terminal para iniciar sesión en la cuenta del asistente. */
+export const connectAccount = (a) => attempt(async () => showTerminal(await post(`/api/hub/assistants/${a.id}/login`, { project: project.get().id || undefined, ...termSize() })));
+
+/* ---------- el proyecto abierto ---------- */
+export const project = store({ id: null, ws: null, api: null, info: null, data: null, error: null, runtime: null, applying: false, version: 0 });
+
+export async function openProject(id, ws) {
+  const prev = project.get();
+  if (prev.id === id && prev.ws === ws && (prev.data || prev.error)) return;
+  const api = projectApi(id, ws), same = prev.id === id && prev.info;
+  project.set({ id, ws, api, data: null, error: null, runtime: null, info: same ? prev.info : null });
+  try {
+    const info = same ? prev.info : await api.get('/info');
+    if (project.get().api !== api) return;
+    void setScope({ scope: id, base: `${info.base}/api`, ...info.terminal });
+    project.set({ info });
+    await refresh();
+  } catch (error) { if (project.get().api === api) project.set({ error }); }
+}
+export const closeProject = () => { if (project.get().id) project.set({ id: null, ws: null, api: null, info: null, data: null, error: null, runtime: null }); };
+
+/** Recarga el proyecto (lista de recursos, asistentes, memoria…) sin parpadeos. */
+export async function refresh({ info } = {}) {
+  const { api } = project.get();
+  if (!api) return;
+  const [data, fresh] = await Promise.all([api.w.get(''), info ? api.get('/info') : null]);
+  if (project.get().api !== api) return;
+  project.set((s) => ({ data, error: null, version: s.version + 1, ...(fresh ? { info: fresh } : {}) }));
+  void loadRuntime();
+}
+export async function loadRuntime() {
+  const { api } = project.get();
+  const runtime = await api?.w.get('/runtime').catch(() => null);
+  if (project.get().api === api) project.set({ runtime });
+}
+
+let again = false;
+/** Lleva la configuración a lo que ven los asistentes. */
+export async function apply({ quiet = false } = {}) {
+  const { api, applying } = project.get();
+  if (applying) { again = true; return; }
+  project.set({ applying: true });
+  try {
+    const { results } = await api.w.post('/apply');
+    const n = results.reduce((t, r) => t + r.changed, 0), warnings = [...new Set(results.flatMap((r) => r.warnings))];
+    if (warnings.length) toast(warnings[0] + (warnings.length > 1 ? ` (y ${warnings.length - 1} avisos más)` : ''), 'info');
+    else if (!quiet) toast(n ? 'Los asistentes ya ven los últimos cambios' : 'Todo estaba al día');
+  } catch (e) { fail(e); } finally {
+    project.set({ applying: false });
+    if (again) { again = false; void apply({ quiet: true }); } else await loadRuntime();
+  }
+}
+/** Después de cambiar la configuración: recarga y, si está activado, la aplica. */
+export async function changed(message) {
+  if (message) toast(message);
+  await refresh();
+  if (settings().autoApply) void apply({ quiet: true });
+}
+/** Hace un cambio en la configuración del proyecto, avisa y lo aplica. */
+export const change = (fn, message) => attempt(async () => { const r = await fn(project.get().api); await changed(typeof message === 'function' ? message(r) : message); return r === undefined ? true : r; });
+
+export const href = (view, sub, query) => { const { id, ws } = project.get(); return projectHref(id, ws, view, sub, query); };
+export const defaultAssistant = () => project.get().data?.assistants.find((a) => a.default);
+
+/**
+ * Hace algo que necesita un asistente. Si no está instalado, ofrece instalarlo y lo vuelve a intentar.
+ * Una terminal nueva se abre en el cajón.
+ */
+export async function withAssistant(aid, fn) {
+  const go = async () => { const r = await fn(); if (r?.id && r?.mode) showTerminal(r); return r ?? true; };
+  try { return await go(); } catch (e) {
+    if (e.code !== 'assistant-missing') { fail(e); return undefined; }
+    const a = project.get().data?.assistants.find((x) => x.id === aid) || defaultAssistant();
+    if (!a || !(await confirm({ title: `${a?.name || 'El asistente'} no está instalado`, text: `Se puede instalar ahora con npm, sin salir de aquí. Es el paquete oficial (${a?.package}).`, yes: `Instalar ${a?.name}` }))) return undefined;
+    return (await manageAssistant(a, 'install')) ? attempt(go) : undefined;
+  }
+}
+/** Abre un asistente: en la terminal integrada o en una ventana aparte, según las preferencias. */
+export async function launch(aid, mode = settings().launchMode) {
+  const { api, data } = project.get(), a = data.assistants.find((x) => x.id === aid);
+  const r = await withAssistant(aid, () => api.w.post(`/assistants/${aid}/launch`, { mode, ...termSize() }));
+  if (r && !r.id) toast(`${a.name} se ha abierto en otra ventana`, 'info');
+}
+/** Hace lo que propone un aviso del diagnóstico. */
+export async function runFix(a) {
+  const { data, ws } = project.get();
+  if (a.type === 'assistant-install') return manageAssistant(data.assistants.find((x) => x.id === a.id), 'install');
+  if (a.type === 'assistant-default') return change((api) => api.w.post(`/assistants/${a.id}/default`), 'Asistente por defecto cambiado');
+  if (a.type === 'apply') return a.repos ? navigate(href('repos')) : apply();
+  if (a.type === 'planner-init') return change((api) => api.post('/planner/init', {}), 'Planner creado');
+  if (a.type === 'docs-init') return change((api) => api.post('/docs/init'), 'Documentación creada');
+  if (a.type === 'add') return change((api) => api.w.post(`/resources/${a.kind}/${a.name}`), `${a.name} añadido`);
+  if (a.type === 'secrets-protect') return change((api) => api.post('/secrets/protect'), 'Los commits se revisan para que no lleven secretos');
+  if (a.type === 'terminal') return newTerminal({ cwd: 'root', workspace: ws, command: a.command });
+  return navigate(href(a.view));
+}
+export const openFolder = (path = '.') => attempt(() => project.get().api.post('/open', { path }));
