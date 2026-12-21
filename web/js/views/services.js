@@ -27,7 +27,7 @@ export function services({ p }) {
   const add = async () => { await open(Catalog, { p, have: st.data.services.map((s) => s.name) }); await again(); };
   return html`<div class="page wide">
     <${PageHead} title="Servicios" desc="Lo que el proyecto necesita para funcionar en tu equipo: bases de datos, colas, correo de pruebas… Con Docker.">
-      ${st.data?.docker && html`<${Btn} kind="primary" icon="plus" onClick=${add}>Añadir servicio<//>`}
+      ${st.data?.docker && st.data.services.length > 0 && html`<${Btn} kind="primary" icon="plus" onClick=${add}>Añadir servicio<//>`}
     <//>
     <${Loaded} from=${st} rows=${3} height=${90}>${(d) => html`
       ${!d.docker && html`<${Note} kind="warn" title="Docker no está disponible." actions=${html`<a class="btn btn-sm" href="https://docs.docker.com/get-docker/" target="_blank" rel="noopener"><span>Instalar Docker</span></a><${Btn} size="sm" icon="refresh" onClick=${again}>Comprobar<//>`}>Instala Docker Desktop (o arráncalo si ya lo tienes) para levantar los servicios.<//>`}

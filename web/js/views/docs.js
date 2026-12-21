@@ -44,7 +44,7 @@ export function docs({ route, p }) {
   const d = st.data, wanted = route.sub.join('/');
   return html`<div class="page wide">
     <${PageHead} title="Documentación" desc="Lo que tu equipo y la IA necesitan saber del proyecto, en docs/: se versiona con el código y se publica como web.">
-      ${d?.created && html`<${Btn} kind="primary" icon="plus" onClick=${() => newDoc(dirOf(wanted))}>Nueva página<//>`}
+      ${d?.created && d.pages.length > 0 && html`<${Btn} kind="primary" icon="plus" onClick=${() => newDoc(dirOf(wanted))}>Nueva página<//>`}
     <//>
     <${Loaded} from=${st} rows=${3} height=${100}>${() => {
       if (!d.created) return html`<${Empty} title="Sin documentación" actions=${html`<${Btn} kind="primary" icon="plus" onClick=${() => change((api) => api.post('/docs/init'), 'Documentación creada')}>Crear la documentación<//>`}>Crea <code>docs/</code> con una portada y la estructura para guías, referencia y decisiones. Se puede ver como web con Docusaurus.<//>`;

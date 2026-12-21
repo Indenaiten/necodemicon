@@ -47,6 +47,25 @@ function Head({ kind, r, path, children, extra }) {
 }
 
 /* ---------- agentes, skills, prompts y reglas ---------- */
+// Cómo se usa un prompt en cada asistente: al aplicar la configuración se convierte en uno de sus comandos.
+const PROMPT_USE = {
+  claude: (n) => [`/${n}`, 'en Claude Code'],
+  opencode: (n) => [`/${n}`, 'en OpenCode'],
+  gemini: (n) => [`/${n}`, 'en Gemini CLI'],
+  qwen: (n) => [`/${n}`, 'en Qwen Code'],
+  copilot: (n) => [`/${n}`, 'en el chat de Copilot de VS Code'],
+  codex: (n) => [`$prompt-${n}`, 'en Codex, que lo tiene como skill'],
+};
+function PromptUse({ p, name }) {
+  const active = p.data.assistants.filter((a) => a.active && PROMPT_USE[a.id]);
+  return html`<div class="card use"><h3 class="sub">Cómo se usa</h3>
+    <dl class="dl">
+      <div><dt>Desde aquí</dt><dd>Con <b>Lanzar</b>: eliges el asistente, escribes los datos (sustituyen a <code>$ARGUMENTS</code>) y se pone a trabajar en una terminal.</dd></div>
+      ${active.map((a) => { const [cmd, where] = PROMPT_USE[a.id](name); return html`<div key=${a.id}><dt>${a.name}</dt><dd><code>${cmd}</code> ${where}, seguido de los datos <${Copy} text=${cmd} /></dd></div>`; })}
+    </dl>
+    ${!active.length && html`<p class="muted small">Activa un asistente para usarlo también como comando.</p>`}
+  </div>`;
+}
 const FRONT = { tools: 'Herramientas', model: 'Modelo', 'argument-hint': 'Datos que pide', globs: 'Ficheros', paths: 'Ficheros', mode: 'Modo', temperature: 'Temperatura' };
 function TextDetail({ p, kind, r }) {
   const st = useLoad(() => p.api.w.get(pathOf(kind, r.name)), [kind, r.name, p.ws, r.origin]);
@@ -64,7 +83,7 @@ function TextDetail({ p, kind, r }) {
       if (edit && f.editable) return html`<${Editor} value=${f.text} onSave=${save} onClose=${() => setEdit(false)} preview=${{}} label=${`Contenido de ${r.name}`} />`;
       const { front, body } = splitFront(f.text);
       const facts = (front || '').split(/\r?\n/).map((l) => /^([\w-]+):\s*(.+)$/.exec(l)).filter((m) => m && FRONT[m[1]]);
-      return html`${facts.length > 0 && html`<dl class="dl">${facts.map(([, k, v]) => html`<div key=${k}><dt>${FRONT[k]}</dt><dd>${v.replace(/^["'[]|["'\]]$/g, '')}</dd></div>`)}</dl>`}<div class="paper"><${Markdown} text=${body} /></div>`;
+      return html`${facts.length > 0 && html`<dl class="dl">${facts.map(([, k, v]) => html`<div key=${k}><dt>${FRONT[k]}</dt><dd>${v.replace(/^["'[]|["'\]]$/g, '')}</dd></div>`)}</dl>`}${kind === 'prompts' && html`<${PromptUse} p=${p} name=${r.name} />`}<div class="paper"><${Markdown} text=${body} /></div>`;
     }}<//>`;
 }
 
@@ -222,8 +241,8 @@ export function resources({ route, p }) {
   const testable = kind === 'components' ? (comps.data || []).filter((c) => c.test).map((c) => c.name) : [];
   return html`<div class="page wide">
     <${PageHead} title="Recursos" desc="Lo que hace mejores a tus asistentes: qué saben, qué pueden usar y qué normas siguen.">
-      <${Btn} icon="store" href=${href('market', '', kind === 'agents' ? '' : `kind=${kind}`)}>Marketplace<//>
-      ${k && html`<${Btn} kind="primary" icon="plus" onClick=${async () => { const r = await newResource(kind); if (r?.name) void navigate(href('resources', [kind, r.name])); }}>Crear ${k.one}<//>`}
+      ${(kind === 'templates' || all.length > 0) && html`<${Btn} icon="store" href=${href('market', '', kind === 'agents' ? '' : `kind=${kind}`)}>Marketplace<//>`}
+      ${k && all.length > 0 && html`<${Btn} kind="primary" icon="plus" onClick=${async () => { const r = await newResource(kind); if (r?.name) void navigate(href('resources', [kind, r.name])); }}>Crear ${k.one}<//>`}
     <//>
     <${Tabs} value=${kind} href=${(id) => href('resources', id)} tabs=${[...ORDER.map((id) => ({ id, name: KINDS[id].name, icon: KINDS[id].icon, count: p.data.resources[id].length })), { id: 'templates', name: 'Plantillas', icon: 'layers', count: p.data.templates.length }]} />
     ${kind === 'templates' ? html`<${Templates} p=${p} />` : !all.length ? html`<${Empty} title=${`Sin ${k.name.toLowerCase()}`} actions=${html`<${Btn} kind="primary" icon="store" href=${href('market', '', `kind=${kind}`)}>Buscar en el marketplace<//><${Btn} icon="plus" onClick=${() => newResource(kind)}>Crear ${k.one}<//>`}>${k.what}.<//>` : html`

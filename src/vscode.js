@@ -66,6 +66,41 @@ export async function installCodeCli({ onLog = () => {} } = {}) {
   return standaloneBin();
 }
 
+// Traducciones. VS Code web pide los textos de su idioma al CDN de Microsoft, pero ese archivo no siempre casa con la
+// versión que se descarga (en la 1.151.1 trae 1034 textos más) y entonces todos los textos salen cambiados de sitio.
+// El dashboard los genera aquí como lo hace VS Code de escritorio: las claves de la versión que corre y el paquete de
+// idioma instalado; lo que el paquete no traduzca, en inglés.
+const NLS_CDN = /https?:\/\/[^"'\s]+?\/nls\/([0-9a-f]{40})\/[^/"'\s]+\/([^/"'\s]+)\/nls\.messages\.js/g;
+const nlsCache = new Map();
+const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
+
+/** Cambia en la página de VS Code la dirección de sus textos traducidos por la del dashboard (`basePath`/__neco/nls/…). */
+export const localizeWorkbench = (page, basePath) => page.replace(NLS_CDN, (_, commit, locale) => `${basePath}/__neco/nls/${commit}/${encodeURIComponent(decodeURIComponent(locale))}.js`);
+
+/** Los textos de VS Code web en `locale`, para la versión `commit` (un script que los deja en globalThis). */
+export function webTranslations(commit, locale) {
+  if (!/^[0-9a-f]{40}$/.test(commit)) return '';
+  const lang = String(locale).toLowerCase();
+  const packs = readJson(path.join(DIR(), 'server-data', 'data', 'languagepacks.json')) || {};
+  const id = packs[lang] ? lang : packs[lang.split('-')[0]] ? lang.split('-')[0] : null;
+  const pack = id && packs[id];
+  const key = `${commit}|${id}|${pack?.hash || ''}`;
+  if (!nlsCache.has(key)) {
+    let body = '';
+    const out = path.join(DIR(), 'cli-data', 'serve-web', commit, 'out');
+    const keys = pack && readJson(path.join(out, 'nls.keys.json'));
+    const english = keys && readJson(path.join(out, 'nls.messages.json'));
+    const contents = english && readJson(pack.translations?.vscode || '')?.contents;
+    if (contents) {
+      const messages = [];
+      for (const [module, names] of keys) for (const name of names) messages.push(contents[module]?.[name] ?? english[messages.length]);
+      if (messages.length === english.length) body = `globalThis._VSCODE_NLS_MESSAGES=${JSON.stringify(messages)};\nglobalThis._VSCODE_NLS_LANGUAGE=${JSON.stringify(id)};\n`;
+    }
+    nlsCache.set(key, body);
+  }
+  return nlsCache.get(key);
+}
+
 function freePort() {
   return new Promise((resolve, reject) => {
     const s = net.createServer();

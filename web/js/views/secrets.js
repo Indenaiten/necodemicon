@@ -20,7 +20,7 @@ export function secrets({ p }) {
   const scan = () => attempt(async () => { const list = await p.api.post('/secrets/scan'); if (list.length) void open(Found, { list }); else toast('No se ve ningún secreto en lo preparado para el commit'); });
   return html`<div class="page">
     <${PageHead} title="Secretos" desc="Contraseñas y claves, cifradas en este equipo. Los asistentes y los servicios las usan sin verlas, y nunca acaban en git.">
-      <${Btn} icon="search" title="Busca claves en lo preparado para el próximo commit" onClick=${scan}>Revisar el commit<//><${Btn} kind="primary" icon="plus" onClick=${() => save()}>Nuevo secreto<//>
+      <${Btn} icon="search" title="Busca claves en lo preparado para el próximo commit" onClick=${scan}>Revisar el commit<//>${st.data?.items.length > 0 && html`<${Btn} kind="primary" icon="plus" onClick=${() => save()}>Nuevo secreto<//>`}
     <//>
     <${Loaded} from=${st} rows=${3} height=${60}>${(d) => html`
       ${d.missing.length > 0 && html`<${Card} icon="alert" title="Faltan" desc="Los piden las conexiones o los servicios del proyecto."><ul class="rows">${d.missing.map((m) => html`<li key=${m.name + m.usedBy}><${Icon} name="key" class="warn" /><div class="grow"><b class="mono">${m.name}</b><small>Lo usa ${m.usedBy}</small></div><${Btn} size="sm" kind="primary" onClick=${() => save({ name: m.name })}>Guardar<//></li>`)}</ul><//>`}

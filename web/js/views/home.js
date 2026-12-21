@@ -25,7 +25,7 @@ function Steps({ d, p }) {
   if (!left || hidden) return null;
   return html`<section class="card steps">
     <header><${Mage} size=${74} /><div class="grow"><h2>Primeros pasos</h2><p>${left === steps.length ? 'El ritual empieza aquí.' : `Te ${left === 1 ? 'falta uno' : `faltan ${left}`} para tenerlo todo a punto.`}</p><div class="bar"><i style=${`width:${((steps.length - left) / steps.length) * 100}%`} /></div></div><${Btn} icon="x" size="sm" title="Ocultar los primeros pasos" aria-label="Ocultar los primeros pasos" onClick=${() => { store$.set(key, '1'); setHidden(true); }} /></header>
-    <ul>${steps.map((s) => html`<li key=${s.name} class=${s.done ? 'done' : ''}><span class="check">${s.done && html`<${Icon} name="check" size=${13} />`}</span><div class="grow"><b>${s.name}</b>${!s.done && html`<small>${s.hint}</small>`}</div>${!s.done && html`<${Btn} size="sm" href=${s.to || undefined} onClick=${s.to ? undefined : s.run}>${s.label}<//>`}</li>`)}</ul>
+    <ul>${steps.map((s) => html`<li key=${s.name} class=${s.done ? 'done' : ''}><span class="step-check">${s.done && html`<${Icon} name="check" size=${13} />`}</span><div class="grow"><b>${s.name}</b>${!s.done && html`<small>${s.hint}</small>`}</div>${!s.done && html`<${Btn} size="sm" href=${s.to || undefined} onClick=${s.to ? undefined : s.run}>${s.label}<//>`}</li>`)}</ul>
   </section>`;
 }
 

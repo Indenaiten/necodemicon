@@ -26,7 +26,7 @@ import { summarize } from '../usage.js';
 import { review } from '../review.js';
 import { listRecords } from '../branches.js';
 import * as evals from '../evals.js';
-import { CodeServer } from '../vscode.js';
+import { CodeServer, localizeWorkbench, webTranslations } from '../vscode.js';
 import * as gitops from '../gitops.js';
 import { OpencodeWeb, detectAssistant, detectAssistants } from '../harness.js';
 import * as secrets from '../secrets.js';
@@ -528,7 +528,23 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
     /** Todo lo que cuelga de /p/<id>/code lo contesta VS Code. */
     proxyCode(req, res) {
       if (code.state !== 'running') { res.writeHead(302, { location: `${base}/${workspace}/code` }); res.end(); return; }
-      const up = http.request({ host: '127.0.0.1', port: code.port, method: req.method, path: req.url, headers: req.headers }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
+      // Los textos traducidos los da el dashboard (ver webTranslations) y la página se cambia para pedírselos a él.
+      const nls = /\/__neco\/nls\/([0-9a-f]{40})\/([\w-]+)\.js(?:\?|$)/.exec(req.url);
+      if (nls) { res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' }); res.end(webTranslations(nls[1], nls[2])); return; }
+      const page = req.method === 'GET' && /text\/html/.test(req.headers.accept || '');
+      const headers = { ...req.headers };
+      if (page) delete headers['accept-encoding'];
+      const up = http.request({ host: '127.0.0.1', port: code.port, method: req.method, path: req.url, headers }, (r) => {
+        if (!page || !/text\/html/.test(r.headers['content-type'] || '') || r.headers['content-encoding']) { res.writeHead(r.statusCode, r.headers); r.pipe(res); return; }
+        const chunks = [];
+        r.on('data', (c) => chunks.push(c));
+        r.on('end', () => {
+          const body = localizeWorkbench(Buffer.concat(chunks).toString('utf8'), `${base}/code`);
+          const { 'transfer-encoding': _, ...rest } = r.headers;
+          res.writeHead(r.statusCode, { ...rest, 'content-length': Buffer.byteLength(body) });
+          res.end(body);
+        });
+      });
       up.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end('VS Code no responde'); });
       req.pipe(up);
     },
