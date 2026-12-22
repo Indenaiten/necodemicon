@@ -14,6 +14,7 @@ import { ChangelogView } from '../app-changelog.js';
 import { TodoList } from './todos.js';
 import { Repo } from './git.js';
 import { Tickets } from '../tickets.js';
+import { openFolderHere, openFolderTab } from './code.js';
 import { enc, post } from '../api.js';
 import { Row, byDate, byName, useList } from '../list.js';
 
@@ -22,10 +23,11 @@ const TABS = [
   { id: 'todos', name: 'TODOs', icon: 'todo' }, { id: 'docs', name: 'Documentación', icon: 'scroll' },
 ];
 const appHref = (id, tab = 'readme', ...rest) => href('workspace', [id, tab === 'readme' && !rest.length ? '' : tab, ...rest].filter(Boolean).join('/'));
-/** Abre un fichero del proyecto en el VS Code integrado, en su línea si la hay. */
 /** Abre la carpeta de una app en VS Code: el del navegador, dentro del dashboard, o el de escritorio. */
-const appInEditor = (a) => navigate(href('code', '', a.project ? '' : `folder=${enc(a.path)}`));
+const appInEditor = (a) => openFolderHere(a.project ? '.' : a.path);
+const appInTab = (p, a) => { void openFolderTab(p, a.project ? '.' : a.path); };
 const appInDesktop = (p, a) => attempt(() => post(`/api/hub/projects/${p.id}/editor`, { dir: a.project ? '' : a.path }), 'Abriendo VS Code de escritorio');
+/** Abre un fichero del proyecto en el VS Code integrado, en su línea si la hay. */
 export const openInEditor = (path, line) => navigate(href('code', '', `open=${enc(path)}${line ? `&line=${line}` : ''}`));
 
 function Changes({ name, close }) {
@@ -59,7 +61,8 @@ function appMenu(p, a, reload) {
   };
   return [
     a.exists && { label: 'Abrir en VS Code aquí', hint: 'En el navegador, dentro de Necodemicon', icon: 'code', run: () => appInEditor(a) },
-    a.exists && { label: 'Abrir en VS Code de escritorio', icon: 'external', run: () => appInDesktop(p, a) },
+    a.exists && { label: 'Abrir en VS Code en otra pestaña', hint: 'Puedes tener varias a la vez', icon: 'external', run: () => appInTab(p, a) },
+    a.exists && { label: 'Abrir en VS Code de escritorio', icon: 'code', run: () => appInDesktop(p, a) },
     a.remote && { label: 'Abrir el repositorio en la web', hint: a.remote.replace(/^https?:\/\//, ''), icon: 'external', run: () => window.open(a.remote, '_blank', 'noopener') },
     a.exists && { label: 'Abrir la carpeta', icon: 'folderOpen', run: () => openFolder(a.path) },
     a.exists && { label: 'Terminal aquí', icon: 'terminal', run: () => newTerminal({ dir: a.path, workspace: p.ws }) },
