@@ -87,7 +87,7 @@ export async function doctor(root, ws, { deep = false } = {}) {
   const untested = resources.components.filter((c) => !c.missing && !c.data?.test).map((c) => c.name);
   if (untested.length) add('warn', 'componentes', `Sin test: ${untested.join(', ')}`, 'Añade test: al component.yaml');
   add(hasPlanner(root) ? 'ok' : 'warn', 'planner', hasPlanner(root) ? 'Planner creado' : 'El proyecto no tiene planner', 'neco planner status', { type: 'planner-init', label: 'Crear planner' });
-  if (!resources.mcps.some((x) => x.name === 'planner') && hasPlanner(root)) add('warn', 'planner', 'Los agentes no ven los tickets', 'neco add mcp planner', { type: 'add', kind: 'mcps', name: 'planner', label: 'Conectar el planner' });
+  if (!resources.mcps.some((x) => x.name === 'planner' || x.name === 'necodemicon') && hasPlanner(root)) add('warn', 'planner', 'Los agentes no ven los tickets', 'neco add mcp planner', { type: 'add', kind: 'mcps', name: 'planner', label: 'Conectar el planner' });
   // Ramas, PRs y worktrees de tickets
   const recs = listRecords(root);
   if (recs.length || hasPlanner(root)) {

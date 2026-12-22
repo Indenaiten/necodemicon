@@ -5,7 +5,8 @@
   "type": "module",
   "bin": {
     "neco": "bin/neco.js",
-    "necodemicon": "bin/neco.js"
+    "necodemicon": "bin/neco.js",
+    "neco-hook": "bin/neco-hook.js"
   },
   "engines": {
     "node": ">=20"

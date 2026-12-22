@@ -31,7 +31,8 @@ test('install genera los ficheros de los cuatro asistentes', () => {
   assert.ok(has(root, '.claude/agents/code-reviewer.md'));
   assert.ok(has(root, '.claude/skills/conventional-commits/SKILL.md'));
   assert.ok(has(root, '.claude/commands/hechos-remember.md'));
-  assert.deepEqual(Object.keys(JSON.parse(read(root, '.mcp.json')).mcpServers).sort(), ['context7', 'filesystem']);
+  // Además de los declarados, el MCP de Necodemicon, que todo proyecto trae de serie.
+  assert.deepEqual(Object.keys(JSON.parse(read(root, '.mcp.json')).mcpServers).sort(), ['context7', 'filesystem', 'necodemicon']);
   assert.ok(JSON.parse(read(root, '.claude/settings.json')).hooks.Stop);
   // OpenCode (skills compartidas en .agents/skills al estar Codex activo)
   const oc = JSON.parse(read(root, 'opencode.json'));

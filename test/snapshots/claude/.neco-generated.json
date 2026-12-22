@@ -3,10 +3,10 @@
  "files": {
   ".claude/agents/architect.md": "0b6089019d27c6bf45a250d218c1bde75ba546a2",
   ".claude/commands/review-pr.md": "ea071c753b3282514f6ae64465071e97c3022760",
-  ".claude/settings.json": "9bf3999a248f4e67d4eb35b03a60f02ce33949cc",
+  ".claude/settings.json": "f5f0faa9e7aadc244ea1f36b8e14d31d4ae95f01",
   ".claude/skills/write-tests/SKILL.md": "734d53a05150d0e13abbd69198d20bde0ecd5298",
-  ".mcp.json": "cb4cde8cbbca1ee0f4114fa9480f05a7fba70ed5",
-  "AGENTS.md": "3591379b933d373e9ee4f442b5ab64b23dcca729",
+  ".mcp.json": "e39894143d405c02dd306474956a51969e54d7c5",
+  "AGENTS.md": "1f8597b57a5eb6e92ff6588d7f3e9a975e744d07",
   "CLAUDE.md": "b4877163b6d7d256d2eb42f8f24007a341e22232"
  }
 }

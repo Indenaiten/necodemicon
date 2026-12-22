@@ -31,6 +31,8 @@ const sidebars = {
         'guias/documentacion',
         'guias/herramientas',
         'guias/mcp',
+        'guias/mcp-necodemicon',
+        'guias/actividad',
         'guias/consola-web',
         'guias/terminal',
         'guias/config-sync',

@@ -6,7 +6,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { loadManifest, runtimeDir } from '../src/manifest.js';
-import { isBuilt } from '../src/planner.js';
 import { normalizeSource, parseSource, repoName } from '../src/repos.js';
 import { locations } from '../src/locations.js';
 import { docSets } from '../src/docs.js';
@@ -38,7 +37,8 @@ test('crear un proyecto lo deja listo y cada cosa en su sitio', async () => {
   assert.ok(fs.existsSync(at('tienda', 'docs', 'index.md')));
   assert.ok(fs.existsSync(at('tienda', '.necodemicon', 'memory', 'hechos', '.git')), 'la memoria tiene su git');
   assert.ok(fs.existsSync(at('tienda', 'runtimes', 'root', 'AGENTS.md')));
-  if (isBuilt()) assert.ok(m.mcps.some((x) => x.name === 'planner'), 'los asistentes ven los tickets');
+  // Los tickets llegan a los asistentes por el MCP de Necodemicon (herramientas planner_*).
+  assert.match(fs.readFileSync(at('tienda', 'runtimes', 'root', 'opencode.json'), 'utf8'), /"necodemicon"/, 'los asistentes ven los tickets');
   const files = g(r.root, 'ls-files').split('\n');
   assert.ok(files.includes('docs/index.md') && files.includes('.necodemicon/manifest.yaml'));
   assert.ok(!files.some((f) => f.startsWith('runtimes/') || f.startsWith('.necodemicon/memory/')), 'lo generado y la memoria no van en el git del proyecto');

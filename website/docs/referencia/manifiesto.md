@@ -62,6 +62,8 @@ sync:                      # lo escribe `neco sync setup`
 | `tools` | lista o mapa | Herramientas; el mapa permite configuración |
 | `memory` | lista | `{ name, system, path? }` |
 | `sync` | objeto | `remote`, `branch` y `mode` de [Config sync](../guias/config-sync.md) |
+| `necodemicon_mcp` | `false` | Quita el [MCP de Necodemicon](../guias/mcp-necodemicon.md) de los asistentes (por defecto lo llevan) |
+| `activity` | `false` | Quita los hooks del [registro de actividad](../guias/actividad.md) (por defecto están puestos) |
 | `extends` | texto | Solo en workspaces: `root` |
 
 ## Entradas de recursos

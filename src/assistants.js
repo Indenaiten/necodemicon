@@ -5,6 +5,7 @@ import path from 'node:path';
 import { withFrontmatter, tomlString, tomlMultiline } from './util.js';
 import { placeholders } from './secrets.js';
 import { findProjectRoot } from './manifest.js';
+import { INLINE_WRITER } from './activity.js';
 import { resolvePermissions, claudePermissions, claudeAgentPermissions, opencodePermissions, codexPermissions, geminiPermissions, copilotArgs, grokPermissions, vibePermissions } from './permissions.js';
 
 /** Permisos de un agente (frontmatter `permissions:`), o null. */
@@ -13,8 +14,8 @@ const agentPerms = (ctx, r) => (r.data?.permissions ? resolvePermissions(r.data.
 const SECRET_DENY = ['Read(**/.env)', 'Read(**/.env.*)', 'Read(~/.necodemicon/secrets/**)', 'Bash(cat ~/.necodemicon/secrets*)'];
 
 const HOOK_EVENTS = {
-  claude: { 'session-start': 'SessionStart', 'pre-tool': 'PreToolUse', 'post-tool': 'PostToolUse', 'prompt-submit': 'UserPromptSubmit', stop: 'Stop' },
-  gemini: { 'session-start': 'SessionStart', 'pre-tool': 'BeforeTool', 'post-tool': 'AfterTool', 'prompt-submit': 'BeforeAgent', stop: 'AfterAgent' },
+  claude: { 'session-start': 'SessionStart', 'pre-tool': 'PreToolUse', 'post-tool': 'PostToolUse', 'prompt-submit': 'UserPromptSubmit', notification: 'Notification', stop: 'Stop', 'session-end': 'SessionEnd' },
+  gemini: { 'session-start': 'SessionStart', 'pre-tool': 'BeforeTool', 'post-tool': 'AfterTool', 'prompt-submit': 'BeforeAgent', notification: 'Notification', stop: 'AfterAgent', 'session-end': 'SessionEnd' },
   // Grok Build usa los mismos eventos y el mismo formato que Claude Code.
   grok: { 'session-start': 'SessionStart', 'pre-tool': 'PreToolUse', 'post-tool': 'PostToolUse', 'prompt-submit': 'UserPromptSubmit', stop: 'Stop' },
 };
@@ -184,7 +185,20 @@ function mcpServers(mcps, { sse = false, disabled = false } = {}) {
 const tomlInline = (o) => `{ ${Object.entries(o).map(([k, v]) => `${JSON.stringify(k)} = ${tomlString(v)}`).join(', ')} }`;
 const tomlList = (l) => `[${l.map(tomlString).join(', ')}]`;
 
+/** Los hooks que declara el proyecto (recursos `hooks`). */
 function hookList(ctx) { return ctx.resources.hooks.filter((h) => !h.missing).map((h) => ({ name: h.name, ...h.data })); }
+
+/**
+ * Los hooks del registro de actividad, que todo proyecto trae salvo `activity: false` en el manifiesto: cada evento
+ * lanza `neco-hook <asistente> <evento>` (bin/neco-hook.js), que apunta una línea en .necodemicon/logs/activity.
+ * Sin «post-tool» a propósito: cada herramienta ya queda apuntada al empezar y así el asistente espera la mitad.
+ */
+const ACTIVITY_EVENTS = ['session-start', 'prompt-submit', 'pre-tool', 'notification', 'stop', 'session-end'];
+const activityOn = (ctx) => ctx.m?.activity !== false;
+function activityHooks(ctx) {
+  if (!activityOn(ctx)) return [];
+  return ACTIVITY_EVENTS.map((event) => ({ name: 'neco-activity', event, activity: true, commands: Object.fromEntries(['claude', 'gemini', 'grok'].map((a) => [a, `neco-hook ${a} ${event}`])) }));
+}
 
 function mcpList(ctx) {
   // En Windows «neco» es un .cmd: los asistentes necesitan lanzarlo a través de cmd.
@@ -217,9 +231,9 @@ export function withSecrets(d) {
 function jsonHooks(ctx, assistant) {
   const map = HOOK_EVENTS[assistant];
   const out = {};
-  for (const h of hookList(ctx)) {
+  for (const h of [...hookList(ctx), ...activityHooks(ctx)]) {
     const ev = map[h.event];
-    if (!ev) { ctx.warn(`[${assistant}] evento de hook no soportado: ${h.event} (${h.name})`); continue; }
+    if (!ev) { if (!h.activity) ctx.warn(`[${assistant}] evento de hook no soportado: ${h.event} (${h.name})`); continue; }
     const cmd = (h.commands?.[assistant]) || h.command;
     if (!cmd) continue;
     (out[ev] ||= []).push({ ...(h.matcher ? { matcher: mapMatcher(h.matcher, assistant) } : {}), hooks: [{ type: 'command', command: cmd, ...(h.timeout ? { timeout: h.timeout } : {}) }] });
@@ -293,7 +307,7 @@ function genOpencode(ctx) {
   if (op.tools) cfg.tools = op.tools;
   ctx.write('opencode.json', JSON.stringify(cfg, null, 2) + '\n');
   const hooks = hookList(ctx);
-  if (hooks.length) ctx.write('.opencode/plugins/neco-hooks.js', opencodeHooksPlugin(hooks));
+  if (hooks.length || activityOn(ctx)) ctx.write('.opencode/plugins/neco-hooks.js', opencodeHooksPlugin(hooks, { activity: activityOn(ctx) }));
 }
 
 /** MCP en el formato de OpenCode (también el de Kilo Code). */
@@ -307,11 +321,21 @@ function opencodeMcp(mcps) {
   return out;
 }
 
-function opencodeHooksPlugin(hooks) {
+/**
+ * El plugin de OpenCode: los hooks del proyecto (que lanzan su orden) y el registro de actividad, que escribe la
+ * línea desde dentro de OpenCode, sin lanzar ningún proceso.
+ */
+function opencodeHooksPlugin(hooks, { activity = false } = {}) {
   const spec = hooks.map((h) => ({ name: h.name, event: h.event, matcher: h.matcher ? mapMatcher(h.matcher, 'opencode') : null, command: h.commands?.opencode || h.command }));
-  return `// Generado por necodemicon: hooks declarados en el manifiesto.
+  const sid = (e) => `${e}?.properties?.sessionID || ${e}?.properties?.info?.id`;
+  return `// Generado por necodemicon: ${activity ? 'registro de actividad y ' : ''}hooks declarados en el manifiesto.
 // Compatible con OpenCode 2 (default { id, setup }) y OpenCode 1 (server() con los hooks v1).
 import { execSync } from 'node:child_process';
+${activity ? `import fs from 'node:fs';
+import path from 'node:path';
+${INLINE_WRITER.trim()}` : `const activity = () => {};
+const argTarget = () => undefined;
+const cut = (s) => s;`}
 const HOOKS = ${JSON.stringify(spec, null, 2)};
 const run = (event, tool) => {
   for (const h of HOOKS) {
@@ -321,30 +345,31 @@ const run = (event, tool) => {
     catch (e) { if (event === 'pre-tool') throw new Error('Hook ' + h.name + ' bloqueó ' + tool); }
   }
 };
+const onEvent = (event) => {
+  const session = ${sid('event')};
+  if (event.type === 'session.created') { activity('session-start', { session }); run('session-start'); }
+  if (event.type === 'session.idle') { activity('turn-end', { session }); run('stop'); }
+  if (event.type === 'permission.updated' || event.type === 'permission.asked') activity('waiting', { session, text: cut(event.properties?.title) });
+  if (event.type === 'session.deleted') activity('session-end', { session });
+};
 export default {
   id: 'neco-hooks',
   setup(ctx) {
-    ctx.tool.hook('execute.before', (event) => run('pre-tool', event.tool));
+    ctx.tool.hook('execute.before', (event) => { activity('tool', { tool: event.tool, target: argTarget(event.args), session: event.sessionID }); run('pre-tool', event.tool); });
     ctx.tool.hook('execute.after', (event) => run('post-tool', event.tool));
     const controller = new AbortController();
     (async () => {
       try {
-        for await (const event of ctx.event.subscribe({ signal: controller.signal })) {
-          if (event.type === 'session.created') run('session-start');
-          if (event.type === 'session.idle') run('stop');
-        }
+        for await (const event of ctx.event.subscribe({ signal: controller.signal })) onEvent(event);
       } catch { /* suscripción cerrada */ }
     })();
     return () => controller.abort();
   },
   // OpenCode 1.x
   server: async () => ({
-    'tool.execute.before': async (input) => run('pre-tool', input.tool),
+    'tool.execute.before': async (input, output) => { activity('tool', { tool: input.tool, target: argTarget(output?.args), session: input.sessionID }); run('pre-tool', input.tool); },
     'tool.execute.after': async (input) => run('post-tool', input.tool),
-    event: async ({ event }) => {
-      if (event.type === 'session.created') run('session-start');
-      if (event.type === 'session.idle') run('stop');
-    },
+    event: async ({ event }) => onEvent(event),
   }),
 };
 `;

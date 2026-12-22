@@ -6,12 +6,14 @@ import { navigate, projectHref } from './router.js';
 import { newTerminal, setScope, showTerminal, termSize } from './terminal.js';
 
 /* ---------- este equipo ---------- */
-export const hub = store({ data: null, error: null, git: {}, assistants: null, updates: {}, update: null });
+export const hub = store({ data: null, error: null, git: {}, mcpPending: {}, assistants: null, updates: {}, update: null });
 
 export async function loadHub() {
   try { const data = await get('/api/hub'); hub.set({ data, error: null }); return data; } catch (error) { hub.set({ error }); return null; }
 }
 export const loadGit = () => get('/api/hub/git').then((git) => hub.set({ git }), () => {});
+/** Solicitudes de acceso remoto al MCP pendientes de aprobar, por proyecto. */
+export const loadMcpPending = () => get('/api/hub/mcp/pending').then((mcpPending) => hub.set({ mcpPending }), () => {});
 export async function loadAssistants(refresh = false) {
   const assistants = await get(`/api/hub/assistants${refresh ? '?refresh=1' : ''}`);
   hub.set({ assistants });

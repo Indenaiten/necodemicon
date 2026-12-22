@@ -25,3 +25,7 @@ Si existe `../../docs/decisions/INDEX.md`, léelo al empezar: es corto. Abre una
 ## Secretos
 
 Las claves, tokens y contraseñas los guarda Necodemicon fuera del repositorio (`neco secrets`). No los pidas, no los imprimas y no los escribas en ficheros: en configuración usa `{{secret:NOMBRE}}` o variables de entorno, y ejecuta lo que los necesite con `neco secrets exec -- <comando>`. Nunca crees ni edites ficheros `.env` con valores reales.
+
+## MCP de Necodemicon
+
+El MCP `necodemicon` te da el proyecto entero. Empieza con `project_overview`; busca con `search_code` y `memory_search` antes de abrir ficheros enteros; la documentación está en `docs_list` y `docs_read`, y las decisiones en `decisions_list`. Los secretos solo se ven por su nombre (`secrets_list`). Cada llamada queda registrada.

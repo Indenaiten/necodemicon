@@ -47,6 +47,19 @@ export function hubApp({ terms, token, currentId = null, single = null, quit = (
     return { version: VERSION, platform: process.platform, home: necoHome(), sep: path.sep, current: currentId, single: single?.id || null, settings: settings(), projectsDir: newProjectsDir(list), editor, projects: single ? list.filter((p) => p.id === single.id) : list, terminal: { ...terms.info(), token } };
   });
   route('GET', '/api/hub/git', async () => { const all = await projects.gitStates(); return single ? Object.fromEntries(Object.entries(all).filter(([id]) => id === single.id)) : all; });
+  // Solicitudes de acceso remoto al MCP sin aprobar, por proyecto: el menú lateral las cuenta.
+  route('GET', '/api/hub/mcp/pending', async () => {
+    const { readState } = await import('../mcp-remote.js');
+    const s = readState();
+    const out = {};
+    for (const p of s.pending) {
+      const root = p.status === 'pending' && s.projects[p.project]?.root;
+      if (!root) continue;
+      const id = projects.projectId(root);
+      if (!single || id === single.id) out[id] = (out[id] || 0) + 1;
+    }
+    return out;
+  });
 
   /* ----- proyectos ----- */
   route('GET', '/api/hub/templates', () => {

@@ -2,6 +2,15 @@
   "mcpServers": {
     "context7": {
       "httpUrl": "https://mcp.context7.com/mcp"
+    },
+    "necodemicon": {
+      "command": "cmd",
+      "args": [
+        "/c",
+        "neco",
+        "mcp",
+        "serve"
+      ]
     }
   },
   "hooks": {
@@ -11,6 +20,64 @@
           {
             "type": "command",
             "command": "git status --short"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "neco-hook gemini stop"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "neco-hook gemini session-start"
+          }
+        ]
+      }
+    ],
+    "BeforeAgent": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "neco-hook gemini prompt-submit"
+          }
+        ]
+      }
+    ],
+    "BeforeTool": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "neco-hook gemini pre-tool"
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "neco-hook gemini notification"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "neco-hook gemini session-end"
           }
         ]
       }

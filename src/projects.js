@@ -271,8 +271,10 @@ export async function createProject({ dir, name, description, assistants, templa
       await attempt(async () => {
         if (board) { importPlanner(root, board); step('Tablero importado al planner'); } else if (await initPlanner(root, m.name)) step('Planner creado');
       });
-      // Los asistentes leen y actualizan los tickets a través de este MCP.
-      if (hasPlanner(root) && !loadManifest(root).mcps.some((x) => x.name === 'planner')) await attempt(() => ops.addResource(root, ROOT_WS, 'mcps', 'planner'));
+      // Los asistentes leen y actualizan los tickets con el MCP de Necodemicon (herramientas planner_*). Si el proyecto
+      // lo tiene apagado, con el del planner.
+      const mm = loadManifest(root);
+      if (hasPlanner(root) && mm.necodemicon_mcp === false && !mm.mcps.some((x) => x.name === 'planner')) await attempt(() => ops.addResource(root, ROOT_WS, 'mcps', 'planner'));
     }
   }
   if (memory) {

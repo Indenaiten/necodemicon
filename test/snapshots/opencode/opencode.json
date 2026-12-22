@@ -5,6 +5,17 @@
       "type": "remote",
       "url": "https://mcp.context7.com/mcp",
       "enabled": true
+    },
+    "necodemicon": {
+      "type": "local",
+      "command": [
+        "cmd",
+        "/c",
+        "neco",
+        "mcp",
+        "serve"
+      ],
+      "enabled": true
     }
   },
   "permission": {

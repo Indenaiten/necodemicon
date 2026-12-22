@@ -2,6 +2,15 @@
   "mcpServers": {
     "context7": {
       "httpUrl": "https://mcp.context7.com/mcp"
+    },
+    "necodemicon": {
+      "command": "cmd",
+      "args": [
+        "/c",
+        "neco",
+        "mcp",
+        "serve"
+      ]
     }
   },
   "context": {

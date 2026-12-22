@@ -1,0 +1,453 @@
+// MCP de Necodemicon: le da a cualquier IA acceso al proyecto con herramientas tipadas: el resumen, los ficheros y el
+// código, la documentación, la memoria y las decisiones, el planner, los servicios, los secretos (solo sus nombres) y
+// git. Las IA de este equipo lo usan por stdio (`neco mcp serve`, que Necodemicon configura en cada asistente) y las
+// de la web (ChatGPT, Claude, Gemini) por HTTPS, a través de la puerta pública (mcp-http.js).
+//
+// Cada llamada queda en el registro del proyecto (mcp-log.js): quién, qué herramienta, con qué argumentos, qué
+// devolvió, cuánto tardó y si falló. Hay dos modos: «read» (solo consulta) y «write» (además crea y cambia tickets,
+// decisiones y ficheros). Nunca lee .env, claves privadas ni el almacén de secretos, y tapa con *** el valor de
+// cualquier secreto del proyecto que aparezca en una respuesta.
+import fs from 'node:fs';
+import path from 'node:path';
+import readline from 'node:readline';
+import { spawn, spawnSync } from 'node:child_process';
+import { ROOT_WS, defaultAssistant, listWorkspaces, loadManifest, runtimeDir } from './manifest.js';
+import { repoFolder } from './repos.js';
+import { addDecision, listDecisions, resolvedMemory, store as memoryStore } from './memory/index.js';
+import { docSets, docSetDir } from './docs.js';
+import { servicesStatus } from './services.js';
+import { listSecrets, secretValues } from './secrets.js';
+import { DIST, hasPlanner, isBuilt, plannerDir } from './planner.js';
+import { record } from './mcp-log.js';
+import { VERSION } from './version.js';
+import { NecoError, exists, isInside } from './util.js';
+
+export const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
+const READ_MAX = 256 * 1024;
+
+/* ---------- rutas: dentro del proyecto y sin secretos ---------- */
+
+// Ficheros que nunca se leen ni se escriben: pueden llevar secretos o credenciales.
+const PROTECTED = [
+  /(^|\/)\.env($|\.(?!example$|sample$|template$))/i, /(^|\/)\.envrc$/i, /\.(pem|key|p12|pfx|keystore|jks)$/i,
+  /(^|\/)id_(rsa|dsa|ecdsa|ed25519)(\.|$)/i, /(^|\/)\.(npmrc|netrc|pypirc)$/i,
+  /(^|\/)\.git(\/|$)/, /(^|\/)\.necodemicon\/(secrets|logs|cache)(\/|$)/i,
+];
+// Lo que se cambia desde el dashboard, no escribiendo ficheros: la configuración de Necodemicon y los runtimes.
+const NO_WRITE = [/(^|\/)\.necodemicon(\/|$)/, /(^|\/)runtimes(\/|$)/];
+const HEAVY = new Set(['node_modules', '.git', '.venv', 'venv', '__pycache__', '.next', '.turbo', '.cache', 'target', 'dist', 'build', 'coverage']);
+
+const relOf = (root, p) => path.relative(root, p).split(path.sep).join('/') || '.';
+export function safePath(root, p, { write = false } = {}) {
+  const full = path.resolve(root, String(p ?? '.'));
+  if (full !== path.resolve(root) && !isInside(root, full)) throw new NecoError(`${p} está fuera del proyecto`);
+  const rel = relOf(root, full);
+  if (PROTECTED.some((re) => re.test(rel))) throw new NecoError(`${rel} está protegido: puede contener secretos o credenciales`);
+  if (write && NO_WRITE.some((re) => re.test(rel))) throw new NecoError(`${rel} es configuración de Necodemicon: se cambia desde el dashboard`);
+  return full;
+}
+const visible = (rel) => !PROTECTED.some((re) => re.test(rel));
+
+/* ---------- herramientas propias ---------- */
+
+const S = (description, extra = {}) => ({ type: 'string', description, ...extra });
+const N = (description, extra = {}) => ({ type: 'integer', description, ...extra });
+const B = (description) => ({ type: 'boolean', description });
+const obj = (properties = {}, required = []) => ({ type: 'object', properties, ...(required.length ? { required } : {}) });
+
+function git(dir, args) {
+  const r = spawnSync('git', args, { cwd: dir, encoding: 'utf8', windowsHide: true, timeout: 20000 });
+  if (r.status !== 0) throw new NecoError((r.stderr || r.error?.message || 'git falló').trim().split('\n').pop());
+  return r.stdout;
+}
+
+/** Carpeta de un repositorio del proyecto (por nombre) o la raíz. */
+function repoDirOf(root, repo) {
+  if (!repo || repo === '.') return root;
+  const m = loadManifest(root, ROOT_WS);
+  const r = (m.repos || []).find((x) => x.name === repo);
+  if (!r) throw new NecoError(`No hay ningún repositorio «${repo}». Están: ${(m.repos || []).map((x) => x.name).join(', ') || 'ninguno'}`);
+  return safePath(root, repoFolder(root, runtimeDir(root, m), r));
+}
+
+function walk(root, start, { depth = Infinity, max = 5000, skipHeavy = true, onFile }) {
+  const out = [];
+  const go = (dir, d) => {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    entries.sort((a, b) => (a.isDirectory() === b.isDirectory() ? a.name.localeCompare(b.name) : a.isDirectory() ? -1 : 1));
+    for (const e of entries) {
+      if (out.length >= max) return;
+      const full = path.join(dir, e.name), rel = relOf(root, full);
+      if (!visible(rel)) continue;
+      if (e.isDirectory()) {
+        const heavy = HEAVY.has(e.name);
+        out.push({ path: `${rel}/`, dir: true, ...(heavy ? { omitted: true } : {}) });
+        if (!(heavy && skipHeavy) && d < depth) go(full, d + 1);
+      } else if (e.isFile()) { out.push({ path: rel }); onFile?.(full, rel); }
+    }
+  };
+  go(start, 1);
+  return out;
+}
+
+function readText(full, rel) {
+  const st = fs.statSync(full);
+  if (st.isDirectory()) throw new NecoError(`${rel} es una carpeta: usa list_files`);
+  if (st.size > 20 * 1024 * 1024) throw new NecoError(`${rel} es demasiado grande (${Math.round(st.size / 1048576)} MB)`);
+  const buf = fs.readFileSync(full);
+  if (buf.subarray(0, 8000).includes(0)) throw new NecoError(`${rel} es un fichero binario`);
+  return buf.toString('utf8');
+}
+
+function searchCode(root, { query, path: where = '.', regex = false, case_sensitive: cs = false, max = 100 }) {
+  if (!String(query || '').trim()) throw new NecoError('Falta query');
+  const base = safePath(root, where);
+  const limit = Math.min(Number(max) || 100, 300);
+  const matches = [];
+  // ripgrep si está: rápido y respeta .gitignore.
+  const rg = spawnSync('rg', ['--json', '--max-count', '20', ...(cs ? [] : ['-i']), ...(regex ? [] : ['-F']), '--', String(query), base], { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+  if (!rg.error && rg.status !== 2) {
+    for (const line of rg.stdout.split('\n')) {
+      if (matches.length >= limit) break;
+      if (!line.includes('"type":"match"')) continue;
+      try {
+        const d = JSON.parse(line).data;
+        const rel = relOf(root, path.resolve(d.path.text));
+        if (visible(rel)) matches.push({ path: rel, line: d.line_number, text: d.lines.text.replace(/\r?\n$/, '').slice(0, 300) });
+      } catch { /* línea rara */ }
+    }
+    return { engine: 'ripgrep', matches, truncated: matches.length >= limit };
+  }
+  const re = regex ? new RegExp(String(query), cs ? '' : 'i') : null, needle = cs ? String(query) : String(query).toLowerCase();
+  walk(root, base, { max: 20000, onFile: (full, rel) => {
+    if (matches.length >= limit) return;
+    let text;
+    try { if (fs.statSync(full).size > 1024 * 1024) return; text = readText(full, rel); } catch { return; }
+    text.split(/\r?\n/).forEach((l, i) => { if (matches.length < limit && (re ? re.test(l) : (cs ? l : l.toLowerCase()).includes(needle))) matches.push({ path: rel, line: i + 1, text: l.slice(0, 300) }); });
+  } });
+  return { engine: 'node', matches, truncated: matches.length >= limit };
+}
+
+function memoryFiles(root) {
+  const m = loadManifest(root, ROOT_WS);
+  return resolvedMemory(root, m).map((cfg) => ({ cfg, st: memoryStore(root, cfg) })).filter(({ st }) => exists(st.dir));
+}
+
+function ownTools(root) {
+  const R = { readOnlyHint: true, openWorldHint: false };
+  return [
+    {
+      name: 'project_overview', annotations: R,
+      description: 'Resumen del proyecto: nombre, descripción, workspaces, asistentes, repositorios, memoria, planner, documentación, servicios y los últimos commits. Empieza por aquí.',
+      inputSchema: obj(),
+      run: () => {
+        const m = loadManifest(root, ROOT_WS);
+        let commits = [];
+        try { commits = git(root, ['log', '-n', '8', '--pretty=format:%h\t%an\t%ad\t%s', '--date=short']).split('\n').filter(Boolean).map((l) => { const [hash, author, date, subject] = l.split('\t'); return { hash, author, date, subject }; }); } catch { /* sin git */ }
+        return {
+          name: m.name, description: m.description || '', root,
+          workspaces: listWorkspaces(root), assistants: { active: m.assistants, default: defaultAssistant(m) },
+          repos: (m.repos || []).map((r) => ({ name: r.name, source: r.source || null, path: relOf(root, path.resolve(repoFolder(root, runtimeDir(root, m), r))) })),
+          memory: resolvedMemory(root, m).map((x) => ({ name: x.name, system: x.system, path: x.path })),
+          planner: hasPlanner(root), docs: docSets(root).map((s) => ({ id: s.id, name: s.name, pages: s.pages?.length ?? null })),
+          services: (() => { try { return servicesStatus(root).map((s) => ({ name: s.name, state: s.state, ports: s.ports })); } catch { return []; } })(),
+          commits,
+        };
+      },
+    },
+    {
+      name: 'list_files', annotations: R,
+      description: 'Lista ficheros y carpetas del proyecto. Las carpetas pesadas (node_modules, dist…) aparecen pero no se recorren.',
+      inputSchema: obj({ path: S('Carpeta relativa a la raíz del proyecto (por defecto, la raíz)'), depth: N('Niveles (1-6, por defecto 2)', { minimum: 1, maximum: 6 }) }),
+      run: (a) => { const base = safePath(root, a.path || '.'); const entries = walk(root, base, { depth: Math.min(Math.max(Number(a.depth) || 2, 1), 6), max: 1500 }); return { path: relOf(root, base), entries, truncated: entries.length >= 1500 }; },
+    },
+    {
+      name: 'read_file', annotations: R,
+      description: 'Lee un fichero de texto del proyecto, entero o por líneas (offset y limit). Los .env, claves y secretos no se pueden leer.',
+      inputSchema: obj({ path: S('Ruta relativa a la raíz del proyecto'), offset: N('Primera línea (desde 1)', { minimum: 1 }), limit: N('Cuántas líneas (por defecto, hasta 2000)', { minimum: 1 }) }, ['path']),
+      run: (a) => {
+        const full = safePath(root, a.path), rel = relOf(root, full);
+        if (!exists(full)) throw new NecoError(`No existe ${rel}`);
+        const lines = readText(full, rel).split(/\r?\n/);
+        const from = Math.max(Number(a.offset) || 1, 1), to = Math.min(lines.length, from - 1 + (Number(a.limit) || 2000));
+        let content = lines.slice(from - 1, to).join('\n');
+        const cut = content.length > READ_MAX;
+        if (cut) content = content.slice(0, READ_MAX);
+        return { path: rel, totalLines: lines.length, from, to, truncated: cut || to < lines.length, content };
+      },
+    },
+    {
+      name: 'search_code', annotations: R,
+      description: 'Busca texto (o una expresión regular) en los ficheros del proyecto. Devuelve fichero, línea y texto.',
+      inputSchema: obj({ query: S('Texto a buscar'), path: S('Carpeta donde buscar (por defecto, todo el proyecto)'), regex: B('query es una expresión regular'), case_sensitive: B('Distinguir mayúsculas'), max: N('Máximo de resultados (por defecto 100)', { minimum: 1, maximum: 300 }) }, ['query']),
+      run: (a) => searchCode(root, a),
+    },
+    {
+      name: 'docs_list', annotations: R,
+      description: 'Los conjuntos de documentación del proyecto (docs/ y las carpetas de documentación de cada app) con sus páginas.',
+      inputSchema: obj(),
+      run: () => docSets(root).map((s) => ({ id: s.id, name: s.name, folder: s.dir, pages: s.pages })),
+    },
+    {
+      name: 'docs_read', annotations: R,
+      description: 'Lee una página de documentación.',
+      inputSchema: obj({ set: S('id del conjunto, tal como lo da docs_list (vacío para la documentación principal)'), page: S('Página, tal como la da docs_list') }, ['page']),
+      run: (a) => { const dir = docSetDir(root, String(a.set ?? '')); const full = safePath(root, path.join(dir, String(a.page))); if (!isInside(dir, full)) throw new NecoError('Esa página no es de ese conjunto'); return { set: a.set, page: a.page, content: readText(full, relOf(root, full)) }; },
+    },
+    {
+      name: 'memory_search', annotations: R,
+      description: 'Busca en la memoria del proyecto (lo que la IA ha ido aprendiendo y guardando). Sin query, lista sus ficheros.',
+      inputSchema: obj({ query: S('Texto a buscar (vacío para listar)') }),
+      run: (a) => {
+        const q = String(a.query || '').toLowerCase().trim(), out = [];
+        for (const { cfg, st } of memoryFiles(root)) {
+          walk(root, st.dir, { max: 3000, onFile: (full, rel) => {
+            if (!/\.(md|ya?ml|json|txt)$/i.test(rel) || out.length >= 80) return;
+            if (!q) { out.push({ memory: cfg.name, file: relOf(st.dir, full) }); return; }
+            let text; try { text = readText(full, rel); } catch { return; }
+            const i = text.toLowerCase().indexOf(q);
+            if (i >= 0) out.push({ memory: cfg.name, file: relOf(st.dir, full), excerpt: text.slice(Math.max(0, i - 160), i + 240) });
+          } });
+        }
+        return out;
+      },
+    },
+    {
+      name: 'memory_read', annotations: R,
+      description: 'Lee un fichero de la memoria (el que dio memory_search).',
+      inputSchema: obj({ memory: S('Nombre de la memoria'), file: S('Fichero dentro de esa memoria') }, ['file']),
+      run: (a) => {
+        const all = memoryFiles(root);
+        const hit = all.find(({ cfg }) => !a.memory || cfg.name === a.memory);
+        if (!hit) throw new NecoError('Este proyecto no tiene esa memoria');
+        const full = path.resolve(hit.st.dir, String(a.file));
+        if (!isInside(hit.st.dir, full)) throw new NecoError('Ese fichero no es de la memoria');
+        return { memory: hit.cfg.name, file: a.file, content: readText(safePath(root, full), relOf(root, full)) };
+      },
+    },
+    {
+      name: 'decisions_list', annotations: R,
+      description: 'Las decisiones del proyecto (arquitectura, librerías, convenciones) con su estado.',
+      inputSchema: obj(),
+      run: () => listDecisions(root, ROOT_WS),
+    },
+    {
+      name: 'services_status', annotations: R,
+      description: 'Los servicios del proyecto (bases de datos, colas…) y si están en marcha.',
+      inputSchema: obj(),
+      run: () => servicesStatus(root),
+    },
+    {
+      name: 'secrets_list', annotations: R,
+      description: 'Los nombres de los secretos del proyecto, nunca sus valores. Para usarlos, los comandos se ejecutan con «neco secrets exec -- <comando>», que los pone en el entorno sin enseñarlos.',
+      inputSchema: obj(),
+      run: () => listSecrets(root).map(({ name, scope, description }) => ({ name, scope, description })),
+    },
+    {
+      name: 'git_status', annotations: R,
+      description: 'Rama y cambios sin confirmar del proyecto o de uno de sus repositorios.',
+      inputSchema: obj({ repo: S('Nombre del repositorio (por defecto, el del proyecto)') }),
+      run: (a) => ({ repo: a.repo || '.', status: git(repoDirOf(root, a.repo), ['status', '--short', '--branch']) }),
+    },
+    {
+      name: 'git_log', annotations: R,
+      description: 'Últimos commits del proyecto o de uno de sus repositorios.',
+      inputSchema: obj({ repo: S('Nombre del repositorio (por defecto, el del proyecto)'), limit: N('Cuántos (por defecto 20)', { minimum: 1, maximum: 200 }) }),
+      run: (a) => git(repoDirOf(root, a.repo), ['log', '-n', String(Math.min(Number(a.limit) || 20, 200)), '--pretty=format:%h\t%an\t%ad\t%s', '--date=short']).split('\n').filter(Boolean).map((l) => { const [hash, author, date, subject] = l.split('\t'); return { hash, author, date, subject }; }),
+    },
+    {
+      name: 'write_file', annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+      description: 'Crea o sustituye un fichero de texto del proyecto. No toca la configuración de Necodemicon, git ni los secretos.',
+      inputSchema: obj({ path: S('Ruta relativa a la raíz del proyecto'), content: S('Contenido completo') }, ['path', 'content']),
+      write: true,
+      run: (a) => { const full = safePath(root, a.path, { write: true }); const created = !exists(full); fs.mkdirSync(path.dirname(full), { recursive: true }); fs.writeFileSync(full, String(a.content)); return { path: relOf(root, full), created, bytes: Buffer.byteLength(String(a.content)) }; },
+    },
+    {
+      name: 'decision_add', annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+      description: 'Registra una decisión del proyecto (contexto, decisión y consecuencias).',
+      inputSchema: obj({ title: S('Nombre corto'), decision: S('Qué se decidió'), context: S('Por qué hubo que decidir'), consequences: S('Qué implica y qué se descartó') }, ['title', 'decision']),
+      write: true,
+      run: (a) => addDecision(root, ROOT_WS, { title: a.title, text: a.decision, context: a.context, consequences: a.consequences }),
+    },
+  ];
+}
+
+/* ---------- el planner, a través de su propio MCP ---------- */
+
+// Las herramientas del MCP del planner que se ofrecen aquí (con el prefijo planner_). attach_file adjunta un fichero
+// del equipo: solo en conexiones locales.
+const PLANNER = {
+  read_brief: 'planner_brief', project_overview: 'planner_overview', search_issues: 'planner_search_issues', search: 'planner_search',
+  checklist: 'planner_checklist', get_issue: 'planner_get_issue', recent_activity: 'planner_recent_activity',
+  add_brief_note: 'planner_add_brief_note', create_issue: 'planner_create_issue', update_issue: 'planner_update_issue', move_issue: 'planner_move_issue',
+  add_comment: 'planner_add_comment', link_issues: 'planner_link_issues', manage_sprint: 'planner_manage_sprint', attach_file: 'planner_attach_file',
+};
+const PLANNER_READ = new Set(['read_brief', 'project_overview', 'search_issues', 'search', 'checklist', 'get_issue', 'recent_activity']);
+const PLANNER_LOCAL = new Set(['attach_file']);
+const PLANNER_ABOUT = {
+  read_brief: 'Lee el brief del proyecto', project_overview: 'Estados, tipos, personas y sprints del planner', search_issues: 'Busca tickets con filtros',
+  search: 'Busca en tickets y comentarios', checklist: 'Lee o marca la checklist de un ticket', get_issue: 'Lee un ticket con sus comentarios y enlaces',
+  recent_activity: 'Lo último que ha pasado en el planner', add_brief_note: 'Añade una nota al brief', create_issue: 'Crea un ticket',
+  update_issue: 'Cambia los campos de un ticket', move_issue: 'Cambia el estado de un ticket', add_comment: 'Comenta en un ticket',
+  link_issues: 'Enlaza dos tickets', manage_sprint: 'Crea, empieza o cierra sprints', attach_file: 'Adjunta un fichero de este equipo a un ticket',
+};
+
+/** Las herramientas que ofrece el MCP, para enseñarlas en el dashboard: nombre, qué hace y si cambia el proyecto. */
+export function describeTools(root) {
+  const own = ownTools(root).map((t) => ({ name: t.name, description: t.description, write: !!t.write, group: 'proyecto' }));
+  const planner = Object.entries(PLANNER).map(([orig, name]) => ({ name, description: PLANNER_ABOUT[orig], write: !PLANNER_READ.has(orig), group: 'planner', localOnly: PLANNER_LOCAL.has(orig) }));
+  return [...own, ...(isBuilt() && hasPlanner(root) ? planner : [])];
+}
+
+class PlannerBridge {
+  constructor(root, clientInfo) { this.root = root; this.clientInfo = clientInfo; this.seq = 0; this.pending = new Map(); this.child = null; this.ready = null; }
+  tools() {
+    this.ready ??= (async () => {
+      this.child = spawn(process.execPath, [path.join(DIST, 'cli.js'), 'mcp'], { cwd: plannerDir(this.root), stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+      readline.createInterface({ input: this.child.stdout }).on('line', (line) => {
+        let m;
+        try { m = JSON.parse(line); } catch { return; }
+        const p = this.pending.get(m.id);
+        if (!p) return;
+        this.pending.delete(m.id);
+        if (m.error) p.reject(new NecoError(m.error.message)); else p.resolve(m.result);
+      });
+      this.child.on('exit', () => { for (const p of this.pending.values()) p.reject(new NecoError('El planner se ha cerrado')); this.pending.clear(); this.child = null; this.ready = null; });
+      await this.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: this.clientInfo });
+      this.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
+      return (await this.request('tools/list', {})).tools || [];
+    })();
+    return this.ready;
+  }
+  request(method, params) {
+    const id = ++this.seq;
+    return new Promise((resolve, reject) => {
+      if (!this.child) { reject(new NecoError('El planner no está en marcha')); return; }
+      this.pending.set(id, { resolve, reject });
+      this.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
+      setTimeout(() => { if (this.pending.delete(id)) reject(new NecoError('El planner no ha respondido a tiempo')); }, 60000).unref();
+    });
+  }
+  async call(name, args) { await this.tools(); return this.request('tools/call', { name, arguments: args }); }
+  close() { this.child?.kill(); this.child = null; }
+}
+
+/* ---------- la sesión: protocolo, modos y registro ---------- */
+
+/** Nombres amables de los clientes más comunes (vienen en clientInfo.name). */
+const NICE = { 'claude-code': 'Claude Code', 'claude-ai': 'Claude', claude: 'Claude', 'openai-mcp': 'ChatGPT', chatgpt: 'ChatGPT', codex: 'Codex', 'codex-mcp-client': 'Codex', 'gemini-cli-mcp-client': 'Gemini CLI', gemini: 'Gemini', opencode: 'OpenCode', cursor: 'Cursor', vscode: 'VS Code', 'Visual Studio Code': 'VS Code' };
+export const niceClient = (name) => NICE[name] || NICE[String(name || '').toLowerCase()] || String(name || 'IA');
+
+/**
+ * Una conexión de una IA. handle(mensaje JSON-RPC) → respuesta (o null si era una notificación).
+ *   mode: 'read' | 'write'   via: 'stdio' | 'local' | 'remote'   connection: nombre de la conexión (las de HTTP)
+ *   planner: false para no ofrecer las herramientas del planner (si el proyecto ya tiene su MCP aparte)
+ */
+export function createSession({ root, mode = 'write', via = 'stdio', ip = null, connection = null, planner = true, log = true }) {
+  let client = { name: 'IA', version: '', connection };
+  let bridge = null;
+  let known;
+  const secrets = () => {
+    if (known) return known;
+    try { known = Object.values(secretValues(root, listSecrets(root).map((s) => s.name))).filter((v) => typeof v === 'string' && v.length >= 4); } catch { known = []; }
+    return known;
+  };
+  const mask = (text) => secrets().reduce((t, v) => t.split(v).join('***'), text);
+  const own = ownTools(root);
+  const usePlanner = planner && isBuilt() && hasPlanner(root);
+
+  async function tools() {
+    const list = own.filter((t) => mode === 'write' || !t.write).map(({ name, description, inputSchema, annotations }) => ({ name, description, inputSchema, annotations }));
+    if (usePlanner) {
+      bridge ??= new PlannerBridge(root, { name: client.name, version: client.version });
+      const theirs = await bridge.tools().catch(() => []);
+      for (const t of theirs) {
+        const alias = PLANNER[t.name];
+        if (!alias || (mode === 'read' && !PLANNER_READ.has(t.name)) || (via === 'remote' && PLANNER_LOCAL.has(t.name))) continue;
+        list.push({ name: alias, description: `[Planner] ${t.description}`, inputSchema: t.inputSchema, annotations: { readOnlyHint: PLANNER_READ.has(t.name), openWorldHint: false } });
+      }
+    }
+    return list;
+  }
+
+  async function call(name, args) {
+    const t = own.find((x) => x.name === name);
+    if (t) {
+      if (t.write && mode !== 'write') throw new NecoError(`${name} cambia el proyecto y esta conexión es de solo lectura`);
+      const out = await t.run(args || {});
+      return mask(typeof out === 'string' ? out : JSON.stringify(out, null, 2));
+    }
+    const original = Object.keys(PLANNER).find((k) => PLANNER[k] === name);
+    if (original && usePlanner) {
+      if (mode === 'read' && !PLANNER_READ.has(original)) throw new NecoError(`${name} cambia el proyecto y esta conexión es de solo lectura`);
+      if (via === 'remote' && PLANNER_LOCAL.has(original)) throw new NecoError(`${name} solo está disponible desde este equipo`);
+      bridge ??= new PlannerBridge(root, { name: client.name, version: client.version });
+      const r = await bridge.call(original, args || {});
+      const text = mask((r?.content || []).map((c) => c.text || '').join('\n'));
+      if (r?.isError) throw new NecoError(text || 'El planner devolvió un error');
+      return text;
+    }
+    throw new NecoError(`Herramienta desconocida: ${name}`);
+  }
+
+  async function handle(msg) {
+    const { id, method } = msg || {};
+    const params = msg?.params || {};
+    const ok = (result) => ({ jsonrpc: '2.0', id, result });
+    const fail = (code, message) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
+    if (!msg || msg.jsonrpc !== '2.0' || typeof method !== 'string') return id === undefined ? null : fail(-32600, 'Petición JSON-RPC no válida');
+    if (id === undefined) return null; // notificaciones (initialized, cancelled…)
+    try {
+      if (method === 'initialize') {
+        const info = params.clientInfo || {};
+        client = { name: niceClient(info.name), version: info.version || '', connection };
+        return ok({
+          protocolVersion: PROTOCOLS.includes(params.protocolVersion) ? params.protocolVersion : '2025-06-18',
+          capabilities: { tools: { listChanged: false } },
+          serverInfo: { name: 'necodemicon', title: 'Necodemicon', version: VERSION },
+          instructions: `Necodemicon reúne el proyecto «${loadManifest(root, ROOT_WS).name}»: código, documentación, memoria, decisiones, planner y servicios. ` +
+            'Empieza con project_overview. Busca con search_code y memory_search antes de leer ficheros enteros. Los tickets se gestionan con las herramientas planner_*. ' +
+            `Los secretos solo se ven por su nombre (secrets_list). ${mode === 'read' ? 'Esta conexión es de solo lectura. ' : ''}Todo lo que hagas queda registrado.`,
+        });
+      }
+      if (method === 'ping') return ok({});
+      if (method === 'tools/list') return ok({ tools: await tools() });
+      if (method === 'resources/list') return ok({ resources: [] });
+      if (method === 'resources/templates/list') return ok({ resourceTemplates: [] });
+      if (method === 'prompts/list') return ok({ prompts: [] });
+      if (method === 'tools/call') {
+        const started = Date.now(), name = String(params.name || ''), args = params.arguments || {};
+        let text, error = null;
+        try { text = await call(name, args); } catch (e) { error = e.message || String(e); }
+        if (log) {
+          try { record(root, { client, via, ip, tool: name, args, ok: !error, error, ms: Date.now() - started, result: error ? '' : text }, { known: secrets() }); } catch { /* el registro no debe tumbar la llamada */ }
+        }
+        return ok(error ? { content: [{ type: 'text', text: error }], isError: true } : { content: [{ type: 'text', text }] });
+      }
+      return fail(-32601, `Método no soportado: ${method}`);
+    } catch (e) {
+      return fail(-32603, e.message || String(e));
+    }
+  }
+
+  return { handle, close: () => bridge?.close(), get client() { return client; }, mode, via };
+}
+
+/** `neco mcp serve`: el MCP por stdio, una petición JSON-RPC por línea. */
+export async function serveStdio({ root, mode = 'write', planner = true }) {
+  const s = createSession({ root, mode, via: 'stdio', planner });
+  const write = (m) => process.stdout.write(`${JSON.stringify(m)}\n`);
+  const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+  let queue = Promise.resolve();
+  rl.on('line', (line) => {
+    if (!line.trim()) return;
+    let msg;
+    try { msg = JSON.parse(line); } catch { write({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'JSON no válido' } }); return; }
+    // Una tras otra: las escrituras no deben cruzarse.
+    queue = queue.then(async () => { for (const m of [].concat(msg)) { const r = await s.handle(m); if (r) write(r); } });
+  });
+  await new Promise((resolve) => rl.on('close', resolve));
+  await queue;
+  s.close();
+}

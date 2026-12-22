@@ -66,7 +66,9 @@ Copilot, Grok Build, Kilo Code, Kiro, Kimi Code, Mistral Vibe, Muse Code y OpenH
 equipo (Git, Docker, Node.js, Java, Maven, Python, uv, Go…), y se maneja todo lo del proyecto: planner, recursos y marketplace, memoria con su
 historial, repositorios, Git (cambios, historial con ramas, rebase, conflictos, apartado),
 VS Code en el navegador, documentación, servicios con Docker, secretos, actividad de la IA
-(sesiones, coste, pull requests, revisiones y evaluaciones), sincronización y diagnóstico.
+(la oficina en directo, el registro, cuánto código escribe la IA frente a las personas, sesiones, coste, pull
+requests, revisiones y evaluaciones), el MCP de Necodemicon con su registro de llamadas y el acceso desde ChatGPT,
+Claude o Gemini, sincronización y diagnóstico.
 `Ctrl+K` busca y ejecuta cualquier cosa; `Ctrl+J` abre la terminal integrada.
 
 La CLI hace lo mismo desde la terminal:
@@ -100,6 +102,8 @@ La CLI hace lo mismo desde la terminal:
 | `neco service up postgres` | Servicios de desarrollo con Docker (sin contraseñas en el compose) |
 | `neco secrets set TOKEN`, `neco secrets protect` | Secretos cifrados fuera del repo; pre-commit que impide versionarlos |
 | `neco code` | VS Code en el navegador (no hace falta tenerlo instalado) |
+| `neco mcp log`, `neco mcp remote on` | Las llamadas de las IA al MCP de Necodemicon y el acceso remoto con OAuth |
+| `neco activity`, `neco activity live`, `neco activity code` | Lo que hacen los asistentes y cuánto código escribe la IA |
 
 Guía del resto de comandos: [USO.md](USO.md) y la documentación en `website/` (`npm run docs`).
 
@@ -110,6 +114,7 @@ Guía del resto de comandos: [USO.md](USO.md) y la documentación en `website/` 
 | Raíz del proyecto | `docs/` (documentación) y `docs/decisions/` (decisiones, si no hay memoria de decisiones) | Lo lee cualquiera en el repositorio, sin Necodemicon, y se versiona con el código |
 | `.necodemicon/` | `manifest.yaml`, `workspaces/`, `resources/`, `planner/`, `evals/`, `reviews/`, `services/` | La configuración de la IA del proyecto: se comparte con git o con `neco sync` |
 | `.necodemicon/memory/` | La memoria (una por proyecto) | Tiene **su propio git**: historial, ver cambios y volver a una versión desde el dashboard |
+| `.necodemicon/logs/` | Registros de las llamadas al MCP y de la actividad de los asistentes | Solo de este equipo; no se versionan y los viejos se borran |
 | `runtimes/<ws>/` | Lo que leen los asistentes y los repositorios descargados | Se genera desde `.necodemicon/`; no se versiona |
 | `~/.necodemicon/` (este equipo) | Secretos cifrados, lista de proyectos, preferencias, colecciones del marketplace para todos los proyectos, cachés y VS Code web | No debe salir del equipo o no es de ningún proyecto. `NECO_HOME` cambia la carpeta |
 

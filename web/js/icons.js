@@ -4,6 +4,7 @@ import { html, h, cx } from './lib.js';
 const P = {
   home: 'M4 11.5 12 4l8 7.5M6 10v9.5h4.5V14h3v5.5H18V10',
   board: 'M4.5 4h4v16h-4zM10.5 4h4v11h-4zM16.5 4h4v7h-4z',
+  office: 'M3 21h18M5 21V8l7-4 7 4v13M9 21v-4h6v4M9 10h.01M15 10h.01M9 13.5h.01M15 13.5h.01',
   bot: 'M5 9.5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM12 7.5V4M9.5 12.5v1.5M14.5 12.5v1.5M2.5 12v3M21.5 12v3',
   puzzle: 'M9.5 5.5a2 2 0 1 1 4 0V7H18v4.5h-1.5a2 2 0 1 0 0 4H18V20h-4.5v-1.5a2 2 0 1 0-4 0V20H5v-4.5H3.8M5 11.5V7h4.5V5.5',
   store: 'M4 9.5 5.5 4h13L20 9.5M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0M5.5 12v8h13v-8M10 20v-4.5h4V20',
@@ -123,16 +124,32 @@ const TOOL_MARKS = {
   java: ['#f08a24', 'M5 10h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 11h1.5a2.5 2.5 0 0 1 0 5H16M9 3c-1 1 1 2 0 3.5M12.5 3c-1 1 1 2 0 3.5'],
   maven: ['#e2445f', 'M4 20 20 4M8 16c2-6 6-9 12-12-1 6-4 10-12 12z'],
   go: ['#2ec5e8', 'M2.5 10h5M4 13h3.5M15.5 6.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11z'],
+  gitai: ['#9b8cff', 'M6 3.5v11M6 20.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM15 4l1.2 2.8L19 8l-2.8 1.2L15 12l-1.2-2.8L11 8l2.8-1.2z'],
+  cloudflared: ['#f6821f', 'M7 18h10.5a3.5 3.5 0 0 0 .4-7A6 6 0 0 0 6.4 9.6 4.2 4.2 0 0 0 7 18z'],
+  tailscale: ['#d6d3e3', 'M5 5h.01M12 5h.01M19 5h.01M5 12h.01M12 12h.01M19 12h.01M12 19h.01M5 19h.01M19 19h.01'],
+  ngrok: ['#5fa8ff', 'M4 12h16M14 6l6 6-6 6M4 6v12'],
 };
 export const ToolMark = ({ id, size = 36 }) => {
   const [color, d] = TOOL_MARKS[id] || ['#a78bfa', P.tool];
   return html`<span class="mark" style=${`--c:${color};width:${size}px;height:${size}px`}><svg width=${size * 0.56} height=${size * 0.56} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${d} /></svg></span>`;
 };
 
+/** El color de marca de un asistente (la camiseta de su personaje en la oficina, por ejemplo). */
+export const markColor = (id) => (MARKS[id] || ['#a78bfa'])[0];
+
 export const AssistantMark = ({ id, size = 36 }) => {
   const [color, d] = MARKS[id] || ['#a78bfa', P.bot];
   return html`<span class="mark" style=${`--c:${color};width:${size}px;height:${size}px`}><svg width=${size * 0.56} height=${size * 0.56} viewBox="0 0 24 24" fill=${id === 'gemini' ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${d} /></svg></span>`;
 };
+
+const CLIENT_MARKS = { claude: 'claude', 'claude code': 'claude', opencode: 'opencode', codex: 'codex', gemini: 'gemini', 'gemini cli': 'gemini', 'qwen code': 'qwen', copilot: 'copilot', grok: 'grok', kimi: 'kimi', kilo: 'kilo', kiro: 'kiro' };
+/** La marca de un cliente MCP (ChatGPT, Claude…): la del asistente si se conoce; si no, sus iniciales. */
+export function ClientMark({ name = '', size = 26 }) {
+  const id = CLIENT_MARKS[String(name).toLowerCase()];
+  if (id) return html`<${AssistantMark} id=${id} size=${size} />`;
+  const initials = String(name).split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || '?';
+  return html`<span class="mark mark-text" style=${`--c:#8e83a5;width:${size}px;height:${size}px;font-size:${Math.round(size * 0.38)}px`}>${initials}</span>`;
+}
 
 /** Icono de un proyecto: iniciales sobre un color estable. */
 export function ProjectIcon({ name, size = 32 }) {

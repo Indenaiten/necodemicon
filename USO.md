@@ -294,6 +294,14 @@ Vista **IA**: cada harness (Claude Code, OpenCode, Codex CLI, Gemini CLI, Qwen C
 
 En **Recursos → Hooks**, «Nuevo hook» y «Editar» abren un formulario: cuándo (`session-start`, `prompt-submit`, `pre-tool`, `post-tool`, `stop`), sobre qué herramientas (`edit`, `shell`, `read`… se traducen al nombre de cada harness), comando y timeout. Se guarda en `.necodemicon/resources/hooks/<nombre>.yaml`; editar uno del marketplace crea una copia local que lo sustituye.
 
+## MCP de Necodemicon
+
+Todo proyecto trae el MCP `necodemicon` en sus asistentes: herramientas para leer y buscar en el código, la documentación, la memoria, las decisiones, los servicios, git y el planner (`planner_*`). Cada llamada queda en `.necodemicon/logs/mcp/` y se ve en la página **MCP** (buscar, filtrar, ordenar, ver el detalle y borrar), o con `neco mcp log`. Otras apps del equipo lo usan con `neco mcp serve --dir <proyecto>`; ChatGPT, Claude y Gemini, con el acceso remoto (`neco mcp remote on` y un túnel): cada conexión nueva se aprueba en el dashboard con un código. Guía: `website/docs/guias/mcp-necodemicon.md`.
+
+## Actividad y oficina
+
+Los asistentes con hooks (Claude Code, Gemini CLI, Grok Build y OpenCode) apuntan lo que hacen con `neco-hook` en `.necodemicon/logs/activity/`. La **Oficina** lo enseña en directo (un puesto por sesión: trabajando, te espera o en pausa), **Actividad → Registro** junta sus eventos con los commits y **Actividad → Código** cuenta las líneas de la IA frente a las de personas (exacto con Git AI, estimado sin él). `neco activity off` quita los hooks. Guía: `website/docs/guias/actividad.md`.
+
 ## Asistente por defecto
 
 Los proyectos nuevos empiezan con `assistants: [opencode, claude]` y `default: opencode`. `neco assistants default <id>` (o «Hacer por defecto» en el dashboard) lo cambia. Es el que usan `neco work`, `review`, `eval` y los agentes cuando no se indica `--assistant`.

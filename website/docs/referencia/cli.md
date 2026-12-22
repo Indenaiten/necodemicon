@@ -121,6 +121,23 @@ Tipos: `agents`, `skills`, `rules`, `hooks`, `prompts`, `mcps`, `tools`, `compon
 | Comando | Descripción |
 |---|---|
 | `mcp verify [nombre]` | Comprueba la conexión (`CONNECTED`, `AUTH`, `ERROR`) |
+| `mcp serve [--read-only] [--no-planner] [--dir carpeta]` | El [MCP de Necodemicon](../guias/mcp-necodemicon.md) por stdio (lo usan los asistentes y otras apps) |
+| `mcp log [texto] [--tool x] [--client x] [--errors] [--limit N] [--json]` | Las llamadas que han hecho las IA a través del MCP |
+| `mcp log --clear [--before AAAA-MM-DD]` | Borra el registro, entero o lo anterior a una fecha |
+| `mcp remote [status]` | Acceso remoto (ChatGPT, Claude, Gemini): estado, URL y solicitudes pendientes |
+| `mcp remote on [--write] [--port N] [--url https://…]` / `off` | Enciende o apaga el acceso remoto y comparte el proyecto |
+| `mcp remote serve` | Mantiene abierta la puerta del MCP sin el dashboard |
+| `mcp remote approve <CÓDIGO> [--write]` / `reject <CÓDIGO>` | Aprueba o rechaza una conexión nueva |
+| `mcp remote token "nombre" [--write]` | Token personal para clientes sin OAuth (se enseña una sola vez) |
+
+## Actividad
+
+| Comando | Descripción |
+|---|---|
+| `activity [--days N] [--assistant id] [--json]` | Lo que han hecho los asistentes ([Actividad de la IA](../guias/actividad.md)) |
+| `activity live` | Quién trabaja ahora y en qué |
+| `activity code [--days N] [--json]` | Líneas escritas por la IA y por personas |
+| `activity on` / `off` | Pone o quita los hooks de actividad de los asistentes |
 
 ## Config sync
 

@@ -6,6 +6,19 @@
       "tools": [
         "*"
       ]
+    },
+    "necodemicon": {
+      "type": "local",
+      "command": "cmd",
+      "args": [
+        "/c",
+        "neco",
+        "mcp",
+        "serve"
+      ],
+      "tools": [
+        "*"
+      ]
     }
   }
 }

@@ -23,6 +23,7 @@ import { DocsServer, buildDocs, contentDir, docSetDir, docSets, docsInfo, initDo
 import { getComponent, listComponents, newComponent, testComponent } from '../components.js';
 import { agentInvocation, listPrompts, promptInvocation, shellLine } from '../launch.js';
 import { getSession, listSessions, planner as plannerProject, startSession } from '../sessions.js';
+import { activitySummary, liveSessions, pruneActivity, readActivity } from '../activity.js';
 import { summarize } from '../usage.js';
 import { review } from '../review.js';
 import { listRecords } from '../branches.js';
@@ -223,6 +224,134 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
     return terminal(ws, { cwd: inv.cwd, title: `${session.issue} · IA`, command: shellLine(inv) + end, env, type: inv.typed }, b);
   };
   route('POST', '/api/workspaces/:ws/work', ({ ws }, b) => openWork(ws, b));
+  /* ----- MCP de Necodemicon: herramientas y registro de llamadas ----- */
+  route('GET', '/api/mcp', async () => {
+    const { describeTools } = await import('../neco-mcp.js');
+    const m = loadManifest(root);
+    return { enabled: m.necodemicon_mcp !== false, root, tools: describeTools(root), command: { command: 'neco', args: ['mcp', 'serve', '--dir', root] } };
+  });
+  route('PUT', '/api/mcp', (_, b) => {
+    updateRaw(root, ROOT_WS, (raw) => { if (b.enabled) delete raw.necodemicon_mcp; else raw.necodemicon_mcp = false; });
+    return { ok: true, applied: applyConfig(ROOT_WS) };
+  });
+  route('GET', '/api/mcp/log', async (_, __, q) => {
+    const log = await import('../mcp-log.js');
+    const pick = (k) => q.get(k) || undefined;
+    return log.query(root, { q: q.get('q') || '', client: pick('client'), tool: pick('tool'), status: pick('status'), via: pick('via'), from: pick('from'), sort: pick('sort'), order: pick('order'), limit: Number(q.get('limit')) || 100, offset: Number(q.get('offset')) || 0 });
+  });
+  route('GET', '/api/mcp/summary', async (_, __, q) => (await import('../mcp-log.js')).summary(root, { days: Number(q.get('days')) || 30 }));
+  route('GET', '/api/mcp/log/:entry', async ({ entry: id }) => {
+    const e = (await import('../mcp-log.js')).getEntry(root, id);
+    if (!e) throw new NecoError('Esa llamada ya no está en el registro');
+    return e;
+  });
+  route('DELETE', '/api/mcp/log', async (_, __, q) => {
+    const log = await import('../mcp-log.js');
+    const ids = (q.get('ids') || '').split(',').filter(Boolean);
+    return { removed: log.removeEntries(root, ids.length ? { ids } : q.get('before') ? { before: q.get('before') } : { all: q.get('all') === '1' }) };
+  });
+
+  /* ----- acceso remoto al MCP (ChatGPT, Claude, Gemini) ----- */
+  const remote = () => import('../mcp-remote.js');
+  const tunnel = () => import('../tunnel.js');
+  route('GET', '/api/mcp/remote', async () => {
+    const [R, T] = await Promise.all([remote(), tunnel()]);
+    return { ...R.remoteInfo(root), tunnels: T.tunnelTools(), quick: T.quickTunnel() };
+  });
+  // Encender o apagar el acceso, su puerto y su URL pública. Al encenderlo se comparte este proyecto (en solo lectura).
+  route('PUT', '/api/mcp/remote/config', async (_, b) => {
+    const R = await remote();
+    const was = R.readState().enabled;
+    R.configure({ enabled: b.enabled, port: b.port, publicUrl: b.publicUrl });
+    if (b.enabled && !was && !R.remoteInfo(root).shared) R.shareProject(root, { mode: 'read' });
+    if (b.enabled === false) (await tunnel()).stopQuickTunnel();
+    return R.syncGateway();
+  });
+  route('PUT', '/api/mcp/remote/share', async (_, b) => {
+    const R = await remote();
+    if (b.shared === false) R.unshareProject(root); else R.shareProject(root, { mode: b.mode });
+    return R.remoteInfo(root);
+  });
+  route('POST', '/api/mcp/remote/requests/:rid/approve', async ({ rid }, b) => (await remote()).approve(rid, { mode: b.mode }));
+  route('POST', '/api/mcp/remote/requests/:rid/reject', async ({ rid }) => (await remote()).reject(rid));
+  route('DELETE', '/api/mcp/remote/grants/:gid', async ({ gid }) => { (await remote()).revokeGrant(gid); return { ok: true }; });
+  route('POST', '/api/mcp/remote/tokens', async (_, b) => (await remote()).createToken(root, { name: b.name, mode: b.mode }));
+  route('DELETE', '/api/mcp/remote/tokens/:tid', async ({ tid }) => { (await remote()).revokeToken(tid); return { ok: true }; });
+  // Túneles: el Quick Tunnel lo arranca Necodemicon; Tailscale y ngrok se abren en la terminal y luego se detecta su URL.
+  route('POST', '/api/mcp/remote/tunnel', async (_, b) => {
+    const [R, T] = await Promise.all([remote(), tunnel()]);
+    const { port } = R.readState();
+    if (b.kind === 'cloudflare') {
+      const url = await T.startQuickTunnel(port);
+      R.configure({ publicUrl: url });
+      return { url };
+    }
+    const command = T.tunnelCommand(b.kind, port);
+    if (!command) throw new NecoError(`Túnel desconocido: ${b.kind}`);
+    return terminal(ROOT_WS, { cwd: root, title: b.kind === 'tailscale' ? 'Tailscale Funnel' : 'ngrok', command }, b);
+  });
+  route('POST', '/api/mcp/remote/tunnel/detect', async (_, b) => {
+    const [R, T] = await Promise.all([remote(), tunnel()]);
+    const url = b.kind === 'tailscale' ? T.tailscaleUrl() : await T.ngrokUrl(R.readState().port);
+    R.configure({ publicUrl: url });
+    return { url };
+  });
+  route('DELETE', '/api/mcp/remote/tunnel', async () => {
+    const [R, T] = await Promise.all([remote(), tunnel()]);
+    const q = T.quickTunnel();
+    T.stopQuickTunnel();
+    if (q && R.readState().publicUrl === q.url) R.configure({ publicUrl: '' });
+    return { ok: true };
+  });
+
+  /* ----- actividad de la IA: lo que apuntan los hooks de los asistentes (ver src/activity.js) ----- */
+  try { pruneActivity(root); } catch { /* nada que limpiar */ }
+  // La oficina: las sesiones vivas, las de tickets lanzadas desde aquí (también las de asistentes sin hooks)
+  // y las IA de fuera que han usado el MCP en los últimos 10 minutos.
+  route('GET', '/api/activity/live', async () => {
+    const now = Date.now();
+    const live = liveSessions(root, { now });
+    const tickets = listSessions(root, { limit: 30 })
+      .filter((s) => !s.ended && now - Date.parse(s.started) < 12 * 3600e3 && !live.some((x) => x.assistant === s.assistant && x.issue === s.issue))
+      .map((s) => ({ key: `ticket|${s.id}`, assistant: s.assistant, session: s.id, issue: s.issue, state: 'working', kind: 'think', tool: null, target: s.title, text: null, prompt: null, since: s.started, started: s.started, tools: 0, prompts: 0, fromTicket: true }));
+    const { query } = await import('../mcp-log.js');
+    const visitors = {};
+    for (const e of query(root, { via: 'remote', from: new Date(now - 10 * 60e3).toISOString(), limit: 500 }).items) {
+      const v = (visitors[e.client?.name || '?'] ||= { client: e.client?.name || '?', connection: e.client?.connection || null, calls: 0, last: e.at, tool: e.tool });
+      v.calls++;
+    }
+    return { now: new Date(now).toISOString(), enabled: loadManifest(root, ROOT_WS).activity !== false, sessions: [...live, ...tickets], visitors: Object.values(visitors) };
+  });
+  route('GET', '/api/activity/log', async (_, __, q) => {
+    const days = Math.min(90, Number(q.get('days')) || 7);
+    const who = q.get('by') || '';
+    const res = who === 'human' ? { total: 0, items: [] } : readActivity(root, { days, assistant: q.get('assistant') || undefined, event: q.get('event') || undefined, q: q.get('q') || undefined, limit: 400 });
+    // Los commits del periodo, de la IA o de personas, intercalados con lo que han hecho los asistentes.
+    let commits = [];
+    if (!q.get('event') || q.get('event') === 'commit') {
+      const { codeAttribution } = await import('../attribution.js');
+      const needle = (q.get('q') || '').toLowerCase();
+      commits = (await codeAttribution(root, { days })).commits
+        .filter((c) => (!who || (who === 'ai') === c.ai > 0) && (!q.get('assistant') || c.assistant === q.get('assistant')) && (!needle || `${c.subject} ${c.author} ${c.short}`.toLowerCase().includes(needle)))
+        .map((c) => ({ at: new Date(c.date).toISOString(), by: c.ai > 0 ? 'ai' : 'human', event: 'commit', assistant: c.assistant, author: c.author, text: c.subject, target: `${c.repo === 'proyecto' ? '' : `${c.repo} · `}${c.short}`, added: c.added, removed: c.removed, ai: c.ai, source: c.source }));
+    }
+    const items = [...res.items.filter((e) => !who || e.by === who), ...commits].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 400);
+    return { total: res.total + commits.length, items };
+  });
+  route('GET', '/api/activity/summary', (_, __, q) => activitySummary(root, { days: Math.min(365, Number(q.get('days')) || 30) }));
+  route('GET', '/api/activity/code', async (_, __, q) => {
+    const { codeAttribution } = await import('../attribution.js');
+    return codeAttribution(root, { days: Math.min(3650, Number(q.get('days')) || 90), repo: q.get('repo') || undefined });
+  });
+  route('GET', '/api/activity/settings', async () => {
+    const { detectTool } = await import('../machine.js');
+    return { enabled: loadManifest(root, ROOT_WS).activity !== false, gitAi: await detectTool('gitai').catch(() => null) };
+  });
+  route('PUT', '/api/activity/settings', (_, b) => {
+    updateRaw(root, ROOT_WS, (raw) => { if (b.enabled) delete raw.activity; else raw.activity = false; });
+    return { ok: true, applied: applyConfig(ROOT_WS) };
+  });
+
   route('GET', '/api/sessions', (_, __, q) => listSessions(root, { issue: q.get('issue') || undefined, limit: Number(q.get('limit')) || 50 }));
   route('POST', '/api/sessions/:sid/resume', ({ sid }, b) => {
     const s = getSession(root, sid);
@@ -264,7 +393,9 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('GET', '/api/planner', async () => ({ ...plannerSummary(root), tickets: hasPlanner(root) && isBuilt() ? await openTickets(root, 200) : [], types: hasPlanner(root) && isBuilt() ? await ticketTypes(root) : [] }));
   route('POST', '/api/planner/init', async (_, b) => {
     if (b.from) importPlanner(root, b.from); else await initPlanner(root, projectName());
-    if (!loadManifest(root).mcps.some((x) => x.name === 'planner')) ops.addResource(root, ROOT_WS, 'mcps', 'planner');
+    const m = loadManifest(root);
+    // Con el MCP de Necodemicon (lo normal) los tickets ya llegan a la IA como herramientas planner_*.
+    if (m.necodemicon_mcp === false && !m.mcps.some((x) => x.name === 'planner')) ops.addResource(root, ROOT_WS, 'mcps', 'planner');
     return { ok: true };
   });
   route('POST', '/api/planner/tickets', (_, b) => createTicket(root, b));

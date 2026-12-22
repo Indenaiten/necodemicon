@@ -146,9 +146,34 @@ export const MACHINE_TOOLS = {
     detect: ['go', ['version']], docs: 'https://go.dev/doc/install',
     winget: 'GoLang.Go', brew: 'go', pkg: { apt: 'golang-go', dnf: 'golang', pacman: 'go', zypper: 'go' },
   },
+  gitai: {
+    name: 'Git AI', group: 'ai', maker: 'Autoría del código · Apache-2.0',
+    about: 'Apunta qué líneas escribe cada asistente de IA y cuáles la persona, en notas de git. Con él, Actividad mide el código de la IA línea a línea.',
+    note: Object.fromEntries(['windows', 'macos', 'linux'].map((p) => [p, 'Instala sus hooks en la configuración global de Claude Code, Codex, Cursor, Gemini CLI y OpenCode, y envía telemetría anónima salvo que la apagues (ver su documentación).'])),
+    detect: ['git-ai', ['--version']], docs: 'https://usegitai.com/docs',
+    win: { install: 'irm https://usegitai.com/install.ps1 | iex' }, unix: { install: 'curl -sSL https://usegitai.com/install.sh | bash' },
+  },
+  cloudflared: {
+    name: 'cloudflared', group: 'net', maker: 'Cloudflare Tunnel · Apache-2.0',
+    about: 'Publica el MCP de Necodemicon en una URL https sin abrir puertos ni crear una cuenta (Quick Tunnel). La URL cambia en cada arranque.',
+    detect: ['cloudflared', ['--version']], docs: 'https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/',
+    winget: 'Cloudflare.cloudflared', brew: 'cloudflared',
+  },
+  tailscale: {
+    name: 'Tailscale', group: 'net', maker: 'Red privada · Funnel',
+    about: 'Con Funnel publica el MCP en una URL https fija (*.ts.net). Necesita una cuenta de Tailscale con Funnel activado.',
+    detect: ['tailscale', ['version']], docs: 'https://tailscale.com/download',
+    winget: 'Tailscale.Tailscale', linux: { install: 'curl -fsSL https://tailscale.com/install.sh | sudo sh' },
+  },
+  ngrok: {
+    name: 'ngrok', group: 'net', maker: 'Túneles',
+    about: 'Publica el MCP en un dominio https fijo y gratuito. Necesita una cuenta de ngrok y guardar su token una vez.',
+    detect: ['ngrok', ['version']], docs: 'https://ngrok.com/download',
+    winget: 'Ngrok.Ngrok', cask: 'ngrok',
+  },
 };
 
-export const TOOL_GROUPS = [['base', 'Imprescindibles'], ['lang', 'Lenguajes y gestores']];
+export const TOOL_GROUPS = [['base', 'Imprescindibles'], ['lang', 'Lenguajes y gestores'], ['ai', 'IA'], ['net', 'Túneles para el acceso remoto']];
 
 /* ---------- cómo se instala cada una aquí ---------- */
 

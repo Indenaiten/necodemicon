@@ -3,7 +3,7 @@ import { html, render, useEffect, useState, useErrorBoundary, cx, store$, plural
 import { Emblem, Icon, ProjectIcon, AssistantMark } from './icons.js';
 import { Btn, Dialogs, Empty, Kbd, Menu, Note, Skeleton, Toasts, attempt, closeDialogs, form } from './ui.js';
 import { currentRoute, navigate, plannerUrl, projectHref, useRoute } from './router.js';
-import { apply, checkUpdate, closeProject, defaultAssistant, hub, launch, loadAssistants, loadGit, loadHub, openFolder, openProject, project, refresh, saveSettings, settings } from './state.js';
+import { apply, checkUpdate, closeProject, defaultAssistant, hub, launch, loadAssistants, loadGit, loadHub, loadMcpPending, openFolder, openProject, project, refresh, saveSettings, settings } from './state.js';
 import { TerminalDrawer, newTerminal, setScope, term, toggleTerminal } from './terminal.js';
 import { Frames, dropOtherFrames } from './frames.js';
 import { openPalette } from './palette.js';
@@ -16,7 +16,7 @@ const HUB_NAV = [
 ];
 const NAV = [
   [null, [['home', 'Inicio', 'home'], ['planner', 'Planner', 'board']]],
-  ['Inteligencia', [['assistants', 'Asistentes', 'bot'], ['resources', 'Recursos', 'puzzle'], ['market', 'Marketplace', 'store'], ['memory', 'Memoria', 'memory']]],
+  ['Inteligencia', [['assistants', 'Asistentes', 'bot'], ['office', 'Oficina', 'office'], ['resources', 'Recursos', 'puzzle'], ['market', 'Marketplace', 'store'], ['memory', 'Memoria', 'memory'], ['mcp', 'MCP', 'plug']]],
   ['Código', [['repos', 'Repositorios', 'repo'], ['git', 'Git', 'git'], ['code', 'Editor', 'code'], ['docs', 'Documentación', 'docs']]],
   ['Operación', [['services', 'Servicios', 'server'], ['secrets', 'Secretos', 'key'], ['activity', 'Actividad', 'activity'], ['settings', 'Ajustes', 'settings']]],
 ];
@@ -61,12 +61,15 @@ function Switcher({ route }) {
 }
 
 function Sidebar({ route, mini, setMini, drawer, close }) {
-  const { data, update, git } = hub.use();
+  const { data, update, git, mcpPending } = hub.use();
   const p = project.use();
   const inProject = route.scope === 'project';
   const theme = data?.settings?.theme || 'dark';
   const link = (id, name, icon, to, badge) => html`<a key=${id} href=${to} class="nav" aria-current=${route.view === id ? 'page' : undefined} title=${mini ? name : undefined} onClick=${close}><${Icon} name=${icon} /><span>${name}</span>${badge}</a>`;
   const changes = inProject && git[p.id]?.changes;
+  const asking = inProject && mcpPending?.[p.id];
+  const badge = (id) => (id === 'git' && changes ? html`<b class="count" title=${plural(changes, 'cambio sin confirmar', 'cambios sin confirmar')}>${changes}</b>`
+    : id === 'mcp' && asking ? html`<b class="count count-warn" title=${plural(asking, 'solicitud de conexión pendiente', 'solicitudes de conexión pendientes')}>${asking}</b>` : null);
   // `neco start`: el dashboard es solo de un proyecto y no enseña los demás.
   const single = data?.single, home = single ? projectHref(single, 'root') : '/';
   const recent = single ? [] : (data?.projects || []).filter((x) => x.kind === 'project').slice(0, 6);
@@ -78,7 +81,7 @@ function Sidebar({ route, mini, setMini, drawer, close }) {
     <nav class="side-nav" aria-label="Secciones">
       ${inProject ? NAV.map(([group, items], i) => html`<div class="nav-group" key=${i}>${group && html`<h2>${group}</h2>`}${items.map(([id, name, icon]) => id === 'planner'
         ? html`<a key=${id} href=${plannerUrl(route.id, route.ws)} target="_blank" rel="noopener" class="nav" aria-current=${route.view === id ? 'page' : undefined} title=${mini ? `${name} (se abre en una pestaña nueva)` : 'Se abre en una pestaña nueva'} onClick=${close}><${Icon} name=${icon} /><span>${name}</span><${Icon} name="external" size=${13} class="nav-ext" /></a>`
-        : link(id, name, icon, projectHref(route.id, route.ws, id), id === 'git' && changes ? html`<b class="count" title=${plural(changes, 'cambio sin confirmar', 'cambios sin confirmar')}>${changes}</b>` : null))}</div>`)
+        : link(id, name, icon, projectHref(route.id, route.ws, id), badge(id)))}</div>`)
         : html`<div class="nav-group">${single && link('back', 'Volver al proyecto', 'undo', home)}${HUB_NAV.filter(([id]) => !single || id !== 'projects').map(([id, name, icon, to]) => link(id, name, icon, to, id === 'changelog' && update?.state === 'outdated' ? html`<b class="count">nueva</b>` : null))}</div>
           ${recent.length > 0 && html`<div class="nav-group"><h2>Recientes</h2>${recent.map((x) => html`<a key=${x.id} class="nav" href=${projectHref(x.id, 'root')} title=${x.path} onClick=${close}><${ProjectIcon} name=${x.name} size=${20} /><span>${x.name}</span></a>`)}</div>`}`}
     </nav>
@@ -201,7 +204,9 @@ function App() {
     if (single && ((route.scope === 'hub' && ['projects', 'new'].includes(route.view)) || (route.scope === 'project' && route.id !== single))) void navigate(projectHref(single, 'root'), { replace: true });
   }, [single, route.scope, route.view, route.id]);
   // El número de cambios de git se refresca al volver a la ventana.
-  useEffect(() => { const f = () => { if (!document.hidden) void loadGit(); }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []);
+  useEffect(() => { const f = () => { if (!document.hidden) { void loadGit(); void loadMcpPending(); } }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []);
+  // Una IA de fuera puede pedir entrar en cualquier momento: se mira cada 15 s (y al volver a la pestaña).
+  useEffect(() => { void loadMcpPending(); const t = setInterval(() => { if (!document.hidden) void loadMcpPending(); }, 15000); return () => clearInterval(t); }, []);
   useEffect(() => { if (p.version) void loadGit(); }, [p.version]);
   useEffect(() => {
     const name = inProject ? NAV.flatMap(([, i]) => i).find(([id]) => id === route.view)?.[1] : route.view === 'new' ? 'Nuevo proyecto' : HUB_NAV.find(([id]) => id === route.view)?.[1];

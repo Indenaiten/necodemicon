@@ -4,8 +4,8 @@
   ".kiro/agents/architect.json": "95b30ae55d61a78666494eef4414225651a109a8",
   ".kiro/hooks/necodemicon.json": "3beebe4d3daf5537e22d6e86f8c5915e3645e9bb",
   ".kiro/prompts/review-pr.md": "7a036a3e27d9fe7f4bcbe2eaf2eeead95bbae964",
-  ".kiro/settings/mcp.json": "2bf8e9bc485e57546aea83b3100f84d8030cfb3d",
+  ".kiro/settings/mcp.json": "ea79abdc1494ec279a9edceff80545d424377642",
   ".kiro/skills/write-tests/SKILL.md": "734d53a05150d0e13abbd69198d20bde0ecd5298",
-  "AGENTS.md": "3591379b933d373e9ee4f442b5ab64b23dcca729"
+  "AGENTS.md": "1f8597b57a5eb6e92ff6588d7f3e9a975e744d07"
  }
 }

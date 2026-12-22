@@ -3,6 +3,16 @@
     "context7": {
       "type": "http",
       "url": "https://mcp.context7.com/mcp"
+    },
+    "necodemicon": {
+      "type": "stdio",
+      "command": "cmd",
+      "args": [
+        "/c",
+        "neco",
+        "mcp",
+        "serve"
+      ]
     }
   }
 }

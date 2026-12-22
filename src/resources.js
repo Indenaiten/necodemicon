@@ -167,7 +167,24 @@ export function resolveResources(root, m, { onWarn = () => {} } = {}) {
       out[k].push({ ...r, fromTemplate: false, entry: e });
     }
   }
+  const own = necodemiconMcp(m, out.mcps);
+  if (own) out.mcps.push(own);
   return { resources: out, templates, memory, markets };
+}
+
+/**
+ * El MCP de Necodemicon, que va en todos los proyectos salvo con `necodemicon_mcp: false` en el manifiesto: da a la
+ * IA el proyecto entero (código, documentación, memoria, decisiones, planner, servicios y git) y registra cada
+ * llamada. Si el proyecto también tiene el MCP del planner, este no repite sus herramientas.
+ */
+export function necodemiconMcp(m, mcps = []) {
+  if (m.necodemicon_mcp === false || mcps.some((r) => r.name === 'necodemicon')) return null;
+  const planner = mcps.some((r) => r.name === 'planner' && !r.missing);
+  return {
+    kind: 'mcps', name: 'necodemicon', builtin: true, fromTemplate: false, origin: 'necodemicon', source: 'necodemicon',
+    description: 'El proyecto para la IA: código, documentación, memoria, decisiones, planner, servicios y git. Cada llamada queda registrada.',
+    data: { command: 'neco', args: ['mcp', 'serve', ...(planner ? ['--no-planner'] : [])] },
+  };
 }
 
 /** Los del proyecto y los de este equipo. */

@@ -3,9 +3,9 @@
  "files": {
   ".opencode/agents/architect.md": "7942b8e4d2f17bf7e40f18f0eb6ba1ba8e43dba1",
   ".opencode/commands/review-pr.md": "39a9b10154dd96e30422d28d8831b0dd20658351",
-  ".opencode/plugins/neco-hooks.js": "d985e3e61922a6b43e600db0237f0699c231cbea",
+  ".opencode/plugins/neco-hooks.js": "bdaaf52b80347daa6184cf3982cc36b31d67c907",
   ".opencode/skills/write-tests/SKILL.md": "734d53a05150d0e13abbd69198d20bde0ecd5298",
-  "AGENTS.md": "3591379b933d373e9ee4f442b5ab64b23dcca729",
+  "AGENTS.md": "1f8597b57a5eb6e92ff6588d7f3e9a975e744d07",
   "opencode.json": "<HUELLA>"
  }
 }

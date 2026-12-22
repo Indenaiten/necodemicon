@@ -20,6 +20,8 @@ import * as projects from './projects.js';
 import { projectApp } from './server/project.js';
 import { hubApp } from './server/hub.js';
 import { MIME, json, sendFile } from './server/http.js';
+import { stopGateway, syncGateway } from './mcp-remote.js';
+import { stopQuickTunnel } from './tunnel.js';
 
 export const DEFAULT_PORT = 4666;
 /** Puertos de `neco start`: el primero libre a partir de este, para que se puedan encontrar. */
@@ -151,6 +153,8 @@ export function startServer({ root = null, workspace = 'root', single = false, p
 
   function cleanup() {
     terms.killAll();
+    void stopGateway();
+    stopQuickTunnel();
     for (const app of apps.values()) app.close();
     apps.clear();
   }
@@ -170,6 +174,8 @@ export function startServer({ root = null, workspace = 'root', single = false, p
       const url = `http://${host.includes(':') ? `[${host}]` : host}:${addr.port}${root ? projectPath(root, workspace) : '/'}`;
       if (!quiet) console.log(`Necodemicon → \x1b[36m${url}\x1b[0m  (Ctrl+C para salir)`);
       if (open) openUrl(url);
+      // El acceso remoto al MCP vive con el dashboard: si estaba encendido, su puerta se abre con él.
+      syncGateway().catch((e) => { if (!quiet) console.error(`Acceso remoto al MCP: ${e.message}`); });
       resolve({ server, url, port: addr.port });
     });
     server.listen(port, host);

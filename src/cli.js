@@ -140,8 +140,23 @@ ${c.b('Secretos')}  (cifrados en ~/.necodemicon/secrets, fuera del repo; --globa
   secrets scan [--staged] [ficheros]       Busca secretos antes de versionar
   secrets protect              Instala el pre-commit en el proyecto y en los repos
 
-${c.b('MCP')}
-  mcp verify [nombre]
+${c.b('MCP de Necodemicon')}  (el proyecto para cualquier IA; cada llamada queda registrada)
+  mcp serve [--read-only] [--no-planner] [--dir RUTA]
+                               Servidor MCP por stdio (los asistentes del proyecto lo traen configurado)
+  mcp log [texto] [--tool T] [--client C] [--errors] [--limit N]
+  mcp log --clear [--before AAAA-MM-DD]    Borra el registro (todo o lo anterior a esa fecha)
+  mcp remote [status]          Acceso remoto (ChatGPT, Claude, Gemini): estado y solicitudes pendientes
+  mcp remote on [--write] [--port N] [--url https://…] | off
+  mcp remote serve             Mantiene abierta la puerta del MCP sin el dashboard
+  mcp remote approve|reject <CÓDIGO> [--write]
+  mcp remote token "nombre" [--write]      Token personal (se enseña una sola vez)
+
+Actividad de la IA
+  activity [--days N] [--assistant id]     Lo que han hecho los asistentes (lo apuntan sus hooks)
+  activity live                Quién trabaja ahora y en qué (lo mismo que la Oficina del dashboard)
+  activity code [--days N]     Líneas escritas por la IA y por personas (Git AI si está, si no, estimado)
+  activity on | off            Pone o quita los hooks de actividad de los asistentes
+  mcp verify [nombre]          Comprueba que los MCP del proyecto conectan
 
 ${c.b('Memoria')}
   memory systems               Sistemas disponibles
@@ -160,7 +175,7 @@ ${c.b('Memoria')}
 `;
 
 // opciones booleanas que nunca consumen el siguiente argumento
-const FLAGS = new Set(['interactive', 'staged', 'all', 'no-planner', 'no-memory', 'verbose', 'json', 'dry-run', 'skip-repos', 'refresh', 'here', 'force', 'help', 'open', 'version', 'continue', 'abort', 'fetch', 'global', 'git', 'neco', 'install', 'yes', 'local', 'worktree', 'pr', 'draft', 'keep-edited', 'deep', 'comment-pr', 'all-cases', 'snippet', 'changelog', 'check', 'docs', 'reopen']);
+const FLAGS = new Set(['interactive', 'read-only', 'errors', 'clear', 'write', 'staged', 'all', 'no-planner', 'no-memory', 'verbose', 'json', 'dry-run', 'skip-repos', 'refresh', 'here', 'force', 'help', 'open', 'version', 'continue', 'abort', 'fetch', 'global', 'git', 'neco', 'install', 'yes', 'local', 'worktree', 'pr', 'draft', 'keep-edited', 'deep', 'comment-pr', 'all-cases', 'snippet', 'changelog', 'check', 'docs', 'reopen']);
 
 function parseArgs(argv) {
   const args = [], opts = {};
@@ -333,7 +348,10 @@ export async function main(argv) {
     for (const x of await doctor(null, ws)) console.log(`  ${{ ok: c.g('✔'), warn: c.y('!'), error: c.r('✖') }[x.level]} ${x.message}${x.fix && x.level !== 'ok' ? c.d(`  → ${x.fix}`) : ''}`);
     return;
   }
-  const root = requireProjectRoot();
+  // --dir (o NECO_PROJECT): el proyecto, cuando el comando se lanza desde otra carpeta (una app de escritorio que
+  // arranca `neco mcp serve`, por ejemplo).
+  const at = opts.dir || process.env.NECO_PROJECT;
+  const root = requireProjectRoot(at ? path.resolve(String(at)) : undefined);
 
   switch (cmd) {
     case 'status': {
@@ -703,9 +721,17 @@ export async function main(argv) {
       });
       return;
     }
+    case 'activity': return activityCmd(root, rest, opts, out);
     case 'mcp': case 'mcps': {
       const [sub, name] = rest;
-      if (sub !== 'verify') throw new NecoError('Uso: neco mcp verify [nombre]');
+      if (sub === 'serve') {
+        // stdout es el canal JSON-RPC: aquí no se imprime nada más.
+        const { serveStdio } = await import('./neco-mcp.js');
+        return serveStdio({ root, mode: opts['read-only'] ? 'read' : 'write', planner: opts.planner !== false });
+      }
+      if (sub === 'log') return mcpLogCmd(root, rest.slice(1), opts, out);
+      if (sub === 'remote') return mcpRemoteCmd(root, rest.slice(1), opts, out);
+      if (sub !== 'verify') throw new NecoError('Uso: neco mcp serve | log | verify (neco help para ver las opciones)');
       const { resources } = resolveResources(root, loadManifest(root, ws));
       const list = resources.mcps.filter((r) => !r.missing && (!name || r.name === name));
       const results = await Promise.all(list.map(async (r) => ({ name: r.name, ...(await verifyMcp(r.data, { root })) })));
@@ -1162,6 +1188,121 @@ async function readSecretValue(name) {
       }
     };
     stdin.on('data', on);
+  });
+}
+
+/** neco activity: lo que apuntan los hooks de los asistentes y quién ha escrito el código. */
+async function activityCmd(root, [sub = 'log'], opts, out) {
+  const A = await import('./activity.js');
+  const days = Number(opts.days) || undefined;
+  const hm = (iso) => new Date(iso).toLocaleString('es', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  switch (sub) {
+    case 'log': {
+      const r = A.readActivity(root, { days: days || 1, assistant: opts.assistant, limit: Number(opts.limit) || 40 });
+      return out(r, (x) => {
+        if (!x.items.length) { console.log(c.d('  Sin actividad. Los asistentes la apuntan al trabajar (neco activity on).')); return; }
+        for (const e of x.items.slice().reverse()) console.log(`  ${c.d(hm(e.at))}  ${c.b(e.assistant.padEnd(9))} ${e.event === 'tool' ? `${e.tool}${e.target ? ` ${c.c(e.target)}` : ''}` : `${e.event}${e.text ? ` ${c.d(e.text)}` : ''}`}`);
+      });
+    }
+    case 'live': {
+      const s = A.liveSessions(root);
+      return out(s, (list) => {
+        if (!list.length) { console.log(c.d('  Ningún asistente trabajando ahora.')); return; }
+        const state = { working: c.g('trabajando'), waiting: c.y('te espera  '), idle: c.d('en pausa   ') };
+        for (const x of list) console.log(`  ${state[x.state]}  ${c.b(x.assistant.padEnd(9))} ${x.state === 'waiting' ? x.text || '' : x.tool ? `${x.tool} ${c.c(x.target || '')}` : ''}`);
+      });
+    }
+    case 'code': {
+      const { codeAttribution } = await import('./attribution.js');
+      const a = await codeAttribution(root, { days: days || 90 });
+      return out(a, (x) => {
+        const t = x.total;
+        const pct = t.added ? Math.round((t.ai / t.added) * 100) : 0;
+        console.log(`  Últimos ${x.days} días · ${t.commits} ${t.commits === 1 ? 'commit' : 'commits'} en ${x.repos.join(', ')}`);
+        console.log(`  IA ${c.b(String(t.ai))} líneas (${pct} %) · personas ${c.b(String(t.human))} · ${t.exact ? c.g('exacto con Git AI') : c.y('estimado por commits enteros')}`);
+        for (const [id, v] of Object.entries(x.byAssistant).sort((p, q) => q[1].lines - p[1].lines)) console.log(`    ${id.padEnd(10)} ${String(v.lines).padStart(7)} líneas  ${c.d(Object.keys(v.models).join(', '))}`);
+      });
+    }
+    case 'on': case 'off':
+      updateRaw(root, ROOT_WS, (m) => { if (sub === 'on') delete m.activity; else m.activity = false; });
+      install(root, ROOT_WS);
+      console.log(`${c.g('✔')} Hooks de actividad ${sub === 'on' ? 'puestos' : 'quitados'} en los asistentes del proyecto`);
+      return;
+    default: throw new NecoError('Uso: neco activity [log | live | code | on | off]');
+  }
+}
+
+/** neco mcp remote: el acceso remoto al MCP desde la terminal (útil en un servidor sin dashboard). */
+async function mcpRemoteCmd(root, [sub = 'status', arg], opts, out) {
+  const R = await import('./mcp-remote.js');
+  const mode = opts.write ? 'write' : 'read';
+  const findPending = (code) => {
+    const want = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const p = R.readState().pending.find((x) => x.status === 'pending' && x.code.replace('-', '') === want);
+    if (!p) throw new NecoError(`No hay ninguna solicitud pendiente con el código ${code || '(falta)'}`);
+    return p;
+  };
+  const show = () => {
+    const i = R.remoteInfo(root);
+    out(i, (x) => {
+      console.log(`  Acceso remoto  ${x.enabled ? c.g('encendido') : c.d('apagado')}  ${c.d(`puerto ${x.port}`)}${x.publicUrl ? `  ${c.c(x.publicUrl)}` : c.d('  sin URL pública')}`);
+      if (!x.shared) { console.log(c.d('  Este proyecto no está compartido: neco mcp remote on')); return; }
+      console.log(`  Este proyecto  ${c.c(x.shared.url)}  ${x.shared.mode === 'write' ? c.y('lee y cambia') : c.d('solo lee')}`);
+      for (const p of x.pending) console.log(`  ${c.y('!')} ${c.b(p.client)} pide entrar (vuelve a ${p.redirectHost}). Código ${c.b(p.code)} → neco mcp remote approve ${p.code}`);
+      const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+      console.log(c.d(`  ${n(x.grants.length, 'conexión aprobada', 'conexiones aprobadas')} · ${n(x.tokens.length, 'token personal', 'tokens personales')}`));
+    });
+  };
+  switch (sub) {
+    case 'status': return show();
+    case 'on':
+      R.configure({ enabled: true, ...(opts.port ? { port: opts.port } : {}), ...(opts.url !== undefined ? { publicUrl: opts.url === true ? '' : opts.url } : {}) });
+      R.shareProject(root, { mode });
+      console.log(`${c.g('✔')} Acceso remoto encendido. La puerta se abre con el dashboard o con \`neco mcp remote serve\`.`);
+      return show();
+    case 'off': R.configure({ enabled: false }); console.log(`${c.g('✔')} Acceso remoto apagado`); return;
+    case 'approve': { const p = findPending(arg); R.approve(p.id, { mode }); console.log(`${c.g('✔')} ${p.client_name} ya puede entrar (${mode === 'write' ? 'lee y cambia' : 'solo lee'})`); return; }
+    case 'reject': { const p = findPending(arg); R.reject(p.id); console.log(`${c.g('✔')} Solicitud de ${p.client_name} rechazada`); return; }
+    case 'token': {
+      const t = R.createToken(root, { name: arg || 'Token', mode });
+      console.log(`${c.g('✔')} Token «${t.name}» (${mode === 'write' ? 'lee y cambia' : 'solo lee'}). Cópialo ahora, no se vuelve a enseñar:\n\n  ${t.token}\n`);
+      return;
+    }
+    case 'serve': {
+      R.configure({ enabled: true });
+      if (!R.remoteInfo(root).shared) R.shareProject(root, { mode: 'read' });
+      const r = await R.syncGateway();
+      console.log(`Puerta del MCP en ${c.c(`http://127.0.0.1:${r.port}`)}  (Ctrl+C para salir)`);
+      show();
+      // Avisa de las solicitudes nuevas, que se aprueban desde otra terminal o desde el dashboard.
+      const told = new Set();
+      setInterval(() => {
+        for (const p of R.readState().pending) if (p.status === 'pending' && !told.has(p.id)) { told.add(p.id); console.log(`${c.y('!')} ${c.b(p.client_name)} pide entrar. Código ${c.b(p.code)} → neco mcp remote approve ${p.code}`); }
+      }, 2000);
+      for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => { void R.stopGateway(); process.exit(0); });
+      return new Promise(() => {});
+    }
+    default: throw new NecoError('Uso: neco mcp remote [status | on | off | serve | approve <código> | reject <código> | token "nombre"]');
+  }
+}
+
+/** neco mcp log: las llamadas que han hecho las IA a través del MCP de Necodemicon. */
+async function mcpLogCmd(root, args, opts, out) {
+  const log = await import('./mcp-log.js');
+  if (opts.clear) {
+    const n = log.removeEntries(root, opts.before ? { before: String(opts.before) } : { all: true });
+    console.log(`${c.g('✔')} ${n} ${n === 1 ? 'llamada borrada' : 'llamadas borradas'} del registro`);
+    return;
+  }
+  const r = log.query(root, { q: args.join(' '), tool: opts.tool, client: opts.client, status: opts.errors ? 'error' : undefined, limit: Number(opts.limit) || 50 });
+  out(r, (x) => {
+    if (!x.items.length) { console.log(c.d('Sin llamadas registradas. Las IA las hacen a través de `neco mcp serve`.')); return; }
+    // Lo más antiguo arriba y lo último justo encima del prompt, como un log.
+    for (const e of x.items.slice().reverse()) {
+      const when = e.at.replace('T', ' ').slice(0, 19);
+      console.log(`  ${c.d(when)}  ${e.ok ? c.g('OK ') : c.r('ERR')}  ${c.b(String(e.client?.name || '?').padEnd(12))} ${e.tool.padEnd(24)} ${c.d(`${e.ms} ms`)}${e.error ? `  ${c.r(e.error)}` : ''}`);
+    }
+    console.log(c.d(`  ${x.total} ${x.total === 1 ? 'llamada' : 'llamadas'}${x.errors ? `, ${x.errors} con error` : ''}${x.total > x.items.length ? ` (se ven las ${x.items.length} últimas; --limit N para más)` : ''}`));
   });
 }
 

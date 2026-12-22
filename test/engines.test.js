@@ -75,7 +75,8 @@ test('motores de memoria del PC: Hindsight, Engram y Beads', async () => {
   install(root, 'root');
   assert.match(read(root, 'AGENTS.md'), /bd prime[\s\S]*bd remember/);
   assert.ok(fs.existsSync(path.join(root, 'runtimes', 'root', '.claude', 'commands', 'beads-remember.md')));
-  assert.ok(!fs.existsSync(path.join(root, 'runtimes', 'root', '.mcp.json')), 'sin MCP: la IA usa bd');
+  const mcps = JSON.parse(fs.readFileSync(path.join(root, 'runtimes', 'root', '.mcp.json'), 'utf8')).mcpServers;
+  assert.deepEqual(Object.keys(mcps), ['necodemicon'], 'Beads no añade MCP: la IA usa bd');
 });
 
 test('grafo de la memoria: páginas enlazadas, hechos por tipo, decisiones y entidades', async () => {
