@@ -27,7 +27,7 @@ export function runScript(p, s, { secrets = s.secrets } = {}) {
     await newTerminal({ ...(s.dir ? { dir: s.dir } : { cwd: 'root' }), workspace: p.ws, command, title: s.name });
   };
   if (s.kind !== 'deploy') return go();
-  return confirm({ title: `¿Lanzar ${s.name}?`, text: `Parece que publica algo fuera de tu equipo (${s.detail || s.command}). Se abre en una terminal, donde puedes pararlo con Ctrl+C.`, yes: 'Lanzar' }).then((ok) => ok && go());
+  return confirm({ title: `¿Lanzar ${s.name}?`, text: `Parece que publica algo fuera de tu ordenador (${s.detail || s.command}). Se abre en una terminal, donde puedes pararlo con Ctrl+C.`, yes: 'Lanzar' }).then((ok) => ok && go());
 }
 
 const editScript = (p, s, places, reload) => form({

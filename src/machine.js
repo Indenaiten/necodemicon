@@ -88,7 +88,7 @@ export const MACHINE_TOOLS = {
   docker: {
     name: 'Docker', group: 'base', maker: 'Contenedores',
     about: 'Contenedores. Con él arrancan los servicios del proyecto, Penpot y algunos motores de memoria.',
-    note: { windows: 'Docker Desktop puede pedir reiniciar el equipo, y aceptar sus condiciones la primera vez que lo abres.', macos: 'Ábrelo una vez después de instalarlo para aceptar sus condiciones.', linux: 'Para usarlo sin sudo, cierra la sesión y vuelve a entrar después de instalarlo.' },
+    note: { windows: 'Docker Desktop puede pedir reiniciar el ordenador, y aceptar sus condiciones la primera vez que lo abres.', macos: 'Ábrelo una vez después de instalarlo para aceptar sus condiciones.', linux: 'Para usarlo sin sudo, cierra la sesión y vuelve a entrar después de instalarlo.' },
     detect: ['docker', ['--version']], docs: 'https://docs.docker.com/get-started/get-docker/',
     winget: 'Docker.DockerDesktop', cask: 'docker-desktop',
     linux: { install: 'curl -fsSL https://get.docker.com | sudo sh && sudo usermod -aG docker "$USER"' },
@@ -102,7 +102,7 @@ export const MACHINE_TOOLS = {
   },
   nvm: {
     name: 'nvm', group: 'lang', maker: 'Versiones de Node.js',
-    about: 'Varias versiones de Node.js en el mismo equipo, y cambiar entre ellas con un comando.',
+    about: 'Varias versiones de Node.js en el mismo ordenador, y cambiar entre ellas con un comando.',
     note: { windows: 'nvm para Windows se lleva mal con un Node.js instalado aparte: al instalarlo te ofrece quedarse con él.' },
     // nvm para Windows no escribe su versión si no está en una consola: basta con encontrarlo.
     detect: WIN ? ['where', ['nvm']] : ['bash', ['-c', `${LOAD_NVM} && nvm --version`]], versionless: WIN,
@@ -227,7 +227,7 @@ export const MACHINE_TOOLS = {
   },
   upscayl: {
     name: 'Upscayl', group: 'media', maker: 'Ampliar imágenes con IA · AGPL-3.0', command: 'Upscayl', versionless: true,
-    about: 'Amplía y mejora imágenes con modelos de IA que corren en tu equipo, sin subirlas a ningún sitio. Necesita una tarjeta gráfica compatible con Vulkan.',
+    about: 'Amplía y mejora imágenes con modelos de IA que corren en tu ordenador, sin subirlas a ningún sitio. Necesita una tarjeta gráfica compatible con Vulkan.',
     detect: appAt(['$env:LOCALAPPDATA\\Programs\\upscayl\\Upscayl.exe', '$env:ProgramFiles\\Upscayl\\Upscayl.exe'], '/Applications/Upscayl.app', 'flatpak info org.upscayl.Upscayl >/dev/null 2>&1 || command -v upscayl'),
     docs: 'https://upscayl.org/', winget: 'Upscayl.Upscayl', cask: 'upscayl', linux: { install: 'flatpak install -y flathub org.upscayl.Upscayl', uninstall: 'flatpak uninstall -y org.upscayl.Upscayl' },
   },
@@ -432,7 +432,7 @@ export async function finish(id, action, plan, code, onOutput = () => {}) {
   else if (action === 'install') ok = after.installed;
   else ok = after.installed && (code === 0 || u === NO_UPDATE || u === ALREADY || after.version !== plan.before.version);
   if (action === 'update' && ok && after.version === plan.before.version && code !== 0) onOutput('info', `${t.name} ya estaba al día (${after.version}).`);
-  if (code === REBOOT || /restart|reinici/i.test(String(code))) onOutput('info', 'Reinicia el equipo para terminar la instalación.');
+  if (code === REBOOT || /restart|reinici/i.test(String(code))) onOutput('info', 'Reinicia el ordenador para terminar la instalación.');
   if (!ok && code === 0) {
     onOutput('stderr', action === 'uninstall'
       ? `${t.name} sigue respondiendo: hay otra instalación aparte de la de ${plan.via}.`

@@ -109,12 +109,12 @@ ${c.b('Proyecto')}
   update [--check] [--yes]     Comprueba si hay una versión nueva (branch release) y la instala; --check solo consulta
   status                       Resumen del workspace
   config                       Muestra el manifiesto resuelto (YAML)
-  install [--dry-run] [--skip-repos] [--keep-edited]   Genera el runtime (solo escribe lo que cambia)
+  install [--dry-run] [--skip-repos] [--keep-edited]   Genera la configuración de los asistentes (solo escribe lo que cambia)
   workspace list | create <ws>
 
 ${c.b('Asistentes')}
   assistants [list | set a,b | add <a> | remove <a> | default <a>]
-  run <asistente> [--here]     Lanza el asistente en el runtime (nueva terminal; --here en esta)
+  run <asistente> [--here]     Lanza el asistente en su workspace (terminal nueva; --here en esta)
 
 ${c.b('Recursos')}  (tipos: ${KINDS.join(', ')})
   list [tipo]                  Recursos resueltos (plantillas incluidas)
@@ -129,7 +129,7 @@ ${c.b('Recursos')}  (tipos: ${KINDS.join(', ')})
 
 ${c.b('Repositorios')}
   repo list | add <origen> [--name N] [--ref R] [--mode clone|worktree] [--depth D] | remove <n> | changes <n>
-       new <nombre> [--folder apps/x] [--template plantilla] [--var k=v]   App nueva en el proyecto, con su git
+       new <nombre> [--folder ruta] [--template plantilla] [--var k=v]   App nueva en el proyecto, con su git
 
 ${c.b('Git')}  (la raíz, el manifiesto, cada app, el planner, el notebook, Pocket, el catálogo y la memoria)
   git [status]                 Todos los repositorios del proyecto: branch, cambios y si están al día
@@ -724,7 +724,7 @@ export async function main(argv) {
       const curM = loadManifest(root, ws), cur = curM.assistants, def = defaultAssistant(curM);
       out(ASSISTANT_IDS.map((id) => ({ id, name: ASSISTANTS[id].name, active: cur.includes(id), default: id === def, available: ops.assistantAvailable(id) })), (l) => {
         for (const a of l) console.log(`${a.active ? c.g('●') : c.d('○')} ${a.id.padEnd(9)} ${a.name.padEnd(15)} ${a.available ? c.d('instalado') : c.y('no encontrado en PATH')}${a.default ? c.c(' [POR DEFECTO]') : ''}`);
-        if (sub) console.log(c.d('Ejecuta `neco install` para regenerar el runtime.'));
+        if (sub) console.log(c.d('Ejecuta `neco install` para regenerar la configuración de los asistentes.'));
       });
       return;
     }
@@ -1041,7 +1041,7 @@ async function remoteCmd(root, [sub = 'list', id, url], opts, out) {
     const some = list.filter((f) => f.remote && (!id || f.id === id));
     if (!some.length) throw new NecoError('No hay ninguna carpeta conectada. Con: neco remote connect notebook <repositorio>');
     for (const f of some) {
-      try { const r = await R.syncFolder(root, f.id); console.log(`${c.g('✔')} ${f.name}: ${r.pulled} traídos, ${r.pushed} subidos${r.copies.length ? c.y(`. Dos versiones guardadas de: ${r.copies.join(', ')}`) : ''}`); } catch (e) { console.error(`${c.r('✖')} ${f.name}: ${e.message}`); process.exitCode = 1; }
+      try { const r = await R.syncFolder(root, f.id); console.log(`${c.g('✔')} ${f.name}: pull de ${r.pulled}, push de ${r.pushed}${r.copies.length ? c.y(`. Dos versiones guardadas de: ${r.copies.join(', ')}`) : ''}`); } catch (e) { console.error(`${c.r('✖')} ${f.name}: ${e.message}`); process.exitCode = 1; }
     }
     return;
   }

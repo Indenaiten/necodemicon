@@ -12,7 +12,7 @@ export default {
     intro: 'Un hecho que la IA deba recordar siempre. Se guarda con la fecha de hoy.',
     fields: [
       { name: 'title', label: 'Tema', placeholder: 'Despliegue' },
-      { name: 'text', label: 'Qué hay que recordar', type: 'textarea', rows: 4, required: true, placeholder: 'Se despliega desde la rama main, nunca en viernes' },
+      { name: 'text', label: 'Qué hay que recordar', type: 'textarea', rows: 4, required: true, placeholder: 'Se despliega desde main, nunca en viernes' },
     ],
   },
 

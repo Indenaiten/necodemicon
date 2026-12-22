@@ -37,7 +37,7 @@ export function startQuickTunnel(port, { timeout = 45000, bin = 'cloudflared' } 
     };
     child.stdout.on('data', onData);
     child.stderr.on('data', onData);
-    child.on('error', (e) => finish(new NecoError(e.code === 'ENOENT' ? 'cloudflared no está instalado. Instálalo desde la página Herramientas.' : e.message)));
+    child.on('error', (e) => finish(new NecoError(e.code === 'ENOENT' ? 'cloudflared no está instalado. Instálalo desde la página Servicios.' : e.message)));
     child.on('exit', (code) => { if (quick?.child === child) quick = null; finish(new NecoError(`cloudflared se ha cerrado (código ${code}):\n${tail.slice(-6).join('\n')}`)); });
   });
 }

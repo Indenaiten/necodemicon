@@ -70,7 +70,7 @@ function Engine({ p, m, d, reload }) {
     e.state === 'instalado' && m.system === 'beads' && !setupMissing && html`<${Btn} icon="terminal" onClick=${() => tui(p, m, 'bd prime')}>Ver la memoria (bd prime)<//>`,
   ];
   return html`<${Card} class="engine" icon=${docker ? 'server' : 'terminal'} title=${html`${e.name} <${Tag} kind=${kind}>${label}<//>`}
-      desc=${docker ? 'Corre en tu PC con Docker. Un solo servicio para todos tus proyectos; cada uno tiene su banco.' : 'Una herramienta instalada en tu PC. Los datos no salen de él.'}>
+      desc=${docker ? 'Corre en tu ordenador con Docker. Un solo servicio para todos tus proyectos; cada uno tiene su banco.' : 'Una herramienta instalada en tu ordenador. Los datos no salen de él.'}>
     ${e.state === 'sin-docker' && html`<${Note} kind="warn" title="Hace falta Docker.">Abre Docker Desktop (o instálalo desde docker.com) y vuelve aquí.<//>`}
     ${e.state === 'sin-crear' && html`<p class="muted small">La primera vez se descarga la imagen de ${e.name} (varios cientos de MB). ${m.options?.provider && !['ollama', 'lmstudio'].includes(m.options.provider) ? 'Antes guarda la clave del proveedor en Secretos (HINDSIGHT_LLM_API_KEY).' : 'Con Ollama o LM Studio, tenlos abiertos con un modelo descargado.'}</p>`}
     ${e.state === 'sin-instalar' && html`<p class="muted small">${e.install?.npm ? `Se instala con npm (${e.install.npm}).` : e.install?.go ? 'Se instala con Go (go install); sin Go, descarga su binario de las releases y ponlo en el PATH.' : ''}</p>`}

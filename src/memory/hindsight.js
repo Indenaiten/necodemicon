@@ -1,4 +1,4 @@
-// Hindsight (de Vectorize, MIT): motor de memoria que corre en el PC con Docker. Retiene hechos, experiencias y
+// Hindsight (de Vectorize, MIT): motor de memoria que corre en el ordenador con Docker. Retiene hechos, experiencias y
 // observaciones consolidadas y los recupera combinando búsqueda semántica, por palabras, por grafo y temporal.
 // Un único contenedor para todo el equipo (neco-hindsight) y un banco por proyecto, que la IA usa por MCP
 // (http://localhost:8888/mcp/<banco>/). Necesita un modelo para extraer y consolidar: local (Ollama, LM Studio) o
@@ -10,7 +10,7 @@ import { NecoError, exists, slug, writeText } from '../util.js';
 const API = 8888, UI = 9999;
 const LOCAL = { ollama: 'http://host.docker.internal:11434/v1', lmstudio: 'http://host.docker.internal:1234/v1' };
 const PROVIDERS = [
-  { value: 'ollama', label: 'Ollama, en este PC (sin claves)' }, { value: 'lmstudio', label: 'LM Studio, en este PC' },
+  { value: 'ollama', label: 'Ollama, en este ordenador (sin claves)' }, { value: 'lmstudio', label: 'LM Studio, en este ordenador' },
   { value: 'openai', label: 'OpenAI' }, { value: 'anthropic', label: 'Anthropic' }, { value: 'gemini', label: 'Gemini' }, { value: 'groq', label: 'Groq' },
 ];
 const KEY = 'HINDSIGHT_LLM_API_KEY';
@@ -22,7 +22,7 @@ const mcpName = (store) => `memory-${store.name}`;
 export default {
   id: 'hindsight',
   name: 'Hindsight',
-  description: 'Motor de memoria de código abierto (Vectorize) que corre en tu PC con Docker. Guarda hechos, experiencias y observaciones consolidadas, y las recupera combinando búsqueda semántica, por palabras, por grafo y temporal. Cada proyecto tiene su banco.',
+  description: 'Motor de memoria de código abierto (Vectorize) que corre en tu ordenador con Docker. Guarda hechos, experiencias y observaciones consolidadas, y las recupera combinando búsqueda semántica, por palabras, por grafo y temporal. Cada proyecto tiene su banco.',
   fields: [
     { name: 'provider', label: 'Modelo que extrae y consolida los recuerdos', type: 'select', options: PROVIDERS, hint: `Con un proveedor de pago, guarda su clave en Secretos como ${KEY}` },
     { name: 'model', label: 'Modelo', placeholder: 'El de Hindsight por defecto (gemma3:12b con Ollama)' },
@@ -41,12 +41,12 @@ export default {
         secrets: LOCAL[provider] ? [] : [{ name: KEY, as: 'HINDSIGHT_API_LLM_API_KEY', required: true, description: `la clave de ${provider} para Hindsight` }],
       };
     },
-    notes: 'Un solo contenedor para todo el PC (neco-hindsight). Los datos están en el volumen neco-hindsight y se conservan al recrearlo.',
+    notes: 'Un solo contenedor para todo el ordenador (neco-hindsight). Los datos están en el volumen neco-hindsight y se conservan al recrearlo.',
   },
 
   init(store) {
     const f = path.join(store.dir, 'README.md');
-    if (!exists(f)) writeText(f, `# Memoria "${store.name}" (Hindsight)\n\nEsta memoria no está en esta carpeta: vive en el servicio Hindsight de tu PC (contenedor \`neco-hindsight\`), en el banco **${bankOf(store)}**.\n\n- Panel: http://localhost:${UI}\n- MCP para los asistentes: http://localhost:${API}/mcp/${bankOf(store)}/\n\nSe arranca y se para desde Memoria, en el dashboard, o con \`neco memory engine start\`.\n`);
+    if (!exists(f)) writeText(f, `# Memoria "${store.name}" (Hindsight)\n\nEsta memoria no está en esta carpeta: vive en el servicio Hindsight de tu ordenador (contenedor \`neco-hindsight\`), en el banco **${bankOf(store)}**.\n\n- Panel: http://localhost:${UI}\n- MCP para los asistentes: http://localhost:${API}/mcp/${bankOf(store)}/\n\nSe arranca y se para desde Memoria, en el dashboard, o con \`neco memory engine start\`.\n`);
   },
   pages() { return ['README.md']; },
   raw() { return []; },
@@ -58,7 +58,7 @@ export default {
   mcps(store) { return [{ name: mcpName(store), url: `http://localhost:${API}/mcp/${bankOf(store)}/`, transport: 'http' }]; },
 
   instructions(store) {
-    return `### Memoria "${store.name}" — Hindsight (servicio de tu PC, banco \`${bankOf(store)}\`)
+    return `### Memoria "${store.name}" — Hindsight (servicio de tu ordenador, banco \`${bankOf(store)}\`)
 - La memoria es un servicio local (Hindsight, en Docker) y la usas con las herramientas del MCP \`${mcpName(store)}\`: \`recall\` para recuperar, \`retain\` para guardar y \`reflect\` para preguntas que necesitan razonar sobre lo guardado.
 - Al empezar una tarea, haz \`recall\` con su tema.
 - Cuando aprendas algo duradero (decisiones, preferencias, cómo funciona algo, un error y su solución), haz \`retain\` con una frase clara que se entienda sola.

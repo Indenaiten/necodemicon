@@ -13,7 +13,7 @@ const connect = (p, f) => form({
   fields: (v) => [
     { name: 'how', label: 'Repositorio', type: 'choice', options: [{ value: 'url', label: 'Uno que ya existe', hint: 'De GitHub, GitLab o cualquier git', icon: 'link' }, { value: 'create', label: 'Uno nuevo en GitHub', hint: 'Privado, con tu cuenta de GitHub CLI', icon: 'plus' }] },
     v.how === 'create' ? { name: 'name', label: 'Nombre', required: true, mono: true, value: `${(p.data?.name || p.info?.name || 'proyecto').toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${{ notebook: 'notebook', pocket: 'pocket', catalog: 'catalogo', memory: 'memoria' }[f.id]}`, hint: 'O organización/nombre' }
-      : { name: 'url', label: 'Dirección', required: true, mono: true, placeholder: 'git@github.com:tu-usuario/notas.git', hint: 'Si es de GitHub basta con usuario/repositorio. Sin contraseñas: git usa las de tu equipo' },
+      : { name: 'url', label: 'Dirección', required: true, mono: true, placeholder: 'git@github.com:tu-usuario/notas.git', hint: 'Si es de GitHub basta con usuario/repositorio. Sin contraseñas: git usa las de este ordenador' },
     v.how === 'create' && { name: 'public', label: 'Que sea público', type: 'checkbox', hint: 'Lo podrá leer cualquiera' },
   ],
   onSubmit: (v) => p.api.post(`/remotes/${f.id}/connect`, v.how === 'create' ? { create: { name: v.name.trim(), public: !!v.public } } : { url: v.url }),
@@ -23,7 +23,7 @@ async function sync(p, f, after) {
   const r = await attempt(() => p.api.post(`/remotes/${f.id}/sync`));
   if (r) {
     if (r.copies.length) toast(`Había cambios en los dos sitios: se han guardado las dos versiones de ${plural(r.copies.length, 'fichero')}`, 'info');
-    else toast(r.pulled || r.pushed ? `Sincronizado: ${[r.pulled && `${plural(r.pulled, 'cambio traído', 'cambios traídos')}`, r.pushed && `${plural(r.pushed, 'subido')}`].filter(Boolean).join(' y ')}` : 'Ya estaba al día');
+    else toast(r.pulled || r.pushed ? `Sync hecho: ${[r.pulled && `pull de ${plural(r.pulled, 'commit')}`, r.pushed && `push de ${r.pulled ? r.pushed : plural(r.pushed, 'commit')}`].filter(Boolean).join(' y ')}` : 'Ya estaba al día');
   }
   await after?.(r);
 }

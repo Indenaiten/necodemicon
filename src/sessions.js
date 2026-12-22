@@ -92,7 +92,7 @@ export async function startSession(root, ws, { issue, assistant, agent, task, dr
   p.addComment(key, [
     `**Sesión de IA iniciada** con ${name}${agent ? ` · agente \`${agent}\`` : ''}.`,
     task ? `Indicación: ${task}` : null,
-    branches.length ? `Rama \`${branches[0].branch}\`${worktree ? ' (worktree)' : ''} en ${branches.map((b) => `\`${b.repo}\``).join(', ')}` : null,
+    branches.length ? `Branch \`${branches[0].branch}\`${worktree ? ' (worktree)' : ''} en ${branches.map((b) => `\`${b.repo}\``).join(', ')}` : null,
     r.resume ? `Reanudar: \`${r.resume}\` (en \`${path.relative(root, cwd).split(path.sep).join('/') || '.'}\`)` : null,
     `Sesión \`${session.id}\``,
   ].filter(Boolean).join('\n\n'));

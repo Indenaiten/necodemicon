@@ -193,7 +193,7 @@ function buildAgentsMd(ctx) {
 
   const tools = resources.tools.filter((r) => !r.missing);
   if (tools.length) {
-    out.push('## Herramientas del proyecto', '', 'Disponibles con `neco tools run <herramienta> <goal> [input=valor ...]` (funciona desde cualquier carpeta del proyecto, también desde el runtime):', '');
+    out.push('## Herramientas del proyecto', '', 'Disponibles con `neco tools run <herramienta> <goal> [input=valor ...]` (funciona desde cualquier carpeta del proyecto, también desde su workspace):', '');
     for (const t of tools) {
       out.push(`- **${t.name}**: ${t.description}`);
       for (const g of t.data?.goals || []) {

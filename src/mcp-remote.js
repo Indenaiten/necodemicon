@@ -423,7 +423,7 @@ export function createGateway({ readFresh = readState } = {}) {
           page(res, 200, {
             title: 'Aprueba la conexión',
             body: `<h1>${esc(x.client_name)} quiere entrar en «${esc(project.name)}»</h1>
-<p>Para permitirlo, abre el dashboard de Necodemicon en tu equipo (página <b>MCP</b> del proyecto) y aprueba la solicitud con este código:</p>
+<p>Para permitirlo, abre el dashboard de Necodemicon en tu ordenador (página <b>MCP</b> del proyecto) y aprueba la solicitud con este código:</p>
 <div class="code" aria-label="Código de la solicitud">${esc(x.code)}</div>
 <dl><dt>Pide</dt><dd>${x.mode === 'write' ? 'Leer y cambiar el proyecto' : 'Leer el proyecto'}</dd><dt>Vuelve a</dt><dd>${esc(x.redirectHost)}</dd></dl>
 <div class="wait" id="w"><span class="spin"></span><span>Esperando la aprobación… Esta página seguirá sola.</span></div>

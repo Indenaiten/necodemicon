@@ -158,10 +158,10 @@ export function syncFolder(root, id) {
 const URL_OK = /^(https?:\/\/|ssh:\/\/|file:\/\/|git@[\w.-]+:).+|^([a-z]:[\\/]|\/|\.{1,2}[\\/]).+/i;
 /** Crea un repositorio en GitHub con la cuenta de gh. → su dirección */
 export async function createRepo(root, create, description) {
-  if (!which('gh')) throw new NecoError('Falta GitHub CLI: instálala en Herramientas y conecta tu cuenta');
+  if (!which('gh')) throw new NecoError('Falta GitHub CLI: instálala en Servicios y conecta tu cuenta');
   if (!/^\w[\w.-]*(\/\w[\w.-]*)?$/.test(create.name || '')) throw new NecoError('Nombre de repositorio no válido');
   const r = await new Promise((resolve) => execFile('gh', ['repo', 'create', create.name, create.public ? '--public' : '--private', '--description', `${description}`], { encoding: 'utf8', windowsHide: true, timeout: 60000 }, (e, out, err) => resolve({ ok: !e, out: String(out).trim(), err: String(err || e?.message || '') })));
-  if (!r.ok) throw new NecoError(/auth login|not logged/i.test(r.err) ? 'Conecta antes tu cuenta de GitHub: Herramientas → GitHub CLI → Conectar cuenta' : /already exists/i.test(r.err) ? `Ya tienes un repositorio que se llama ${create.name}` : explain(r.err));
+  if (!r.ok) throw new NecoError(/auth login|not logged/i.test(r.err) ? 'Conecta antes tu cuenta de GitHub: Servicios → GitHub CLI → Conectar cuenta' : /already exists/i.test(r.err) ? `Ya tienes un repositorio que se llama ${create.name}` : explain(r.err));
   return `${/https:\/\/\S+/.exec(r.out)?.[0] || `https://github.com/${create.name}`}.git`;
 }
 

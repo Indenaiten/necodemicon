@@ -22,7 +22,7 @@ import { hasRepo, initRepo, commit as commitRepo } from './git.js';
 
 // La memoria de agente va primero: es la que se propone por defecto (la más eficiente: cada sesión carga un índice
 // corto y abre cada hecho solo cuando hace falta).
-// Después, los motores que corren en el PC (`engine`): un servicio de Docker o una herramienta instalada.
+// Después, los motores que corren en el ordenador (`engine`): un servicio de Docker o una herramienta instalada.
 export const SYSTEMS = Object.fromEntries([facts, karpathy, notes, journal, lessons, graph, decisions, hindsight, engram, beads].map((s) => [s.id, s]));
 export const DEFAULT_SYSTEM = facts.id;
 /** Nombre de la carpeta de cada sistema en .necodemicon/memory/. */

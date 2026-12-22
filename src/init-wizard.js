@@ -73,7 +73,7 @@ export async function initWizard(defaults = {}, { input = process.stdin, output 
     const folder = await ask('Carpeta', defaults.folder || slugify(name));
     const assistants = await many('Asistentes de IA que trabajarán en él', ASSISTANT_IDS.map((id) => ({ id, label: ASSISTANTS[id].name, hint: installed(id) ? 'instalado' : '' })), ['opencode']);
     const main = assistants.length > 1 ? await pick('Asistente por defecto (el de las revisiones, las evaluaciones y los tickets)', assistants.map((id) => ({ id, label: ASSISTANTS[id].name })), assistants[0]) : assistants[0];
-    const systems = listSystems().map((s) => ({ id: s.id, label: s.name, hint: s.engine ? 'motor que se instala en el equipo' : s.id === DEFAULT_SYSTEM ? 'recomendada' : '' }));
+    const systems = listSystems().map((s) => ({ id: s.id, label: s.name, hint: s.engine ? 'motor que se instala en este ordenador' : s.id === DEFAULT_SYSTEM ? 'recomendada' : '' }));
     const memory = await pick('Memoria de la IA', [...systems, { id: 'none', label: 'Sin memoria' }], DEFAULT_SYSTEM);
     const planner = await yes('¿Planner (tablero de tickets del proyecto)?', true);
     const docs = await yes('¿Documentación (carpeta docs/ con su web)?', false);

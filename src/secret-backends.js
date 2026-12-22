@@ -93,7 +93,7 @@ export function ensureAgeKey() {
     // Clave clásica (X25519): corta y la entienden también las versiones de SOPS y age del resto del equipo.
     let r = run('age-keygen', ['-pq=false', '-o', key]);
     if (!r.ok && !exists(key)) r = run('age-keygen', ['-o', key]);
-    if (!r.ok && !exists(key)) throw new NecoError(r.missing ? 'Falta age: instálalo en Herramientas' : `No se pudo crear la clave age: ${firstLine(r.err)}`);
+    if (!r.ok && !exists(key)) throw new NecoError(r.missing ? 'Falta age: instálalo en Servicios' : `No se pudo crear la clave age: ${firstLine(r.err)}`);
     try { fs.chmodSync(key, 0o600); } catch { /* Windows: hereda los permisos de tu carpeta */ }
   }
   return agePublicKey();
@@ -104,8 +104,8 @@ const sops = {
   about: 'Un fichero cifrado en el repositorio (secrets.enc.yaml). El equipo comparte los secretos con git y cada persona los abre con su propia clave age.',
   fields: [{ name: 'file', label: 'Fichero', value: 'secrets.enc.yaml', mono: true, hint: 'Relativo a la raíz del proyecto. Va en git: está cifrado.' }],
   check(root, cfg) {
-    if (!has('sops')) return { ok: false, tool: 'sops', message: 'Falta SOPS: instálalo en Herramientas' };
-    if (!has('age-keygen', ['--version']) && !agePublicKey()) return { ok: false, tool: 'age', message: 'Falta age: instálalo en Herramientas' };
+    if (!has('sops')) return { ok: false, tool: 'sops', message: 'Falta SOPS: instálalo en Servicios' };
+    if (!has('age-keygen', ['--version']) && !agePublicKey()) return { ok: false, tool: 'age', message: 'Falta age: instálalo en Servicios' };
     if (!agePublicKey()) return { ok: false, message: 'Todavía no tienes tu clave age', needsKey: true };
     if (!exists(sopsFile(root, cfg))) return { ok: false, message: `No existe ${path.relative(root, sopsFile(root, cfg))}: se crea al elegir SOPS` };
     if (!sopsRecipients(root, cfg).includes(agePublicKey())) return { ok: false, message: 'Tu clave no está entre las que pueden abrir el fichero: pide a alguien del equipo que te añada' };
@@ -113,7 +113,7 @@ const sops = {
   },
   /** Crea la clave age (si no hay), .sops.yaml y el fichero cifrado vacío. */
   setup(root, cfg) {
-    if (!has('sops')) throw new NecoError('Falta SOPS: instálalo en Herramientas');
+    if (!has('sops')) throw new NecoError('Falta SOPS: instálalo en Servicios');
     const me = ensureAgeKey(), f = sopsFile(root, cfg), already = sopsRecipients(root, cfg);
     // El fichero ya existe y es de otras personas: solo ellas pueden dar acceso (hay que poder abrirlo para añadir a alguien).
     if (exists(f) && already.length && !already.includes(me)) return;
@@ -170,7 +170,7 @@ const pass = {
   fields: [{ name: 'prefix', label: 'Carpeta en pass', mono: true, placeholder: 'necodemicon/mi-proyecto', hint: 'Dónde van las entradas del proyecto. Vacío: necodemicon/<proyecto>.' }],
   check(root, cfg) {
     const t = passTool();
-    if (!has(t)) return { ok: false, tool: WIN ? 'gopass' : 'pass', message: `Falta ${t}: instálalo en Herramientas` };
+    if (!has(t)) return { ok: false, tool: WIN ? 'gopass' : 'pass', message: `Falta ${t}: instálalo en Servicios` };
     const r = t === 'gopass' ? run('gopass', ['ls', '--flat']) : run('pass', ['ls']);
     return r.ok ? { ok: true, message: `Con ${t}, en ${passPrefix(root, cfg)}/` } : { ok: false, message: `${t} no está listo: ${firstLine(r.err) || 'inicialízalo con «pass init <tu clave GPG>»'}` };
   },
@@ -212,7 +212,7 @@ const infisical = {
     { name: 'path', label: 'Carpeta', mono: true, placeholder: '/', hint: 'Opcional: una carpeta dentro del entorno.' },
   ],
   check(root, cfg) {
-    if (!has('infisical')) return { ok: false, tool: 'infisical', message: 'Falta la CLI de Infisical: instálala en Herramientas' };
+    if (!has('infisical')) return { ok: false, tool: 'infisical', message: 'Falta la CLI de Infisical: instálala en Servicios' };
     if (!cfg.projectId) return { ok: false, message: 'Falta el id del proyecto de Infisical' };
     const r = run('infisical', ['export', '--format=json', ...infArgs(cfg)]);
     return r.ok ? { ok: true, message: `Proyecto ${cfg.projectId}, entorno ${cfg.env || 'dev'}` } : { ok: false, message: /login/i.test(r.err) ? 'Inicia sesión una vez en una terminal: infisical login' : firstLine(r.err) };
@@ -257,7 +257,7 @@ const openbao = {
     { name: 'path', label: 'Ruta', mono: true, placeholder: 'necodemicon/mi-proyecto', hint: 'Vacío: necodemicon/<proyecto>.' },
   ],
   check(root, cfg) {
-    if (!has('bao', ['version'])) return { ok: false, tool: 'openbao', message: 'Falta la CLI de OpenBao (bao): instálala en Herramientas' };
+    if (!has('bao', ['version'])) return { ok: false, tool: 'openbao', message: 'Falta la CLI de OpenBao (bao): instálala en Servicios' };
     try { baoRead(root, cfg); return { ok: true, message: `${cfg.mount || 'secret'}/${baoPath(root, cfg)}` }; } catch (e) { return { ok: false, message: e.message }; }
   },
   list(root, cfg) { return Object.keys(baoRead(root, cfg)).map((name) => ({ name })); },

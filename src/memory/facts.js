@@ -45,7 +45,7 @@ export default {
     fields: [
       { name: 'type', label: 'Tipo', type: 'select', options: Object.entries(TYPES).map(([value, [label, hint]]) => ({ value, label: `${label} · ${hint}` })) },
       { name: 'title', label: 'Título', required: true, placeholder: 'Los despliegues se hacen desde main' },
-      { name: 'text', label: 'Qué hay que recordar', type: 'textarea', rows: 5, required: true, placeholder: 'Se despliega desde la rama main, nunca en viernes.' },
+      { name: 'text', label: 'Qué hay que recordar', type: 'textarea', rows: 5, required: true, placeholder: 'Se despliega desde main, nunca en viernes.' },
       { name: 'why', label: 'Por qué', placeholder: 'El viernes no hay nadie de guardia' },
       { name: 'how', label: 'Cómo aplicarlo', placeholder: 'Si te piden desplegar un viernes, avisa y propón el lunes' },
     ],

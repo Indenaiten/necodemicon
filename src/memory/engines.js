@@ -1,4 +1,4 @@
-// Motores de memoria que corren en el PC, fuera del proyecto: un contenedor de Docker para todo el equipo (Hindsight,
+// Motores de memoria que corren en el ordenador, fuera del proyecto: un contenedor de Docker para todo el equipo (Hindsight,
 // con un banco por proyecto) o una herramienta instalada (Engram, Beads). Cada sistema de memoria lo describe en
 // `engine`; aquí se comprueba su estado, se instala, se arranca y se para.
 //

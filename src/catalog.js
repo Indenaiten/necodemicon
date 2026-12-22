@@ -321,7 +321,7 @@ function merge3(mine, base, theirs, labels) {
     for (const [k, v] of Object.entries({ mine, base, theirs })) fs.writeFileSync(path.join(tmp, k), v);
     const r = git(tmp, ['merge-file', '-p', ...labels.flatMap((l) => ['-L', l]), 'mine', 'base', 'theirs']);
     const conflicts = r.ok ? 0 : (r.raw.match(/^<{7} /gm) || []).length;
-    if (!r.ok && !conflicts) throw new NecoError(`No se ha podido fusionar: ${r.err.split('\n')[0] || 'hace falta git'}`);
+    if (!r.ok && !conflicts) throw new NecoError(`No se ha podido hacer el merge: ${r.err.split('\n')[0] || 'hace falta git'}`);
     return { text: r.raw, conflicts };
   } finally { rmrf(tmp); }
 }
