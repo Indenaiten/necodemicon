@@ -100,7 +100,7 @@ function remember(id, sig, version) {
 }
 async function askVersion(id, command, sig) {
   const r = await run(command, ['--version'], { shell: win });
-  const version = r.code === 0 ? (r.out.match(/\d+\.\d+\.\d+[\w.-]*/) || ['instalado'])[0] : null;
+  const version = r.code === 0 ? (r.out.match(/\d+\.\d+\.\d+(?:[.-]?\w+)*/) || ['instalado'])[0] : null;
   remember(id, sig, version);
   return version;
 }
@@ -130,7 +130,7 @@ export async function detectAssistant(id, { refresh = false } = {}) {
   if (file) {
     seen ??= readHomeJson(SEEN, {});
     const sig = signature(file), known = !refresh && seen[id]?.sig === sig ? seen[id] : null;
-    version = known?.version || await askVersion(id, a.command, sig);
+    version = known?.version?.replace(/\.$/, '') || await askVersion(id, a.command, sig);
     // Pasado un día se comprueba por detrás, por si se actualiza sin tocar su lanzador.
     if (known && Date.now() - known.at > SEEN_FOR) { known.at = Date.now(); void askVersion(id, a.command, sig).then((v) => { if (v !== version) detected.delete(id); }); }
   }

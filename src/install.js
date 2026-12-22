@@ -23,7 +23,7 @@ export function install(root, ws, { onLog = () => {}, skipRepos = false, dryRun 
   const log = (msg, level = 'info') => onLog(level, msg);
   const m = loadManifest(root, ws);
   const rt = runtimeDir(root, m);
-  log(`Workspace ${ws} → ${path.relative(root, rt) || '.'}`);
+  log(`Workspace ${wsLabel(ws)} → ${path.relative(root, rt).split(path.sep).join('/') || '.'}`);
   if (!plan) ensureGitignore(root, m);
 
   const { resources, templates, memory } = resolveResources(root, m, { onWarn: (w) => log(w, 'warn') });

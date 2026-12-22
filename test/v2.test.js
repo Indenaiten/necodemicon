@@ -99,6 +99,12 @@ test('decisiones: crear, sustituir, índice corto y lint', () => {
   assert.match(read(root, '.claude/commands/decisiones-decide.md'), /NNNN/);
 });
 
+test('la memoria de hechos recién creada no tiene avisos', () => {
+  const root = tmpProject(['claude']);
+  addMemory(root, 'root', { system: 'facts' });
+  assert.deepEqual(getSystem('facts').lint(findStore(root, loadManifest(root, 'root'), 'hechos')), []);
+});
+
 test('invocaciones de agentes y prompts por asistente', () => {
   assert.deepEqual(agentArgs('claude', 'architect', 'revisa'), ['--agent', 'architect', 'revisa']);
   assert.deepEqual(agentArgs('opencode', 'architect', 'revisa'), ['--prompt', 'Usa el agente «architect» para esta tarea: revisa']);
@@ -248,7 +254,7 @@ test('el planner servido por Necodemicon ofrece la IA', { skip: !isBuilt() && 'p
     const { id } = await createTicket(root, { title: 'Uno' });
     const work = await fetch(url + 'api/ai/work', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ issue: id, assistant: 'claude' }) });
     assert.deepEqual([await work.json(), asked.issue, asked.assistant], [{ ok: true, terminal: 'abc' }, id, 'claude']);
-    assert.match((await fetch(url)).headers.get('content-security-policy'), /frame-ancestors http:\/\/127\.0\.0\.1:\*/, 'el dashboard lo muestra dentro');
+    assert.match((await fetch(url)).headers.get('content-security-policy'), /frame-ancestors 'self' http:\/\/127\.0\.0\.1:\*/, 'el dashboard lo muestra dentro');
   } finally { server.closeAllConnections(); server.close(); }
 });
 

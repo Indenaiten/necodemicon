@@ -1,10 +1,13 @@
 // Direcciones: «/», «/new», «/assistants»… para el equipo y /p/<proyecto>/<workspace>/<vista>/<detalle> para un proyecto.
 import { store } from './lib.js';
 
+// El workspace principal se llama main; por dentro sigue siendo «root», que también vale en una dirección antigua.
+const wsName = (ws) => (ws === 'root' ? 'main' : ws), wsId = (ws) => (!ws || ws === 'main' ? 'root' : ws);
+
 function read() {
   const parts = location.pathname.split('/').filter(Boolean).map((s) => { try { return decodeURIComponent(s); } catch { return s; } });
   const query = new URLSearchParams(location.search);
-  if (parts[0] === 'p' && parts[1]) return { scope: 'project', id: parts[1], ws: parts[2] || 'root', view: parts[3] || 'home', sub: parts.slice(4), query };
+  if (parts[0] === 'p' && parts[1]) return { scope: 'project', id: parts[1], ws: wsId(parts[2]), view: parts[3] || 'home', sub: parts.slice(4), query };
   return { scope: 'hub', view: parts[0] || 'projects', sub: parts.slice(1), query };
 }
 
@@ -39,11 +42,11 @@ addEventListener('beforeunload', (e) => { if (guard) { e.preventDefault(); e.ret
 
 export const projectHref = (id, ws, view = 'home', sub = '', query = '') => {
   const tail = (Array.isArray(sub) ? sub : [sub]).filter((s) => s !== '' && s != null).map((s) => String(s).split('/').map(encodeURIComponent).join('/')).join('/');
-  return `/p/${id}/${encodeURIComponent(ws)}${view === 'home' && !tail ? '' : `/${view}`}${tail ? `/${tail}` : ''}${query ? `?${query}` : ''}`;
+  return `/p/${id}/${encodeURIComponent(wsName(ws))}${view === 'home' && !tail ? '' : `/${view}`}${tail ? `/${tail}` : ''}${query ? `?${query}` : ''}`;
 };
 
 /** El planner se abre en su propia pestaña: esta dirección lo arranca y lleva a `path` (por ejemplo, /issue/WEB-12). */
-export const plannerUrl = (id, ws, path = '/') => `/p/${id}/api/planner/go?${new URLSearchParams({ ws, path: path || '/', theme: document.documentElement.dataset.theme || 'dark' })}`;
+export const plannerUrl = (id, ws, path = '/') => `/p/${id}/api/planner/go?${new URLSearchParams({ ws: wsId(ws), path: path || '/', theme: document.documentElement.dataset.theme || 'dark' })}`;
 const PLANNER = /^\/p\/([^/]+)\/([^/]+)\/planner(\/.*)?$/;
 /** Notebook, Pocket, un diagrama, la terminal y la documentación de Necodemicon van en su propia pestaña, sin el menú del proyecto: cuál se ve en una dirección, o null. */
 export const OWN_APPS = ['notebook', 'pocket'];

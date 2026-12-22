@@ -90,7 +90,7 @@ export default {
 
   lint(store) {
     const issues = [];
-    const index = readText(path.join(store.dir, INDEX), '');
+    const index = (readText(path.join(store.dir, INDEX), '') || '').replace(/`[^`\n]*`/g, ''); // lo que va como código es un ejemplo
     const linked = new Set([...index.matchAll(/\]\(([^)#\s]+\.md)\)/g)].map((m) => m[1]));
     const all = files(store.dir);
     for (const f of linked) if (!all.includes(f)) issues.push({ level: 'error', page: INDEX, message: `El índice enlaza ${f}, que no existe` });

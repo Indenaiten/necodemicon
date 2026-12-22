@@ -52,7 +52,9 @@ export async function diskUsage({ ms = 4000 } = {}) {
 }
 
 /* ---------- comprobaciones ---------- */
-export const AREAS = { neco: 'Necodemicon', programs: 'Lo que necesita', assistants: 'Asistentes', data: 'Tus datos', projects: 'Proyectos' };
+export const AREAS = { neco: 'Necodemicon', programs: 'Lo que necesita', assistants: 'Asistentes', data: 'Tus datos', projects: 'Proyectos',
+  ordenador: 'Este ordenador', proyecto: 'Proyecto', asistentes: 'Asistentes', runtime: 'Configuración generada', recursos: 'Recursos', mcp: 'Conexiones MCP', componentes: 'Componentes', memoria: 'Memoria', planner: 'Planner',
+  repos: 'Repositorios', git: 'Git', secretos: 'Secretos', programas: 'Programas', servicios: 'Servicios', evals: 'Evaluaciones', docs: 'Documentación' };
 function readable(file) {
   if (!exists(homePath(file))) return null;
   try { JSON.parse(fs.readFileSync(homePath(file), 'utf8')); return true; } catch { return false; }
@@ -115,9 +117,9 @@ export async function health({ terminal, online = true, only } = {}) {
   });
   const bad = (s) => projects.filter((p) => p.state === s);
   if (projects.length) add('ok', 'projects', `${count(projects.filter((p) => p.state === 'ok').length, 'proyecto')} en buen estado`);
-  for (const p of bad('broken')) add('error', 'projects', `${p.name}: el manifiesto no se puede leer`, p.text, href(`/p/${p.id}/root`, 'Arreglarlo'));
+  for (const p of bad('broken')) add('error', 'projects', `${p.name}: el manifiesto no se puede leer`, p.text, href(`/p/${p.id}/main`, 'Arreglarlo'));
   const old = bad('old'), names = old.slice(0, 5).map((p) => p.name).join(', ');
-  if (old.length === 1) add('warn', 'projects', `${old[0].name}: ${old[0].text[0].toLowerCase()}${old[0].text.slice(1)}`, 'Se actualiza desde su página Salud o con neco migrate', href(`/p/${old[0].id}/root/health`, 'Abrirlo'));
+  if (old.length === 1) add('warn', 'projects', `${old[0].name}: ${old[0].text[0].toLowerCase()}${old[0].text.slice(1)}`, 'Se actualiza desde su página Salud o con neco migrate', href(`/p/${old[0].id}/main/health`, 'Abrirlo'));
   else if (old.length) add('warn', 'projects', `${old.length} proyectos usan la estructura de carpetas anterior: ${names}${old.length > 5 ? `… y ${old.length - 5} más` : ''}`, 'Cada uno se actualiza desde su página Salud o con neco migrate', href('/', 'Ver los proyectos'));
   if (bad('missing').length) add('warn', 'projects', `${count(bad('missing').length, 'proyecto')} ${bad('missing').length === 1 ? 'ya no está en su carpeta' : 'ya no están en su carpeta'}: ${bad('missing').map((p) => p.name).join(', ')}`, 'Dile dónde está o quítalo de la lista', href('/', 'Ver los proyectos'));
 

@@ -442,7 +442,7 @@ export async function main(argv) {
         resources: Object.fromEntries(KINDS.map((k) => [k, resources[k].length])), memory: memory.map((x) => `${x.name} (${x.system})`),
       };
       out(data, (d) => {
-        console.log(`${c.b(d.project)} · workspace ${c.c(d.workspace)} · ${d.installed ? c.g('instalado') : c.y('sin instalar')}`);
+        console.log(`${c.b(d.project)} · workspace ${c.c(wsLabel(d.workspace))} · ${d.installed ? c.g('instalado') : c.y('sin instalar')}`);
         console.log(`  runtime     ${d.runtime}`);
         console.log(`  asistentes  ${d.assistants.join(', ') || '—'}`);
         console.log(`  plantillas  ${d.templates.join(', ') || '—'}`);
@@ -692,8 +692,8 @@ export async function main(argv) {
       return;
     }
     case 'doctor': {
-      const checks = await doctor(root, ws, { deep: !!opts.deep });
-      out(checks, (l) => printChecks(l, (a) => a.replace(/^./, (x) => x.toUpperCase())));
+      const checks = await doctor(root, ws, { deep: !!opts.deep }), { AREAS } = await import('./health.js');
+      out(checks, (l) => printChecks(l, (a) => AREAS[a] || a));
       if (checks.some((x) => x.level === 'error')) process.exitCode = 1;
       return;
     }
@@ -710,7 +710,7 @@ export async function main(argv) {
     case 'workspace': case 'workspaces': {
       const [sub, name] = rest;
       if (sub === 'create') { createWorkspace(root, name, { description: opts.description }); console.log(`${c.g('✔')} Workspace ${name} creado`); return; }
-      out(listWorkspaces(root), (l) => l.forEach((w) => console.log(w === ws ? `* ${c.b(w)}` : `  ${w}`)));
+      out(listWorkspaces(root), (l) => l.forEach((w) => console.log(w === ws ? `* ${c.b(wsLabel(w))}` : `  ${wsLabel(w)}`)));
       return;
     }
     case 'assistants': case 'assistant': {
@@ -1611,7 +1611,7 @@ async function createCommand(rest, opts, out) {
   }
   if (opts.neco && !findProjectRoot(r.dest)) {
     await projects.createProject({ dir: r.dest, name: r.vars.nombre || path.basename(r.dest), git: false });
-    log(`${c.g('✔')} Proyecto de Necodemicon en ${rel}/.necodemicon: ábrelo con neco`);
+    log(`${c.g('✔')} Proyecto de Necodemicon creado en ${rel}: ábrelo con neco`);
   }
   if (opts.install) {
     for (const cmd of app.after) { log(c.d('$ ' + cmd)); if (!sh(cmd)) throw new NecoError(`Falló «${cmd}»`); }
