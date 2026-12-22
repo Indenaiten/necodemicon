@@ -69,7 +69,8 @@ test('install incremental: la segunda vez no escribe nada; detecta y respeta lo 
 
 /* ---------- ramas por ticket ---------- */
 test('ramas: nombre, rama en la raíz y worktree', () => {
-  assert.equal(branchName('TIEN-1', 'Pantalla de pago ¡urgente!'), 'tien-1-pantalla-de-pago-urgente');
+  assert.equal(branchName('TIEN-1', 'Pantalla de pago ¡urgente!'), 'feature/tien-1-pantalla-de-pago-urgente');
+  assert.equal(branchName('TIEN-7', 'El total no suma el envío', 'bug'), 'bugfix/tien-7-el-total-no-suma-el-envio', 'los bugs van a bugfix/ (Conventional Branch)');
   const root = gitRepo(project());
   fs.writeFileSync(path.join(root, '.gitignore'), 'runtimes/\n');
   g(root, 'add', '.'); g(root, 'commit', '-qm', 'chore: neco');
@@ -78,14 +79,14 @@ test('ramas: nombre, rama en la raíz y worktree', () => {
   assert.equal(defaultBase(root), 'main');
 
   const r1 = prepareBranches(root, 'root', { key: 'DEMO-1', title: 'Pago', repos });
-  assert.equal(g(root, 'branch', '--show-current'), 'demo-1-pago');
+  assert.equal(g(root, 'branch', '--show-current'), 'feature/demo-1-pago');
   assert.equal(r1[0].created, true);
   assert.equal(getRecord(root, 'DEMO-1').base['.'], 'main');
   g(root, 'switch', '-q', 'main');
 
   const r2 = prepareBranches(root, 'root', { key: 'DEMO-2', title: 'Login', repos, worktree: true });
   assert.ok(fs.existsSync(path.join(r2[0].dir, 'README.md')), 'el worktree tiene el código');
-  assert.equal(g(r2[0].dir, 'branch', '--show-current'), 'demo-2-login');
+  assert.equal(g(r2[0].dir, 'branch', '--show-current'), 'feature/demo-2-login');
   assert.equal(g(root, 'branch', '--show-current'), 'main', 'la raíz no cambia de rama');
   assert.equal(workDirFor(root, 'root', 'DEMO-2', '.'), r2[0].dir);
   assert.equal(listRecords(root).length, 2);

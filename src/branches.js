@@ -25,10 +25,15 @@ export function listRecords(root) {
   return fs.readdirSync(workDir(root)).filter((f) => f.endsWith('.json')).map((f) => getRecord(root, f.slice(0, -5))).filter(Boolean);
 }
 
-/** Nombre de la rama de un ticket: «tien-1-pantalla-de-pago». */
-export function branchName(key, title) {
+/**
+ * Nombre de la rama de un ticket, con Conventional Branch (https://conventionalbranch.org/): el tipo, una barra y la
+ * clave con la descripción en minúsculas y guiones. «feature/tien-1-pantalla-de-pago», «bugfix/tien-7-total-sin-envio».
+ * Los bugs van a bugfix/, lo que se toca para mantener (chore) a chore/ y el resto a feature/.
+ */
+export const BRANCH_TYPES = { bug: 'bugfix', bugfix: 'bugfix', fix: 'bugfix', hotfix: 'hotfix', chore: 'chore', release: 'release' };
+export function branchName(key, title, type) {
   const s = slug(title || '').slice(0, 40).replace(/-+$/, '');
-  return `${key.toLowerCase()}${s ? `-${s}` : ''}`;
+  return `${BRANCH_TYPES[String(type || '').toLowerCase()] || 'feature'}/${key.toLowerCase()}${s ? `-${s}` : ''}`;
 }
 
 const isRepo = (dir) => exists(dir) && git(dir, ['rev-parse', '--is-inside-work-tree']).ok;
@@ -55,11 +60,11 @@ export function ticketRepos(root, ws, issue, plannerRepos = []) {
  * Prepara la rama del ticket en cada repo. Con worktree, crea runtimes/<ws>/worktrees/<KEY>/<repo>.
  * Devuelve [{ repo, dir (donde trabajar), source (repo original), branch, worktree, created }].
  */
-export function prepareBranches(root, ws, { key, title, repos, worktree = false }) {
+export function prepareBranches(root, ws, { key, title, type, repos, worktree = false }) {
   const m = loadManifest(root, ws);
   const rt = runtimeDir(root, m);
   const rec = getRecord(root, key);
-  const branch = rec?.branch || branchName(key, title);
+  const branch = rec?.branch || branchName(key, title, type);
   const out = [];
   for (const r of repos) {
     const exists_ = git(r.dir, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]).ok;

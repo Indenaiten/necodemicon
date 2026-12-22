@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { initProject, readRaw, updateRaw } from '../src/manifest.js';
+import { initProject, readRaw, updateRaw, DEFAULT_RULES } from '../src/manifest.js';
 import * as ops from '../src/ops.js';
 import * as sync from '../src/sync.js';
 
@@ -41,7 +41,7 @@ test('behind -> fast-forward; ahead -> publish', () => {
   assert.equal(st.status, 'behind');
   assert.equal(st.behind, 1);
   assert.equal(sync.pull(b).updated, true);
-  assert.deepEqual(readRaw(b).rules, ['language-es']);
+  assert.deepEqual(readRaw(b).rules, [...DEFAULT_RULES, 'language-es']);
   assert.equal(sync.status(b).status, 'in-sync');
 });
 

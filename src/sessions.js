@@ -62,8 +62,8 @@ export async function startSession(root, ws, { issue, assistant, agent, task, dr
   if (branch) {
     const repos = ticketRepos(root, ws, ticket, cfg0.repos || []);
     branches = dryRun
-      ? repos.map((r) => ({ repo: r.name, dir: r.dir, branch: getRecord(root, key)?.branch || branchName(key, ticket.title), worktree }))
-      : prepareBranches(root, ws, { key, title: ticket.title, repos, worktree });
+      ? repos.map((r) => ({ repo: r.name, dir: r.dir, branch: getRecord(root, key)?.branch || branchName(key, ticket.title, ticket.type), worktree }))
+      : prepareBranches(root, ws, { key, title: ticket.title, type: ticket.type, repos, worktree });
   }
   const rel = (d) => path.relative(cwd, d).split(path.sep).join('/') || '.';
   const where = branches.length

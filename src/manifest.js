@@ -53,6 +53,9 @@ export function defaultManifest(name) {
   };
 }
 
+/** Convenciones que siguen por defecto los proyectos nuevos: los asistentes las leen como reglas (marketplace builtin). */
+export const DEFAULT_RULES = ['conventional-commits', 'conventional-branch', 'keep-a-changelog', 'semver'];
+
 export function initProject(root, { name, assistants, force } = {}) {
   const mp = manifestPath(root);
   if (exists(mp) && !force) throw new NecoError(`Ya existe ${path.relative(root, mp)}`);
@@ -60,6 +63,7 @@ export function initProject(root, { name, assistants, force } = {}) {
   // OpenCode es el arnés por defecto de los proyectos nuevos.
   m.assistants = assistants?.length ? assistants : ['opencode', 'claude'];
   m.default = m.assistants[0];
+  m.rules = [...DEFAULT_RULES];
   writeYaml(mp, { name: m.name, version: m.version, description: m.description, assistants: m.assistants, default: m.default, ...m });
   for (const k of KINDS) fs.mkdirSync(path.join(root, DIR, 'resources', k), { recursive: true });
   writeText(path.join(root, DIR, 'resources', 'README.md'),
