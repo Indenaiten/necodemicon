@@ -15,6 +15,7 @@ import { install } from './install.js';
 import { normalizeSource, parseSource } from './repos.js';
 import * as ops from './ops.js';
 import { NecoError, exists, git, gitInit, isDir, listDir, readText, sha1, slug } from './util.js';
+import { avatarFile } from './profile.js';
 
 const FILE = 'projects.json';
 const win = process.platform === 'win32';
@@ -108,6 +109,12 @@ function headBranch(root) {
 }
 
 /** Datos de una entrada para su tarjeta. */
+/** Cuándo cambió la imagen del perfil (para no servir la vieja de la caché), o null si no tiene. */
+export function avatarStamp(root) {
+  const f = avatarFile(root);
+  return f ? Math.round(fs.statSync(f).mtimeMs) : null;
+}
+
 export function summary(e) {
   const base = { id: projectId(e.path), path: e.path, name: e.name, opened: e.opened, added: e.added, pinned: e.pinned, kind: kindOf(e.path) };
   if (!base.kind) return { ...base, missing: true };
@@ -120,6 +127,7 @@ export function summary(e) {
       workspaces: listWorkspaces(e.path).length, installed: exists(path.join(runtimeDir(e.path, m), 'AGENTS.md')),
       planner: planner.initialized ? { total: planner.total, todo: planner.todo, doing: planner.doing, done: planner.done } : null,
       docs: hasDocs(e.path), memory: resolvedMemory(e.path, m).length > 0, branch: headBranch(e.path),
+      avatar: avatarStamp(e.path),
     };
   } catch (err) { return { ...base, error: err.message.split('\n')[0] }; }
 }

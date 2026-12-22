@@ -30,6 +30,7 @@ export function locations(root) {
     add('root', root, 'Apps del proyecto', p('workspace'), 'own', 'Las apps creadas aquí, cada una con su propio git (el del proyecto no las incluye)');
     for (const ws of listWorkspaces(root)) add('root', root, ws === 'root' ? 'Asistentes y repositorios' : `Asistentes del workspace ${ws}`, runtimeDir(root, loadManifest(root, ws)), false, 'Donde arranca cada asistente. Se genera desde .necodemicon/, así que no se versiona');
     add('necodemicon', root, 'Manifiesto y workspaces', n('manifest.yaml'), true, 'Asistentes, recursos, repositorios y permisos del proyecto');
+    add('necodemicon', root, 'Perfil del proyecto', n('profile.yaml'), true, 'Lema, web, repositorio, licencia, tecnologías, enlaces y equipo. La imagen está en profile/');
     add('necodemicon', root, 'Recursos propios', n('resources'), true, 'Tus agentes, skills, reglas, MCP… Tienen prioridad sobre el marketplace');
     add('necodemicon', root, 'Planner', n('planner'), true, 'Tickets y sprints: el equipo los comparte por git');
     const mem = resolvedMemory(root, m)[0];

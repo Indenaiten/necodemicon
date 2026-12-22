@@ -52,6 +52,10 @@ const P = {
   bolt: 'M13 3 5 13.5h6L10.5 21 19 10.5h-6z',
   wand: 'M4 20 15 9M13 7l4 4M17 3v3M15.5 4.5h3M20.5 8.5v3M19 10h3M9 3.5v2M8 4.5h2',
   user: 'M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21a8 8 0 0 1 16 0',
+  users: 'M9 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM1 21a8 8 0 0 1 16 0M16 4.1a4 4 0 0 1 0 7.8M23 21a8 8 0 0 0-5-7.4',
+  image: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM21 15l-5-5L5 21',
+  globe: 'M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zM2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20',
+  scale: 'M12 3v18M7 21h10M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0zM12 3l-1 1h2z',
   menu: 'M4 6.5h16M4 12h16M4 17.5h16',
   sidebar: 'M4 5h16v14H4zM9.5 5v14',
   max: 'M4 9.5V4h5.5M20 14.5V20h-5.5M14.5 4H20v5.5M9.5 20H4v-5.5',
@@ -154,7 +158,9 @@ export function ClientMark({ name = '', size = 26 }) {
 }
 
 /** Icono de un proyecto: iniciales sobre un color estable. */
-export function ProjectIcon({ name, size = 32 }) {
+/** Las iniciales del proyecto sobre un color propio, o la imagen de su perfil si la tiene (`src`). */
+export function ProjectIcon({ name, size = 32, src }) {
+  if (src) return html`<img class="project-icon" src=${src} alt="" width=${size} height=${size} style=${`width:${size}px;height:${size}px`} />`;
   const words = String(name || '?').replace(/[^\p{L}\p{N}\s-]/gu, '').split(/[\s-]+/).filter(Boolean);
   const text = (words.length > 1 ? words[0][0] + words[1][0] : (words[0] || '?').slice(0, 2)).toUpperCase();
   const hue = [...String(name)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 7);

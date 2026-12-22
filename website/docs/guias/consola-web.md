@@ -53,6 +53,7 @@ Tarjetas con el estado del proyecto y acciones directas:
 **Secciones** (menú lateral)
 - **Herramientas** (en la pantalla de proyectos): Git, Docker, Node.js, Java, Python… instaladas y actualizadas desde aquí. Ver [Herramientas del equipo](equipo.md).
 - **Asistentes**: activar/desactivar cada asistente, ver si está disponible en el `PATH` y lanzarlo. Ver [Terminal integrada](terminal.md).
+- **Perfil del proyecto** (en el menú del proyecto, arriba a la izquierda, o pulsando su imagen en el Inicio): imagen, nombre, lema, descripción, web, repositorio, licencia, tecnologías, enlaces y equipo. Ver [Perfil del proyecto](#perfil-del-proyecto).
 - **Workspace**: el proyecto y sus apps, cada una con su README, CHANGELOG, git (cambios, historial, ramas), TODOs y documentación. Las apps salen también en la barra lateral. Ver [Workspace](workspace.md).
 - **TODOs**: los `TODO`, `FIXME`, `BUG`, `HACK`… de todas las apps, para abrirlos en su línea o pasárselos a la IA.
 - **Memoria**: tarjetas por memoria, explorador de páginas y fuentes con editor, añadir fuentes, lint y búsqueda.
@@ -65,6 +66,29 @@ Tarjetas con el estado del proyecto y acciones directas:
 - **Ver config**: editor YAML del manifiesto y vista del manifiesto resuelto.
 - **Ficheros generados**: lo que hay en el runtime, con su contenido.
 - Estado del runtime e **Instalar configuración**, con el log de la instalación en vivo.
+
+## Perfil del proyecto
+
+Lo que presenta el proyecto a las personas y a la IA. Se edita en **Perfil del proyecto** y se guarda en
+`.necodemicon/profile.yaml`, así que viaja con el proyecto por git como el resto de la configuración:
+
+```yaml
+tagline: La tienda online del taller
+website: https://taller3.example
+repository: https://github.com/org/taller3   # si no lo pones, se usa el remoto origin de git
+license: MIT
+stack: [JavaScript, React, Vite, PostgreSQL]
+links:
+  - { label: Diseño en Penpot, url: https://design.penpot.app/... }
+team:
+  - { name: Ana Ruiz, role: Frontend, github: anaruiz }
+  - { name: Luis Pérez, role: Backend, email: luis@taller3.example }
+```
+
+El nombre y la descripción son los del manifiesto (`name` y `description`). La imagen (PNG, JPG, WebP, GIF o SVG de
+hasta 2 MB) se elige con el botón de la imagen o soltándola encima, y se guarda en `.necodemicon/profile/avatar.<ext>`;
+sale en la lista de proyectos, en el selector y en el Inicio. Las IA la leen con la herramienta `project_overview`
+del [MCP de Necodemicon](mcp-necodemicon.md) (el correo del equipo no se le pasa).
 
 ## Seguridad
 

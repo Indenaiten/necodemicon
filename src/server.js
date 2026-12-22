@@ -17,6 +17,7 @@ import { necoHome } from './home.js';
 import { NecoError, exists } from './util.js';
 import { openUrl } from './ops.js';
 import * as projects from './projects.js';
+import { avatarFile } from './profile.js';
 import { projectApp } from './server/project.js';
 import { hubApp } from './server/hub.js';
 import { MIME, json, sendFile } from './server/http.js';
@@ -98,6 +99,15 @@ export function startServer({ root = null, workspace = 'root', single = false, p
       // CSRF: los cambios exigen la cabecera X-Neco, que otra web no puede mandar sin permiso de CORS.
       if (req.method !== 'GET' && req.headers['x-neco'] !== '1') { json(res, 403, { error: 'Falta cabecera X-Neco' }); return; }
       if (!p && rest === '/api/ping') { json(res, 200, { app: 'necodemicon', version: VERSION, home: necoHome(), pid: process.pid, single: only }); return; }
+      // La imagen del perfil de cada proyecto, para la lista de proyectos (sin abrir el proyecto entero).
+      const avatar = !p && req.method === 'GET' && /^\/api\/hub\/avatar\/([^/]+)$/.exec(rest);
+      if (avatar) {
+        const entry = projects.listEntries().find((e) => projects.projectId(e.path) === decodeURIComponent(avatar[1]));
+        const f = entry && avatarFile(entry.path);
+        if (!f) { res.writeHead(404); res.end(); return; }
+        sendFile(res, f, { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox", 'cache-control': 'no-cache' });
+        return;
+      }
       if (!p && /^\/api\/hub(\/|$)/.test(rest)) { if (!(await hub.handle(req, res, rest, url.searchParams, { quiet }))) json(res, 404, { error: 'No encontrado' }); return; }
       const id = p ? decodeURIComponent(p[1]) : homeId;
       const app = id && appFor(id);

@@ -21,7 +21,8 @@ const NAV = [
   ['Operación', [['services', 'Servicios', 'server'], ['secrets', 'Secretos', 'key'], ['activity', 'Actividad', 'activity'], ['settings', 'Ajustes', 'settings']]],
 ];
 const HUB_VIEWS = { projects: 'hub', new: 'new', assistants: 'assistants', tools: 'tools', marketplaces: 'hub-settings', settings: 'hub-settings', changelog: 'hub-settings' };
-const VIEWS = Object.fromEntries(NAV.flatMap(([, items]) => items.map(([id]) => [id, id])));
+// Páginas del proyecto que no salen en la barra lateral.
+const VIEWS = { ...Object.fromEntries(NAV.flatMap(([, items]) => items.map(([id]) => [id, id]))), profile: 'profile' };
 // Páginas que han cambiado de sitio: Repositorios y Git están ahora dentro de Workspace.
 const MOVED = {
   repos: (r) => projectHref(r.id, r.ws, 'workspace'),
@@ -54,15 +55,17 @@ const newWorkspace = () => form({
   onSubmit: async (v) => { const { api, id } = project.get(); await api.post('/workspaces', v); await refresh({ info: true }); void navigate(projectHref(id, v.name.trim())); },
 });
 
+const hubAvatar = (p) => (p.avatar ? `/api/hub/avatar/${encodeURIComponent(p.id)}?v=${p.avatar}` : null);
+
 function Switcher({ route }) {
   const { info, ws, id } = project.use(), { data } = hub.use(), single = data?.single;
   const others = single ? [] : (data?.projects || []).filter((p) => p.kind === 'project' && p.id !== id).slice(0, 8);
   return html`<${Menu} class="switcher" align="start" title="Cambiar de proyecto o de workspace" items=${() => [
     { title: 'Workspace' }, ...(info?.workspaces || ['root']).map((w) => ({ label: w === 'root' ? 'Principal' : w, icon: 'layers', checked: w === ws, href: projectHref(id, w, route.view) })),
     { label: 'Nuevo workspace…', icon: 'plus', run: newWorkspace },
-    others.length > 0 && { title: 'Proyectos' }, ...others.map((p) => ({ label: p.name, mark: html`<${ProjectIcon} name=${p.name} size=${20} />`, href: projectHref(p.id, 'root') })),
-    '-', !single && { label: 'Todos los proyectos', icon: 'layers', href: '/' }, { label: 'Abrir la carpeta', icon: 'folderOpen', run: () => openFolder() },
-  ]}><${ProjectIcon} name=${info?.name || '…'} size=${32} /><span class="grow"><b>${info?.name || 'Cargando…'}</b><small>${ws === 'root' ? 'Proyecto' : `Workspace ${ws}`}</small></span><${Icon} name="down" size=${15} /><//>`;
+    others.length > 0 && { title: 'Proyectos' }, ...others.map((p) => ({ label: p.name, mark: html`<${ProjectIcon} name=${p.name} size=${20} src=${hubAvatar(p)} />`, href: projectHref(p.id, 'root') })),
+    '-', { label: 'Perfil del proyecto', icon: 'user', href: projectHref(id, ws, 'profile') }, !single && { label: 'Todos los proyectos', icon: 'layers', href: '/' }, { label: 'Abrir la carpeta', icon: 'folderOpen', run: () => openFolder() },
+  ]}><${ProjectIcon} name=${info?.name || '…'} size=${32} src=${info?.avatar ? `${info.base}/api/profile/avatar?v=${info.avatar}` : null} /><span class="grow"><b>${info?.name || 'Cargando…'}</b><small>${ws === 'root' ? 'Proyecto' : `Workspace ${ws}`}</small></span><${Icon} name="down" size=${15} /><//>`;
 }
 
 function Sidebar({ route, mini, setMini, drawer, close }) {
@@ -89,7 +92,7 @@ function Sidebar({ route, mini, setMini, drawer, close }) {
         : id === 'workspace' ? html`<${WorkspaceNav} key=${id} route=${route} mini=${mini} close=${close} link=${link} badge=${badge(id)} />`
         : link(id, name, icon, projectHref(route.id, route.ws, id), badge(id)))}</div>`)
         : html`<div class="nav-group">${single && link('back', 'Volver al proyecto', 'undo', home)}${HUB_NAV.filter(([id]) => !single || id !== 'projects').map(([id, name, icon, to]) => link(id, name, icon, to, id === 'changelog' && update?.state === 'outdated' ? html`<b class="count">nueva</b>` : null))}</div>
-          ${recent.length > 0 && html`<div class="nav-group"><h2>Recientes</h2>${recent.map((x) => html`<a key=${x.id} class="nav" href=${projectHref(x.id, 'root')} title=${x.path} onClick=${close}><${ProjectIcon} name=${x.name} size=${20} /><span>${x.name}</span></a>`)}</div>`}`}
+          ${recent.length > 0 && html`<div class="nav-group"><h2>Recientes</h2>${recent.map((x) => html`<a key=${x.id} class="nav" href=${projectHref(x.id, 'root')} title=${x.path} onClick=${close}><${ProjectIcon} name=${x.name} size=${20} src=${hubAvatar(x)} /><span>${x.name}</span></a>`)}</div>`}`}
     </nav>
     <div class="side-foot">
       <${Menu} icon=${theme === 'light' ? 'sun' : 'moon'} title="Tema" align="start" items=${[['dark', 'Oscuro', 'moon'], ['light', 'Claro', 'sun'], ['auto', 'El del sistema', 'settings']].map(([id, label, icon]) => ({ label, icon, checked: theme === id, run: () => saveSettings({ theme: id }) }))} />

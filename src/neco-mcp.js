@@ -21,6 +21,7 @@ import { DIST, hasPlanner, isBuilt, plannerDir } from './planner.js';
 import { record } from './mcp-log.js';
 import { VERSION } from './version.js';
 import { NecoError, exists, isInside } from './util.js';
+import { getProfile } from './profile.js';
 
 export const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const READ_MAX = 256 * 1024;
@@ -139,7 +140,7 @@ function ownTools(root) {
   return [
     {
       name: 'project_overview', annotations: R,
-      description: 'Resumen del proyecto: nombre, descripción, workspaces, asistentes, repositorios, memoria, planner, documentación, servicios y los últimos commits. Empieza por aquí.',
+      description: 'Resumen del proyecto: nombre, descripción, perfil (lema, web, repositorio, tecnologías, equipo), workspaces, asistentes, repositorios, memoria, planner, documentación, servicios y los últimos commits. Empieza por aquí.',
       inputSchema: obj(),
       run: () => {
         const m = loadManifest(root, ROOT_WS);
@@ -147,6 +148,7 @@ function ownTools(root) {
         try { commits = git(root, ['log', '-n', '8', '--pretty=format:%h\t%an\t%ad\t%s', '--date=short']).split('\n').filter(Boolean).map((l) => { const [hash, author, date, subject] = l.split('\t'); return { hash, author, date, subject }; }); } catch { /* sin git */ }
         return {
           name: m.name, description: m.description || '', root,
+          profile: (() => { try { const { tagline, website, repository, license, stack, links, team } = getProfile(root); return { tagline, website, repository, license, stack, links, team: team.map(({ name, role, github }) => ({ name, role, github })) }; } catch { return null; } })(),
           workspaces: listWorkspaces(root), assistants: { active: m.assistants, default: defaultAssistant(m) },
           repos: (m.repos || []).map((r) => ({ name: r.name, source: r.source || null, path: relOf(root, path.resolve(repoFolder(root, runtimeDir(root, m), r))) })),
           memory: resolvedMemory(root, m).map((x) => ({ name: x.name, system: x.system, path: x.path })),

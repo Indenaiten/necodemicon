@@ -36,7 +36,7 @@ function ProjectCard({ p, g, editor }) {
   const pl = p.planner, pct = pl?.total ? Math.round((pl.done / pl.total) * 100) : 0;
   return html`<article class=${cx('project-card', p.pinned && 'pinned')} style=${`--h:${[...p.name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 7)}`}>
     <header>
-      <${ProjectIcon} name=${p.name} size=${42} />
+      <${ProjectIcon} name=${p.name} size=${42} src=${p.avatar ? `/api/hub/avatar/${encodeURIComponent(p.id)}?v=${p.avatar}` : null} />
       <div class="grow"><h3><a href=${to}>${p.name}</a></h3><p class="path" title=${p.path}>${p.path}</p></div>
       ${p.pinned && html`<${Icon} name="pin" size=${15} class="accent" />`}
       <${Menu} size="sm" title=${`Opciones de ${p.name}`} items=${[

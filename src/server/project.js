@@ -33,10 +33,11 @@ import * as gitops from '../gitops.js';
 import { OpencodeWeb, detectAssistant, detectAssistants } from '../harness.js';
 import * as secrets from '../secrets.js';
 import * as services from '../services.js';
-import { gitState } from '../projects.js';
+import { avatarStamp, gitState } from '../projects.js';
 import { locations } from '../locations.js';
 import { listApps, newApp } from '../apps.js';
 import * as wsp from '../workspace.js';
+import * as profile from '../profile.js';
 import { settings } from '../home.js';
 import { VERSION } from '../version.js';
 import { KINDS, NecoError, exists, git, listDir, parseFrontmatter, readText, writeText } from '../util.js';
@@ -85,7 +86,12 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   }
 
   /* ----- proyecto ----- */
-  route('GET', '/api/info', () => ({ id, base, name: projectName(), version: VERSION, root, workspaces: listWorkspaces(root), defaultWorkspace: workspace, platform: process.platform, settings: settings(), terminal: { ...terms.info(), token } }));
+  route('GET', '/api/info', () => ({ id, base, name: projectName(), avatar: avatarStamp(root), version: VERSION, root, workspaces: listWorkspaces(root), defaultWorkspace: workspace, platform: process.platform, settings: settings(), terminal: { ...terms.info(), token } }));
+  /* ----- perfil del proyecto ----- */
+  route('GET', '/api/profile', () => profile.getProfile(root));
+  route('PUT', '/api/profile', (_, b) => profile.saveProfile(root, b));
+  route('PUT', '/api/profile/avatar', (_, b) => ({ avatar: profile.setAvatar(root, b.data) }));
+  route('DELETE', '/api/profile/avatar', () => { profile.removeAvatar(root); return { ok: true }; });
   route('PUT', '/api/project', (_, b) => {
     const name = String(b.name || '').trim();
     if (!name) throw new NecoError('El proyecto necesita un nombre');
@@ -728,6 +734,11 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
         if (img) return docsAsset(res, img[0], query.get('set'));
         const appImg = parts(/^\/api\/workspaces\/([^/]+)\/apps\/([^/]+)\/asset\/(.+)$/);
         if (appImg) return appAsset(res, ...appImg);
+        if (pathname === '/api/profile/avatar') {
+          const f = profile.avatarFile(root);
+          if (!f) { res.writeHead(404); res.end(); return undefined; }
+          return sendFile(res, f, { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox", 'cache-control': 'no-cache' });
+        }
       }
       if (!(await handle(req, res, pathname, query, { quiet }))) json(res, 404, { error: 'No encontrado' });
       return undefined;

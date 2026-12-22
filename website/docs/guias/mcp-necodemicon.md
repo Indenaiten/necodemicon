@@ -19,7 +19,7 @@ Hay tres formas de usarlo:
 
 | Herramienta | Qué hace | Cambia el proyecto |
 |---|---|---|
-| `project_overview` | Resumen: workspaces, asistentes, repositorios, memoria, planner, documentación, servicios y últimos commits | No |
+| `project_overview` | Resumen: perfil (lema, web, repositorio, licencia, tecnologías, enlaces y equipo), workspaces, asistentes, repositorios, memoria, planner, documentación, servicios y últimos commits | No |
 | `list_files`, `read_file`, `search_code` | Recorrer, leer y buscar en el código (con ripgrep si está instalado) | No |
 | `docs_list`, `docs_read` | Los conjuntos de documentación del proyecto y sus páginas | No |
 | `memory_search`, `memory_read` | La memoria del proyecto | No |
