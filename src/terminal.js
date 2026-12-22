@@ -142,7 +142,11 @@ export class TerminalManager {
       p.onExit(({ exitCode }) => onExit(exitCode));
       s.write = (d) => p.write(d);
       s.resize = (c, r) => { try { p.resize(Math.max(2, c), Math.max(2, r)); } catch { /* sesión cerrada */ } };
-      s.kill = () => { try { p.kill(); } catch { /* ya cerrada */ } };
+      s.kill = () => {
+        try { p.kill(); } catch { /* ya cerrada */ }
+        // Una shell que aún está arrancando puede no hacer caso del SIGHUP, y se quedaría viva.
+        if (process.platform !== 'win32') setTimeout(() => { if (!s.exited) try { p.kill('SIGKILL'); } catch { /* ya cerrada */ } }, 2000).unref();
+      };
     } else {
       // Respaldo sin TTY: la shell en modo interactivo forzado cuando es posible
       const args = process.platform === 'win32' ? ['-NoLogo', '-NoExit', '-Command', '-'] : ['-i'];
