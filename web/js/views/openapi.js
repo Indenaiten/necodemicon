@@ -1,9 +1,11 @@
 // API: las especificaciones OpenAPI / Swagger del proyecto. Documentación navegable (operaciones por etiqueta,
 // parámetros, cuerpos, respuestas y esquemas), «Probar» cada operación contra la API y un editor con avisos.
-import { html, useEffect, useMemo, useRef, useState, cx, plural, store$ } from '../lib.js';
+import { html, useEffect, useMemo, useRef, useState, ago, cx, plural, store$ } from '../lib.js';
 import { Icon } from '../icons.js';
-import { Btn, Empty, Loaded, Menu, PageHead, Spinner, Tabs, Tag, form, toast, useLoad } from '../ui.js';
-import { href } from '../state.js';
+import { Btn, Empty, Loaded, Menu, PageHead, Tabs, Tag, attempt, confirm, form, toast, useLoad } from '../ui.js';
+import { apps, href } from '../state.js';
+import { Row, byDate, byName, useList } from '../list.js';
+import { newTicket } from '../dialogs.js';
 import { navigate } from '../router.js';
 import { Markdown } from '../md.js';
 import { CodeArea, goToLine } from '../codearea.js';
@@ -269,26 +271,74 @@ function SpecView({ p, rel, mode }) {
     : html`<${Empty} icon="alert" title="No se puede leer" actions=${html`<${Btn} kind="primary" icon="edit" href=${specHref(rel, 'editar')}>Corregirla<//>`}>${d.error?.message}<//>`)}<//>`;
 }
 
+/* ---------- crear, renombrar, duplicar y borrar ---------- */
+const slugOf = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'api';
+/** Un fichero libre para una API: openapi.yaml si es la primera de esa carpeta y, si no, <nombre>.openapi.yaml. */
+const fileFor = (list, dir, title, ext = 'yaml') => { const at = (n) => `${dir ? `${dir}/` : ''}${n}`, taken = (f) => list.some((s) => s.path === f); let f = at(`openapi.${ext}`), i = 1; while (taken(f)) f = at(`${slugOf(title)}${i++ > 1 ? `-${i - 1}` : ''}.openapi.${ext}`); return f; };
+const dirOf = (f) => f.split('/').slice(0, -1).join('/');
+const places = (list) => { const l = (apps.get().list || []).filter((a) => a.exists && !a.project).map((a) => ({ value: a.path, label: a.name, hint: a.path })); return [{ value: '', label: 'Raíz del proyecto' }, ...l, ...[...new Set(list.map((s) => dirOf(s.path)))].filter((d) => d && !l.some((x) => x.value === d)).map((d) => ({ value: d, label: d }))]; };
+const create = (p, list, reload) => form({ title: 'Nueva API', icon: 'api', submit: 'Crear', intro: 'Se crea su especificación OpenAPI con una ruta de ejemplo (/health) para empezar.',
+  fields: (v) => [{ name: 'title', label: 'Nombre de la API', required: true, placeholder: 'API de la tienda' }, { name: 'dir', label: 'Dónde', type: 'select', options: places(list), hint: 'La app a la que pertenece, o el proyecto' }, { name: 'ext', label: 'Formato', type: 'choice', value: 'yaml', options: [{ value: 'yaml', label: 'YAML' }, { value: 'json', label: 'JSON' }] }, { name: 'path', label: 'Fichero', mono: true, placeholder: fileFor(list, v.dir, v.title, v.ext), hint: 'Vacío, el que se propone.' }],
+  onSubmit: async (v) => { const r = await p.api.post('/openapi/new', { title: v.title, path: v.path?.trim() || fileFor(list, v.dir, v.title, v.ext) }); await reload(); navigate(specHref(r.path)); } });
+const rename = (p, s, done) => form({ title: 'Cambiar el nombre', icon: 'edit', submit: 'Guardar', fields: [{ name: 'title', label: 'Nombre de la API', required: true, value: s.title }, { name: 'to', label: 'Fichero', required: true, mono: true, value: s.path, hint: 'Si lo cambias, el fichero se mueve.' }], onSubmit: async (v) => { const r = await p.api.post('/openapi/rename', { path: s.path, title: v.title, to: v.to.trim() }); toast('Nombre cambiado'); await done(r); } });
+const copy = (p, s, list, done) => form({ title: `Duplicar ${s.title}`, icon: 'copy', submit: 'Duplicar', fields: (v) => [{ name: 'title', label: 'Nombre de la copia', required: true, value: `${s.title} (copia)` }, { name: 'to', label: 'Fichero', mono: true, placeholder: fileFor(list, dirOf(s.path), v.title || `${s.title} copia`, /json$/i.test(s.path) ? 'json' : 'yaml'), hint: 'Con .json o .yaml se convierte al otro formato.' }],
+  onSubmit: async (v) => { const r = await p.api.post('/openapi/copy', { path: s.path, title: v.title, to: v.to?.trim() || fileFor(list, dirOf(s.path), v.title, /json$/i.test(s.path) ? 'json' : 'yaml') }); toast('Copia creada'); await done(r); } });
+const remove = async (p, s, done) => {
+  if (!(await confirm({ title: `¿Borrar ${s.title}?`, text: `Se borra el fichero ${s.path}. El código de la API no se toca.`, yes: 'Borrar', danger: true }))) return;
+  const r = await attempt(() => p.api.del(`/openapi/spec?path=${encodeURIComponent(s.path)}`));
+  if (!r) return;
+  toast(`${s.title} borrada`, 'ok', { label: 'Deshacer', run: async () => { if (await attempt(() => p.api.put('/openapi/spec', { path: r.path, text: r.text }), 'Recuperada')) await done(); } });
+  await done();
+};
+const menuOf = (p, s, list, done, { inside } = {}) => [
+  !inside && { label: 'Editar el fichero', icon: 'code', href: specHref(s.path, 'editar') }, { label: 'Cambiar el nombre', icon: 'edit', run: () => rename(p, s, done) }, { label: 'Duplicar', icon: 'copy', run: () => copy(p, s, list, done) },
+  { label: 'Abrir en el editor', icon: 'external', href: href('code', '', `open=${encodeURIComponent(s.path)}`) }, { label: 'Nuevo ticket sobre esto', icon: 'ticket', run: () => newTicket({ title: `${s.title}: `, refs: [`api:${s.path}`] }) }, '-', { label: 'Borrar', icon: 'trash', danger: true, run: () => remove(p, s, inside ? async () => { await done(); navigate(specHref('')); } : done) }].filter(Boolean);
+
+/* ---------- todas las API ---------- */
+const appOf = (s) => (apps.get().list || []).filter((a) => !a.project && a.path && s.path.startsWith(`${a.path}/`)).sort((a, b) => b.path.length - a.path.length)[0]?.name || 'El proyecto';
+const health = (s) => (s.error ? 'broken' : s.errors ? 'errors' : s.warnings ? 'warnings' : 'ok');
+const HEALTH = { ok: ['ok', 'check', 'Sin avisos'], warnings: ['warn', 'info', 'Con avisos'], errors: ['error', 'alert', 'Con errores'], broken: ['error', 'alert', 'No se puede leer'] };
+const LIST = {
+  noun: ['API', 'API'], views: true, placeholder: 'Buscar por nombre, fichero o etiqueta', text: (s) => [s.title, s.path, s.about, ...(s.tags || []), ...(s.servers || [])],
+  filters: [{ id: 'app', name: 'App', of: appOf, icon: () => 'repo' }, { id: 'state', name: 'Estado', of: health, order: Object.keys(HEALTH), label: (v) => HEALTH[v][2] }, { id: 'kind', name: 'Formato', of: (s) => (/json$/i.test(s.path) ? 'JSON' : 'YAML') }],
+  sorts: [{ id: 'name', name: 'Nombre', cmp: byName((s) => s.title) }, { id: 'recent', name: 'Última cambiada', cmp: byDate((s) => s.modified) }, { id: 'size', name: 'Más operaciones', cmp: (a, b) => (b.operations || 0) - (a.operations || 0) }],
+};
+function Specs({ p, list, reload }) {
+  apps.use();
+  const l = useList('openapi', list, LIST);
+  const state = (s) => { const [kind, icon, label] = HEALTH[health(s)]; return html`<${Tag} kind=${kind} icon=${icon}>${s.errors ? plural(s.errors, 'error', 'errores') : s.warnings ? plural(s.warnings, 'aviso') : label}<//>`; };
+  const methods = (s) => METHODS.filter((m) => s.methods?.[m]).map((m) => html`<span key=${m} class=${`oa-count m-${m}`} title=${`${s.methods[m]} ${m.toUpperCase()}`}><i />${m.toUpperCase()}<b>${s.methods[m]}</b></span>`);
+  return html`${l.bar}${l.empty ? l.none : l.view === 'rows' ? html`<ul class="lrows">${l.list.map((s) => html`<${Row} key=${s.path} icon="api" title=${s.title} text=${s.error || s.path} href=${specHref(s.path)} meta=${html`<${Tag} icon="repo">${appOf(s)}<//>${!s.error && html`<${Tag}>${plural(s.operations, 'operación', 'operaciones')}<//>`}${s.apiVersion && html`<${Tag}>v${s.apiVersion}<//>`}${state(s)}`} actions=${html`<${Menu} size="sm" title=${`Opciones de ${s.title}`} items=${() => menuOf(p, s, list, reload)} />`} />`)}</ul>`
+    : html`<div class="git-cards">${l.list.map((s) => html`<article key=${s.path} class="card app-card oa-card">
+      <header><span class="page-icon"><${Icon} name="api" size=${18} /></span><div class="grow"><h2><a href=${specHref(s.path)}>${s.title}</a></h2><small class="mono">${s.path}</small></div><${Menu} title=${`Opciones de ${s.title}`} items=${() => menuOf(p, s, list, reload)} /></header>
+      <p class="app-desc">${s.error ? html`<span class="err">${s.error}</span>` : s.about.replace(/[#*`_>]/g, '').split('\n').find((x) => x.trim()) || html`<span class="muted">Sin descripción</span>`}</p>
+      ${!s.error && html`<div class="oa-counts">${s.operations ? methods(s) : html`<span class="muted small">Todavía sin operaciones</span>`}</div>`}
+      <div class="facts"><${Tag} icon="repo">${appOf(s)}<//>${s.apiVersion && html`<${Tag}>v${s.apiVersion}<//>`}${s.version && html`<${Tag}>${s.kind === 'swagger' ? 'Swagger' : 'OpenAPI'} ${s.version}<//>`}${s.schemas > 0 && html`<${Tag}>${plural(s.schemas, 'esquema')}<//>`}${state(s)}</div>
+      <footer><${Btn} size="sm" kind="primary" iconEnd="right" href=${specHref(s.path, s.error ? 'editar' : '')}>${s.error ? 'Corregirla' : 'Abrir'}<//>${!s.error && html`<${Btn} size="sm" kind="ghost" icon="code" href=${specHref(s.path, 'editar')}>${/json$/i.test(s.path) ? 'JSON' : 'YAML'}<//>`}<span class="grow" /><small class="muted">${ago(s.modified)}</small></footer></article>`)}</div>`}`;
+}
+
 export function openapi({ p, route }) {
-  const st = useLoad(() => p.api.get('/openapi'), [p.id]);
-  const rel = route.sub.join('/');
-  const json = /\.json$/i.test(rel);
-  const mode = route.query.get('modo') === 'editar' ? 'editar' : 'docs';
-  useEffect(() => { if (st.data?.length && !rel) navigate(specHref(st.data[0].path), { replace: true }); }, [st.data, rel]);
-  const create = () => form({ title: 'Nueva especificación OpenAPI', icon: 'api', submit: 'Crear', intro: 'Se crea con una ruta de ejemplo (/health) para empezar.',
-    fields: [{ name: 'title', label: 'Nombre de la API', required: true, placeholder: 'API de la tienda' }, { name: 'path', label: 'Fichero', value: 'openapi.yaml', mono: true, required: true, hint: 'Relativo a la raíz del proyecto: apps/api/openapi.yaml, docs/api.json…' }],
-    onSubmit: async (v) => { const r = await p.api.post('/openapi/new', v); await st.reload(); navigate(specHref(r.path, 'editar')); } });
-  return html`<div class="page wide openapi">
-    <${PageHead} title="API" icon="api" desc="Las especificaciones OpenAPI y Swagger del proyecto: léelas, pruébalas contra la API y cámbialas aquí mismo o en su fichero.">
-      ${st.data?.length > 1 && html`<${Menu} label=${rel ? rel.split('/').pop() : 'Especificaciones'} icon="file" items=${() => st.data.map((s) => ({ label: s.title, hint: s.path, checked: s.path === rel, run: () => navigate(specHref(s.path, mode === 'editar' ? 'editar' : '')) }))} />`}
-      <${Btn} icon="plus" onClick=${create}>Nueva<//>
+  const rel = route.sub.join('/'), st = useLoad(() => p.api.get('/openapi/list'), [p.id]);
+  useEffect(() => { if (st.data && !rel) void st.reload(); }, [rel]);
+  const mode = route.query.get('modo') === 'editar' ? 'editar' : 'docs', cur = rel && st.data?.find((s) => s.path === rel), list = st.data || [];
+  const [turn, setTurn] = useState(0);
+  // Dentro de una: al cambiarle el nombre o duplicarla se va a la que toca.
+  const done = async (r) => { await st.reload(); setTurn((n) => n + 1); if (r?.path && r.path !== rel) navigate(specHref(r.path)); };
+  if (rel) return html`<div class="page wide openapi">
+    <${PageHead} title=${cur?.title || 'API'} icon="api" back=${specHref('')} desc=${html`<span class="mono">${rel}</span>`}>
+      ${list.length > 1 && html`<${Menu} label="Cambiar de API" icon="api" items=${() => list.map((s) => ({ label: s.title, hint: s.path, checked: s.path === rel, run: () => navigate(specHref(s.path, mode === 'editar' ? 'editar' : '')) }))} />`}
+      <${Tickets} p=${p} refId=${`api:${rel}`} about=${cur?.title || rel} />
+      ${cur && html`<${Menu} title="Opciones de la API" items=${() => menuOf(p, cur, list, done, { inside: true })} />`}
     <//>
-    <${Loaded} from=${st} rows=${3} height=${60}>${(list) => (list.length === 0
-      ? html`<${Empty} icon="api" title="No hay especificaciones OpenAPI" actions=${html`<${Btn} kind="primary" icon="plus" onClick=${create}>Crear una<//>`}>Se buscan ficheros como <code>openapi.yaml</code>, <code>swagger.json</code> o <code>*.openapi.yaml</code> en el proyecto y en sus apps.<//>`
-      : html`<div class="oa-layout">
-        <div class="oa-head"><${Tabs} value=${mode} href=${(id) => specHref(rel, id === 'editar' ? 'editar' : '')} tabs=${[{ id: 'docs', name: 'Documentación', icon: 'docs' }, { id: 'editar', name: json ? 'JSON' : 'YAML', icon: 'code' }]} />
-          <span class="grow" /><small class="muted oa-file">${rel}</small>${rel && html`<${Tickets} p=${p} refId=${`api:${rel}`} about=${list.find((s) => s.path === rel)?.title || rel} />`}</div>
-        ${rel ? html`<${SpecView} key=${`${rel}:${mode}`} p=${p} rel=${rel} mode=${mode} />` : html`<${Spinner} />`}
-      </div>`)}<//>
+    <div class="oa-layout">
+      <div class="oa-head"><${Tabs} value=${mode} href=${(id) => specHref(rel, id === 'editar' ? 'editar' : '')} tabs=${[{ id: 'docs', name: 'Documentación', icon: 'docs' }, { id: 'editar', name: /json$/i.test(rel) ? 'JSON' : 'YAML', icon: 'code' }]} /></div>
+      <${SpecView} key=${`${rel}:${mode}:${turn}`} p=${p} rel=${rel} mode=${mode} />
+    </div>
+  </div>`;
+  const add = () => create(p, list, st.reload);
+  return html`<div class="page wide openapi">
+    <${PageHead} title="API" icon="api" desc="Las API del proyecto y de sus apps: entra en una para leerla, probarla y cambiarla."><${Btn} kind="primary" icon="plus" onClick=${() => { void add(); }}>Nueva API<//><//>
+    <${Loaded} from=${st} rows=${3} height=${150}>${() => (list.length ? html`<${Specs} p=${p} list=${list} reload=${st.reload} />`
+      : html`<${Empty} icon="api" title="Todavía no hay ninguna API" actions=${html`<${Btn} kind="primary" icon="plus" onClick=${() => { void add(); }}>Crear una<//>`}>Crea la primera, o deja su <code>openapi.yaml</code> o <code>swagger.json</code> en el proyecto o en una de sus apps y aparecerá aquí.<//>`)}<//>
   </div>`;
 }

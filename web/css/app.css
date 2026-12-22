@@ -2418,3 +2418,10 @@ textarea.code-text { flex: 1; border: 0 !important; box-shadow: none !important;
 .git-last { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gitb .lrow-meta { flex-wrap: wrap; justify-content: flex-end; }
 .gitb-when { min-width: 120px; text-align: right; white-space: nowrap; }
+
+/* ───────── API: una card por especificación ───────── */
+.oa-counts { display: flex; flex-wrap: wrap; gap: 6px 14px; font: 600 11.5px/1.4 var(--mono); color: var(--muted); }
+.oa-count { display: inline-flex; align-items: center; gap: 6px; }
+.oa-count i { width: 8px; height: 8px; border-radius: 3px; background: var(--m); }
+.oa-count b { color: var(--text); }
+.oa-card .app-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

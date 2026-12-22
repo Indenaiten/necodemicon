@@ -43,6 +43,28 @@ export function findSpecs(root) {
   return out.sort((a, b) => a.path.localeCompare(b.path));
 }
 
+const seen = new Map();
+/** Las mismas, leídas: qué operaciones tiene cada una, sus servidores y sus avisos (para las cards). Se recuerdan mientras no cambien. */
+export function listSpecs(root) {
+  return findSpecs(root).map((s) => {
+    const abs = path.join(root, s.path), at = fs.statSync(abs).mtime.toISOString(), had = seen.get(abs);
+    if (had?.modified === at) return { ...had, path: s.path };
+    let more = { error: null };
+    try {
+      const r = readSpec(root, s.path), sp = r.spec, methods = {};
+      if (r.error) more.error = r.error.message;
+      else {
+        const ops = Object.values(sp.paths || {}).flatMap((item) => METHODS.filter((m) => item?.[m]).map((m) => { methods[m] = (methods[m] || 0) + 1; return item[m]; }));
+        more = { error: null, title: String(sp.info?.title || s.title), about: String(sp.info?.description || sp.info?.summary || ''), apiVersion: String(sp.info?.version ?? ''), methods, operations: ops.length, schemas: Object.keys(sp.components?.schemas || sp.definitions || {}).length,
+          tags: [...new Set([...(sp.tags || []).map((t) => t?.name), ...ops.flatMap((o) => o.tags || [])])].filter(Boolean).slice(0, 12), servers: (sp.servers || []).map((x) => String(x?.url || '')).filter(Boolean), errors: r.issues.filter((i) => i.level === 'error').length, warnings: r.issues.filter((i) => i.level === 'warning').length };
+      }
+    } catch (e) { more.error = e.message; }
+    const out = { ...s, ...more, modified: at };
+    seen.set(abs, out);
+    return out;
+  });
+}
+
 /** YAML o JSON → objeto. Los errores dicen la línea. */
 export function parseSpec(text, format) {
   const t = String(text || '');
@@ -268,6 +290,38 @@ export function newSpec(root, { path: rel = 'openapi.yaml', title = 'Mi API' } =
   fs.mkdirSync(path.dirname(abs), { recursive: true });
   fs.writeFileSync(abs, /\.json$/i.test(abs) ? `${JSON.stringify(YAML.parse(STARTER(title)), null, 2)}\n` : STARTER(String(title).replace(/[:#\n]/g, ' ')));
   return readSpec(root, rel);
+}
+
+/** Cambia el título, el fichero o los dos. */
+export function renameSpec(root, rel, { title, to } = {}) {
+  const now = readSpec(root, rel);
+  if (to && posix(path.normalize(String(to))) !== now.path) {
+    const a = specPath(root, rel), b = specPath(root, to);
+    if (path.extname(a).toLowerCase() === '.json' !== (path.extname(b).toLowerCase() === '.json')) throw new NecoError('Cambiar entre YAML y JSON no es cambiar el nombre: duplícala con el otro formato');
+    if (exists(b)) throw new NecoError(`Ya existe ${to}`);
+    fs.mkdirSync(path.dirname(b), { recursive: true });
+    fs.renameSync(a, b);
+    rel = posix(path.relative(root, b));
+  }
+  const t = String(title || '').trim();
+  return t && t !== now.spec?.info?.title ? editSpec(root, rel, [{ op: 'set', path: ['info', 'title'], value: t }]) : readSpec(root, rel);
+}
+/** Una copia con otro nombre, también de YAML a JSON o al revés. */
+export function copySpec(root, rel, { title, to } = {}) {
+  const from = readSpec(root, rel), abs = specPath(root, to);
+  if (exists(abs)) throw new NecoError(`Ya existe ${to}`);
+  const json = /\.json$/i.test(abs), same = json === (from.format === 'json');
+  if (!same && from.error) throw new NecoError(`No se puede convertir hasta corregirla: ${from.error.message}`);
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, same ? from.text : json ? `${JSON.stringify(from.spec, null, 2)}\n` : YAML.stringify(from.spec, { lineWidth: 0 }));
+  return from.error ? readSpec(root, to) : renameSpec(root, to, { title });
+}
+/** La borra y devuelve su texto, para poder deshacerlo. */
+export function deleteSpec(root, rel) {
+  const s = readSpec(root, rel);
+  if (!s.error && !s.spec?.openapi && !s.spec?.swagger) throw new NecoError(`${rel} no es una especificación OpenAPI`);
+  fs.rmSync(specPath(root, rel));
+  return { path: s.path, text: s.text };
 }
 
 /* ---------- probar una petición ---------- */

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { check, editSpec, findSpecs, newSpec, readSpec, saveSpec, tryRequest, validate } from '../src/openapi.js';
+import { check, copySpec, deleteSpec, editSpec, findSpecs, listSpecs, newSpec, readSpec, renameSpec, saveSpec, tryRequest, validate } from '../src/openapi.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'neco-oa-'));
 
@@ -119,4 +119,29 @@ components:
 
   fs.writeFileSync(path.join(root, 'swagger.json'), '{\n    "swagger": "2.0",\n    "info": { "title": "A", "version": "1" },\n    "paths": {}\n}\n');
   assert.match(editSpec(root, 'swagger.json', [{ op: 'set', path: ['info', 'title'], value: 'B' }]).text, /^\{\n {4}"swagger"/);
+});
+
+test('varias API: la lista con sus operaciones, renombrar, duplicar (también a JSON) y borrar', () => {
+  const root = tmp();
+  newSpec(root, { path: 'openapi.yaml', title: 'Tienda' });
+  newSpec(root, { path: 'apps/pagos/openapi.yaml', title: 'Pagos' });
+  fs.writeFileSync(path.join(root, 'rota.openapi.yaml'), 'openapi: 3.1.0\ninfo: {title: Rota\n  - no\n');
+  const by = (p) => listSpecs(root).find((s) => s.path === p);
+  assert.equal(by('openapi.yaml').operations, 1);
+  assert.deepEqual(by('openapi.yaml').methods, { get: 1 });
+  assert.equal(by('openapi.yaml').errors, 0);
+  assert.match(by('rota.openapi.yaml').error, /YAML no válido/);
+  const r = renameSpec(root, 'apps/pagos/openapi.yaml', { title: 'Cobros', to: 'apps/pagos/cobros.openapi.yaml' });
+  assert.equal(r.path, 'apps/pagos/cobros.openapi.yaml');
+  assert.equal(by('apps/pagos/cobros.openapi.yaml').title, 'Cobros');
+  assert.equal(by('apps/pagos/openapi.yaml'), undefined);
+  assert.throws(() => renameSpec(root, 'openapi.yaml', { to: 'apps/pagos/cobros.openapi.yaml' }), /Ya existe/);
+  assert.throws(() => renameSpec(root, 'openapi.yaml', { to: '../fuera.yaml' }), /fuera del proyecto/);
+  const c = copySpec(root, 'openapi.yaml', { title: 'Tienda (copia)', to: 'tienda.openapi.json' });
+  assert.equal(c.spec.info.title, 'Tienda (copia)');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'tienda.openapi.json'), 'utf8')).info.title, 'Tienda (copia)');
+  const gone = deleteSpec(root, 'tienda.openapi.json');
+  assert.ok(!fs.existsSync(path.join(root, 'tienda.openapi.json')) && gone.text.includes('copia'));
+  fs.writeFileSync(path.join(root, 'package.json'), '{"name":"x"}');
+  assert.throws(() => deleteSpec(root, 'package.json'), /no es una especificación/);
 });

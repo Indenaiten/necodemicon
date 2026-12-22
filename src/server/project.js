@@ -569,6 +569,10 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   // Abre un fichero del proyecto en el VS Code de escritorio, en su línea (code -g).
   /* ----- notebook ----- */
   route('GET', '/api/openapi', () => openapi.findSpecs(root));
+  route('GET', '/api/openapi/list', () => openapi.listSpecs(root));
+  route('POST', '/api/openapi/rename', (_, b) => openapi.renameSpec(root, b.path, b));
+  route('POST', '/api/openapi/copy', (_, b) => openapi.copySpec(root, b.path, b));
+  route('DELETE', '/api/openapi/spec', (_, __, q) => openapi.deleteSpec(root, q.get('path')));
   route('GET', '/api/openapi/spec', (_, __, q) => openapi.readSpec(root, q.get('path')));
   route('PUT', '/api/openapi/spec', (_, b) => openapi.saveSpec(root, b.path, b.text, { base: b.base }));
   route('POST', '/api/openapi/edit', (_, b) => openapi.editSpec(root, b.path, b.edits, { base: b.base }));
