@@ -169,7 +169,7 @@ function Topbar({ route, openMenu, search }) {
   const t = term.use(), inProject = route.scope === 'project', live = t.tabs.filter((x) => !x.exited).length, single = hub.use().data?.single;
   return html`<header class="topbar">
     <button type="button" class="icon-btn only-narrow" aria-label="Abrir el menú" onClick=${openMenu}><${Icon} name="menu" /></button>
-    <button type="button" class="searchbox" onClick=${search}><${Icon} name="search" size=${16} /><span>Buscar o ir a…</span><${Kbd}>Ctrl K<//></button>
+    <button type="button" class="searchbox" aria-label="Buscar o ir a…" onClick=${search}><${Icon} name="search" size=${16} /><span>Buscar o ir a…</span><${Kbd}>Ctrl K<//></button>
     <span class="grow" />
     ${inProject && html`<${RuntimePill} />`}
     <${TasksButton} />
@@ -248,7 +248,7 @@ function OwnApp({ route, p, name, down, search, children }) {
       <a class="own-brand" href=${inProject ? projectHref(route.id, route.ws, name) : '/terminal'} title=${inProject ? `${label} de ${info?.name || 'este proyecto'}` : label}><span class="own-logo"><${Icon} name=${icon} size=${18} /></span><b>${label}</b></a>
       ${inProject && info && html`<span class="own-proj"><${ProjectIcon} name=${info.name} size=${20} src=${info.avatar ? `${info.base}/api/profile/avatar?v=${info.avatar}` : null} /><span>${info.name}</span></span>`}
       <span class="grow" />
-      ${name !== 'terminal' && html`<button type="button" class="searchbox" onClick=${search}><${Icon} name="search" size=${16} /><span>Buscar en ${label}…</span><${Kbd}>Ctrl K<//></button>
+      ${name !== 'terminal' && html`<button type="button" class="searchbox" aria-label="Buscar o ir a…" onClick=${search}><${Icon} name="search" size=${16} /><span>Buscar en ${label}…</span><${Kbd}>Ctrl K<//></button>
       <span class="grow" />`}
       <${Menu} icon=${theme === 'light' ? 'sun' : 'moon'} title="Tema" items=${[['dark', 'Oscuro', 'moon'], ['light', 'Claro', 'sun'], ['auto', 'El del sistema', 'settings']].map(([id, l, i]) => ({ label: l, icon: i, checked: theme === id, run: () => saveSettings({ theme: id }) }))} />
     </header>

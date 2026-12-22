@@ -161,6 +161,13 @@ img.project-icon { object-fit: cover; background: var(--surface-3); }
 .nav:hover { background: var(--hover); color: var(--text); text-decoration: none; }
 .nav[aria-current] { background: var(--active); color: var(--accent-text); }
 .nav > span:not(.project-icon) { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* En la pantalla de un portátil, el menú más apretado: que se vea casi entero sin desplazarse. */
+@media (min-width: 900px) and (max-height: 1000px) {
+  .nav { height: 28px; }
+  .nav-sub .nav { height: 25px; }
+  .nav-group + .nav-group { margin-top: 6px; }
+  .nav-group h2 > button, .nav-group h2 { padding-block: 2px; }
+}
 .side-foot { display: flex; align-items: center; gap: 2px; padding: 8px 10px; border-top: 1px solid var(--border); }
 .version { font-size: 12px; color: var(--text-3); padding: 0 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mini .side-top, .mini .side-nav { padding-inline: 8px; }
@@ -400,6 +407,7 @@ img.project-icon { object-fit: cover; background: var(--surface-3); }
 .lbar { display: flex; align-items: flex-start; gap: 8px 14px; flex-wrap: wrap; }
 .lbar-main, .lbar-end { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .lbar-main { flex: 1 1 460px; min-width: 0; } .lbar-end { margin-left: auto; min-height: 34px; } .lbar-end:empty { display: none; }
 .lbar .search { flex: 1 1 220px; max-width: 340px; min-width: 160px; }
+.lbar-filters { display: contents; }
 .lbar .seg .n { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .lbar .seg button { min-height: 28px; }
 .lfilter { font-weight: 500; color: var(--text-2); }
@@ -418,7 +426,7 @@ a.lrow-main:hover b, button.lrow-main:hover b { color: var(--accent-text); }
 .lrow-main small { color: var(--text-3); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lrow-meta { display: flex; align-items: center; gap: 6px; flex: none; max-width: 50%; flex-wrap: wrap; justify-content: flex-end; }
 .lrow-act { display: flex; align-items: center; gap: 4px; flex: none; }
-@container view (max-width: 600px) { .lrow { flex-wrap: wrap; } .lrow-main { flex-basis: 60%; } .lrow-meta { max-width: none; } .lbar .search { max-width: none; flex-basis: 100%; } .lbar-main { flex-basis: 100%; } .lbar-end { width: 100%; justify-content: flex-end; } .lbar-end .lcount { margin-right: auto; } }
+@container view (max-width: 600px) { .lrow { flex-wrap: wrap; } .lrow-main { flex-basis: 60%; } .lrow-meta { max-width: 100%; flex: 0 1 auto; justify-content: flex-start; } .lbar .search { max-width: none; flex-basis: 100%; } .lbar-main { flex-basis: 100%; } .lbar-end { width: 100%; justify-content: flex-end; } .lbar-end .lcount { margin-right: auto; } }
 
 /* ───────── Tareas en segundo plano ───────── */
 .task-toggle .count { position: absolute; top: -3px; right: -4px; min-width: 16px; line-height: 16px; font-size: 10px; background: var(--accent); color: var(--on-accent); }
@@ -559,6 +567,7 @@ a.lrow-main:hover b, button.lrow-main:hover b { color: var(--accent-text); }
 .banner { position: relative; display: flex; align-items: flex-end; gap: 18px; padding: 62px 22px 18px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden; }
 .cover { position: absolute; inset: 0 0 auto; height: 92px; background: var(--cover, radial-gradient(420px 130px at 78% 0%, rgba(94, 232, 122, .3), transparent 70%), radial-gradient(520px 170px at 24% -20%, rgba(168, 85, 247, .55), transparent 70%), linear-gradient(110deg, #2a1650, #1d1530 55%, #16251f)); }
 .cover::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 55%, var(--surface)); }
+.banner:has(.tagline) { padding-top: 84px; }
 .banner > :not(.cover) { position: relative; }
 .banner .project-icon { box-shadow: 0 0 0 4px var(--surface), var(--shadow); }
 .banner h1 { font-size: 25px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; overflow-wrap: anywhere; }
@@ -893,6 +902,9 @@ b.del { color: var(--danger); font-weight: 600; }
   .hero { flex-direction: column; text-align: center; gap: 8px; }
   .hero .actions { justify-content: center; }
   .hero h1 { font-size: 24px; }
+  .hero-mage { width: 120px; height: auto; }
+  .page > .strip { order: 1; }
+  .setting > div:first-child { flex: 1 1 60%; }
   .banner { padding: 58px 14px 14px; gap: 14px; }
   .banner-mage { display: none; }
   .banner h1 { font-size: 21px; }
@@ -955,7 +967,7 @@ b.del { color: var(--danger); font-weight: 600; }
 .status-bars .bar { height: 8px; border-radius: 6px; background: var(--surface-3); overflow: hidden; }
 .status-bars .bar i { display: block; height: 100%; border-radius: 6px; min-width: 2px; opacity: .9; }
 .status-bars b { text-align: right; font-variant-numeric: tabular-nums; }
-.ticket-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.ticket-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .ticket-list a { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--radius-sm); color: var(--text); }
 .ticket-list a:hover { background: var(--hover); text-decoration: none; }
 .ticket-list code { font-size: 12px; color: var(--text-3); }
@@ -1788,7 +1800,7 @@ a.pk-title:hover { color: var(--accent-text); text-decoration: underline; text-u
   .pk-side { position: static; grid-template-columns: minmax(0, 1fr); }
   .pk-side > ul { display: flex; overflow-x: auto; gap: 4px; scrollbar-width: none; }
   .pk-side .pk-nav > button { white-space: nowrap; border: 1px solid var(--border); padding-left: 8px; }
-  .pk-side h4, .pk-side .pk-cloud, .pk-side .pk-hint, .pk-git, .pk-nav-menu { display: none; }
+  .pk-side h4, .pk-side .pk-cloud, .pk-side .pk-hint, .pk-git, .pk-nav > .pk-nav-menu { display: none; }
   .pk-nav:hover .count { visibility: visible; }
   .pk-row .pk-tags, .pk-rating, .pk-date, .pk-row .pk-status { display: none; }
   .pk-two { grid-template-columns: minmax(0, 1fr); }
@@ -2552,12 +2564,58 @@ textarea.code-text { flex: 1; border: 0 !important; box-shadow: none !important;
   .rt-wants:empty { display: none; }
 }
 
+/* En el móvil: la descripción, en dos líneas; con muchos botones, los secundarios se quedan en su icono (el nombre lo sigue
+   leyendo un lector de pantalla), y los filtros van en una sola línea que se desplaza de lado. */
+@container view (max-width: 560px) {
+  .page-head p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .page-head > .actions { flex-wrap: wrap; }
+  .page-head > .actions:has(> :nth-child(4)) :is(.btn:not(.btn-primary):has(> .icon)) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .lbar { width: 100%; contain: inline-size; }
+  .lbar-filters { display: flex; align-items: center; gap: 8px; flex: 1 1 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; margin-inline: -14px; padding-inline: 14px; }
+  .lbar-filters:empty { display: none; }
+  .lbar-filters > * { flex: none; }
+  .lbar-end { flex-wrap: nowrap; }
+  .lbar .lbar-filters .seg { flex: none; max-width: none; }
+  .lbar-end > .btn { min-width: 0; flex: 0 1 auto; }
+  .lbar-end > .btn > span { overflow: hidden; text-overflow: ellipsis; }
+  .lbar-end > :is(.seg, .icon-btn) { flex: none; }
+  .lbar-end .lcount { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .lrow > .lrow-main { flex: 1 1 40%; }
+  .lrow > .lrow-act { order: 2; }
+  .lrow > .lrow-meta { order: 3; flex: 1 1 100%; justify-content: flex-start; padding-left: 42px; }
+  .rows b.mono { font-size: 13px; }
+  .rows.boxed { padding-inline: 12px; }
+  .rows.boxed > li:has(> .btn) { flex-wrap: wrap; }
+  .rows.boxed > li:has(> .btn) > .grow { flex: 1 1 calc(100% - 40px); }
+  .note { flex-wrap: wrap; }
+  .note > .grow { flex: 1 1 70%; }
+  .note > .actions { margin: 2px 0 0 28px; flex-wrap: wrap; }
+  .event .tag { display: none; }
+}
+
+/* Con el dedo: botones que se aciertan a la primera, y lo que solo salía al pasar el ratón, siempre a la vista. */
+@media (pointer: coarse) {
+  .btn-sm { min-height: 34px; padding-inline: 11px; }
+  .icon-btn, .icon-btn.sm { width: 36px; height: 36px; }
+  .nav { height: 40px; } .nav-sub .nav { height: 36px; }
+  .menu button, .menu a { min-height: 40px; }
+  .seg button, .lbar .seg button { min-height: 34px; }
+}
+@media (hover: none) {
+  :is(.hover, .copy-code, .md-copy, .nav-group h2 > button > .icon, .todo .btn, .todo .menu, .pf-avatar-del, .md-tile .md-menu, .md-item .md-tab, .pk-nav-menu, .blk-handle, .oa-group-acts .icon-btn) { opacity: 1; }
+}
+
 /* En estrecho, los botones de la cabecera de una tarjeta bajan a su línea, y los grupos de opciones se desplazan de lado. */
 @container view (max-width: 520px) {
   .card > header { flex-wrap: wrap; }
-  .card > header > .grow { flex: 1 1 calc(100% - 60px); }
+  .card > header > div.grow { flex: 1 1 calc(100% - 60px); }
+  .todo-group > header { flex-wrap: nowrap; }
   .card > header > .icon-btn { margin-left: auto; }
   .card > header:has(> .icon-btn) { flex-wrap: nowrap; }
+  .kind-tiles { grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; }
+  .todo > :is(.btn, .icon-btn):not([aria-haspopup]) { display: none; }
+  .todo { flex-wrap: wrap; } .todo > .todo-text { flex: 1 1 50%; }
+  .th-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
   .lbar .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; flex: 0 1 auto; }
   .lbar .seg button { flex: none; }
 }

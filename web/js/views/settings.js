@@ -1,9 +1,9 @@
 // Ajustes del proyecto: datos, workspaces, sincronización de la configuración, manifiesto, ficheros generados,
 // y dónde se guarda cada cosa.
-import { html, useState, plural } from '../lib.js';
+import { html, useMemo, useState, matches, plural } from '../lib.js';
 import { enc } from '../api.js';
-import { Icon } from '../icons.js';
-import { Btn, Card, Dialog, Empty, Loaded, Note, PageHead, Tabs, Tag, attempt, confirm, form, open, toast, useLoad } from '../ui.js';
+import { AssistantMark, Icon } from '../icons.js';
+import { Btn, Card, Dialog, Empty, Loaded, Note, PageHead, Search, Tabs, Tag, attempt, confirm, form, open, toast, useLoad } from '../ui.js';
 import { apply, change, href, openFolder, project, refresh } from '../state.js';
 import { navigate, projectHref } from '../router.js';
 import { Editor } from '../editor.js';
@@ -13,6 +13,8 @@ import { editProject } from './home.js';
 import { downloadRepos as download } from '../dialogs.js';
 import { RemotesCard } from '../remotes.js';
 import { BlueprintCard } from '../blueprint.js';
+import { ASSISTANT_NAMES } from './office.js';
+import { Row, byName, useList } from '../list.js';
 import { WsIcon, editWorkspace, newWorkspace, wsName } from '../looks.js';
 
 /* ---------- proyecto y workspaces ---------- */
@@ -76,19 +78,41 @@ function FileView({ p, path, close }) {
   const st = useLoad(() => p.api.w.get(`/file?path=${enc(path)}`), []);
   return html`<${Dialog} side width=${760} icon="file" title=${path} onClose=${() => close()}><${Loaded} from=${st} rows=${1} height=${300}>${(f) => html`<pre class="code"><code>${f.content}</code></pre>`}<//><//>`;
 }
+// De quién es cada fichero, por dónde está: el resto lo leen todos.
+const READER = [[/^(\.claude\/|CLAUDE\.md$|\.mcp\.json$)/, 'claude'], [/^(\.opencode\/|opencode\.jsonc?$)/, 'opencode'], [/^\.codex\//, 'codex'], [/^(\.gemini\/|GEMINI\.md$)/, 'gemini'], [/^(\.github\/|\.vscode\/)/, 'copilot'], [/^\.cursor/, 'cursor']];
+const readerOf = (file) => READER.find(([re]) => re.test(file))?.[1] || 'all';
+const FILES = {
+  noun: ['fichero', 'ficheros'], placeholder: 'Buscar un fichero', text: (f) => [f.name],
+  filters: [
+    { id: 'reader', name: 'Lo lee', of: (f) => f.reader, label: (v) => (v === 'all' ? 'Todos los asistentes' : ASSISTANT_NAMES[v] || v) },
+    { id: 'edited', name: 'Estado', of: (f) => (f.edited ? 'edited' : 'same'), label: (v) => (v === 'edited' ? 'Cambiados a mano' : 'Tal como se generaron') },
+  ],
+  sorts: [{ id: 'name', name: 'Nombre', cmp: byName((f) => f.name) }, { id: 'reader', name: 'Asistente', cmp: byName((f) => `${f.reader} ${f.name}`) }],
+};
+function FileRows({ p, f }) {
+  const items = useMemo(() => f.files.map((x) => { const name = typeof x === 'string' ? x : x.path; return { name, reader: readerOf(name), edited: f.edited.includes(name) }; }), [f]);
+  const l = useList('files', items, { ...FILES, end: () => html`<${Btn} icon="folderOpen" onClick=${() => openFolder(f.runtime)}>Abrir la carpeta<//>` });
+  return html`${l.bar}${l.empty ? l.none : html`<ul class="lrows">${l.list.map((x) => html`<${Row} key=${x.name} mark=${x.reader === 'all' ? html`<${Icon} name="file" />` : html`<${AssistantMark} id=${x.reader} size=${22} />`} title=${html`<span class="mono">${x.name}</span>`} onClick=${() => { void open(FileView, { p, path: x.name }); }} meta=${x.edited && html`<${Tag} kind="warn">editado<//>`} />`)}</ul>`}`;
+}
 function Files({ p }) {
   const st = useLoad(() => p.api.w.get('/files'), [p.id, p.ws, p.version]);
   return html`<${Loaded} from=${st} rows=${3} height=${50}>${(f) => (!f.installed ? html`<${Empty} small icon="bot" title="Aún no se ha generado" actions=${html`<${Btn} kind="primary" onClick=${() => apply()}>Generar<//>`}>Son los ficheros que leen OpenCode, Claude Code, Codex, Gemini y Copilot.<//>` : html`
     ${f.edited.length > 0 && html`<${Note} kind="warn" title="Hay ficheros cambiados a mano.">${f.edited.join(', ')}: se sobrescriben al aplicar. Haz los cambios en los recursos o en el manifiesto.<//>`}
-    <${Card} icon="file" title=${plural(f.files.length, 'fichero generado', 'ficheros generados')} desc=${html`En <code>${f.runtime}</code>. No los edites: se regeneran.`} actions=${html`<${Btn} size="sm" icon="folderOpen" onClick=${() => openFolder(f.runtime)}>Abrir la carpeta<//>`}>
-      <ul class="rows">${f.files.map((x) => { const name = typeof x === 'string' ? x : x.path; return html`<li key=${name}><${Icon} name="file" /><button type="button" class="grow linkish" onClick=${() => open(FileView, { p, path: name })}><b class="mono">${name}</b></button>${f.edited.includes(name) && html`<${Tag} kind="warn">editado<//>`}</li>`; })}</ul><//>`)}<//>`;
+    <p class="muted small">Lo que leen los asistentes, en <code>${f.runtime}</code>. No los edites: se regeneran al aplicar los cambios.</p>
+    <${FileRows} p=${p} f=${f} />`)}<//>`;
 }
 
 /* ---------- ubicaciones ---------- */
 function Locations({ p }) {
   const st = useLoad(() => p.api.get('/locations'), [p.id]);
   const groups = [['root', 'En la carpeta del proyecto', 'Cada cosa en su carpeta y con su propio git, para compartirla con el equipo.'], ['manifest', 'En el manifiesto', 'La configuración del proyecto: con ella se puede recrear entero.'], ['necodemicon', 'En .necodemicon/', 'Lo tuyo en este proyecto: no se comparte.'], ['pc', 'En este ordenador', 'Lo que no debe salir de él: secretos, cachés y la lista de proyectos.']];
-  return html`<${Loaded} from=${st} rows=${3} height=${80}>${(d) => groups.map(([scope, title, desc]) => { const items = d.items.filter((x) => x.scope === scope); return items.length > 0 && html`<${Card} key=${scope} icon=${scope === 'pc' ? 'server' : 'folder'} title=${title} desc=${desc}><${LocationRows} items=${items} /><//>`; })}<//>`;
+  const [q, setQ] = useState('');
+  return html`<${Loaded} from=${st} rows=${3} height=${80}>${(d) => {
+    const all = d.items.filter((x) => matches(q, x.name, x.why, x.path));
+    return html`<div class="toolbar"><${Search} value=${q} onChange=${setQ} placeholder="Buscar: notas, secretos, memoria…" /><span class="grow" />${q && html`<span class="muted small">${all.length} de ${d.items.length}</span>`}</div>
+      ${!all.length && html`<${Empty} small icon="search" title="Nada coincide">Prueba con otra palabra.<//>`}
+      ${groups.map(([scope, title, desc]) => { const items = all.filter((x) => x.scope === scope); return items.length > 0 && html`<${Card} key=${scope} icon=${scope === 'pc' ? 'server' : 'folder'} title=${title} desc=${desc}><${LocationRows} items=${items} /><//>`; })}`;
+  }}<//>`;
 }
 
 /** El manifiesto no se puede leer: se enseña el error y se puede arreglar aquí mismo. */

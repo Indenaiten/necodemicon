@@ -170,7 +170,7 @@ export function Menu({ label, icon = 'more', items, children, kind = '', size = 
   }, [at]);
   const list = at && (typeof items === 'function' ? items() : items).filter(Boolean);
   return html`
-    <button ref=${btn} type="button" class=${cx(label == null && !children ? 'icon-btn' : 'btn', kind && `btn-${kind}`, size && (label == null && !children ? size : `btn-${size}`), cls)} title=${title} aria-label=${label == null ? title : undefined} aria-haspopup="menu" aria-expanded=${!!at}
+    <button ref=${btn} type="button" class=${cx(label == null && !children ? 'icon-btn' : 'btn', kind && `btn-${kind}`, size && (label == null && !children ? size : `btn-${size}`), cls)} title=${title} aria-label=${typeof label === 'string' ? label : title} aria-haspopup="menu" aria-expanded=${!!at}
       onClick=${(e) => { e.preventDefault(); e.stopPropagation(); setAt(at ? null : {}); }}>
       ${children || html`${icon && html`<${Icon} name=${icon} size=${size === 'sm' ? 15 : 17} />`}${label != null && html`<span>${label}</span><${Icon} name="down" size=${14} />`}`}
     </button>

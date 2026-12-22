@@ -19,7 +19,7 @@ export function ListBar({ q, onSearch, placeholder, filters = [], extra, end, co
   return html`<div class="lbar" role="search">
     <div class="lbar-main">
       <${Search} value=${q} onChange=${onSearch} placeholder=${placeholder} />
-      ${filters.map((f) => {
+      <div class="lbar-filters">${filters.map((f) => {
         if (f.options.length < 2 && !f.value) return null;
         if (f.seg) return html`<${Seg} key=${f.id} label=${f.name} value=${f.value} onChange=${f.pick} options=${[...(f.all === false ? [] : [{ id: '', name: f.all || 'Todo' }]), ...f.options.map((o) => ({ id: o.v, name: html`${o.label}${o.c != null && html`<small class="n">${o.c}</small>`}` }))]} />`;
         const on = f.options.find((o) => o.v === f.value);
@@ -28,7 +28,7 @@ export function ListBar({ q, onSearch, placeholder, filters = [], extra, end, co
           ...f.options.map((o) => ({ label: o.label, icon: o.icon, hint: o.c == null ? undefined : `${o.c}`, checked: o.v === f.value, run: () => f.pick(o.v) }))]} />`;
       })}
       ${onClear && html`<${Btn} size="sm" kind="ghost" icon="x" onClick=${onClear}>Limpiar<//>`}
-      ${extra}
+      ${extra}</div>
     </div>
     <div class="lbar-end">
       ${count && html`<small class="muted lcount" aria-live="polite">${count}</small>`}

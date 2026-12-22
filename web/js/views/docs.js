@@ -138,7 +138,7 @@ function Reader({ p, set, wanted, edit, act }) {
     <nav class="master-list" aria-label="Páginas">${set.pages.length > 8 && html`<${Search} value=${q} onChange=${setQ} placeholder="Buscar una página" />`}
       ${!list.length && html`<p class="muted small pad">Ninguna página coincide.</p>`}
       ${groups.map((g) => html`${g && html`<div class="item-group" key=${g}>${g.split('/').map((x) => GROUPS[x] || x).join(' / ')}</div>`}${list.filter((x) => dirOf(x) === g).map((x) => html`<a key=${x} class="item" href=${linkTo(set, x)} aria-current=${x === file ? 'true' : undefined}><${Icon} name="file" size=${17} /><div class="grow"><b>${set.titles[x] || x}</b>${!set.main && set.titles[x] && html`<small class="muted">${x.split('/').pop()}</small>`}</div></a>`)}`)}</nav>
-    <section class="detail"><${Page} key=${`${set.id}:${file}`} p=${p} set=${set} file=${file} edit=${edit} reload=${act.reload} /></section>
+    <section class="detail">${wanted && file !== wanted && html`<${Note} kind="warn" title=${`La página ${wanted} no existe.`}>Puede que se haya movido o eliminado. Te enseñamos «${set.titles[file] || file}».<//>`}<${Page} key=${`${set.id}:${file}`} p=${p} set=${set} file=${file} edit=${edit} reload=${act.reload} /></section>
   </div>`;
 }
 

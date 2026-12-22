@@ -104,7 +104,7 @@ export function docs({ route }) {
   return html`<header class="own-bar gd-bar">
       ${id && html`<button type="button" class="icon-btn gd-menu" aria-label="Guías" aria-expanded=${side} onClick=${() => setSide(!side)}><${Icon} name="menu" /></button>`}
       <a class="own-brand" href=${helpHref()}><span class="own-logo"><${Emblem} size=${20} /></span><b>Necodemicon</b><span class="gd-tag">Documentación</span></a><span class="grow" />
-      <button type="button" class="searchbox" onClick=${() => search(d?.repo)}><${Icon} name="search" size=${16} /><span>Buscar en la documentación…</span><${Kbd}>Ctrl K<//></button><span class="grow" />
+      <button type="button" class="searchbox" aria-label="Buscar en la documentación" onClick=${() => search(d?.repo)}><${Icon} name="search" size=${16} /><span>Buscar en la documentación…</span><${Kbd}>Ctrl K<//></button><span class="grow" />
       ${d && html`<a class="icon-btn" href=${d.repo} target="_blank" rel="noopener" title="Repositorio en GitHub" aria-label="Repositorio en GitHub"><${Icon} name="github" size=${18} /></a>`}
       <${Menu} icon=${theme === 'light' ? 'sun' : 'moon'} title="Tema" items=${[['dark', 'Oscuro', 'moon'], ['light', 'Claro', 'sun'], ['auto', 'El del sistema', 'settings']].map(([x, l, i]) => ({ label: l, icon: i, checked: theme === x, run: () => saveSettings({ theme: x }) }))} />
     </header>
