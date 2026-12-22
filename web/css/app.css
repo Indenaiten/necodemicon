@@ -362,6 +362,21 @@ img.project-icon { object-fit: cover; background: var(--surface-3); }
 .term-empty { position: absolute; inset: 42px 0 0; display: grid; place-content: center; justify-items: center; gap: 12px; color: #9488ab; }
 .term-empty .btn { background: #211a2d; border-color: #42365c; color: #ede7f7; }
 
+/* ───────── Tareas en segundo plano ───────── */
+.task-toggle .count { position: absolute; top: -3px; right: -4px; min-width: 16px; line-height: 16px; font-size: 10px; background: var(--accent); color: var(--on-accent); }
+.alert-dot { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--sidebar); }
+.task-h { font-size: 12px; font-weight: 700; color: var(--text-3); margin-bottom: 6px; }
+.tasks { list-style: none; padding: 0; display: grid; gap: 6px; }
+.task { display: flex; align-items: center; gap: 10px; padding: 9px 10px 9px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.task:hover { border-color: var(--border-strong); }
+.task-ico { display: grid; place-items: center; width: 20px; color: var(--text-3); flex: none; }
+.task-ok .task-ico { color: var(--ok); }
+.task-error .task-ico { color: var(--danger); }
+.task-main { display: grid; min-width: 0; }
+.task-main b { font-weight: 600; }
+.task-main b, .task-main small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.task-main small { font-size: 12px; }
+
 /* ───────── Pantalla de proyectos ───────── */
 .hero { display: flex; align-items: center; gap: 24px; padding: 8px 6px; }
 .hero-mage { filter: drop-shadow(0 14px 34px var(--glow)); flex: none; animation: float 5s ease-in-out infinite; }
@@ -470,6 +485,9 @@ img.project-icon { object-fit: cover; background: var(--surface-3); }
 .group-title { display: flex; align-items: baseline; gap: 10px; margin: 0 0 12px; font-size: 12.5px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
 .group-title .muted { font-weight: 500; letter-spacing: 0; text-transform: none; }
 .assistant.tool .desc + .muted { margin-top: -4px; }
+
+.notice { display: flex; gap: 8px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text-2); }
+.notice > .icon { margin-top: 2px; color: var(--accent-text); }
 
 /* ───────── Novedades ───────── */
 .release header { display: flex; align-items: baseline; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }

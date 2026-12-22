@@ -50,7 +50,8 @@ import * as openapi from '../openapi.js';
 import { settings } from '../home.js';
 import { VERSION } from '../version.js';
 import { KINDS, NecoError, exists, git, listDir, parseFrontmatter, readText, writeText } from '../util.js';
-import { MIME, createRouter, json, ndjson, safeJoin, sendFile, streamRun } from './http.js';
+import { track } from '../tasks.js';
+import { MIME, createRouter, json, safeJoin, sendFile, streamRun } from './http.js';
 import { offload } from './offload.js';
 
 const NECO = path.join(PKG_ROOT, 'bin', 'neco.js');
@@ -197,16 +198,15 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('GET', '/api/workspaces/:ws/file', ({ ws }, _, q) => ({ path: q.get('path'), content: readText(safeJoin(installedFiles(root, ws).runtime, q.get('path')), '') }));
 
   /** Instalación completa, con la descarga de repositorios: en otro proceso, porque clonar puede tardar. */
-  route('POST', '/api/workspaces/:ws/install', ({ ws }, b, _, res) => new Promise((resolve) => {
-    const send = ndjson(res);
-    const child = spawn(process.execPath, [NECO, 'install', '-w', ws, ...(b.skipRepos ? ['--skip-repos'] : [])], { cwd: root, windowsHide: true, env: { ...process.env, NO_COLOR: '1', GIT_TERMINAL_PROMPT: '0' } });
+  route('POST', '/api/workspaces/:ws/install', ({ ws }, b, _, res) => streamRun(res, (onOutput) => new Promise((resolve) => {
+    const child = track(spawn(process.execPath, [NECO, 'install', '-w', ws, ...(b.skipRepos ? ['--skip-repos'] : [])], { cwd: root, windowsHide: true, env: { ...process.env, NO_COLOR: '1', GIT_TERMINAL_PROMPT: '0' } }));
     const LEVEL = { '!': 'warn', '✖': 'error', '✔': 'success' };
-    const feed = (level) => (d) => String(d).split(/\r?\n/).filter((l) => l.trim()).forEach((l) => send({ level: LEVEL[l[0]] || level, msg: l.replace(/^[·!✖✔]\s*/, '') }));
+    const feed = (level) => (d) => String(d).split(/\r?\n/).filter((l) => l.trim()).forEach((l) => onOutput(LEVEL[l[0]] || level, l.replace(/^[·!✖✔]\s*/, '')));
     child.stdout.on('data', feed('info'));
     child.stderr.on('data', feed('error'));
-    child.on('error', (e) => send({ level: 'error', msg: e.message }));
-    child.on('close', (c) => { send({ done: true, ok: c === 0 }); res.end(); resolve(undefined); });
-  }));
+    child.on('error', (e) => onOutput('error', e.message));
+    child.on('close', (c) => resolve({ ok: c === 0 }));
+  }), { title: 'Descargar los repositorios', icon: 'download' }));
 
   /* ----- asistentes ----- */
   route('POST', '/api/workspaces/:ws/assistants', ({ ws }, b) => { ops.setAssistants(root, ws, b.assistants || []); return { ok: true }; });

@@ -9,6 +9,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { NecoError, exists, whichAll } from './util.js';
 import { readHomeJson, writeHomeJson } from './home.js';
 import { ASSISTANTS } from './assistants.js';
+import { track } from './tasks.js';
 
 const win = process.platform === 'win32';
 
@@ -187,9 +188,9 @@ export async function manageAssistant(id, action, onOutput = () => {}) {
   onOutput('info', `$ ${spec.line}`);
   const env = { ...process.env, NO_COLOR: '1', npm_config_fund: 'false', npm_config_audit: 'false', npm_config_progress: 'false' };
   const code = await new Promise((resolve) => {
-    const child = spec.ps
+    const child = track(spec.ps
       ? spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', spec.line], { windowsHide: true, env })
-      : spawn(spec.line, { shell: true, windowsHide: true, env });
+      : spawn(spec.line, { shell: true, windowsHide: true, env }));
     for (const s of ['stdout', 'stderr']) child[s].on('data', (d) => String(d).split(/\r?\n/).filter((l) => l.trim()).forEach((l) => onOutput(s, l)));
     child.on('error', (e) => { onOutput('stderr', e.message); resolve(127); });
     child.on('close', (c) => resolve(c ?? 1));

@@ -137,7 +137,7 @@ function CatalogTab({ p, d, again }) {
     if (c.conflicts.length && !(await confirm({ title: `El puerto ${c.conflicts.map((x) => x.port).join(', ')} está ocupado`, text: `Lo usa ${[...new Set(c.conflicts.map((x) => x.by))].join(', ')}. Si lo añades, no arrancará mientras el otro siga en marcha (o cambia su puerto copiándolo a service/).`, yes: 'Añadir igualmente' }))) return;
     const r = await runIt(p, '/services/add', { name: c.name }, `Añadir ${c.name}`, { autoClose: false });
     await again();
-    if (r?.ok) navigate(href('services'));
+    if (r?.ok && !r.background) navigate(href('services'));
   };
   return html`<div class="svc-cat">
     <div class="svc-bar">

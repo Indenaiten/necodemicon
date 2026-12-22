@@ -16,6 +16,7 @@ import { normalizeSource, parseSource } from './repos.js';
 import * as ops from './ops.js';
 import { NecoError, exists, git, gitInit, isDir, listDir, readText, sha1, slug } from './util.js';
 import { avatarFile } from './profile.js';
+import { track } from './tasks.js';
 
 const FILE = 'projects.json';
 const win = process.platform === 'win32';
@@ -245,7 +246,7 @@ export async function createProject({ dir, name, description, assistants, templa
     step(`Clonando ${clone}…`);
     fs.mkdirSync(path.dirname(root), { recursive: true });
     const code = await new Promise((resolve) => {
-      const child = spawn('git', ['clone', ...(from.ref ? ['--branch', from.ref] : []), from.url, root], { windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+      const child = track(spawn('git', ['clone', ...(from.ref ? ['--branch', from.ref] : []), from.url, root], { windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }));
       let last = '';
       child.stderr.on('data', (d) => { last = String(d).trim().split(/[\r\n]+/).pop() || last; });
       child.on('error', (e) => { onLog('error', e.message); resolve(127); });

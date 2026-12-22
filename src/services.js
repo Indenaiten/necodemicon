@@ -24,6 +24,7 @@ import { BUILTIN_MARKETPLACE, marketplaceDir } from './resources.js';
 import { listWorkspaces, loadManifest, readRaw, runtimeDir, updateRaw, ROOT_WS } from './manifest.js';
 import { repoFolder } from './repos.js';
 import { listSecrets, placeholders, secretValues, PLACEHOLDER } from './secrets.js';
+import { track } from './tasks.js';
 
 const DIR = '.necodemicon';
 export const OWN_DIR = 'service';
@@ -271,7 +272,7 @@ export function compose(root, args, { stdio = 'inherit' } = {}) {
 
 function streamDocker(args, { cwd, env }, onOutput) {
   return new Promise((resolve) => {
-    const child = spawn('docker', args, { cwd, env: { ...process.env, ...env }, windowsHide: true });
+    const child = track(spawn('docker', args, { cwd, env: { ...process.env, ...env }, windowsHide: true }));
     for (const s of ['stdout', 'stderr']) child[s].on('data', (d) => String(d).split(/\r?\n/).filter((l) => l.trim()).forEach((l) => onOutput(s, l)));
     child.on('error', (e) => { onOutput('stderr', e.code === 'ENOENT' ? 'Docker no está instalado o no está en el PATH.' : e.message); resolve({ ok: false, code: 127 }); });
     child.on('close', (code) => resolve({ ok: code === 0, code }));

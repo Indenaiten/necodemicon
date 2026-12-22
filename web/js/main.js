@@ -9,6 +9,7 @@ import { Frames, dropOtherFrames } from './frames.js';
 import { openPalette } from './palette.js';
 import { newAppDialog, newDecision, newDoc, newResource, newTicket, openFolderAsProject } from './dialogs.js';
 import { get, post } from './api.js';
+import { TasksButton, openTasks } from './tasks-panel.js';
 
 const HUB_NAV = [
   ['projects', 'Proyectos', 'layers', '/'], ['assistants', 'Asistentes', 'bot', '/assistants'], ['tools', 'Herramientas', 'tool', '/tools'], ['marketplaces', 'Marketplaces', 'store', '/marketplaces'],
@@ -165,6 +166,7 @@ function Topbar({ route, openMenu, search }) {
     <button type="button" class="searchbox" onClick=${search}><${Icon} name="search" size=${16} /><span>Buscar o ir a…</span><${Kbd}>Ctrl K<//></button>
     <span class="grow" />
     ${inProject && html`<${RuntimePill} />`}
+    <${TasksButton} />
     <button type="button" class=${cx('icon-btn', 'term-toggle', t.open && 'on')} aria-pressed=${t.open} title="Terminal (Ctrl J)" aria-label="Terminal" onClick=${() => toggleTerminal()}><${Icon} name="terminal" />${live > 0 && html`<b class="count">${live}</b>`}</button>
     ${inProject ? html`<${Menu} class="create" icon="plus" label="Crear" items=${CREATE.filter((c) => !(single && c?.[0] === 'Proyecto')).map((c) => (c ? { label: c[0], icon: c[1], run: c[2] } : '-'))} /><${LaunchButton} />`
       : route.view !== 'new' && !single && html`<${Btn} icon="folderOpen" onClick=${openFolderAsProject}>Abrir<//><${Btn} kind="primary" icon="plus" href="/new">Nuevo proyecto<//>`}
@@ -204,6 +206,7 @@ function commands(route) {
   const base = [
     everyone, !single && { group: 'Acciones', label: 'Nuevo proyecto', icon: 'plus', run: () => navigate('/new') },
     !single && { group: 'Acciones', label: 'Abrir una carpeta como proyecto', icon: 'folderOpen', run: openFolderAsProject }, { group: 'Acciones', label: 'Nueva terminal', icon: 'terminal', run: () => newTerminal(route.scope === 'project' ? { cwd: 'root', workspace: route.ws } : {}) },
+    { group: 'Ir a', label: 'Tareas en segundo plano', icon: 'activity', words: 'instalaciones descargas progreso', run: openTasks },
     { group: 'Acciones', label: 'Cambiar entre tema claro y oscuro', icon: 'sun', run: () => saveSettings({ theme: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark' }) },
     { group: 'Ir a', label: 'Asistentes de este equipo', icon: 'bot', run: () => navigate('/assistants') }, { group: 'Ir a', label: 'Herramientas de este equipo (Git, Docker, Java…)', icon: 'tool', run: () => navigate('/tools') }, { group: 'Ir a', label: 'Preferencias de Necodemicon', icon: 'settings', run: () => navigate('/settings') }, { group: 'Ir a', label: 'Novedades', icon: 'gift', run: () => navigate('/changelog') },
     { group: 'Ir a', label: 'Ayuda y guías', icon: 'help', words: 'documentación manual cómo', run: () => navigate('/help') },

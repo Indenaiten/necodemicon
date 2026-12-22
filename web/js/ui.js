@@ -2,6 +2,7 @@
 import { html, store, useState, useEffect, useLayoutEffect, useRef, useCallback, useAlive, cx, plain, copy } from './lib.js';
 import { Icon, Mage } from './icons.js';
 import { currentRoute } from './router.js';
+import { cancelTask, loadTasks, showing } from './tasks.js';
 
 /* ---------- avisos ---------- */
 const toasts = store({ list: [] });
@@ -272,25 +273,38 @@ export function Log({ lines, class: cls }) {
   useLayoutEffect(() => { const el = ref.current; if (el && stick.current) el.scrollTop = el.scrollHeight; }, [lines.length]);
   return html`<pre ref=${ref} class=${cx('log', cls)} tabindex="0" onScroll=${(e) => { const t = e.currentTarget; stick.current = t.scrollHeight - t.scrollTop - t.clientHeight < 24; }}>${lines.map((l, i) => html`<div key=${i} class=${cx(l.stream === 'info' && 'l-info', l.stream === 'success' && 'l-ok', (l.stream === 'warn') && 'l-warn', l.stream === 'error' && 'l-err')}>${plain(l.line)}</div>`)}</pre>`;
 }
-/** Ejecuta algo que va contando lo que hace y lo muestra. `run(onLine)` devuelve { ok, error? }. */
-export const runDialog = ({ title, icon = 'terminal', run, okText = 'Terminado', failText = 'No ha terminado bien', actions, width = 720, autoClose, quiet = 'Algunas instalaciones (npm, por ejemplo) no enseñan el progreso mientras descargan y tardan un par de minutos.' }) => open(({ close }) => {
-  const [lines, setLines] = useState([]), [end, setEnd] = useState(null), [now, setNow] = useState(Date.now());
-  const alive = useAlive(), started = useRef(Date.now()), last = useRef(Date.now());
-  useEffect(() => {
-    const buf = [];
-    let timer = null;
-    const flush = () => { timer = null; if (alive.current) setLines([...buf]); };
-    const push = (l) => { buf.push(l); last.current = Date.now(); if (buf.length > 4000) buf.splice(0, 1000); timer ??= setTimeout(flush, 60); };
-    run(push).catch((e) => ({ ok: false, error: e.message })).then((r) => { flush(); if (!alive.current) return; setEnd(r); if (r.ok && autoClose) close(r); });
-  }, []);
+function RunView({ s, title, icon, okText = 'Terminado', failText = 'No ha terminado bien', actions, width = 720, quiet = 'Algunas instalaciones (npm, por ejemplo) no enseñan el progreso mientras descargan y tardan un par de minutos.', close }) {
+  const { lines, end, id } = s.use(), [now, setNow] = useState(Date.now());
   // El reloj solo corre mientras trabaja: así se ve que sigue vivo aunque no escriba nada.
   useEffect(() => { if (end) return undefined; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [end]);
-  const secs = Math.floor((now - started.current) / 1000), clock = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
-  const silent = !end && now - last.current > 8000;
-  return html`<${Dialog} title=${title} icon=${icon} width=${width} onClose=${() => (end ? close(end) : toast('Sigue en marcha: espera a que termine', 'info'))} foot=${html`
+  useEffect(() => { if (!id) return undefined; showing(id, true); return () => showing(id, false); }, [id]);
+  const secs = Math.max(0, Math.floor((now - s.started) / 1000)), clock = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  return html`<${Dialog} title=${title} icon=${icon} width=${width} onClose=${() => close(end)} foot=${html`
       <span class="run-state">${!end ? html`<${Spinner} label=${secs >= 3 ? `En marcha… ${clock}` : 'En marcha…'} />` : end.ok ? html`<${Tag} kind="ok" icon="check">${okText}<//>` : html`<${Tag} kind="danger" icon="alert">${end.error || failText}<//>`}</span><span class="grow" />
-      ${end && actions?.(end, close)}<${Btn} kind=${end?.ok && !actions ? 'primary' : ''} disabled=${!end} onClick=${() => close(end)}>Cerrar<//>`}>
+      ${end ? html`${actions?.(end, close)}<${Btn} kind=${end.ok && !actions ? 'primary' : ''} onClick=${() => close(end)}>Cerrar<//>` : html`${id && html`<${Btn} kind="ghost" icon="stop" onClick=${() => cancelTask(id)}>Cancelar<//>`}<${Btn} icon="down" title="Sigue en el panel de tareas" onClick=${() => close()}>Seguir en segundo plano<//>`}`}>
     <${Log} lines=${lines} class="tall" />
-    ${silent && quiet && html`<p class="run-quiet muted small" role="status"><${Icon} name="info" size=${14} />Sigue trabajando aunque no escriba nada. ${quiet}</p>`}
+    ${!end && now - s.last > 8000 && quiet && html`<p class="run-quiet muted small" role="status"><${Icon} name="info" size=${14} />Sigue trabajando aunque no escriba nada. ${quiet}</p>`}
   <//>`;
-});
+}
+/**
+ * Enseña una tarea del servidor en un diálogo que se puede cerrar: la tarea sigue, y se ve en el panel «Tareas».
+ * Se resuelve al terminar la tarea y cerrarse el diálogo, con { ok, error?, background }: `background` dice que terminó
+ * con el diálogo ya cerrado, y entonces no conviene cambiar de página a quien esté haciendo otra cosa.
+ */
+export function runView({ run, autoClose, id = null, started = Date.now(), title, icon = 'terminal', ...rest }) {
+  const s = store({ lines: [], end: null, id });
+  s.started = started; s.last = Date.now();
+  const buf = [];
+  let timer = null, shut = null, hidden = false;
+  const flush = () => { clearTimeout(timer); timer = null; s.set({ lines: [...buf] }); };
+  const push = (l) => { buf.push(l); s.last = Date.now(); if (buf.length > 4000) buf.splice(0, 1000); timer ??= setTimeout(flush, 60); };
+  // Con esto el servidor sabe cómo llamar a la tarea, y esta página cuál es.
+  push.meta = { title, icon };
+  push.task = (tid) => { s.set({ id: tid }); void loadTasks(); };
+  const done = run(push).catch((e) => ({ ok: false, error: e.message })).then((r) => { flush(); s.set({ end: r }); void loadTasks(); if (r.ok && autoClose && !hidden) shut?.(r); return r; });
+  return new Promise((resolve) => {
+    void open((p) => { shut = p.close; return html`<${RunView} s=${s} title=${title} icon=${icon} ...${rest} ...${p} />`; }).then(() => { hidden = !s.get().end; void done.then((r) => resolve({ ...r, background: hidden })); });
+  });
+}
+/** Ejecuta algo que va contando lo que hace y lo muestra. `run(onLine)` devuelve { ok, error? }. */
+export const runDialog = runView;

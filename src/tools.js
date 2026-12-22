@@ -25,6 +25,7 @@ import { NecoError, readText, writeText, exists } from './util.js';
 import { loadManifest, runtimeDir } from './manifest.js';
 import { resolveResources } from './resources.js';
 import { homePath } from './home.js';
+import { track } from './tasks.js';
 
 export const ACTIONS = ['install', 'uninstall', 'update', 'health', 'check'];
 const TIMEOUTS = { check: 30e3, health: 60e3, install: 15 * 60e3, update: 15 * 60e3, uninstall: 10 * 60e3, goal: 30 * 60e3 };
@@ -111,7 +112,7 @@ function buildEnv(tool, inputs) {
 export function exec(tool, cmd, { inputs = {}, onOutput = () => {}, timeout = 60e3 } = {}) {
   const cwd = tool.scope === 'global' ? tool.dir : (exists(tool.runtime) ? tool.runtime : tool.root);
   return new Promise((resolve) => {
-    const child = spawn(cmd, { cwd, env: buildEnv(tool, inputs), shell: true, windowsHide: true });
+    const child = track(spawn(cmd, { cwd, env: buildEnv(tool, inputs), shell: true, windowsHide: true }));
     let output = '', timedOut = false;
     const bufs = { stdout: '', stderr: '' };
     const feed = (stream) => (d) => {

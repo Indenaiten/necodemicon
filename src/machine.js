@@ -9,6 +9,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { NecoError, exists, which } from './util.js';
 import { refreshPath } from './harness.js';
+import { track } from './tasks.js';
 
 const WIN = process.platform === 'win32', MAC = process.platform === 'darwin';
 export const PLATFORM = WIN ? 'windows' : MAC ? 'macos' : 'linux';
@@ -401,9 +402,9 @@ export async function manageTool(id, action, { version, onOutput = () => {} } = 
   onOutput('info', `$ ${plan.line.length > 240 ? `${plan.line.slice(0, 240)}…` : plan.line}`);
   const env = { ...process.env, NO_COLOR: '1', HOMEBREW_NO_ENV_HINTS: '1', HOMEBREW_NO_AUTO_UPDATE: '1' };
   const code = await new Promise((resolve) => {
-    const child = plan.ps
+    const child = track(plan.ps
       ? spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', plan.line], { windowsHide: true, env })
-      : spawn(plan.line, { shell: true, windowsHide: true, env });
+      : spawn(plan.line, { shell: true, windowsHide: true, env }));
     // winget dibuja barras de progreso con retornos de carro: se queda la última versión de cada línea.
     for (const s of ['stdout', 'stderr']) child[s].on('data', (d) => String(d).split(/\r?\n/).map((l) => l.split('\r').pop().trim()).filter((l) => l && !/^[-\\|/█▒\s]+$/.test(l)).forEach((l) => onOutput(s, l)));
     child.on('error', (e) => { onOutput('stderr', e.message); resolve(127); });

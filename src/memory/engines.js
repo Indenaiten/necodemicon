@@ -7,6 +7,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { NecoError, which } from '../util.js';
 import { secretValues } from '../secrets.js';
+import { track } from '../tasks.js';
 
 const win = process.platform === 'win32';
 const docker = (args) => spawnSync('docker', args, { encoding: 'utf8', windowsHide: true });
@@ -16,7 +17,7 @@ export const dockerReady = () => docker(['info', '--format', '{{.ServerVersion}}
 function stream(file, args, onOutput, { shell = false, env, cwd } = {}) {
   onOutput('info', `$ ${[file, ...args].join(' ')}`);
   return new Promise((resolve) => {
-    const child = spawn(file, args, { shell, cwd, windowsHide: true, env: { ...process.env, NO_COLOR: '1', ...env } });
+    const child = track(spawn(file, args, { shell, cwd, windowsHide: true, env: { ...process.env, NO_COLOR: '1', ...env } }));
     for (const s of ['stdout', 'stderr']) child[s].on('data', (d) => String(d).split(/\r?\n/).filter((l) => l.trim()).forEach((l) => onOutput(s, l)));
     child.on('error', (e) => { onOutput('stderr', e.code === 'ENOENT' ? `${file} no está instalado o no está en el PATH.` : e.message); resolve({ ok: false, code: 127 }); });
     child.on('close', (code) => resolve({ ok: code === 0, code }));

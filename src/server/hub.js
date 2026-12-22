@@ -20,7 +20,8 @@ import { openNecoTerminal } from '../external.js';
 import { openUrl } from '../ops.js';
 import { VERSION } from '../version.js';
 import { NecoError, exists, isDir, which } from '../util.js';
-import { createRouter, streamRun } from './http.js';
+import { createRouter, sendTask, streamRun } from './http.js';
+import { cancelTask, clearTasks, listTasks } from '../tasks.js';
 import { offload } from './offload.js';
 import { helpIndex, helpPage, helpSearch } from '../help.js';
 
@@ -36,7 +37,6 @@ export function hubApp({ terms, token, currentId = null, single = null, quit = (
     if (!e) throw Object.assign(new NecoError('Ese proyecto no está en la lista'), { code: 'no-project' });
     return e;
   };
-  let managing = null;
 
   /** Dónde proponer los proyectos nuevos: la última carpeta usada, la del último proyecto o la personal. */
   const newProjectsDir = (list) => [settings().projectsDir, ...list.filter((p) => !p.missing).map((p) => path.dirname(p.path)), os.homedir()].find((d) => d && isDir(d));
@@ -125,14 +125,11 @@ export function hubApp({ terms, token, currentId = null, single = null, quit = (
   });
   route('POST', '/api/hub/assistants/:id/:action', ({ id, action }, _, __, res) => {
     if (!ASSISTANTS[id]) throw new NecoError(`Asistente desconocido: ${id}`);
-    // Dos npm globales a la vez se pisan.
-    if (managing) throw new NecoError(`Espera: ${ASSISTANTS[managing].name} se está instalando o actualizando`);
-    managing = id;
-    return streamRun(res, (onOutput) => manageAssistant(id, action, onOutput)).finally(() => { managing = null; });
+    // Dos npm globales a la vez se pisan: van en el mismo carril, de una en una.
+    return streamRun(res, (onOutput) => manageAssistant(id, action, onOutput), { title: ASSISTANTS[id].name, icon: 'download', lane: 'npm' });
   });
 
   /* ----- herramientas de este equipo (Git, Docker, Java…) ----- */
-  let toolBusy = null;
   const TOOL_VERB = { install: 'Instalar', update: 'Actualizar', uninstall: 'Desinstalar' };
   route('GET', '/api/hub/tools', async (_, __, q) => ({ platform: PLATFORM, groups: TOOL_GROUPS, tools: await detectTools({ refresh: q.get('refresh') === '1' }) }));
   route('GET', '/api/hub/tools/:id', ({ id }) => detectTool(id, { refresh: true }));
@@ -148,11 +145,15 @@ export function hubApp({ terms, token, currentId = null, single = null, quit = (
   });
   route('POST', '/api/hub/tools/:id/:action', ({ id, action }, b, __, res) => {
     if (!MACHINE_TOOLS[id]) throw new NecoError(`Herramienta desconocida: ${id}`);
-    // Dos instaladores a la vez se estorban (winget y Homebrew bloquean).
-    if (toolBusy) throw new NecoError(`Espera: ${MACHINE_TOOLS[toolBusy].name} se está instalando o actualizando`);
-    toolBusy = id;
-    return streamRun(res, (onOutput) => manageTool(id, action, { version: b.version, onOutput })).finally(() => { toolBusy = null; });
+    // Dos instaladores a la vez se estorban (winget y Homebrew bloquean): de uno en uno.
+    return streamRun(res, (onOutput) => manageTool(id, action, { version: b.version, onOutput }), { title: `${TOOL_VERB[action] || ''} ${MACHINE_TOOLS[id].name}`.trim(), icon: 'download', lane: 'machine' });
   });
+
+  /* ----- tareas en segundo plano ----- */
+  route('GET', '/api/hub/tasks', () => listTasks().filter((t) => !single || !t.project || t.project === single.id));
+  route('GET', '/api/hub/tasks/:id', ({ id }, _, __, res) => { sendTask(res, id); });
+  route('POST', '/api/hub/tasks/:id/cancel', ({ id }) => cancelTask(id));
+  route('DELETE', '/api/hub/tasks', (_, __, q) => { clearTasks(q.get('id') || undefined); return { ok: true }; });
 
   /* ----- preferencias y equipo ----- */
   route('GET', '/api/hub/settings', () => settings());

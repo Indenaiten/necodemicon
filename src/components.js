@@ -9,6 +9,7 @@ import { spawn } from 'node:child_process';
 import { NecoError, exists, walk } from './util.js';
 import { loadManifest } from './manifest.js';
 import { allMarketplaces, loadResource, localBase, marketplaceDir, resolveResources } from './resources.js';
+import { track } from './tasks.js';
 
 const META = new Set(['component.yaml', 'CHANGELOG.md']);
 const asList = (x) => (Array.isArray(x) ? x : []);
@@ -86,7 +87,7 @@ parent.postMessage({ neco: 'ready' }, '*');
 export function testComponent(c, { onOutput = () => {}, timeout = 120000 } = {}) {
   if (!c.test) return Promise.resolve({ ok: null, code: null, skipped: true });
   return new Promise((resolve) => {
-    const child = spawn(c.test, { cwd: c.dir, shell: true, windowsHide: true });
+    const child = track(spawn(c.test, { cwd: c.dir, shell: true, windowsHide: true }));
     const timer = setTimeout(() => { child.kill(); resolve({ ok: false, code: null, timedOut: true }); }, timeout);
     const pipe = (stream) => (d) => String(d).split(/\r?\n/).filter(Boolean).forEach((l) => onOutput(stream, l));
     child.stdout.on('data', pipe('stdout'));

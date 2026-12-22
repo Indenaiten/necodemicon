@@ -12,6 +12,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { DIR, ROOT_WS, listWorkspaces, loadManifest, runtimeDir } from './manifest.js';
 import { repoFolder } from './repos.js';
 import { NecoError, exists, isInside, listDir, parseFrontmatter, readText, slug, walk, writeText } from './util.js';
+import { track as trackTask } from './tasks.js';
 
 const CONFIG = 'docusaurus.config.js';
 const CONTENT = 'docs';
@@ -207,7 +208,7 @@ export function runDocs(root, script) {
 /** Ejecuta npm en la carpeta de Docusaurus emitiendo cada línea. Resuelve el código de salida. */
 function npmStream(dir, args, onLine, onChild = () => {}) {
   return new Promise((resolve) => {
-    const child = spawn('npm', args, { cwd: dir, shell: win, windowsHide: true, env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' } });
+    const child = trackTask(spawn('npm', args, { cwd: dir, shell: win, windowsHide: true, env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' } }));
     onChild(child);
     const feed = (d) => String(d).split(/\r?\n/).filter((l) => l.trim()).forEach(onLine);
     child.stdout.on('data', feed);

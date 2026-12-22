@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { NecoError } from '../util.js';
+import { followTask, startTask } from '../tasks.js';
 
 export const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -61,14 +62,28 @@ export function ndjson(res) {
   return (o) => res.write(JSON.stringify(o) + '\n');
 }
 
-/** Ejecuta `fn(onOutput)` enviando cada línea; al final `{ done, ok, code, … }`. Un fallo también llega como línea. */
-export async function streamRun(res, fn) {
-  const send = ndjson(res);
-  try {
-    const r = await fn((stream, line) => send({ stream, line })) || {};
-    send({ ...r, done: true, ok: r.ok !== false, code: r.code });
-  } catch (e) { send({ stream: 'stderr', line: e.message }); send({ done: true, ok: false, error: e.message }); }
-  res.end();
+/** Lo que dice el dashboard de la tarea (título, icono y proyecto), en la cabecera x-neco-task. */
+function taskMeta(res) {
+  try { const m = JSON.parse(decodeURIComponent(res.req?.headers['x-neco-task'] || '')); return { title: m.title, icon: m.icon, project: m.project || null }; } catch { return {}; }
+}
+/**
+ * Ejecuta `fn(onOutput)` como una tarea (ver tasks.js) enviando cada línea; al final `{ done, ok, code, … }`. Un fallo
+ * también llega como línea. Si el navegador se va, la tarea sigue.
+ */
+export async function streamRun(res, fn, meta = {}) {
+  const task = startTask({ title: 'Tarea', ...meta, ...taskMeta(res) }, fn);
+  sendTask(res, task.id);
+  await task.done;
+}
+/** Envía una tarea en marcha (o ya terminada) en líneas JSON. */
+export function sendTask(res, id) {
+  let send = null;
+  // La cabecera sale con la primera línea: si la tarea no existe, aún se puede contestar con un error.
+  const write = (m) => { send ??= ndjson(res); if (!res.destroyed) send(m); };
+  const stop = followTask(id, (m) => { if (!send) write({ task: id }); write(m); }, () => res.end());
+  if (!stop) { res.end(); return; }
+  if (!send) write({ task: id });
+  res.on('close', stop);
 }
 
 /** Ruta dentro de una carpeta; falla si se sale de ella. */
