@@ -17,7 +17,7 @@ neco eval compare rev
 
 ## Formato
 
-`.necodemicon/evals/<nombre>.yaml`:
+`manifest/evals/<nombre>.yaml`:
 
 ```yaml
 target: agent:code-reviewer        # o prompt:<nombre>
@@ -50,6 +50,6 @@ cases:
 
 ## Cómo se ejecuta
 
-Por cada caso: carpeta temporal con la configuración instalada del workspace y el fixture, `git init`, el asistente sin interfaz con permiso para editar, y las comprobaciones. El resultado se guarda en `.necodemicon/evals/results/<nombre>/<fecha>.json` con la **huella del agente o prompt**, así `neco eval compare` muestra qué casos cambiaron de resultado y si fue porque cambió el recurso o el asistente.
+Por cada caso: carpeta temporal con la configuración instalada del workspace y el fixture, `git init`, el asistente sin interfaz con permiso para editar, y las comprobaciones. El resultado se guarda en `manifest/evals/results/<nombre>/<fecha>.json` con la **huella del agente o prompt**, así `neco eval compare` muestra qué casos cambiaron de resultado y si fue porque cambió el recurso o el asistente.
 
-En el dashboard: tarjeta **Evaluaciones**. `neco doctor` avisa de los evals cuya última ejecución falló.
+En el dashboard están en **Actividad → Evaluaciones**, donde se crean, se ejecutan y se ve qué ha cambiado respecto a la anterior. `neco doctor` avisa de los evals cuya última ejecución falló.

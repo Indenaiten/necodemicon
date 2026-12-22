@@ -8,7 +8,7 @@ description: Tokens y coste de cada sesión, por ticket, asistente y día.
 Al cerrar una sesión de `neco work`, Necodemicon lee cuántos tokens ha gastado y lo deja en la sesión y en el comentario final del ticket:
 
 ```
-42 min · 3 commits · 182 k entrada · 21 k salida · 640 k caché · $1.23 (estimado) · claude-sonnet-4-5
+42 min · 3 commits · 182 k entrada · 21 k salida · 640 k caché · $1.23 (estimado) · claude-sonnet-5-6
 ```
 
 ## De dónde sale
@@ -32,7 +32,7 @@ pricing:
   mi-modelo: { input: 1, output: 2 }
 ```
 
-Se usa la clave más larga contenida en el id del modelo (`claude-sonnet-4-5` → `claude-sonnet`).
+Se usa la clave más larga contenida en el id del modelo (`claude-sonnet-5-6` → `claude-sonnet`).
 
 ## Consultarlo
 
@@ -42,4 +42,4 @@ neco usage --since 7d
 neco usage --issue TIEN-1
 ```
 
-En el dashboard, la tarjeta **Uso de IA (30 días)** abre el detalle, con filtros de 7 y 30 días; el historial de sesiones muestra el uso de cada una.
+En el dashboard está en **Actividad → Uso y coste**, por asistente, ticket y día, con el periodo que elijas. **Actividad → Sesiones** enseña el de cada una.

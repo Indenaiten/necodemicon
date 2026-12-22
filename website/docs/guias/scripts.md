@@ -38,16 +38,16 @@ Los ganchos de npm (`postinstall`, `prebuild`…) no salen: no se lanzan a mano.
 **Nuevo script** guarda un comando con su nombre, su carpeta y, si quieres, siempre con secretos. Van en el manifiesto del
 proyecto, así que los ve todo el equipo:
 
-```yaml title=".necodemicon/manifest.yaml"
+```yaml title="manifest/manifest.yaml"
 scripts:
   - name: Arrancar todo
     command: docker compose up -d && pnpm dev
-    dir: apps/web
+    dir: workspace/main/web
     description: Base de datos y web
     secrets: true
 ```
 
-## Desde la consola
+## Desde la terminal
 
 ```bash
 neco scripts                              # todos, por app

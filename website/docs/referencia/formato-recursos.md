@@ -5,7 +5,7 @@ description: Cómo se escribe cada tipo de recurso.
 
 # Formato de recursos
 
-Los recursos locales van en `.necodemicon/resources/<tipo>/`; en un marketplace, en `<tipo>/` desde su raíz. `neco new <tipo> <nombre>` crea el esqueleto de cualquiera de ellos.
+Los recursos propios van en `manifest/resources/<tipo>/`; en un marketplace, en `<tipo>/` desde su raíz. `neco new <tipo> <nombre>` crea el esqueleto de cualquiera de ellos.
 
 ## Agentes — `agents/<nombre>.md`
 
@@ -53,10 +53,10 @@ Todas las reglas se concatenan en `AGENTS.md`, cada una bajo un encabezado con s
 
 ```markdown
 ---
-description: Revisa los cambios pendientes de la rama actual
-argument-hint: "[rama base]"
+description: Revisa los cambios pendientes de la branch actual
+argument-hint: "[branch base]"
 ---
-Revisa los cambios de la rama actual respecto a `$ARGUMENTS` (por defecto `main`).
+Revisa los cambios de la branch actual respecto a `$ARGUMENTS` (por defecto `main`).
 ```
 
 Se convierten en comandos de barra (`/review-pr`). `$ARGUMENTS` es lo que escribe el usuario tras el comando; en Gemini se traduce a `{{args}}`.
@@ -73,7 +73,7 @@ commands:                   # opcional: comando distinto por asistente
 timeout: 60                 # segundos
 ```
 
-Alias de `matcher` que se traducen al nombre de herramienta de cada asistente: `shell`, `edit`, `read`. Un hook `pre-tool` que termina con error bloquea la herramienta. Codex CLI no admite hooks.
+Alias de `matcher` que se traducen al nombre de herramienta de cada asistente: `shell`, `edit`, `read`. Un hook `pre-tool` que termina con error bloquea la herramienta. No todos los asistentes admiten hooks: ver [Asistentes](../guias/asistentes.md#qué-genera-cada-uno).
 
 ## MCPs — `mcps/<nombre>.yaml`
 
@@ -88,13 +88,21 @@ headers: {}                 # solo http/sse
 transport: stdio
 command: npx
 args: ["-y", "@playwright/mcp@latest"]
-env: {}
+env: {}                     # con {{secret:NOMBRE}} para lo que no debe verse
 ```
 
 ## Herramientas — `tools/<nombre>/tool.yaml`
 
 Ver el formato completo en [Herramientas](../guias/herramientas.md#crear-una-herramienta).
 
+## Componentes — `components/<nombre>/component.yaml`
+
+Ver [Catálogo](../guias/catalogo.md#los-ficheros).
+
+## Servicios — `services/<nombre>.yaml`
+
+Solo en un marketplace. Ver [Servicios](../guias/servicios.md#un-servicio-tuyo-en-un-marketplace).
+
 ## Plantillas — `templates/<nombre>/template.yaml`
 
-Mismas listas que el manifiesto (`agents`, `skills`, `rules`, `hooks`, `prompts`, `mcps`, `tools`, `memory`) más `name` y `description`. Ver [Plantillas y marketplace](../guias/plantillas-marketplace.md#plantillas).
+Mismas listas que el manifiesto (`agents`, `skills`, `rules`, `hooks`, `prompts`, `mcps`, `tools`, `components`, `memory`) más `name` y `description`. Ver [Plantillas y marketplace](../guias/plantillas-marketplace.md#plantillas).

@@ -5,7 +5,7 @@ description: Guarda la documentación, las referencias, la inspiración y las he
 
 # Pocket
 
-**Pocket** es la biblioteca de sitios web del proyecto: la documentación que se consulta, las referencias de diseño,
+**Pocket** se abre en su propia pestaña, como el planner. Es la biblioteca de sitios web del proyecto: la documentación que se consulta, las referencias de diseño,
 las herramientas online, lo que queda por leer… Cada sitio tiene sus notas, carpeta, etiquetas, un estado y una
 valoración. La IA también puede buscar en Pocket y guardar lo que encuentre, con el MCP de Necodemicon.
 
@@ -35,6 +35,9 @@ Los iconos del dashboard. Licencia ISC.
 | `visited`, `visits` | La última vez que se abrió desde el dashboard y cuántas veces |
 | `trashed` | Desde cuándo está en la papelera |
 | `image`, `icon` | La vista previa y el icono de la web |
+
+Un sitio puede ser **privado**: se guarda en `.necodemicon/private/`, no va a git y no lo ven ni el equipo ni la IA. Ver
+[Lo que es solo tuyo](privado.md).
 
 Las vistas previas y los iconos se descargan la primera vez que se ven y se guardan en `.necodemicon/cache/pocket/`:
 no ocupan sitio en `pocket/` ni se descargan una y otra vez.
@@ -81,13 +84,13 @@ El MCP de Necodemicon tiene dos herramientas:
 - `pocket_save`: guarda un sitio (si no le da título, lo lee de la web). Así la IA apunta la documentación que
   consulta y la próxima vez la encuentra en Pocket.
 
-## Tenerlo en varios equipos
+## Tenerlo en varios ordenadores
 
 Pocket tiene su propio git en `pocket/`. El botón de la nube lo conecta con un repositorio: uno que ya tengas o uno nuevo en
-GitHub, privado. En el segundo equipo, conéctalo al mismo y se descarga.
+GitHub, privado. En el segundo ordenador, conéctalo al mismo y se descarga.
 
 Desde entonces se sincroniza solo al abrir la página y un rato después de cambiar algo, o cuando pulses **Sincronizar
-ahora**. Si dos equipos han cambiado lo mismo, no se pierde nada: se queda la versión del repositorio y la otra se guarda al
+ahora**. Si dos ordenadores han cambiado lo mismo, no se pierde nada: se queda la versión del repositorio y la otra se guarda al
 lado, con «(conflicto …)» en el nombre.
 
 ```bash

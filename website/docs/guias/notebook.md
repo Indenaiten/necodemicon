@@ -5,7 +5,7 @@ description: Páginas anidadas con un editor de bloques al estilo de Notion, bas
 
 # Notebook
 
-El **Notebook** es donde van las notas del proyecto: decisiones, guías, actas de reuniones, ideas, listas de tareas…
+El **Notebook** se abre en su propia pestaña, como el planner. Es donde van las notas del proyecto: decisiones, guías, actas de reuniones, ideas, listas de tareas…
 Funciona como Notion (páginas dentro de páginas, bloques, bases de datos), pero todo se guarda en **Markdown normal**, así
 que se lee igual en Obsidian, en VS Code o en GitHub, y la IA lo puede leer y escribir.
 
@@ -24,6 +24,11 @@ notebook/
 │   └── Preparar la demo.md       cada fila es una página, con sus valores en el frontmatter
 └── adjuntos/                     las imágenes y ficheros pegados en las páginas
 ```
+
+### Notas privadas
+
+**Nueva página privada** la crea en `.necodemicon/private/`: no va a git, no la ve el resto del equipo y tampoco la IA. En el índice
+salen aparte, con un candado. Ver [Lo que es solo tuyo](privado.md).
 
 Lo que escribes se guarda solo, menos de un segundo después de parar (o con `Ctrl+S`), y se junta en un commit unos
 segundos después, para que el historial no tenga un cambio por tecla.
@@ -108,13 +113,13 @@ apunte lo que haga falta (decisiones, resúmenes, tareas…).
 Abre `notebook/` como bóveda de Obsidian y verás las mismas páginas, enlaces y grafo. Lo que cambies allí aparece aquí.
 :::
 
-## Tenerlo en varios equipos
+## Tenerlo en varios ordenadores
 
 El notebook tiene su propio git en `notebook/`. El botón de la nube lo conecta con un repositorio: uno que ya tengas o uno nuevo en
-GitHub, privado. En el segundo equipo, conéctalo al mismo y se descarga.
+GitHub, privado. En el segundo ordenador, conéctalo al mismo y se descarga.
 
 Desde entonces se sincroniza solo al abrir la página y un rato después de cambiar algo, o cuando pulses **Sincronizar
-ahora**. Si dos equipos han cambiado lo mismo, no se pierde nada: se queda la versión del repositorio y la otra se guarda al
+ahora**. Si dos ordenadores han cambiado lo mismo, no se pierde nada: se queda la versión del repositorio y la otra se guarda al
 lado, con «(conflicto …)» en el nombre.
 
 ```bash

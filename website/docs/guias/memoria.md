@@ -1,11 +1,15 @@
 ---
 title: Memoria
-description: Memoria persistente para los asistentes con sistemas enchufables (LLM Wiki de Karpathy y notas).
+description: Lo que la IA recuerda del proyecto entre sesiones y entre asistentes, con diez sistemas para elegir y su historial.
 ---
 
 # Memoria
 
-La memoria permite que el conocimiento del proyecto **sobreviva entre sesiones y entre asistentes**: decisiones, arquitectura, glosario, incidencias… Se guarda como markdown en `.necodemicon/memory/<nombre>/`, con **su propio repositorio git** (independiente del del proyecto), y se enlaza a cada runtime en `.memory/<nombre>`. Todo es local: no depende de ningún servicio externo.
+La memoria permite que el conocimiento del proyecto **sobreviva entre sesiones y entre asistentes**: decisiones, arquitectura, glosario, incidencias… Se guarda como markdown en `.necodemicon/memory/<nombre>/`, con **su propio repositorio git** (independiente del del proyecto), y se enlaza en `.memory/<nombre>` para que la lean los asistentes. Todo es local: no depende de ningún servicio externo.
+
+:::tip[Es la del proyecto, no la tuya]
+Lo que la IA sabe **de ti** (cómo prefieres trabajar, qué dominas) va aparte, en tu [memoria personal](perfil.md), que no se comparte con nadie.
+:::
 
 Cada proyecto tiene **una sola memoria**, gestionada por uno de estos **sistemas**:
 
@@ -36,7 +40,7 @@ neco memory systems
              Memoria y tareas con dependencias para agentes de código, guardadas con git en .beads/…
 ```
 
-Los siete primeros son ficheros markdown dentro del proyecto. Los tres últimos son **motores de memoria que corren en tu PC** (un servicio de Docker o una herramienta instalada): ver [Motores de memoria en tu PC](#motores-de-memoria-en-tu-pc).
+Los siete primeros son ficheros markdown dentro del proyecto. Los tres últimos son **motores de memoria que corren en tu ordenador** (un servicio de Docker o una herramienta instalada): ver [Motores de memoria en tu ordenador](#motores-de-memoria-en-tu-ordenador).
 
 ¿Cuál elegir?
 
@@ -49,7 +53,7 @@ Los siete primeros son ficheros markdown dentro del proyecto. Los tres últimos 
 | Que no repita errores | `lessons` |
 | Un sistema con muchas piezas relacionadas (servicios, equipos, dependencias) | `graph` |
 | Solo dejar constancia de las decisiones | `decisions` |
-| Un motor de memoria con búsqueda semántica y consolidación, en tu PC | `hindsight` |
+| Un motor de memoria con búsqueda semántica y consolidación, en tu ordenador | `hindsight` |
 | Memoria por proyecto con resúmenes de sesión, sin Docker | `engram` |
 | Memoria y tareas con dependencias en el propio repositorio | `beads` |
 
@@ -91,7 +95,7 @@ Basado en el patrón *LLM Wiki* propuesto por Andrej Karpathy: en lugar de recup
 
 ### Flujo de trabajo
 
-1. **Añadir fuentes**. Desde la CLI o la consola web:
+1. **Añadir fuentes**. Desde el dashboard (**Memoria → Fuentes**) o la terminal:
 
    ```bash
    neco memory ingest wiki docs/adr-012-postgres.md   # copia a raw/ (pendiente de ingest)
@@ -122,7 +126,7 @@ neco memory search wiki postgres
 El lint detecta enlaces rotos, páginas huérfanas (no enlazadas desde ningún sitio), frontmatter incompleto y fuentes de `raw/` aún sin ingest.
 
 :::info[raw/ es inmutable]
-Las fuentes de `raw/` no se editan: son la evidencia original. La consola web no permite modificarlas; las páginas de `wiki/` sí.
+Las fuentes de `raw/` no se editan: son la evidencia original. El dashboard no deja modificarlas; las páginas de `wiki/`, sí.
 :::
 
 ## `notes`: MEMORY.md
@@ -176,17 +180,17 @@ Un registro de decisiones (ADR) en `decisions/NNNN-titulo.md` con un `INDEX.md` 
 
 Sin una memoria de decisiones, `neco decide` las guarda en `docs/decisions/`, junto a la documentación.
 
-## Motores de memoria en tu PC
+## Motores de memoria en tu ordenador
 
-Además de las memorias en ficheros, Necodemicon gestiona tres **motores de memoria de código abierto que se instalan en tu PC**. No dependen de ninguna nube: los datos se quedan en tu equipo. La IA los usa por MCP (o por su CLI) y Necodemicon los configura en todos los asistentes al aplicar la configuración.
+Además de las memorias en ficheros, Necodemicon gestiona tres **motores de memoria de código abierto que se instalan en tu ordenador**. No dependen de ninguna nube: los datos se quedan en él. La IA los usa por MCP (o por su CLI) y Necodemicon los configura en todos los asistentes al aplicar la configuración.
 
 | | Cómo corre | Cómo lo usa la IA | Dónde están los datos |
 |---|---|---|---|
-| `hindsight` | Contenedor de Docker (`neco-hindsight`), uno para todo el PC | MCP por HTTP: `http://localhost:8888/mcp/<banco>/` | Volumen `neco-hindsight` |
+| `hindsight` | Contenedor de Docker (`neco-hindsight`), uno para todo el ordenador | MCP por HTTP: `http://localhost:8888/mcp/<banco>/` | Volumen `neco-hindsight` |
 | `engram` | Un programa (`engram`) con SQLite | MCP por stdio: `engram mcp` | `~/.engram/engram.db` |
 | `beads` | Un programa (`bd`) | Su CLI: `bd prime`, `bd remember` | `.beads/` del proyecto |
 
-Se arrancan, se instalan y se preparan desde **Memoria** en el dashboard (la tarjeta del motor dice en qué estado está y qué falta) o desde la consola:
+Se arrancan, se instalan y se preparan desde **Memoria** en el dashboard (la tarjeta del motor dice en qué estado está y qué falta) o desde la terminal:
 
 ```bash
 neco memory engine            # estado
@@ -204,7 +208,7 @@ neco memory engine setup      # Beads: bd init --skip-agents en la raíz del pro
 [Hindsight](https://github.com/vectorize-io/hindsight) (MIT) retiene hechos, experiencias y observaciones consolidadas, y los recupera combinando búsqueda semántica, por palabras, por grafo y temporal. Herramientas para la IA: `retain`, `recall` y `reflect`.
 
 - **Un banco por proyecto.** Por defecto, uno estable a partir de la carpeta; con el campo *Banco* puedes compartirlo entre proyectos.
-- **Necesita un modelo** para extraer y consolidar los recuerdos. Por defecto, **Ollama** en tu PC (sin claves; el contenedor llega a él por `host.docker.internal`). También LM Studio, o un proveedor (OpenAI, Anthropic, Gemini, Groq): su clave se guarda en **Secretos** como `HINDSIGHT_LLM_API_KEY` y se pasa al contenedor por el entorno, nunca en el manifiesto.
+- **Necesita un modelo** para extraer y consolidar los recuerdos. Por defecto, **Ollama** en tu ordenador (sin claves; el contenedor llega a él por `host.docker.internal`). También LM Studio, o un proveedor (OpenAI, Anthropic, Gemini, Groq): su clave se guarda en **Secretos** como `HINDSIGHT_LLM_API_KEY` y se pasa al contenedor por el entorno, nunca en el manifiesto.
 - Panel de Hindsight: `http://localhost:9999`.
 
 ```bash
@@ -235,7 +239,7 @@ neco memory add hindsight --provider ollama --model qwen3:8b
 | Vertex AI Memory Bank, Microsoft Foundry Memory | Solo existen en su nube. |
 | Mastra, CrewAI, LlamaIndex | Son librerías para programar tus propios agentes, no servicios que un asistente pueda usar. |
 
-## Memoria desde la consola web
+## La página Memoria
 
 La sección **Memoria** del dashboard tiene pestañas de páginas (con editor, enlaces entre páginas y búsqueda; cada tipo añade lo suyo con su propio formulario: una nota, un hecho, una entrada del diario, una lección o una observación), fuentes por incorporar (arrastrar ficheros y pedir a la IA que las incorpore), decisiones (con «Sustituir») e **historial**: cambios pendientes, versiones con su diff y «Volver a esta versión». Desde su menú se revisa (lint, con «Arreglar con IA»), se pregunta a la memoria o se quita.
 
@@ -271,14 +275,14 @@ export default {
   init(store) {},            // crea la estructura inicial
   pages(store) {},           // páginas editables
   raw(store) {},             // fuentes
-  status(store) {},          // resumen para status y consola
+  status(store) {},          // resumen para status y el dashboard
   addSource(store, src) {},  // ingest / note (puede ser async)
   lint(store) {},            // problemas detectados
   instructions(store) {},    // texto para AGENTS.md
   prompts(store) {},         // comandos de barra que se generan
   search(store, q) {},       // puede ser async
   mcps(store) {},            // opcional: servidores MCP que se añaden a los asistentes
-  engine: {},                // opcional: servicio de Docker o herramienta del PC que hay que arrancar o instalar
+  engine: {},                // opcional: servicio de Docker o herramienta del ordenador que hay que arrancar o instalar
   graph(store) {},           // opcional: { nodes, links, groups } para la pestaña Grafo (src/memory/links.js ayuda)
   titles(store) {},          // opcional: títulos de las páginas si no están en el propio fichero
   fields: [],                // opcional: opciones al crearla ({ name, label, placeholder, hint })
@@ -286,4 +290,4 @@ export default {
 };
 ```
 
-La CLI, la consola web y los generadores lo usan automáticamente.
+La terminal, el dashboard y los generadores lo usan automáticamente.

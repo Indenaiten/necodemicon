@@ -18,26 +18,27 @@ neco work TIEN-12 "empieza por los tests" --assistant opencode --agent architect
 
 1. El ticket pasa a **en curso** (si estaba por hacer).
 2. Se añade al ticket un comentario con el asistente, el agente, la indicación y **el comando para reanudar** la sesión (Claude Code y OpenCode).
-3. El asistente arranca en el runtime con el ticket como primer mensaje y las variables `NECO_ISSUE`, `NECO_SESSION` y `NECO_AGENT`.
+3. El asistente arranca en `workspace/main` con el ticket como primer mensaje y las variables `NECO_ISSUE`, `NECO_SESSION` y `NECO_AGENT`.
 
 **Durante**
 
-Con el MCP `planner`, la IA lee el ticket, marca su checklist y comenta. Todo queda firmado con su nombre.
+Con el [MCP de Necodemicon](mcp-necodemicon.md), la IA lee el ticket, marca su checklist y comenta. Todo queda firmado con su nombre.
 
 **Al cerrar el asistente**
 
-Se registra en el ticket un **trabajo realizado** con la duración, el código de salida y los **commits** hechos durante la sesión (en el proyecto y en los repos del runtime).
+Se registra en el ticket un **trabajo realizado** con la duración, el código de salida y los **commits** hechos durante la sesión (en el proyecto y en sus apps).
 
 ## Desde el planner y el dashboard
 
-- En el **planner**, el botón **Trabajar con IA** de cada ticket abre la sesión en una terminal nueva.
-- En el **dashboard**, la tarjeta **Sesiones de IA → Trabajar en ticket** la abre en la terminal integrada, y **Historial** lista las sesiones con su comando para reanudar.
+- En el **planner**, el botón **Trabajar con IA** de cada ticket.
+- En el **dashboard**, **Oficina → Trabajar en un ticket**. Se abre en la terminal integrada.
+- **Actividad → Sesiones** las lista todas, con buscador y filtros, y **Seguir** retoma una. Por dentro se ven en la [Oficina](actividad.md#ver-lo-que-hace).
 
 ## Comandos
 
 | Comando | Descripción |
 |---|---|
-| `work <TICKET> [indicación] [--assistant id] [--agent n] [--worktree] [--pr] [--no-branch] [--dry-run]` | Abre la sesión en la [rama del ticket](ticket-pr.md); con `--dry-run` solo muestra el comando |
+| `work <TICKET> [indicación] [--assistant id] [--agent n] [--worktree] [--pr] [--no-branch] [--dry-run]` | Abre la sesión en la [branch del ticket](ticket-pr.md); con `--dry-run` solo muestra el comando |
 | `agent run <agente> [tarea] --issue <TICKET>` | Lo mismo, partiendo del agente |
 | `session list [--issue ID]` | Sesiones (las 50 últimas) |
 | `session end <id> [--code N]` | Cierra a mano una sesión que quedó abierta |

@@ -15,7 +15,7 @@ neco prompt run review-pr --assistant opencode
 neco agent run architect --dry-run        # muestra el comando sin ejecutarlo
 ```
 
-`--assistant` es opcional: por defecto usa el primer asistente activo. `prompt list` incluye los prompts de los sistemas de memoria (por ejemplo `wiki-ingest` o `decisiones-decide`).
+`--assistant` es opcional: por defecto usa el asistente por defecto del proyecto. `prompt list` incluye los prompts de los sistemas de memoria (por ejemplo `wiki-ingest` o `decisiones-decide`).
 
 ## Cómo se traduce
 
@@ -35,6 +35,6 @@ neco agent run architect --dry-run        # muestra el comando sin ejecutarlo
 
 ## Desde el dashboard
 
-En las listas de agentes y prompts, **Invocar** / **Lanzar** abre un diálogo para elegir asistente y escribir la tarea. Se abre en la terminal integrada. El asistente elegido se recuerda.
+En **Recursos → Agentes** y **Recursos → Prompts**, **Lanzar** pregunta con qué asistente y qué tiene que hacer, y lo abre en la [terminal integrada](terminal.md). Se recuerda el asistente elegido.
 
 Para trabajar sobre un ticket, usa [sesiones de IA](sesiones-ia.md).

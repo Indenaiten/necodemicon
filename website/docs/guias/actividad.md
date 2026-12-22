@@ -42,7 +42,7 @@ neco activity off      # y neco activity on para volver a ponerlos
 O, en el manifiesto:
 
 ```yaml
-# .necodemicon/manifest.yaml
+# manifest/manifest.yaml
 activity: false
 ```
 
@@ -53,7 +53,8 @@ el proyecto es de confianza.
 
 ## Oficina
 
-Cada sesión de un asistente ocupa un puesto, con su personaje en píxeles y la camiseta del color del asistente:
+Cada sesión de un asistente ocupa un puesto, con su avatar. Se pueden buscar, filtrar por estado o asistente y ordenar (primero, las
+que te esperan):
 
 | Estado | Cuándo | Qué se ve |
 |---|---|---|
@@ -65,6 +66,24 @@ Una sesión sale de la oficina al cerrarse o tras 30 minutos sin hacer nada.
 
 En la **recepción** aparecen las IA de fuera (ChatGPT, Claude, Gemini) que han usado el
 [MCP de Necodemicon](mcp-necodemicon.md) en los últimos 10 minutos.
+
+### Ver lo que hace
+
+**Ver lo que hace** abre la sesión por dentro, en directo: tus mensajes, los ficheros que ha cambiado y cuántas veces, los comandos y las
+herramientas que ha usado, con buscador y filtro. Desde ahí:
+
+- **Abrir su terminal**, si se lanzó desde el dashboard, para verla tal cual.
+- **Responder** a un asistente que te espera, sin salir de la página.
+- **Seguir la sesión** donde se quedó, si ya se cerró. **Copiar el comando** hace lo mismo desde tu terminal.
+
+### Historial
+
+Las sesiones de los últimos 30 días, para volver a ver qué hicieron o seguir una. Se buscan por lo que pediste.
+
+### Avatares
+
+Cada asistente y cada agente tiene el suyo. En **Avatares** puedes cambiarlo pieza a pieza (pelo, ojos, ropa, colores…), pedir **otro al
+azar** o repartirlos **todos al azar**. Se guardan en el manifiesto: todo el equipo ve los mismos.
 
 La oficina se actualiza cada 2,5 segundos mientras está a la vista. El servidor lee solo lo nuevo de los registros,
 no el día entero. Si el sistema pide reducir el movimiento, no hay animaciones.
@@ -101,7 +120,7 @@ La vista enseña:
 - los ficheros con más código de la IA;
 - los últimos commits, con de dónde sale cada cifra.
 
-Git AI se instala desde la página **Herramientas**. Ten en cuenta dos cosas:
+Git AI se instala desde el catálogo de [Servicios](servicios.md#programas). Ten en cuenta dos cosas:
 
 - Añade hooks globales a `~/.claude/settings.json` y `~/.gemini/settings.json`.
 - Su telemetría está activada por defecto. Puedes desactivarla en su configuración.

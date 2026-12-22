@@ -1,220 +1,191 @@
 ---
-title: Referencia de la CLI
-description: Todos los comandos de Necodemicon.
+title: Comandos de neco
+description: Todo lo que se puede hacer desde la terminal, por temas.
 ---
 
-# Referencia de la CLI
+# Comandos de neco
 
-```
+```bash
 neco <comando> [opciones]
+neco help                     # la lista completa, en la terminal
 ```
 
-**Opciones globales**
+`neco` a secas abre el dashboard. Dentro de un proyecto, el de ese proyecto; fuera, el de todos. Los comandos funcionan desde cualquier subcarpeta: `neco` busca el proyecto subiendo desde donde estés.
 
-| Opción | Descripción |
+| Opción | Para |
 |---|---|
-| `-w, --workspace <ws>` | Workspace sobre el que actuar (por defecto `root`) |
-| `--json` | Salida en JSON (en los comandos que la admiten) |
-| `-h, --help` | Ayuda |
-| `--version` | Versión |
+| `-w, --workspace <ws>` | Actuar sobre otro workspace (por defecto, `main`) |
+| `--json` | Salida en JSON, en los comandos que la admiten |
+| `-h, --help` · `--version` | Ayuda y versión |
 
-`neco` sin argumentos, dentro de un proyecto, abre el dashboard. Busca el proyecto subiendo desde la carpeta actual hasta encontrar `.necodemicon/`, así que los comandos funcionan desde cualquier subcarpeta, incluido el runtime.
+## Abrir Necodemicon
 
-## Necodemicon
-
-| Comando | Descripción |
+| Comando | Qué hace |
 |---|---|
-| `dashboard [--port P] [--no-open]` | [Dashboard](../guias/consola-web.md) (alias `console`, `web`, `ui`) |
-| `start [carpeta] [--port P] [--no-open]` | Dashboard de un solo proyecto |
-| `projects [list \| clean \| forget <carpeta>]` | Los proyectos de este equipo |
-| `paths` | Dónde guarda Necodemicon cada cosa y qué se versiona |
-| `code [--no-open]` | VS Code en el navegador para el proyecto |
-| `summon <qué> [nombre] [dir]` | Invoca cualquier pieza: `planner`, `app`, `service`, `component`, `agent`, `mcp`, `memory`… (`neco summon` las lista) |
-| `doctor [--deep]` | Comprueba el equipo y el proyecto (también fuera de un proyecto): runtime desactualizado, versiones de los harness, gh, Docker, pre-commit de secretos, memoria por ingerir, worktrees de tickets fusionados, evals que fallan. `--deep` conecta con los MCP y prueba los componentes |
-| `version [--changelog] [--limit N]` | Versión de Necodemicon; con `--changelog`, sus novedades (en el dashboard: **Versión y novedades**) |
-| `planner [comando]` | [Planner](../guias/planner.md); sin comando abre el tablero web (`--no-open`) |
-| `planner import <carpeta>` | Trae un tablero de Necodemicon 1.x |
-| `work <TICKET> [indicación] [--assistant id] [--agent n] [--worktree] [--pr] [--no-branch] [--dry-run]` | [Sesión de IA](../guias/sesiones-ia.md) sobre un ticket, en [su rama](../guias/ticket-pr.md) |
-| `pr <TICKET> [--draft]` · `pr status [TICKET]` | [PR del ticket](../guias/ticket-pr.md) y su estado |
-| `review [TICKET] [--staged] [--base rama] [--assistant id] [--comment-pr]` | [Revisión con IA](../guias/revision.md) |
-| `usage [--issue ID] [--since 7d]` | [Tokens y coste](../guias/uso-coste.md) de las sesiones |
-| `eval list` · `new <n> --target agent:<a>\|prompt:<p> [--example e]` · `run <n> [--case c] [--assistant id]` · `compare <n>` | [Evaluar agentes y prompts](../guias/evaluacion.md) |
-| `session list [--issue ID]` · `session end <id> [--code N]` | Sesiones de IA |
-| `agent list` · `agent run <n> [tarea] [--assistant id] [--issue ID] [--dry-run]` | [Invocar agentes](../guias/agentes-prompts.md) |
-| `prompt list` · `prompt run <n> [args] [--assistant id] [--dry-run]` | Invocar prompts |
-| `component list` · `show <n>` · `new <n> [--snippet] [--stack a,b] [--design URL]` · `use <n> [carpeta] [--force]` · `test [n] [--verbose]` | [Componentes](../guias/catalogo.md): lo mismo que `catalog`, solo para interfaz y snippets |
-| `decide "título" ["decisión"] [--why C] [--repos a,b] [--supersedes id] [--memory n]` | [Registrar una decisión](../guias/decisiones.md) |
-| `clone <origen> [--name N] [--ref R]` | Clona un repositorio dentro del proyecto |
-| `doc [list]` · `search <texto>` · `show <página>` · `new "Título" [--in carpeta] [--template T]` | Las páginas de la [documentación](../guias/documentacion.md) |
-| `docs init` · `docs start` · `docs build` | [Documentación](../guias/documentacion.md) con Docusaurus |
-| `create` · `create show <plantilla>` · `create <plantilla> <carpeta> [var=valor…] [--var v=x] [--from m] [--yes] [--dry-run] [--force] [--git] [--neco] [--install] [--json]` | [App nueva desde una plantilla](../guias/plantillas-apps.md); funciona fuera de un proyecto (alias `new-app`) |
+| `dashboard [--port P] [--no-open]` | El [dashboard](../guias/consola-web.md) de todos los proyectos, en el puerto 4666 |
+| `start [carpeta] [--port P] [--no-open]` | Solo el de un proyecto, en el 4667 o el siguiente libre |
+| `code [--no-open]` | [VS Code](../guias/terminal.md#vs-code) en el navegador para el proyecto |
+| `planner [comando]` | El [planner](../guias/planner.md); sin comando abre el tablero. `neco planner help` lista los suyos |
+| `projects [list \| clean \| forget <carpeta>]` | Los proyectos de este ordenador |
+| `update [--check] [--yes]` | Instala la última versión; con `--check` solo consulta |
+| `version [--changelog] [--limit N]` | La versión y sus novedades |
+
+## Crear e invocar
+
+| Comando | Qué hace |
+|---|---|
+| `init [nombre] [--folder carpeta] [--assistants a,b] [--template t] [--memory sistema \| --no-memory] [--docs] [--no-planner] [--no-git]` | Crea el proyecto en su carpeta o, sin nombre, en la actual |
+| `summon <repositorio> [carpeta] [--yes] [--no-install]` | [Recrea un proyecto entero](../guias/invocar.md) desde el repositorio de su manifiesto |
+| `summon .` | Lo mismo en un clon del manifiesto. En un proyecto, completa lo que le falte |
+| `blueprint` | De qué repositorio sale cada parte y qué se perdería al recrearlo |
+| `create [show] <plantilla> <carpeta> [var=valor…] [--from m] [--git] [--neco] [--install] [--force] [--dry-run] [--yes]` | [App nueva desde una plantilla](../guias/plantillas-apps.md), también fuera de un proyecto. Sin nada, las lista |
 
 ### neco summon
 
 Un solo verbo para invocar cualquier cosa, sin acordarte del comando de cada una:
 
-| | |
+| Ejemplo | Qué invoca |
 |---|---|
-| `summon app api-node apps/api` | App nueva desde una plantilla. Dentro de un proyecto, queda como app suya, con su git |
+| `summon app api-node` | Una app desde su plantilla |
 | `summon service postgres redis` · `summon service pagos --own` | Servicios del catálogo, o uno propio en `service/` |
 | `summon component data-table src/ui` · `summon snippet debounce src/lib` | Una pieza del [catálogo](../guias/catalogo.md) |
-| `summon doc rfc "Pagos"` · `summon doc "Guía rápida"` | Página de documentación, desde una plantilla o en blanco |
+| `summon doc rfc "Pagos"` · `summon doc "Guía rápida"` | Una página, desde una plantilla o en blanco |
 | `summon note "Ideas"` · `summon ticket "Falla el pago" --type bug` · `summon site https://…` | Notebook, planner y Pocket |
-| `summon api "Pagos"` | Especificación OpenAPI de partida |
+| `summon api "Pagos"` | Una especificación OpenAPI de partida |
 | `summon agent code-reviewer` · `summon prompt review-pr` · `summon skill write-tests` · `summon template fullstack` | Agentes, prompts y recursos |
 | `summon claude` · `summon postgres` · `summon dev` | También por el nombre directo de un asistente, un servicio, una pieza, un script o un agente |
 
-## Proyecto
+`neco summon` sin nada enseña todo lo que se puede invocar.
 
-| Comando | Descripción |
+## El proyecto
+
+| Comando | Qué hace |
 |---|---|
-| `init [nombre] [--folder carpeta] [--assistants a,b] [--template t] [--memory sistema \| --no-memory] [--no-planner]` | Crea la carpeta (con el nombre del proyecto o la de `--folder`) y el proyecto dentro; sin nombre, en la carpeta actual. Trae la memoria de agente salvo que elijas otra o `--no-memory` |
-| `update [--check] [--yes]` | Instala la última versión publicada; `--check` solo consulta |
 | `status` | Resumen del workspace |
-| `config` | Manifiesto resuelto (YAML) |
-| `install [--dry-run] [--skip-repos] [--keep-edited]` | Genera el runtime para los asistentes activos. Solo escribe lo que cambia («N nuevos · M actualizados · K sin cambios · R eliminados»); `--dry-run` lista qué cambiaría; `--keep-edited` no pisa los ficheros editados a mano |
-| `workspace list` · `workspace create <ws>` | Workspaces |
+| `install [--dry-run] [--skip-repos] [--keep-edited]` | Genera los [ficheros de los asistentes](ficheros-generados.md) y descarga las apps que falten. Solo escribe lo que cambia |
+| `config` | El [manifiesto](manifiesto.md) ya resuelto, en YAML |
+| `doctor [--deep]` | Comprueba el proyecto; con `--deep`, conecta con los MCP y prueba los componentes |
+| `health` | [En qué estado está Necodemicon](../guias/salud.md) en este ordenador |
+| `paths` | Dónde está cada cosa y qué se versiona |
+| `profile [show] \| set <campo> "texto"` | El [perfil del proyecto](../guias/perfil.md#el-perfil-del-proyecto) |
+| `workspace list \| create <ws>` | [Workspaces](../guias/workspaces-repos.md) |
+| `migrate [--dry-run]` | Pasa un proyecto antiguo a la estructura de ahora |
 
-## Asistentes
+## Tú
 
-| Comando | Descripción |
+| Comando | Qué hace |
 |---|---|
-| `assistants [list]` | Asistentes, activos y disponibles |
-| `assistants set a,b` · `add <a>` · `remove <a>` | Cambiar la lista |
-| `assistants default <a>` | Asistente por defecto (campo `default` del manifiesto) |
-| `run <asistente> [--here]` | Lanzar en el runtime (terminal nueva, o la actual con `--here`) |
+| `me [show]` | Tu [perfil y tu memoria personal](../guias/perfil.md) |
+| `me set <campo> "texto"` | Cambia un dato |
+| `me remember "frase" [--kind k]` · `me forget <id>` | Apunta o borra algo que la IA debe saber de ti |
+| `me share on\|off` · `me learn on\|off` | Si la IA lo lee y si puede apuntar cosas |
+
+## La IA
+
+| Comando | Qué hace |
+|---|---|
+| `assistants [list] \| set a,b \| add <a> \| remove <a> \| default <a>` | Los [asistentes](../guias/asistentes.md) del proyecto |
+| `run <asistente> [--here]` | Lo abre en una terminal nueva o en la actual |
+| `agent list` · `agent run <n> [tarea] [--assistant id] [--issue ID] [--dry-run]` | [Lanzar un agente](../guias/agentes-prompts.md) |
+| `prompt list` · `prompt run <n> [args] [--assistant id] [--dry-run]` | Lanzar un prompt |
+| `activity [--days N] [--assistant id]` · `activity live` · `activity code [--days N]` · `activity on\|off` | [Qué hacen los asistentes](../guias/actividad.md) y cuánto código ha escrito la IA |
+| `usage [--issue ID] [--since 7d]` | [Tokens y coste](../guias/uso-coste.md) |
+| `eval list` · `new <n> --target agent:<a>\|prompt:<p> [--example e]` · `run <n> [--case c] [--assistant id]` · `compare <n>` | [Evaluar agentes y prompts](../guias/evaluacion.md) |
+
+## Tickets y pull requests
+
+| Comando | Qué hace |
+|---|---|
+| `work <TICKET> [indicación] [--assistant id] [--agent n] [--worktree] [--pr] [--no-branch] [--dry-run]` | [Trabajar en un ticket](../guias/ticket-pr.md) con la IA, en su branch |
+| `pr <TICKET> [--draft]` · `pr status [TICKET]` | Su pull request |
+| `review [TICKET] [--staged] [--base branch] [--assistant id] [--comment-pr]` | [Revisión con IA](../guias/revision.md) |
+| `session list [--issue ID]` · `session end <id>` | [Sesiones de IA](../guias/sesiones-ia.md) y su ticket |
+| `planner import <carpeta>` | Trae un tablero de Necodemicon 1.x |
 
 ## Recursos
 
-Tipos: `agents`, `skills`, `rules`, `hooks`, `prompts`, `mcps`, `tools`, `components` (singular o plural).
+Tipos: `agents`, `skills`, `rules`, `hooks`, `prompts`, `mcps`, `tools` y `components`, en singular o plural.
 
-| Comando | Descripción |
+| Comando | Qué hace |
 |---|---|
-| `list [tipo]` | Recursos resueltos (plantillas incluidas) |
-| `add <tipo> <nombre> [--from origen]` | Añadir |
-| `remove <tipo> <nombre>` | Quitar |
-| `new <tipo> <nombre> [--description D]` | Crear un recurso local en `.necodemicon/resources` |
-| `marketplace [búsqueda] [--kind tipo] [--refresh]` | Buscar |
-| `marketplace show <tipo> <nombre> [--from origen]` | Vista previa |
-| `marketplace add\|remove <ref> [--global]` | `builtin`, ruta, `github:org/repo` o URL git; con `--global`, en `~/.necodemicon/marketplaces.yaml` (para `neco create` fuera de un proyecto) |
-| `template list` · `template add <ref>` · `template remove <ref>` | Plantillas |
+| `list [tipo]` | Los [recursos](../guias/recursos.md) activos, con su origen |
+| `add <tipo> <nombre> [--from origen]` · `remove <tipo> <nombre>` | Añadir y quitar |
+| `new <tipo> <nombre> [--description D]` | Uno propio, en `manifest/resources` |
+| `template list \| add <ref> \| remove <ref>` | [Plantillas](../guias/plantillas-marketplace.md#plantillas) |
+| `marketplace [búsqueda] [--kind tipo] [--refresh]` · `marketplace show <tipo> <nombre>` | Buscar y ver |
+| `marketplace add\|remove <ref> [--global]` | De dónde salen: `builtin`, una ruta, `github:org/repo` o una URL de git |
+| `collection [list] \| new "Nombre" [--description D] \| add <colección> <tipo> <nombre>` | [Colecciones propias](../guias/plantillas-marketplace.md#colecciones-propias) |
+| `mcp verify [nombre]` | Comprueba que [los MCP](../guias/mcp.md) conectan |
+| `tools [list] \| info \| goals \| health <n>` · `tools install\|update\|uninstall <n>` · `tools run <n> <goal> [input=valor…]` · `tools config <n> [clave=valor…]` | [Herramientas](../guias/herramientas.md) |
 
-## Repositorios
+## Apps y Git
 
-| Comando | Descripción |
+| Comando | Qué hace |
 |---|---|
-| `repo list` | Estado de los repos del workspace |
-| `repo add <origen> [--name N] [--ref R] [--mode clone\|worktree] [--depth D]` | Añadir |
-| `repo new <nombre> [--folder workspace/x] [--template T] [--var k=v]` | [App nueva](../guias/workspaces-repos.md#apps-nuevas-dentro-del-proyecto) dentro del proyecto, con su propio git (vacía o desde una plantilla) |
-| `repo remove <nombre>` | Quitar del manifiesto |
-| `repo changes <nombre>` | Ficheros modificados |
+| `repo list` · `repo changes <n>` · `repo remove <n>` | Las [apps](../guias/workspace.md) del workspace |
+| `repo new <nombre> [--template T] [--folder ruta] [--var k=v]` | App nueva, con su git |
+| `repo add <origen> [--name N] [--ref R] [--mode clone\|worktree] [--depth D]` · `clone <origen>` | Una que ya está en otro repositorio |
+| `git [status]` | [Todos los repositorios](../guias/git.md) del proyecto y si están al día |
+| `git fetch\|pull\|push [repositorio…]` | En todos los que tienen remoto, o solo en esos |
+| `scripts [list]` · `scripts run <nombre> [--app A] [--secrets]` | [Los comandos](../guias/scripts.md) de cada app. Devuelve su código de salida |
+| `api [list]` · `check [fichero]` · `new [fichero] "Título"` · `rename` · `copy` · `remove … --yes` | [Especificaciones OpenAPI](../guias/api.md). `check` falla si hay errores: sirve en CI |
 
-## Memoria
+## Compartir
 
-| Comando | Descripción |
+| Comando | Qué hace |
 |---|---|
-| `memory systems` | Sistemas disponibles |
-| `memory list` | Memorias del workspace |
-| `memory add <sistema> [--campo valor]` | Crear la memoria del proyecto (una sola, con su propio git) |
-| `memory log`, `memory commit "mensaje"` | Historial de la memoria y guardar una versión |
-| `memory remove <nombre>` | Desactivar (conserva los ficheros) |
-| `memory status <nombre>` | Páginas, fuentes y últimas operaciones |
-| `memory ingest <nombre> <fichero>` | Copiar una fuente a `raw/` |
-| `memory note <nombre> "texto" [--title T]` | Añadir una nota |
-| `memory lint <nombre>` | Revisar la salud |
-| `memory search <nombre> <texto>` | Buscar |
-| `memory engine [start\|stop\|recreate\|install\|setup]` | [Motor de la memoria](../guias/memoria.md#motores-de-memoria-en-tu-pc) (Hindsight, Engram, Beads): estado, arrancar, parar, instalar o preparar el proyecto |
+| `sync [status] [--no-fetch]` · `sync diff` | Estado del [repositorio del manifiesto](../guias/config-sync.md) y lo que falta por publicar |
+| `sync setup <remoto> [--branch B] [--mode push\|pull-request]` | La primera vez |
+| `sync pull` · `sync publish [-m mensaje]` | Recibir y publicar |
+| `sync resolve [--strategy merge\|ours\|theirs] [--continue \| --abort]` | Resolver conflictos |
+| `sync save-branches` | Guarda en el manifiesto la branch actual de cada app |
+| `remote [list]` | A qué repositorio está conectado el planner, el notebook, Pocket, el catálogo y la memoria |
+| `remote connect <carpeta> <repositorio>` · `--create nombre [--public]` | Conecta uno (o lo descarga, en el segundo ordenador), o lo crea en GitHub |
+| `remote sync [carpeta]` · `remote disconnect <carpeta>` | Commit, pull y push; si hay conflictos, se quedan las dos versiones |
 
-## Herramientas
+## Conocimiento
 
-| Comando | Descripción |
+| Comando | Qué hace |
 |---|---|
-| `tools [list]` | Estado, health y alcance |
-| `tools info <n>` | Descriptor, comandos y goals |
-| `tools install\|update\|uninstall <n>` | Ciclo de vida |
-| `tools health <n>` | Health check |
-| `tools goals <n>` | Goals e inputs |
-| `tools run <n> <goal> [input=valor ...]` | Ejecutar un goal |
-| `tools config <n> [clave=valor ...]` | Ver o cambiar la configuración |
+| `notebook [list]` · `search <texto>` · `new "Título" [--parent P] [--db]` | [Notebook](../guias/notebook.md) |
+| `pocket [list] [texto] [--tag T] [--folder F]` · `add <url> [--title T] [--folder F] [--tags a,b] [--notes N]` · `import <fichero>` · `export [--json]` | [Pocket](../guias/pocket.md) |
+| `doc [list]` · `search <texto>` · `show <página>` · `new "Título" [--in carpeta] [--template T]` | Las páginas de la [documentación](../guias/documentacion.md) |
+| `docs list` · `docs start\|build [carpeta] [--port 3000]` · `docs init` · `docs move` | Todas las documentaciones y sus webs |
+| `decide "título" ["decisión"] [--why C] [--repos a,b] [--supersedes id]` · `decide list` | [Decisiones](../guias/decisiones.md) |
+| `media [list] [texto] [--kind image\|video\|audio\|diagram\|doc]` · `diagram new "Nombre" [--in carpeta]` | [Medios](../guias/medios.md) |
+| `catalog [texto] [--kind K]` · `show` · `use <pieza> [carpeta]` · `new` · `save <nombre> --files a,b` · `release <pieza> --notes "…" [--minor \| --major]` · `uses` · `update [pieza]` · `doc <plantilla> "Título"` | [Catálogo](../guias/catalogo.md) de piezas |
 
-## MCP
+### Memoria
 
-| Comando | Descripción |
+| Comando | Qué hace |
 |---|---|
-| `mcp verify [nombre]` | Comprueba la conexión (`CONNECTED`, `AUTH`, `ERROR`) |
-| `mcp serve [--read-only] [--no-planner] [--dir carpeta]` | El [MCP de Necodemicon](../guias/mcp-necodemicon.md) por stdio (lo usan los asistentes y otras apps) |
-| `mcp log [texto] [--tool x] [--client x] [--errors] [--limit N] [--json]` | Las llamadas que han hecho las IA a través del MCP |
-| `mcp log --clear [--before AAAA-MM-DD]` | Borra el registro, entero o lo anterior a una fecha |
-| `mcp remote [status]` | Acceso remoto (ChatGPT, Claude, Gemini): estado, URL y solicitudes pendientes |
-| `mcp remote on [--write] [--port N] [--url https://…]` / `off` | Enciende o apaga el acceso remoto y comparte el proyecto |
-| `mcp remote serve` | Mantiene abierta la puerta del MCP sin el dashboard |
-| `mcp remote approve <CÓDIGO> [--write]` / `reject <CÓDIGO>` | Aprueba o rechaza una conexión nueva |
-| `mcp remote token "nombre" [--write]` | Token personal para clientes sin OAuth (se enseña una sola vez) |
+| `memory systems` · `memory list` · `memory status` | [Sistemas](../guias/memoria.md) disponibles, la del proyecto y su estado |
+| `memory add <sistema> [--campo valor]` · `memory remove` | Crearla y desactivarla (los ficheros se conservan) |
+| `memory search <texto>` · `memory lint` | Buscar y revisar |
+| `memory note "texto" [--title T]` · `memory ingest <fichero>` | Añadir una nota o una fuente |
+| `memory log` · `memory commit "mensaje"` | Su historial |
+| `memory engine [start\|stop\|recreate\|install\|setup]` | Los [motores](../guias/memoria.md#motores-de-memoria-en-tu-ordenador) que se instalan aparte |
 
-## Actividad
+## Servicios, tecnologías y secretos
 
-| Comando | Descripción |
+| Comando | Qué hace |
 |---|---|
-| `activity [--days N] [--assistant id] [--json]` | Lo que han hecho los asistentes ([Actividad de la IA](../guias/actividad.md)) |
-| `activity live` | Quién trabaja ahora y en qué |
-| `activity code [--days N] [--json]` | Líneas escritas por la IA y por personas |
-| `activity on` / `off` | Pone o quita los hooks de actividad de los asistentes |
+| `service catalog \| list` · `logs [servicio] [--follow]` | [Servicios](../guias/servicios.md) |
+| `service up\|add\|stop\|down\|remove <servicio…> [--private \| --global]` | Añadir, arrancar, parar y quitar |
+| `service install` · `service share\|unshare <servicio…>` | Los comunes que te faltan, y pasar de privado a común |
+| `service new <nombre> [--from servicio] [--dockerfile]` | Uno propio, en `service/<nombre>/` |
+| `runtimes [list]` · `versions <tec>` · `install\|uninstall node@22` | [Tecnologías](../guias/tecnologias.md): Node, Java, Python… |
+| `runtimes use java@temurin-21 [--app carpeta \| --global]` · `unuse java` · `setup` | Fijar la versión del proyecto, de una app o del ordenador |
+| `secrets list \| set NOMBRE [valor] [--description D] \| rm NOMBRE [--global]` | [Secretos](../guias/secretos.md). Sin valor, lo pide sin enseñarlo |
+| `secrets exec [--only A,B] -- <comando>` | Ejecuta algo con los secretos en el entorno |
+| `secrets where` · `secrets use <almacén> [--migrate]` | Dónde se guardan |
+| `secrets scan [--staged] [ficheros]` · `secrets protect` | Que no lleguen a git |
 
-## Catálogo
+## El MCP de Necodemicon
 
-| Comando | Descripción |
+| Comando | Qué hace |
 |---|---|
-| `catalog [texto] [--kind component\|snippet\|app\|document]` · `show <pieza>` | [Las piezas](../guias/catalogo.md) que se pueden reutilizar |
-| `catalog use <pieza> [carpeta] [--force]` | Copia una pieza y apunta dónde |
-| `catalog save <nombre> --files a.js,b.css [--snippet] [--description D] [--stack a,b]` | Guarda código tuyo como pieza |
-| `catalog new <nombre> [--kind K] [--description D]` | Pieza nueva con un ejemplo |
-| `catalog release <pieza> --notes "…" [--minor \| --major]` | Publica una versión |
-| `catalog uses` · `catalog update [pieza] [--replace \| --conflicts]` | Dónde se usa cada una, y actualizar las copias fusionando tus cambios |
-| `catalog doc [plantilla] ["Título"] [--dest fichero.md] [--var k=v]` | Documento desde una plantilla |
-
-## Servicios, scripts y secretos
-
-| Comando | Descripción |
-|---|---|
-| `service catalog` · `list` | [Servicios](../guias/servicios.md) del catálogo y los del proyecto, con su estado |
-| `service add\|up\|down\|remove <servicio…>` · `logs [servicio] [--follow]` | Añadir, arrancar, parar, quitar y ver los registros |
-| `service new <nombre> [--from servicio] [--dockerfile]` | Servicio propio en `service/<nombre>/` |
-| `scripts [list]` | [Los comandos](../guias/scripts.md) de cada app y los del proyecto |
-| `scripts run <nombre> [--app A] [--secrets]` | Lanza uno en esta terminal; devuelve su código de salida |
-| `secrets list` · `set NOMBRE [valor] [--description D]` · `rm NOMBRE` | [Secretos](../guias/secretos.md): nombres, guardar (sin valor, lo pide sin enseñarlo) y borrar; con `--global`, los de todos tus proyectos |
-| `secrets exec [--only A,B] -- <comando>` | Ejecuta con los secretos en el entorno |
-| `secrets where` · `secrets use <almacén> [--migrate]` | Dónde se guardan: `necodemicon`, `sops`, `pass`, `infisical` u `openbao` |
-| `secrets scan [--staged] [ficheros]` · `secrets protect` | Busca claves antes de versionar e instala el hook que lo hace en cada commit |
-
-## Conocimiento y API
-
-| Comando | Descripción |
-|---|---|
-| `notebook [list]` · `search <texto>` · `new "Título" [--parent P] [--db]` | Las notas del [Notebook](../guias/notebook.md) |
-| `pocket [list] [texto] [--tag T] [--folder F]` · `pocket add <url> [--title T] [--folder F] [--tags a,b]` | Los sitios guardados en [Pocket](../guias/pocket.md) |
-| `pocket import <fichero>` · `pocket export [--json]` | Marcadores del navegador, de ida y vuelta |
-| `api [list]` · `api check [fichero]` · `api new [fichero.yaml] "Título"` | Las especificaciones [OpenAPI y Swagger](../guias/api.md); `check` falla si hay errores (sirve en CI) |
-
-## Config sync
-
-| Comando | Descripción |
-|---|---|
-| `sync [status] [--no-fetch]` | Estado |
-| `sync setup <remoto> [--branch B] [--mode push\|pull-request]` | Configurar (PUBLISH o PULL inicial) |
-| `sync pull` | Fetch y fast-forward |
-| `sync publish [-m mensaje]` | Commit + push, o rama + PR |
-| `sync resolve [--strategy merge\|ours\|theirs]` | Integrar el remoto |
-| `sync resolve --continue\|--abort` | Cerrar o descartar un merge con conflictos |
-| `sync save-branches` | Guardar la rama actual de cada repo |
-| `sync diff` | Cambios sin publicar |
-
-### Notebook, Pocket, Catálogo y Memoria
-
-Cada uno tiene su propio git, que se sincroniza con su propio repositorio:
-
-| Comando | Descripción |
-|---|---|
-| `remote [list]` | A qué repositorio está conectado cada uno y si está al día |
-| `remote connect <notebook\|pocket\|catalog\|memory> <repositorio>` | Lo conecta o, en el segundo equipo, lo descarga. Con `--create nombre`, crea antes un repositorio privado en GitHub (`--public`: público) |
-| `remote sync [carpeta]` | Guarda, trae, junta y sube. Si hay choques, se quedan las dos versiones |
-| `remote disconnect <carpeta>` | Deja de sincronizar, sin borrar nada |
+| `mcp serve [--read-only] [--no-planner] [--dir carpeta]` | [El MCP](../guias/mcp-necodemicon.md) para los asistentes y otras apps |
+| `mcp log [texto] [--tool T] [--client C] [--errors] [--limit N]` · `mcp log --clear [--before AAAA-MM-DD]` | El registro de llamadas |
+| `mcp remote [status]` · `on [--write] [--port N] [--url https://…]` · `off` · `serve` | Acceso desde ChatGPT, Claude o Gemini |
+| `mcp remote approve\|reject <CÓDIGO> [--write]` · `mcp remote token "nombre" [--write]` | Conexiones y tokens |

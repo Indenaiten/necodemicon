@@ -5,7 +5,7 @@ description: Tablero, sprints y tickets del proyecto en Markdown.
 
 # Planner
 
-Cada proyecto tiene su planner en `.necodemicon/planner/`: tickets, épicas, sprints, comentarios e historial guardados como **Markdown versionado**. Es el antiguo Necodemicon 1.x convertido en módulo.
+Cada proyecto tiene su planner: tickets, épicas, sprints, comentarios e historial, guardados como **Markdown** en `planner/`, en la raíz, con **su propio git**.
 
 `neco init` lo crea salvo con `--no-planner`. Si el proyecto no lo tiene, `neco planner status` lo crea.
 
@@ -16,9 +16,9 @@ neco planner              # tablero web (http://127.0.0.1:4647, o un puerto libr
 neco planner --no-open    # sin abrir el navegador
 ```
 
-Desde el [dashboard](consola-web.md), **Planner** en el menú lateral lo abre **en una pestaña nueva**, con el mismo tema que el dashboard y un enlace arriba a la izquierda (**‹ Necodemicon**) para volver. Cualquier enlace del dashboard a un ticket abre también esa pestaña, directamente en el ticket.
+Desde el [dashboard](consola-web.md), **Planner** en el menú lateral lo abre **en su propia pestaña**, con el mismo tema que el dashboard. Cualquier enlace del dashboard a un ticket te lleva a esa pestaña, directamente al ticket. Los tickets se crean también sin salir del dashboard, con **Crear → Ticket**.
 
-La página **Planner** del dashboard (si llegas a ella con su dirección) resume el tablero: tickets por estado, los últimos tickets y el botón **Abrir el planner**. Si prefieres el tablero dentro del dashboard, **Ábrelo aquí** lo incrusta.
+Las **personas** son las del [equipo del proyecto](equipo.md): no hay que darlas de alta otra vez.
 
 Abierto por Necodemicon, cada ticket tiene un botón **Trabajar con IA**: ver [sesiones de IA](sesiones-ia.md).
 
@@ -55,9 +55,9 @@ neco planner unlink 12 app:web
 | Tipo | Ejemplo |
 |---|---|
 | `doc`, `note` | `doc:docs/guia.md`, `note:Arquitectura/Base de datos` |
-| `app`, `api`, `service` | `app:web`, `api:apps/api/openapi.yaml`, `service:postgres` |
+| `app`, `api`, `service` | `app:web`, `api:workspace/main/api/openapi.yaml`, `service:postgres` |
 | `piece`, `skill`, `agent` | `piece:component:data-table`, `skill:write-tests`, `agent:architect` |
-| `site`, `media`, `url` | `site:guia-de-pagos`, `media:media/pantalla.png`, `url:https://…` |
+| `site`, `media`, `url` | `site:guia-de-pagos`, `media:manifest/media/pantalla.png`, `url:https://…` |
 
 ## Desde la terminal
 
@@ -73,18 +73,19 @@ neco planner check TIEN-1                 # checklist
 neco planner done TIEN-1
 ```
 
-Cada cambio crea un commit `tipo(ID): …` en el repositorio del proyecto, así el historial del planner viaja con el código.
+Cada cambio crea un commit `tipo(ID): …` en el git de `planner/`.
+
+## Tickets privados
+
+Un ticket puede ser **solo tuyo**: se guarda en `.necodemicon/private/` con la clave `PRIV-1`, `PRIV-2`…, no va a ningún repositorio y no lo ven ni el equipo ni la IA. Sale en tu tablero con un candado. Ver [Lo que es solo tuyo](privado.md).
+
+## Compartirlo con el equipo
+
+Conecta `planner/` a un repositorio en **Ajustes → Compartir** (o con `neco remote connect planner org/mi-planner`) y se sincroniza solo. Quien [recree el proyecto](invocar.md) lo recibe también. Ver [Compartir el proyecto](config-sync.md).
 
 ## Para los asistentes (MCP)
 
-El MCP `planner` (en el marketplace integrado) da a los asistentes herramientas para leer y actualizar tickets:
-
-```bash
-neco add mcp planner
-neco install
-```
-
-El `AGENTS.md` generado incluye una sección **Tickets** que explica a la IA cómo usarlo. Los cambios que hace la IA quedan firmados con su nombre (Claude Code, Codex…) en nombre de la persona.
+El [MCP de Necodemicon](mcp-necodemicon.md), que los asistentes traen puesto, incluye las herramientas del planner: buscar, leer, crear y mover tickets, comentar, marcar la lista de tareas… El `AGENTS.md` generado incluye una sección **Tickets** que explica a la IA cómo usarlo. Los cambios que hace la IA quedan firmados con su nombre (Claude Code, Codex…) en nombre de la persona.
 
 ## Traer un tablero de Necodemicon 1.x
 

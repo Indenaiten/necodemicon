@@ -1,52 +1,64 @@
 ---
-title: Terminal integrada
-description: Shells y asistentes dentro de la consola web.
+title: Terminal y VS Code
+description: Terminales de verdad y VS Code dentro del dashboard, donde mejor te venga (abajo, a un lado, a pantalla completa o en su pestaña).
 ---
 
-# Terminal integrada
+# Terminal y VS Code
 
-La consola web incluye una terminal real: un panel inferior con pestañas donde puedes abrir shells y lanzar los asistentes sin salir del navegador.
+El dashboard lleva una terminal real y el editor VS Code, para no andar cambiando de ventana. Los dos siguen en marcha aunque recargues la página o la cierres.
 
-## Abrir terminales
+## Terminal
 
-- Botón **Terminal** del pie: muestra u oculta el panel.
-- **+ Runtime**: shell en el runtime del workspace actual.
-- **+ Proyecto**: shell en la raíz del proyecto.
+Se abre con el botón **Terminal** o con `Ctrl+J`. En Windows es PowerShell; en macOS y Linux, tu shell de siempre.
 
-En Windows la shell es PowerShell; en Linux y macOS, la de `$SHELL`.
+**Nueva terminal** (`+`) pregunta dónde:
 
-## Lanzar asistentes
+| Opción | Carpeta |
+|---|---|
+| **En el proyecto** | La raíz, con el código |
+| **En la carpeta de los asistentes** | `workspace/main`, donde se abren OpenCode, Claude… |
+| **En tu carpeta** | La de tu usuario |
+| **Dentro de un servicio…** | Un contenedor de [Servicios](servicios.md#entrar-en-su-terminal) |
 
-En la sección **Asistentes**, **Lanzar ▸** abre el asistente en una pestaña nueva de la terminal integrada, dentro del runtime. El botón **⌄** permite elegir:
+Desde la ficha de una app, **Terminal aquí** la abre en su carpeta. También se abren solas al lanzar un [asistente](asistentes.md), un [script](scripts.md) o un ticket.
 
-- **Terminal integrada**: dentro de la consola.
-- **Terminal externa**: una ventana de terminal del sistema (como `neco run`).
+### Dónde se ve
 
-La elección se recuerda para las siguientes veces.
+Con el botón de disposición eliges:
 
-## Comportamiento
+- **Abajo**, como panel. Arrastra su borde para cambiar el alto.
+- **En una columna** a la derecha, con su ancho.
+- **A pantalla completa**.
+- **En una pestaña nueva** del navegador, para llevarla a otro monitor.
 
-- Las sesiones **viven en el servidor**: si recargas la página o la cierras y vuelves a abrirla, las pestañas se reconectan con su historial.
-- Al cerrar una pestaña (✕) se termina su proceso. Al parar la consola (`Ctrl+C`) se terminan todas.
-- **Doble clic** en una pestaña para renombrarla.
-- Arrastra el borde superior del panel para cambiar su altura; **⤢** lo maximiza y **▾** lo oculta sin cerrar las sesiones.
-- `neco` está en el `PATH` de estas terminales aunque no hayas hecho `npm link`, así los asistentes lanzados ahí pueden usar `neco tools run …`.
-- Máximo 16 terminales abiertas a la vez.
+Se recuerda para la próxima vez. Ocultarla no cierra nada: las terminales siguen, y se ven en **En marcha**, en la cabecera.
 
-## PTY y modo básico
+### Detalles útiles
 
-La terminal usa un pseudo-terminal real (`@lydell/node-pty`), así que las interfaces a pantalla completa de los asistentes funcionan con normalidad. Es una dependencia opcional: si no se pudo instalar, el panel lo indica ("modo básico (sin PTY)") y la terminal funciona con tuberías, válido para comandos sencillos pero no para las TUI de los asistentes. En ese caso, lanza los asistentes en una terminal externa.
+- **Doble clic** en una pestaña para cambiarle el nombre. Cerrarla termina lo que esté ejecutando (y pregunta antes).
+- `Ctrl+C` copia si hay algo seleccionado; si no, interrumpe el programa. `Ctrl+V` pega.
+- `neco` funciona dentro aunque no lo tengas en el `PATH`, y las versiones de [Tecnologías](tecnologias.md) también.
+- Hasta 32 abiertas a la vez. Al parar Necodemicon se cierran todas.
+- Desde el móvil funciona igual. Ver [Entrar desde otro dispositivo](otro-dispositivo.md).
 
-## Seguridad
+:::note[Modo básico]
+La terminal usa un pseudo-terminal (`@lydell/node-pty`), que hace falta para las interfaces a pantalla completa de los asistentes. Si no se pudo instalar, el panel dice «modo básico (sin PTY)»: vale para comandos sencillos, y los asistentes conviene abrirlos en una terminal del sistema.
+:::
 
-La conexión a la shell (WebSocket `/api/terminal/<id>`) solo se acepta con:
+### Seguridad
 
-- cabecera `Host` local;
-- `Origin` de la propia consola (o el indicado con `--allowed-origin`);
-- un token aleatorio que se genera en cada arranque de la consola.
+Una terminal abierta en el navegador es una puerta a tu ordenador, así que la conexión exige tres cosas: que la petición llegue como local, que venga del propio dashboard y un código aleatorio que cambia en cada arranque. Otra página abierta en tu navegador no puede usarla.
 
-Sin estas comprobaciones, cualquier página abierta en tu navegador podría abrir una shell en tu equipo.
+## VS Code
 
-## VS Code en el navegador
+**Editor** (grupo Código), o `neco code`, abre VS Code dentro del dashboard, completo: explorador, búsqueda, Git, extensiones y editor de conflictos.
 
-`neco code` (o la vista **Código** del dashboard) abre VS Code en el navegador sobre el proyecto: explorador, búsqueda, editor, Git, editor de conflictos y extensiones. Usa `code serve-web`; si el equipo no tiene VS Code, descarga una vez el CLI oficial (~10 MB) en `~/.necodemicon/vscode` y este baja el servidor web la primera vez. En el dashboard se sirve a través del propio servidor (`/code/`), solo en `127.0.0.1` y con token aleatorio.
+- La primera vez descarga el servidor oficial de VS Code (unos 10 MB) en `~/.necodemicon/vscode`, salvo que ya tengas VS Code instalado.
+- Solo escucha en tu ordenador y se entra a través de Necodemicon.
+- Cada **app** tiene en su menú **Abrir en VS Code aquí**, **en otra pestaña** o **de escritorio**.
+
+### Varias carpetas a la vez
+
+Arriba hay una pestaña por carpeta abierta. **Abrir otra carpeta** (`+`) ofrece el proyecto, sus apps o cualquier carpeta de tu ordenador. Cada una es un VS Code distinto, y puedes sacarla a su propia pestaña del navegador: en su lugar queda **Traerlo aquí**.
+
+Al cerrar una se descarga del navegador. VS Code sigue arrancado hasta que cierras la última, y las que tenías se ofrecen la próxima vez en **Se cerró con esto abierto**.

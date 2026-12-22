@@ -1,15 +1,15 @@
 ---
 title: Asistentes
-description: Activar asistentes, lanzarlos y qué genera neco para cada uno.
+description: Instalar OpenCode, Claude Code, Codex, Gemini y los demás, elegir cuáles usa el proyecto, abrirlos y qué se genera para cada uno.
 ---
 
 # Asistentes
 
-Necodemicon soporta **Claude Code**, **OpenCode**, **Codex CLI**, **Gemini CLI**, **Qwen Code**, **GitHub Copilot** (CLI y VS Code), **Grok Build** (que incluye el antiguo Cursor CLI), **Kilo Code**, **Kiro CLI**, **Kimi Code**, **Mistral Vibe**, **Muse Code** y **OpenHarness**.
+Necodemicon no es otra IA: prepara el proyecto para la que uses. Funciona con **OpenCode** (el que viene por defecto), **Claude Code**, **Codex CLI**, **Gemini CLI**, **Qwen Code**, **GitHub Copilot** (CLI y VS Code), **Grok Build** (que incluye el antiguo Cursor CLI), **Kilo Code**, **Kiro CLI**, **Kimi Code**, **Mistral Vibe**, **Muse Code** y **OpenHarness**. Puedes tener varios activos a la vez: todos ven las mismas reglas, la misma memoria y los mismos tickets.
 
 ## Instalarlos
 
-En el dashboard, **Asistentes** → **Instalar**. Cada uno se instala para todo el equipo con su paquete o su instalador oficial, y la salida se ve en directo:
+En el dashboard, **Asistentes → Instalar**. Cada uno se instala para todo el ordenador con su paquete o su instalador oficial. Lo que va haciendo se ve en un panel; si lo cierras, sigue y vuelve a abrirse desde **En marcha**, en la cabecera.
 
 | Asistente | Cómo se instala | Cuenta |
 |---|---|---|
@@ -21,7 +21,7 @@ En el dashboard, **Asistentes** → **Instalar**. Cada uno se instala para todo 
 | Muse Code | instalador oficial de Meta. Es de pago | al abrirlo, o `META_API_KEY` |
 | OpenHarness | instalador oficial de HKUDS | `oh setup` (`openh setup` en PowerShell) |
 
-Al terminar, Necodemicon recarga el PATH del sistema, así que no hace falta reiniciar. Desinstalar solo se ofrece cuando el asistente documenta cómo hacerlo (Grok Build, Muse Code y OpenHarness no lo documentan).
+Tus cuentas y claves las guarda cada asistente; Necodemicon no las ve. Al terminar recarga el `PATH`, así que no hace falta reiniciar. Desinstalar solo se ofrece cuando el asistente documenta cómo hacerlo (Grok Build, Muse Code y OpenHarness no lo documentan).
 
 ## Activar y desactivar
 
@@ -31,7 +31,7 @@ neco assistants set claude,gemini     # sustituye la lista
 neco assistants add codex
 neco assistants remove opencode
 neco assistants default claude        # el que usan work, review, eval y los agentes
-neco install                          # aplica los cambios al runtime
+neco install                          # aplica los cambios
 ```
 
 Los proyectos nuevos empiezan con **OpenCode** (por defecto) y **Claude Code**. En el dashboard, «Hacer por defecto» en la tarjeta de cada asistente.
@@ -41,16 +41,20 @@ Al desactivar un asistente, la siguiente instalación elimina los ficheros que h
 ## Lanzar
 
 ```bash
-neco run claude            # terminal nueva en el runtime
+neco run claude            # en una terminal nueva
 neco run gemini --here     # en la terminal actual
-neco run codex -w frontend # runtime de otro workspace
+neco run codex -w frontend # en otro workspace
 ```
 
-Desde la [consola web](consola-web.md), el botón **Lanzar ▸** de cada asistente lo abre en la [terminal integrada](terminal.md) o en una ventana externa.
+Desde el [dashboard](consola-web.md), **Abrir** lo lanza en la [terminal integrada](terminal.md), o en otra ventana si lo prefieres. Se abre en `workspace/main`, donde están sus ficheros y tus apps. Mientras trabaja, lo ves en la [Oficina](actividad.md#oficina).
 
-:::note
-Hay que haber ejecutado `neco install` antes: el asistente necesita el runtime generado.
-:::
+### El chat de OpenCode
+
+**Asistentes → Chat de OpenCode** abre la interfaz web del propio OpenCode dentro del dashboard, con los agentes, las skills y las conexiones del proyecto. Solo se puede abrir en el ordenador donde está Necodemicon.
+
+## Qué pueden hacer solos
+
+En **Asistentes → Permisos** eliges un perfil para todos (**Prudente**, **Normal** o **Sin preguntas**) y lo que permites o prohíbes siempre. Ver [Permisos](permisos.md).
 
 ## Qué genera cada uno
 
@@ -63,7 +67,7 @@ Hay que haber ejecutado `neco install` antes: el asistente necesita el runtime g
 | MCPs | `.mcp.json` | `opencode.json` | `.codex/config.toml` | `.gemini/settings.json` | `.qwen/settings.json` | `.vscode/mcp.json` y `.copilot/mcp-config.json` |
 | Hooks | `.claude/settings.json` | plugin `.opencode/plugins/neco-hooks.js` | no soportado (aviso) | `.gemini/settings.json` | no soportado (aviso) | no soportado (aviso) |
 
-Y para los añadidos en la 2.x:
+Y para los demás:
 
 | Recurso | Grok Build | Kilo Code | Kiro CLI | Kimi Code | Mistral Vibe | Muse Code | OpenHarness |
 |---|---|---|---|---|---|---|---|
@@ -81,9 +85,9 @@ Detalles por asistente:
 - **Claude Code**: `.claude/settings.json` activa los MCPs del proyecto (`enableAllProjectMcpServers`) y añade a `permissions.additionalDirectories` las carpetas de memoria, para que pueda escribir en ellas.
 - **OpenCode**: el plugin de hooks es compatible con OpenCode 2 (formato `id` + `setup`) y con OpenCode 1.
 - **Codex CLI**: no tiene comandos de proyecto, así que cada prompt se publica como una skill `prompt-<nombre>`. Tampoco tiene hooks: `neco install` lo avisa.
-- **Gemini CLI**: los prompts se convierten a TOML y `$ARGUMENTS` pasa a `{{args}}`.
+- **Gemini CLI**: entra con una clave de AI Studio (`GEMINI_API_KEY`). Google también ofrece Antigravity, con su propio programa. Los prompts se convierten a TOML y `$ARGUMENTS` pasa a `{{args}}`.
 - **Qwen Code** (derivado de Gemini CLI): lee `QWEN.md`, que importa `AGENTS.md`; prompts en TOML con `{{args}}`, como Gemini. Se instala con `npm i -g @qwen-code/qwen-code` y se entra con la cuenta de Qwen o con la clave de un proveedor compatible con OpenAI.
-- **GitHub Copilot**: en los prompts `$ARGUMENTS` pasa a `${input:args}`. `neco run copilot` añade `--additional-mcp-config @.copilot/mcp-config.json`; VS Code lee `.vscode/mcp.json` al abrir el runtime.
+- **GitHub Copilot**: en los prompts `$ARGUMENTS` pasa a `${input:args}`. `neco run copilot` añade `--additional-mcp-config @.copilot/mcp-config.json`; VS Code lee `.vscode/mcp.json` al abrir `workspace/main`.
 - **Grok Build**: Cursor pasó a formar parte de xAI y su CLI ahora es Grok Build (la documentación de Cursor CLI redirige a la de Grok Build). Lee `AGENTS.md` y también `.cursor/rules/`. Sus comandos son las skills con `user-invocable`, así que cada prompt es `/prompt-<nombre>`. La primera vez pide confiar en la carpeta y en los hooks del proyecto (`/hooks-trust`).
 - **Kilo Code**: derivado de OpenCode, con su mismo formato (`kilo.json`, permisos y MCP). Se le da acceso a la carpeta del proyecto con `external_directory`.
 - **Kiro CLI**: se abre con `kiro-cli chat`. Sus agentes no leen `AGENTS.md` por su cuenta: el agente generado lo lleva como recurso. Solo entiende el perfil «Sin preguntas» (`--trust-all-tools`).

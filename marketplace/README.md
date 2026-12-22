@@ -5,8 +5,9 @@ Estructura de cualquier marketplace (carpeta local o repo git):
 ```
 agents/<nombre>.md        rules/<nombre>.md        prompts/<nombre>.md
 skills/<nombre>/SKILL.md  hooks/<nombre>.yaml      mcps/<nombre>.yaml
-templates/<t>/template.yaml
+tools/<nombre>/tool.yaml  services/<nombre>.yaml   templates/<t>/template.yaml
 components/<nombre>/component.yaml   apps/<nombre>/app.yaml   documents/<nombre>.md
+marketplace.yaml          nombre y descripción (opcional)
 ```
 
 ## Qué incluye
@@ -21,7 +22,7 @@ Evaluaciones de ejemplo (`code-reviewer`, `architect`) con su fixture en `evals/
 
 ## Servicios (`services/`)
 
-Servicios de desarrollo para `neco service up <nombre>` (Docker Compose): postgres, mysql, mongodb, redis, valkey, mailpit, minio, rabbitmq, qdrant, meilisearch, grafana-lgtm y keycloak. Las contraseñas se declaran como `{{secret:NOMBRE|valor-de-desarrollo}}` y nunca se escriben en el compose generado.
+Servicios para `neco service up <nombre>` (Docker Compose): bases de datos, búsqueda, colas, correo, observabilidad, diseño (Penpot, draw.io, Excalidraw, GIMP, Krita, Inkscape), notas, traducción y automatización. Las contraseñas se declaran como `{{secret:NOMBRE|valor-de-desarrollo}}` y nunca se escriben en el compose generado.
 
 ## Catálogo (`catalog/`)
 

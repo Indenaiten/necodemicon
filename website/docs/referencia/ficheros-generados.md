@@ -1,60 +1,63 @@
 ---
 title: Ficheros generados
-description: Qué escribe neco install en el runtime.
+description: Qué escribe Necodemicon en workspace/main para que cada asistente trabaje a su manera.
 ---
 
 # Ficheros generados
 
-Ejemplo real: proyecto con los cuatro asistentes, la plantilla `basic` (2 reglas, 1 skill, 1 hook, memoria `wiki`) y el MCP `context7`. `neco install` genera 31 ficheros en `runtimes/root/`:
+A partir del manifiesto, Necodemicon escribe en `workspace/main/` lo que cada asistente espera encontrar. Es lo que hace `neco install`, y el dashboard solo cada vez que cambias algo.
 
+Un proyecto con OpenCode, Claude Code, Codex y Gemini, la plantilla `basic` y el MCP `context7`:
+
+```text
+workspace/main/
+├── AGENTS.md                      apps, reglas, memoria y herramientas (común a todos)
+├── CLAUDE.md                      @AGENTS.md
+├── GEMINI.md                      @./AGENTS.md
+├── .mcp.json                      MCP de Claude Code
+├── opencode.json                  MCP y permisos de OpenCode
+├── .neco-generated.json           qué se ha generado, para saber qué ha cambiado
+├── .claude/
+│   ├── settings.json              hooks, permisos y acceso a la memoria
+│   ├── skills/                    conventional-commits, memory-hechos, necodemicon
+│   └── commands/hechos-remember.md
+├── .opencode/
+│   ├── plugins/neco-hooks.js
+│   ├── skills/
+│   └── commands/hechos-remember.md
+├── .codex/config.toml             MCP y permisos de Codex
+├── .agents/skills/                skills de Codex, y sus prompts como prompt-<nombre>
+├── .gemini/
+│   ├── settings.json              MCP y hooks de Gemini
+│   ├── skills/
+│   └── commands/hechos-remember.toml
+├── .memory/hechos  →  .necodemicon/memory/hechos      un enlace
+└── web/  api/ …                   las apps, cada una con su git
 ```
-AGENTS.md                       reglas, memoria, repos y herramientas (común a todos)
-CLAUDE.md                       @AGENTS.md
-GEMINI.md                       @./AGENTS.md
-.mcp.json                       MCPs de Claude Code
-opencode.json                   MCPs de OpenCode
-.neco-generated.json          lista de ficheros generados (para limpiar los obsoletos)
 
-.claude/settings.json           hooks, MCPs activados, permisos de la memoria
-.claude/skills/conventional-commits/SKILL.md
-.claude/skills/memory-wiki/SKILL.md
-.claude/commands/wiki-{ingest,query,save,lint}.md
-
-.opencode/plugins/neco-hooks.js
-.opencode/commands/wiki-{ingest,query,save,lint}.md
-
-.agents/skills/conventional-commits/SKILL.md      Codex (y OpenCode cuando Codex está activo)
-.agents/skills/memory-wiki/SKILL.md
-.agents/skills/prompt-wiki-{ingest,query,save,lint}/SKILL.md
-.codex/config.toml              MCPs de Codex
-
-.gemini/settings.json           MCPs y hooks de Gemini
-.gemini/skills/conventional-commits/SKILL.md
-.gemini/skills/memory-wiki/SKILL.md
-.gemini/commands/wiki-{ingest,query,save,lint}.toml
-
-.memory/wiki  →  ../../.necodemicon/memory/wiki          enlace (junction en Windows)
-repos/<repo>/                                        si hay repositorios
-```
+Lo que genera cada asistente está en [Asistentes](../guias/asistentes.md#qué-genera-cada-uno).
 
 ## Contenido de AGENTS.md
 
-`AGENTS.md` es el fichero común que leen los cuatro asistentes (directamente o importado desde `CLAUDE.md`/`GEMINI.md`). Contiene, por este orden:
+Es el fichero común: unos asistentes lo leen directamente y otros lo importan desde el suyo. Lleva, por este orden:
 
-1. Los **repositorios** del workspace y dónde están.
+1. Las **apps** del workspace y dónde están.
 2. Las **reglas**, cada una con su título.
-3. Las **memorias**: dónde están y cómo usarlas.
-4. Las **herramientas** del proyecto y cómo ejecutar sus goals.
-5. Con Codex activo, la lista de **agentes**.
+3. La **memoria**: dónde está y cómo usarla.
+4. Las **herramientas**, los servicios, el catálogo y los tickets, si los hay.
+5. Con asistentes que no tienen agentes propios, la lista de **agentes**.
 
-## Ver lo generado
+## Verlo antes y después
 
 ```bash
-neco install --dry-run       # lo que se generaría, sin escribir
+neco install --dry-run       # qué cambiaría, sin escribir nada
+neco install                 # «3 nuevos · 2 actualizados · 9 sin cambios · 1 eliminado»
 ```
 
-En la consola web, **Ficheros generados** (pie de página) lista los ficheros del runtime con su contenido.
+En el dashboard, **Ajustes → Ficheros generados** los lista con su contenido.
 
-:::note
-No edites el runtime a mano: la siguiente instalación sobrescribe los ficheros y borra los que ya no correspondan. Cambia el manifiesto o los recursos y vuelve a instalar.
+:::caution[No los edites a mano]
+La siguiente instalación los sobrescribe y borra los que ya no correspondan. Cambia el manifiesto o los recursos. Si aun así has tocado alguno, Ajustes lo avisa, y `neco install --keep-edited` lo respeta.
 :::
+
+No van en git: se vuelven a generar en cualquier ordenador desde el manifiesto.

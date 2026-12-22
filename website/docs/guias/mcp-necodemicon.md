@@ -5,14 +5,14 @@ description: Da a cualquier IA (los asistentes del proyecto, Claude Desktop, Cha
 
 # El MCP de Necodemicon
 
-Necodemicon trae su propio servidor MCP. Con él, una IA puede leer y gestionar el proyecto entero con herramientas tipadas: el código, la documentación, la memoria, las decisiones, el planner, los servicios y git. Cada llamada queda registrada: quién la hizo, con qué argumentos, qué devolvió y cuánto tardó.
+Necodemicon trae su propio servidor MCP. Con él, una IA puede leer y gestionar el proyecto entero con herramientas tipadas: el código, la documentación, la memoria, las decisiones, el planner, los servicios, las API, los medios y Git. Cada llamada queda registrada: quién la hizo, con qué argumentos, qué devolvió y cuánto tardó.
 
 Hay tres formas de usarlo:
 
 | Quién | Cómo se conecta | Qué hay que hacer |
 |---|---|---|
 | Los asistentes del proyecto (Claude Code, OpenCode, Codex, Gemini…) | stdio | Nada: lo traen configurado como `necodemicon` |
-| Otras apps de este equipo (Claude Desktop, Cursor, LM Studio…) | stdio | Pegar su configuración (página **MCP → Conectar**) |
+| Otras apps de este ordenador (Claude Desktop, Cursor, LM Studio…) | stdio | Pegar su configuración (página **MCP → Conectar**) |
 | ChatGPT, Claude o Gemini en la web | HTTPS con OAuth | Encender el acceso remoto y publicarlo con un túnel |
 
 ## Herramientas
@@ -26,7 +26,16 @@ Hay tres formas de usarlo:
 | `decisions_list` | Las decisiones de arquitectura y su estado | No |
 | `services_status` | Los servicios de Docker del proyecto y si están en marcha | No |
 | `secrets_list` | Los **nombres** de los secretos, nunca sus valores | No |
-| `git_status`, `git_log` | Rama, cambios y commits del proyecto o de un repositorio | No |
+| `git_status`, `git_log` | Branch, cambios y commits del proyecto o de un repositorio | No |
+| `git_repos` | Todos los repositorios del proyecto: branch, cambios y si están al día | No |
+| `api_list`, `api_read` | Las [especificaciones OpenAPI](api.md) y sus operaciones | No |
+| `scripts_list` | Los comandos de cada app y los del proyecto | No |
+| `runtimes_list` | Las versiones de Node, Java, Python… instaladas y las que pide el proyecto | No |
+| `media_list` | Las imágenes, vídeos, documentos y diagramas | No |
+| `marketplace_search` | Qué se puede añadir al proyecto | No |
+| `project_health` | Lo mismo que `neco doctor`. Solo en este ordenador | No |
+| `user_memory` | Tu perfil y tu [memoria personal](perfil.md). Solo en este ordenador | No |
+| `user_remember`, `user_forget` | Apunta o borra algo de tu memoria personal. Solo en este ordenador | Tu memoria |
 | `write_file` | Crea o sustituye un fichero de texto | Sí |
 | `decision_add` | Registra una decisión | Sí |
 | `notebook_search` | Busca en el notebook o lista sus páginas | No |
@@ -45,7 +54,9 @@ Hay cosas que el MCP nunca hace, se conecte quien se conecte:
 
 - No lee ni escribe ficheros `.env`, claves privadas (`.pem`, `id_rsa`…), `.npmrc`, `.netrc`, la carpeta `.git` ni el almacén de secretos.
 - No sale de la carpeta del proyecto.
-- No cambia la configuración de Necodemicon (`.necodemicon/`) ni los runtimes: eso se hace desde el dashboard.
+- No enseña lo [privado](privado.md): ni notas, ni sitios, ni tickets privados, ni tus contraseñas personales.
+- Por la conexión remota no se ofrece nada tuyo ni de tu ordenador (`user_*`, `project_health`).
+- No cambia la configuración de Necodemicon (`manifest/` y `.necodemicon/`) ni los ficheros generados: eso se hace desde el dashboard o con `neco`.
 - Si el valor de un secreto del proyecto aparece en una respuesta, lo tapa con `***`.
 
 ## Modos: solo lectura o lectura y escritura
@@ -65,15 +76,15 @@ Al aplicar la configuración, Necodemicon añade el MCP `necodemicon` a todos lo
 Para quitarlo, apaga el interruptor de **MCP → Conectar → Asistentes de este proyecto**, o pon esto en el manifiesto:
 
 ```yaml
-# .necodemicon/manifest.yaml
+# manifest/manifest.yaml
 necodemicon_mcp: false
 ```
 
 Si el proyecto también tiene el MCP del planner (`neco add mcp planner`), el de Necodemicon no repite sus herramientas.
 
-## Otras apps de este equipo
+## Otras apps de este ordenador
 
-En **MCP → Conectar → Otras apps de este equipo** está la configuración lista para copiar. Por ejemplo, para Claude Desktop:
+En **MCP → Conectar → Otras apps de este ordenador** está la configuración lista para copiar. Por ejemplo, para Claude Desktop:
 
 ```json
 {
@@ -121,7 +132,7 @@ neco mcp log --clear --before 2026-11-01
 
 ## Acceso remoto: ChatGPT, Claude y Gemini
 
-Las IA de la web no pueden arrancar un programa en tu equipo: necesitan una URL https. El acceso remoto funciona así:
+Las IA de la web no pueden arrancar un programa en tu ordenador: necesitan una URL https. El acceso remoto funciona así:
 
 1. **La puerta.** Necodemicon abre un servidor aparte en `127.0.0.1:47290`. Solo sirve el MCP y su OAuth, nunca el dashboard.
 2. **El túnel.** Un túnel o un proxy publica esa puerta en una URL https.
@@ -148,7 +159,7 @@ La puerta vive con el dashboard: se abre al arrancarlo y se cierra al salir. En 
 | ngrok | Fija (un dominio gratuito) | Cuenta de ngrok y su token | **Abrir en la terminal** (`ngrok http 47290`) y **Detectar la URL** |
 | Tu propia URL | La tuya | Un proxy o un túnel con nombre hacia `127.0.0.1:47290` | Escribe la URL base (`https://mcp.midominio.com`) |
 
-`cloudflared`, Tailscale y ngrok se instalan desde la página **Herramientas** del dashboard.
+`cloudflared`, Tailscale y ngrok se instalan desde el catálogo de [Servicios](servicios.md#programas).
 
 Con el Quick Tunnel la URL cambia cada vez que se arranca, así que hay que volver a añadir el conector en la app. Para uso diario es mejor una URL fija.
 
@@ -180,7 +191,7 @@ Son para los clientes que no hacen OAuth y mandan una cabecera `Authorization`. 
 
 - **OAuth 2.1 con PKCE (S256).** Los clientes se dan de alta solos (registro dinámico, RFC 7591) y la puerta publica su descubrimiento (RFC 8414 y RFC 9728).
 - **Caducidad.** Los tokens de acceso caducan a la hora. Los de refresco cambian en cada uso, y si alguien reutiliza uno viejo se revoca la conexión entera.
-- **Aprobación.** Ninguna conexión entra sin que la apruebes en este equipo. La página pública no se puede incrustar en otra web, y la solicitud caduca a los 10 minutos.
+- **Aprobación.** Ninguna conexión entra sin que la apruebes en este ordenador. La página pública no se puede incrustar en otra web, y la solicitud caduca a los 10 minutos.
 - **Lo que se guarda.** En `~/.necodemicon/mcp/remote.json` solo hay huellas SHA-256 de los tokens.
 - **Rebinding.** La puerta solo contesta a sus propias direcciones (127.0.0.1 y la URL pública), contra ataques de DNS rebinding.
 - **Límites.** 240 llamadas por minuto por conexión y 30 peticiones de OAuth por minuto por IP.

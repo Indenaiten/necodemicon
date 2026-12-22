@@ -1,72 +1,84 @@
 ---
-title: Medios, capturas y diagramas
-description: Capturas de pantalla con anotaciones, la galería de imágenes y vídeos del proyecto, conversión de imágenes y diagramas de draw.io.
+title: Medios, imágenes y diagramas
+description: Las imágenes, vídeos, documentos y diagramas de todo el proyecto en un sitio, con capturas de pantalla, un editor de imágenes (vectorial y de píxeles) y draw.io.
 ---
 
 # Medios
 
-La página **Medios** del dashboard reúne las imágenes, los vídeos, el audio y los diagramas del proyecto. Todo se
-guarda en dos carpetas de la raíz, con el git del proyecto, para usarlo en la documentación, en las apps o para
-pasárselo a la IA:
+La página **Medios** (grupo Conocimiento) no es una carpeta: **reúne** las imágenes, los vídeos, el audio, los documentos y los diagramas que haya en cualquier sitio del proyecto. Salen los de sus apps, los de la documentación, los adjuntos de las notas…
 
-| Carpeta | Qué hay |
+| Pestaña | Qué hay |
 |---|---|
-| `media/` | Imágenes, vídeos y audio. Las capturas del dashboard van a `media/capturas/` |
-| `diagrams/` | Diagramas de draw.io, guardados como `.drawio.svg` |
+| **Galería** | Imágenes, vídeos y audio en mosaico. Va cargando más al bajar |
+| **Documentos** | PDF, Word, Excel, presentaciones, CSV, Markdown… |
+| **Diagramas** | Los de draw.io |
+
+Las tres se buscan, se filtran (por tipo y por de dónde son) y se ordenan. Al abrir una imagen se pasa a la siguiente con las flechas.
+
+## Dónde se guarda lo nuevo
+
+Al subir, capturar o crear algo se pregunta la carpeta, y se recuerda la última. Si no eliges otra, van con la configuración del proyecto: `manifest/media` y `manifest/diagrams`. Una imagen que use una app va mejor en la carpeta de esa app.
+
+Se sube con **Subir**, soltando los ficheros en la página o pegando una imagen con `Ctrl+V` (hasta 200 MB cada uno).
 
 ## Capturar la pantalla
 
-**Capturar** (arriba a la derecha) pide al navegador una pantalla, una ventana o una pestaña. Con **En 3 segundos** o
-**En 5 segundos** tienes tiempo de ir a lo que quieres enseñar. La captura se abre en el editor:
+**Capturar** pide al navegador una pantalla, una ventana o una pestaña, al momento o **en 3 o 5 segundos**. La captura se abre en un editor rápido:
 
 | Herramienta | Tecla | Para qué |
 |---|---|---|
 | Rectángulo | `R` | Marcar una zona |
 | Flecha | `A` | Señalar algo |
 | Lápiz | `P` | A mano alzada |
-| Texto | `T` | Pulsa donde va, escribe y pulsa Intro |
-| Difuminar | `B` | Pixelar datos que no deben verse (correos, claves…) |
+| Texto | `T` | Pulsa donde va, escribe e Intro |
+| Difuminar | `B` | Pixelar lo que no debe verse (correos, claves…) |
 | Recortar | `C` | Quedarte con una parte |
 
-`Ctrl+Z` deshace, `Ctrl+Y` rehace, `Ctrl+C` copia la imagen al portapapeles y `Ctrl+S` la guarda en el proyecto.
-También se puede **Descargar**. Para editar una imagen que ya tienes, pégala con `Ctrl+V` en la página o usa
-**Editar y anotar** en su menú.
+`Ctrl+Z` deshace, `Ctrl+C` copia la imagen y `Ctrl+S` la guarda. El mismo editor se abre con **⋯ → Anotar** en cualquier imagen; guarda una copia y no toca la original.
 
-Para capturar desde cualquier sitio con un atajo de teclado, sin abrir el dashboard, instala
-[Flameshot](https://flameshot.org/) o [ShareX](https://getsharex.com/) (solo Windows) desde **Herramientas** (grupo
-«Capturas e imágenes»).
+Para capturar con un atajo de teclado desde cualquier programa, instala Flameshot o ShareX desde [Servicios](servicios.md#programas).
 
-## Galería
+## Editor de imágenes
 
-Las imágenes, vídeos y audio de `media/`, del más nuevo al más viejo, con búsqueda, filtro por tipo y por carpeta y
-orden por nombre o tamaño. Se suben con **Subir** o soltándolos encima (hasta 200 MB cada uno, así que caben vídeos).
-El menú de cada uno tiene:
+**Crear imagen**, o **Abrir en el editor** en una que ya tengas, abre un editor a pantalla completa con capas. Trabaja de dos formas, que se pueden mezclar:
 
-- **Editar y anotar**: abre el editor de capturas; la copia se guarda al lado, con `-editada`.
-- **Convertir y comprimir**: a WebP, JPG o PNG, con otro ancho y otra calidad. Enseña lo que pesa antes y después, y
-  guarda una copia sin metadatos (como la ubicación de una foto). El original no se toca.
-- **Copiar la ruta** (`media/capturas/inicio.png`) y **Copiar en Markdown** (`![inicio](media/capturas/inicio.png)`),
-  para pegarlas en la documentación o en el chat de la IA.
-- **Renombrar**, **Descargar** y **Borrar**.
+- **Vectorial** (SVG): iconos, logos, ilustraciones. Se ve bien a cualquier tamaño.
+- **Mapa de bits** (PNG, WebP, JPG): pintar con pincel, montar y retocar fotos.
 
-Para ampliar imágenes con IA en tu equipo está [Upscayl](https://upscayl.org/), también en **Herramientas**.
+| Herramientas | Teclas |
+|---|---|
+| Seleccionar, nodos, mover el lienzo | `V` `N` `H` |
+| Rectángulo, elipse, polígono y estrella, línea, flecha | `R` `O` `Y` `L` `A` |
+| Pluma (curvas), lápiz, texto | `P` `S` `T` |
+| Pincel, goma, rellenar, cuentagotas | `B` `E` `G` `I` |
+| Recortar | `C` |
+
+A la derecha están las **propiedades** de lo elegido (relleno, borde, opacidad, esquinas, texto), las **capas** y los **ajustes** de imagen: brillo, contraste, saturación, tono, blanco y negro, sepia, invertir y desenfocar. Los ajustes no estropean el original hasta que los conviertes en píxeles.
+
+**Guardar como…** y **Exportar y descargar…** dejan elegir formato, tamaño y calidad. En SVG se conservan las capas y se puede volver a editar.
+
+¿Necesitas algo más? En el catálogo de [Servicios](servicios.md) están GIMP, Krita e Inkscape, que se abren en el navegador, y Penpot para diseño de interfaces.
+
+## Convertir y comprimir
+
+**⋯ → Convertir y comprimir** cambia el formato, el ancho o la calidad, y enseña lo que pesa antes y después. Guarda una copia al lado, sin metadatos (como la ubicación de una foto).
+
+El resto del menú: copiar la ruta, **copiar en Markdown** (`![inicio](manifest/media/inicio.png)`), descargar, abrir su carpeta, cambiar el nombre, mover y borrar.
 
 ## Diagramas
 
-**Diagramas → Nuevo diagrama** crea `diagrams/<nombre>.drawio` y lo abre en [draw.io](https://www.drawio.com/) a
-pantalla completa. Al guardar (`Ctrl+S` o **Guardar** en draw.io) se convierte en `diagrams/<nombre>.drawio.svg`: una
-imagen SVG que lleva el diagrama dentro. Se ve como imagen en un README o en la documentación
-(`![Arquitectura](diagrams/Arquitectura.drawio.svg)`) y se vuelve a abrir aquí para cambiarla.
+**Nuevo diagrama** lo crea y lo abre en [draw.io](https://www.drawio.com/). Se guarda como `.drawio.svg`: una imagen que lleva el diagrama dentro, así que se ve en un README y se vuelve a editar aquí.
 
-draw.io pinta y edita en el navegador: los diagramas no salen de tu equipo. Por defecto se carga de
-`embed.diagrams.net`, así que hace falta internet. Para no depender de él, arráncalo con Docker y elige **En este
-equipo…** en el menú de la tarjeta de diagramas:
+Se abre dentro de Necodemicon o **en una pestaña nueva**. Si lo pasas de un sitio a otro a medias, lo que no hayas guardado se va contigo.
+
+El dibujo no sale de tu ordenador, pero el programa se carga de `embed.diagrams.net` y hace falta internet. Para no depender de él, instala **draw.io** desde [Servicios](servicios.md) y elige **⋯ → Dónde se abre draw.io → En este ordenador…**. Solo se admite `embed.diagrams.net` o una dirección local.
+
+Para que los dibuje la IA, añade el MCP **drawio** desde el Marketplace.
+
+## Desde la terminal
 
 ```bash
-docker run -d --name drawio -p 8080:8080 jgraph/drawio
+neco media                        # todo; añade un texto para buscar
+neco media logo --kind image      # image, video, audio, diagram o doc
+neco diagram new "Arquitectura" --in docs/diagramas
 ```
-
-La dirección (`http://localhost:8080`) se guarda en `~/.necodemicon/settings.json` (`drawioUrl`). Solo se admiten
-`https://embed.diagrams.net` o una dirección de este equipo (`localhost` o `127.0.0.1`).
-
-Para que la IA dibuje diagramas, añade el MCP **drawio** desde el Marketplace.

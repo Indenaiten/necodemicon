@@ -5,7 +5,20 @@ description: Añadir, crear y quitar agentes, skills, reglas, hooks, prompts, MC
 
 # Recursos
 
-Los tipos son `agents`, `skills`, `rules`, `hooks`, `prompts`, `mcps` y `tools`. En los comandos se aceptan en singular o plural (`rule` o `rules`).
+Un **recurso** es algo que se le da a la IA para que trabaje mejor. Lo pones una vez y Necodemicon lo prepara para cada asistente.
+
+| Tipo | Qué es | Ejemplo |
+|---|---|---|
+| **Agentes** (`agents`) | Un especialista al que delegar | Un revisor de código |
+| **Skills** (`skills`) | Cómo se hace algo, paso a paso. Se lee solo cuando hace falta | Escribir tests |
+| **Reglas** (`rules`) | Lo que se cumple siempre | Commits convencionales |
+| **Prompts** (`prompts`) | Un encargo con nombre, para no reescribirlo | `/review-pr` |
+| **Hooks** (`hooks`) | Un comando que se ejecuta solo en un momento | Pasar el linter después de editar |
+| **MCP** (`mcps`) | Conexión con otra herramienta | GitHub, Figma, una base de datos |
+| **Herramientas** (`tools`) | Un script con acciones que la IA puede lanzar | Contar tokens del contexto |
+| **Componentes** (`components`) | Código probado para reutilizar | Una tabla de datos |
+
+En el dashboard están en **Recursos**, con buscador, filtro por origen y orden, y se añaden desde el [Marketplace](plantillas-marketplace.md). En los comandos, los tipos se aceptan en singular o plural (`rule` o `rules`).
 
 ## Ver los recursos activos
 
@@ -43,7 +56,9 @@ neco new skill migraciones-bd
 neco new tool informe
 ```
 
-Se crea una plantilla del recurso en `.necodemicon/resources/<tipo>/` y se añade al manifiesto. Edítalo y ejecuta `neco install`. Los recursos locales **tienen prioridad** sobre los del marketplace con el mismo nombre, así que también sirven para sobrescribir uno.
+Se crea una plantilla del recurso en `manifest/resources/<tipo>/` y se añade al manifiesto. Edítalo y ejecuta `neco install`. Los recursos locales **tienen prioridad** sobre los del marketplace con el mismo nombre, así que también sirven para sobrescribir uno: en el dashboard, **⋯ → Hacer una copia propia**.
+
+Para tener varios juntos y usarlos en más proyectos, crea una [colección](plantillas-marketplace.md#colecciones-propias).
 
 Los formatos están en [Formato de recursos](../referencia/formato-recursos.md).
 
@@ -57,4 +72,4 @@ Un recurso que viene de una plantilla no se puede quitar suelto: quita la planti
 
 ## Aplicar los cambios
 
-Cualquier cambio en recursos requiere `neco install` para regenerar el runtime (en la consola web, botón **Instalar configuración** del pie).
+El dashboard los aplica al momento. Desde la terminal, `neco install`. Los asistentes que tengas abiertos los verán al volver a abrirse.

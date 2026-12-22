@@ -1,137 +1,218 @@
-# Necodemicon 2
+<div align="center">
 
-Framework de desarrollo con IA. Se inicia en la carpeta de un proyecto y lo reúne todo en un solo sitio, tu equipo:
-planner, asistentes de IA con sus agentes, skills, MCP y memoria, código, documentación, notas, API, servicios con
-Docker, scripts y secretos.
+<img src="web/brand/mago.png" width="132" alt="" />
 
-## Instalar con un solo comando
+# Necodemicon
 
-No hace falta nada instalado: trae Node.js y Git si faltan, instala la última versión y abre el dashboard, desde el
-que se instala el resto (asistentes, Docker, Java, Python, motores de memoria, servicios…).
+**Invoca orden en el caos.**
+
+Un framework de desarrollo con IA que vive en tu ordenador.<br/>
+Reúne los asistentes, el planner, el código, las notas, los servicios y los secretos de cada proyecto,<br/>
+y hace que todas tus IA trabajen con el mismo contexto.
+
+[Instalar](#instalar) · [Empezar](#empezar-en-cinco-minutos) · [Qué trae](#qué-trae) · [Comandos](#la-terminal) · [Documentación](#documentación) · [Contribuir](#trabajar-en-necodemicon)
+
+</div>
+
+---
+
+Cada asistente de código tiene su fichero de instrucciones, empieza de cero en cada sesión y no deja rastro de lo que hizo. Necodemicon pone orden: declaras **una vez** qué debe saber la IA y qué puede hacer, y cada asistente lo recibe en su formato. Los tickets, las notas y las decisiones son ficheros Markdown en tu disco que la IA también lee.
+
+- **Sin nube ni cuenta.** Todo corre en tu ordenador y se guarda en ficheros normales, con git.
+- **Con el asistente que quieras.** OpenCode, Claude Code, Codex, Gemini CLI, Qwen Code, GitHub Copilot, Grok Build, Kilo Code, Kiro, Kimi Code, Mistral Vibe, Muse Code y OpenHarness.
+- **Se recrea con un comando.** `neco summon org/mi-manifiesto` monta el proyecto entero en otro ordenador.
+
+## Instalar
+
+No hace falta tener nada: el instalador trae Node.js y Git si faltan, instala la última versión y abre el dashboard.
+
+**Windows** (PowerShell)
 
 ```powershell
 irm https://raw.githubusercontent.com/Indenaiten/necodemicon/main/scripts/install.ps1 | iex
 ```
 
+**macOS y Linux**
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Indenaiten/necodemicon/main/scripts/install.sh | bash
 ```
 
-## Instalar la versión compilada a mano
+**A mano**, con Node.js 20 o superior y git:
 
-```powershell
-pnpm add -g github:Indenaiten/necodemicon#release
+```bash
+npm install -g github:Indenaiten/necodemicon#release
 ```
 
-La rama `release` tiene la última versión publicada, con el planner compilado. Para actualizar: `neco update`
-(`neco update --check` solo consulta si hay versión nueva; también se avisa en el dashboard).
+Lo demás (asistentes, Docker, Java, Python, bases de datos…) se instala desde el dashboard. Para actualizar, `neco update`.
 
-## Publicar una versión
+## Empezar en cinco minutos
 
-Se trabaja en `develop`, que no publica nada: al subir (y en cada pull request) la action
-[`tests`](.github/workflows/tests.yml) pasa las pruebas de Necodemicon y del planner y dice qué versión saldría.
-Cuando está listo, se mergea en `main` y la action [`release`](.github/workflows/release.yml) hace el resto:
-
-1. Calcula la versión con los commits desde el último tag (Conventional Commits): `tipo!:` o `BREAKING CHANGE`
-   sube la mayor, `feat` la menor y cualquier otro cambio el parche. Un pie `Release-As: 3.0.0` en un commit la fija a mano.
-2. Pasa los tests, compila el planner y crea el tag `vX.Y.Z`.
-3. Publica la rama `release` (lo que se instala) y la release de GitHub con las novedades.
-
-```powershell
-git checkout main
-git merge develop
-git push origin main
+```bash
+neco                              # abre el dashboard: http://localhost:4666
 ```
 
-`node scripts/release.mjs plan` dice qué versión saldría. Si no hay commits nuevos desde el último tag, no se publica nada;
-si algo falla a mitad, se relanza la action a mano y retoma el tag ya creado. En el código fuente la versión sale del
-último tag (`neco --version` da, por ejemplo, `2.1.0-3-gabc1234`).
+1. **Crea el proyecto** en **Nuevo proyecto**: desde cero, en una carpeta que ya tenga código o desde el repositorio de tu equipo.
+2. **Instala un asistente** en **Asistentes** y conecta tu cuenta.
+3. **Crea un ticket** en el planner y pulsa **Trabajar con IA**.
 
-## Instalar desde el código fuente
+El asistente se abre con el ticket, las reglas, la memoria y las decisiones del proyecto. Al terminar, el ticket tiene sus commits, el tiempo y el coste, y con un botón más, su pull request.
 
-```powershell
-npm run setup
+Lo mismo desde la terminal:
+
+```bash
+neco init tienda --template react-spa
+cd tienda
+neco planner new "Pantalla de pago"
+neco work TIEN-1 --pr
 ```
 
-```powershell
-npm link
-```
+## Qué trae
 
-`npm link` sustituye el comando `neco` de Necodemicon 1.x si estaba instalado.
+### La IA
 
-## Usar
-
-Lo más cómodo es el **dashboard**: `neco` lo abre en el navegador. Desde él se crean y abren
-proyectos, se instalan y actualizan los asistentes (OpenCode, Claude Code, Codex, Gemini CLI, Qwen Code,
-Copilot, Grok Build, Kilo Code, Kiro, Kimi Code, Mistral Vibe, Muse Code y OpenHarness) y las herramientas del
-equipo (Git, Docker, Node.js, Java, Maven, Python, uv, Go…), y se maneja todo lo del proyecto: planner, recursos y marketplace, memoria con su
-historial, repositorios, Git (cambios, historial con ramas, rebase, conflictos, apartado),
-VS Code en el navegador, un catálogo de piezas reutilizables con versiones, documentación, notebook al estilo de Notion,
-sitios guardados, capturas y diagramas, especificaciones OpenAPI, servicios con Docker, scripts, secretos (en tu equipo,
-cifrados en git o en tu gestor), actividad de la IA
-(la oficina en directo, el registro, cuánto código escribe la IA frente a las personas, sesiones, coste, pull
-requests, revisiones y evaluaciones), el MCP de Necodemicon con su registro de llamadas y el acceso desde ChatGPT,
-Claude o Gemini, sincronización y diagnóstico.
-`Ctrl+K` busca y ejecuta cualquier cosa; `Ctrl+J` abre la terminal integrada. **Ayuda** tiene todas las guías, y el **?**
-junto al título de cada página abre la suya.
-
-La CLI hace lo mismo desde la terminal:
-
-| Comando | Qué hace |
+| | |
 |---|---|
-| `neco init <nombre> [--folder carpeta]` | Crea la carpeta (con el nombre del proyecto, o la de `--folder`) y el proyecto dentro, con los valores por defecto; sin nombre, usa la carpeta actual |
-| `neco init -i` | Lo mismo, preguntando los ajustes iniciales: asistentes, memoria, planner, docs, permisos y repositorio remoto |
-| `neco update [--check]` | Actualiza Necodemicon a la última versión publicada |
-| `neco summon <qué> …` | Invoca cualquier cosa: `app api-node apps/api`, `service postgres`, `component toast`, `doc rfc "Pagos"`, `ticket "…"`, `claude`… |
-| `neco dashboard` | Dashboard web de todos los proyectos de este equipo |
-| `neco start [carpeta]` | Dashboard solo de un proyecto: el de la carpeta en la que estás o el que indiques (`neco` a secas hace lo mismo dentro de un proyecto) |
-| `neco planner` | Abre el planner; `neco planner help` para sus comandos |
-| `neco planner import <carpeta>` | Trae un tablero de Necodemicon 1.x sin tocar el original |
-| `neco add mcp planner` | Da a los agentes acceso a los tickets |
-| `neco clone <url>` | Clona un repositorio dentro del proyecto |
-| `neco add agent architect`, `neco install` | Añade recursos y genera la configuración de cada asistente |
-| `neco work TIEN-1 [--worktree] [--pr]` | La IA trabaja en un ticket, en su rama: lo pasa a «en curso» y deja en él tiempo, commits y coste |
-| `neco pr TIEN-1`, `neco pr status` | Abre el PR del ticket; cuando se fusiona, el ticket pasa a «Hecho» |
-| `neco review TIEN-1` | Revisión con IA del diff del ticket (o `--staged`) |
-| `neco usage --since 7d` | Tokens y coste de la IA por ticket y asistente |
-| `neco eval run rev` | Evalúa un agente o prompt con casos y comprobaciones |
-| `neco assistants default claude` | Asistente por defecto (OpenCode en los proyectos nuevos) |
-| `neco agent run architect "tarea"` | Invoca un agente |
-| `neco catalog`, `neco catalog use toast src/ui` | Piezas probadas para reutilizar: interfaz, snippets, apps base y plantillas de documentos |
-| `neco create web-viaje mi-viaje nombre=…` | Crea una app nueva desde una plantilla (también fuera de un proyecto) |
-| `neco decide "Usar Vite"` | Registra una decisión |
-| `neco doctor [--deep]` | Comprueba el equipo y el proyecto |
-| `neco version --changelog` | Versión y novedades (también en el dashboard) |
-| `neco docs init`, `neco docs start` | Documentación con Docusaurus |
-| `neco service up postgres` | Servicios de desarrollo con Docker (sin contraseñas en el compose) |
-| `neco scripts`, `neco scripts run dev --app web` | Los comandos de cada app (`package.json`, `Makefile`, `justfile`…) |
-| `neco secrets set TOKEN`, `neco secrets protect` | Secretos cifrados fuera del repo (o con SOPS, pass, Infisical u OpenBao); pre-commit que impide versionarlos |
-| `neco notebook`, `neco doc`, `neco pocket`, `neco api` | Notas, páginas de documentación, sitios guardados y especificaciones OpenAPI |
-| `neco remote connect notebook usuario/repo` | Sincroniza notebook, pocket, catálogo o memoria con su repositorio |
-| `neco code` | VS Code en el navegador (no hace falta tenerlo instalado) |
-| `neco mcp log`, `neco mcp remote on` | Las llamadas de las IA al MCP de Necodemicon y el acceso remoto con OAuth |
-| `neco activity`, `neco activity live`, `neco activity code` | Lo que hacen los asistentes y cuánto código escribe la IA |
+| **Asistentes** | Se instalan con un clic. Comparten agentes, skills, reglas, prompts, hooks y conexiones MCP |
+| **Oficina** | Quién está trabajando ahora, sobre qué fichero y si te espera. Se entra en cada sesión y se le contesta |
+| **Memoria** | Lo que la IA aprende del proyecto, con diez sistemas para elegir y su historial. Aparte, una memoria personal, solo tuya |
+| **Marketplace** | Agentes, skills, reglas, plantillas y más de 70 MCP listos para añadir, y colecciones propias |
+| **MCP de Necodemicon** | El proyecto entero como herramientas, para tus asistentes y para ChatGPT, Claude o Gemini, con registro de cada llamada |
+| **Actividad** | Qué ha hecho, cuánto código ha escrito, cuánto ha costado, revisiones y evaluaciones |
 
-El resto, en [la referencia de la CLI](website/docs/referencia/cli.md) y en las guías de [`website/docs`](website/docs), que son las
-mismas que enseña el dashboard en **Ayuda** (`npm run docs` las abre como web).
+### El trabajo
+
+| | |
+|---|---|
+| **Planner** | Tablero, épicas, sprints y tickets en Markdown. Del ticket a la pull request, en su branch |
+| **Workspace y Git** | Las apps con su README, su changelog y sus TODOs, y todas las branches de todos los repositorios en una página |
+| **Editor y terminal** | VS Code y terminales de verdad en el navegador, abajo, a un lado, a pantalla completa o en su pestaña. También desde el móvil |
+| **Catálogo** | Piezas probadas, con versiones, que tú y la IA reutilizáis. Las copias se actualizan sin perder tus cambios |
+| **API** | Especificaciones OpenAPI navegables, con pruebas y un editor visual |
+
+### El conocimiento
+
+| | |
+|---|---|
+| **Notebook** | Páginas, bloques y bases de datos al estilo de Notion, en Markdown y compatibles con Obsidian |
+| **Pocket** | La documentación, las referencias y las webs del proyecto, con carpetas, etiquetas y notas |
+| **Documentación** | Todas las del proyecto juntas, y sus webs (Docusaurus, VitePress, Starlight, MkDocs, Storybook…) arrancadas con un clic |
+| **Medios** | Imágenes, vídeos, documentos y diagramas de todo el proyecto, con capturas y un editor de imágenes vectorial y de píxeles |
+
+### Lo que necesita para arrancar
+
+| | |
+|---|---|
+| **Servicios** | PostgreSQL, Redis, Penpot, Mailpit, Keycloak… con Docker. Comunes al equipo, privados o para todos tus proyectos |
+| **Tecnologías** | Varias versiones de Node, Java, Python, Go… a la vez, y la que pide cada proyecto |
+| **Scripts** | Los comandos que ya tienen tus apps, con los secretos si hacen falta |
+| **Secretos** | Cifrados en tu ordenador, en git con SOPS, en pass, en Infisical o en OpenBao. La IA ve los nombres, nunca los valores |
+| **Salud** | En qué estado está todo y cómo arreglar lo que falla |
 
 ## Dónde se guarda cada cosa
 
-| Dónde | Qué | Por qué |
-|---|---|---|
-| Raíz del proyecto | `docs/` (documentación) y `docs/decisions/` (decisiones, si no hay memoria de decisiones), `media/`, `diagrams/`, `service/` (servicios propios) | Lo lee cualquiera en el repositorio, sin Necodemicon, y se versiona con el código |
-| Raíz del proyecto, con su propio git | `notebook/`, `pocket/`, `catalog/` y las apps creadas en `workspace/` | Se sincronizan cada una con su repositorio, sin mezclarse con el del proyecto |
-| `.necodemicon/` | `manifest.yaml`, `workspaces/`, `resources/`, `planner/`, `evals/`, `reviews/`, `services/` | La configuración de la IA del proyecto: se comparte con git o con `neco sync` |
-| `.necodemicon/memory/` | La memoria (una por proyecto) | Tiene **su propio git**: historial, ver cambios y volver a una versión desde el dashboard |
-| `.necodemicon/logs/` | Registros de las llamadas al MCP y de la actividad de los asistentes | Solo de este equipo; no se versionan y los viejos se borran |
-| `runtimes/<ws>/` | Lo que leen los asistentes y los repositorios descargados | Se genera desde `.necodemicon/`; no se versiona |
-| `~/.necodemicon/` (este equipo) | Secretos cifrados, lista de proyectos, preferencias, colecciones del marketplace para todos los proyectos, cachés y VS Code web | No debe salir del equipo o no es de ningún proyecto. `NECO_HOME` cambia la carpeta |
+```text
+tienda/
+├── manifest/         la configuración del proyecto: con ella se recrea entero       ⎇ su git
+├── planner/          tickets, épicas y sprints                                      ⎇ su git
+├── notebook/         las notas                                                      ⎇ su git
+├── pocket/           los sitios web guardados                                       ⎇ su git
+├── catalog/          las piezas reutilizables                                       ⎇ su git
+├── workspace/
+│   └── main/         las apps, cada una con su git, y donde se abre cada asistente
+├── docs/             la documentación y las decisiones
+├── service/          tus propios servicios de Docker
+└── .necodemicon/     lo que es solo tuyo: memoria de la IA, sesiones, registros y contenido privado
+```
 
-El dashboard lo enseña en *Ajustes → Dónde está cada cosa*.
+Cada carpeta con su git se conecta a su repositorio desde **Ajustes → Compartir** y se sincroniza sola. Así el código, los tickets y las notas no se mezclan en el mismo historial.
 
-## Estructura de este repositorio
+En `~/.necodemicon/` está lo que es de tu ordenador: los secretos cifrados, tu perfil, tu memoria personal, tus contraseñas y la lista de proyectos. `NECO_HOME` cambia esa carpeta, y `neco paths` lo enseña todo con detalle.
 
-`src/` núcleo y CLI · `web/` dashboard · `planner/` planner (TypeScript y React) ·
-`marketplace/` recursos incluidos · `website/` documentación · `test/` pruebas.
+### Trabajar en equipo
 
-Los logos de productos son de [Simple Icons](https://simpleicons.org) (CC0); las marcas son de sus dueños.
+```bash
+neco sync setup org/tienda-manifiesto     # una persona publica el manifiesto
+neco summon org/tienda-manifiesto         # las demás recrean el proyecto: apps, tickets, notas y servicios
+```
+
+Notas, sitios y tickets pueden ser **privados**: se quedan en tu ordenador, y no los ven ni el equipo ni la IA.
+
+## La terminal
+
+Todo lo del dashboard se hace también con `neco`. Lo más usado:
+
+| Comando | Qué hace |
+|---|---|
+| `neco` | Abre el dashboard (el del proyecto, si estás dentro de uno) |
+| `neco init [nombre]` | Crea un proyecto |
+| `neco summon <qué>` | Invoca cualquier cosa: `app api-node`, `service postgres`, `doc rfc "Pagos"`, `claude`, un proyecto entero… |
+| `neco work TIEN-1 [--worktree] [--pr]` | La IA trabaja en un ticket, en su branch |
+| `neco pr TIEN-1` · `neco review TIEN-1` | Pull request y revisión con IA |
+| `neco run claude` | Abre un asistente con el contexto del proyecto |
+| `neco add agent architect` · `neco marketplace <texto>` | Añade recursos y busca más |
+| `neco git` · `neco git pull` | El estado de todos los repositorios, o pull en todos |
+| `neco service up postgres` · `neco runtimes use node@22` | Servicios y tecnologías |
+| `neco secrets set TOKEN` · `neco scripts run dev` | Secretos y scripts |
+| `neco notebook` · `neco pocket` · `neco doc` · `neco api` · `neco media` | El conocimiento del proyecto |
+| `neco me remember "…"` | Apunta algo que la IA debe saber de ti en todos tus proyectos |
+| `neco health` · `neco doctor` | Qué falla y cómo se arregla |
+| `neco help` | Todos los comandos |
+
+## Documentación
+
+Va dentro de la instalación y siempre es la de tu versión. Se abre con el botón **?** del dashboard (o en `http://localhost:4666/docs`), con buscador y sin internet. El **?** junto al título de cada página abre su guía al lado.
+
+También se lee aquí:
+
+| | |
+|---|---|
+| **Empezar** | [Qué es](website/docs/intro.md) · [Instalación](website/docs/instalacion.mdx) · [Primeros pasos](website/docs/primeros-pasos.md) · [Conceptos](website/docs/conceptos.md) · [El dashboard](website/docs/guias/consola-web.md) · [Desde otro dispositivo](website/docs/guias/otro-dispositivo.md) |
+| **Proyecto y equipo** | [Crear e invocar](website/docs/guias/invocar.md) · [Compartir](website/docs/guias/config-sync.md) · [Workspaces](website/docs/guias/workspaces-repos.md) · [Equipo](website/docs/guias/equipo.md) · [Perfil y contraseñas](website/docs/guias/perfil.md) · [Lo privado](website/docs/guias/privado.md) |
+| **Tickets** | [Planner](website/docs/guias/planner.md) · [Del ticket a la pull request](website/docs/guias/ticket-pr.md) · [Sesiones](website/docs/guias/sesiones-ia.md) · [Revisión](website/docs/guias/revision.md) |
+| **La IA** | [Asistentes](website/docs/guias/asistentes.md) · [Oficina y actividad](website/docs/guias/actividad.md) · [Agentes y prompts](website/docs/guias/agentes-prompts.md) · [Permisos](website/docs/guias/permisos.md) · [Memoria](website/docs/guias/memoria.md) · [Coste](website/docs/guias/uso-coste.md) · [Evaluación](website/docs/guias/evaluacion.md) · [MCP](website/docs/guias/mcp.md) · [MCP de Necodemicon](website/docs/guias/mcp-necodemicon.md) |
+| **Código** | [Apps](website/docs/guias/workspace.md) · [Git](website/docs/guias/git.md) · [Catálogo](website/docs/guias/catalogo.md) · [Plantillas de apps](website/docs/guias/plantillas-apps.md) · [API](website/docs/guias/api.md) · [Terminal y VS Code](website/docs/guias/terminal.md) |
+| **Conocimiento** | [Notebook](website/docs/guias/notebook.md) · [Pocket](website/docs/guias/pocket.md) · [Documentación](website/docs/guias/documentacion.md) · [Decisiones](website/docs/guias/decisiones.md) · [Medios](website/docs/guias/medios.md) |
+| **Operación** | [Servicios](website/docs/guias/servicios.md) · [Tecnologías](website/docs/guias/tecnologias.md) · [Herramientas](website/docs/guias/herramientas.md) · [Scripts](website/docs/guias/scripts.md) · [Secretos](website/docs/guias/secretos.md) · [Salud](website/docs/guias/salud.md) |
+| **Recursos** | [Recursos](website/docs/guias/recursos.md) · [Plantillas y marketplace](website/docs/guias/plantillas-marketplace.md) |
+| **Referencia** | [Comandos](website/docs/referencia/cli.md) · [Manifiesto](website/docs/referencia/manifiesto.md) · [Ficheros generados](website/docs/referencia/ficheros-generados.md) · [Formato de recursos](website/docs/referencia/formato-recursos.md) · [Problemas frecuentes](website/docs/problemas.md) |
+
+## Seguridad
+
+- El dashboard solo contesta a tu propio ordenador. Para entrar desde el móvil hace falta una puerta que pongas tú: [cómo se hace](website/docs/guias/otro-dispositivo.md).
+- Los secretos y las contraseñas van cifrados y nunca se le dan a la IA. Un hook impide que lleguen a un commit.
+- El acceso remoto del MCP está apagado hasta que lo enciendes, y cada conexión la apruebas tú.
+- Los contenedores abren sus puertos solo en `127.0.0.1`.
+
+## Trabajar en Necodemicon
+
+```bash
+git clone https://github.com/Indenaiten/necodemicon.git
+cd necodemicon
+npm run setup        # dependencias y compilación del planner
+npm link             # usa esta copia como comando neco
+npm test
+```
+
+| Carpeta | Qué hay |
+|---|---|
+| `bin/`, `src/` | El comando `neco`, el servidor y todo el núcleo. JavaScript, sin compilar |
+| `web/` | El dashboard: Preact y htm, sin compilar |
+| `planner/` | El planner: TypeScript y React |
+| `marketplace/` | Los recursos, servicios, plantillas y piezas que vienen de serie |
+| `website/docs/` | La documentación |
+| `test/` | Las pruebas |
+
+### Publicar una versión
+
+Se trabaja en `develop`. En cada push y pull request, la action [`tests`](.github/workflows/tests.yml) pasa las pruebas y dice qué versión saldría. Al hacer merge en `main`, la action [`release`](.github/workflows/release.yml) hace el resto:
+
+1. Calcula la versión con los commits desde el último tag ([Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/)): `tipo!:` o `BREAKING CHANGE` sube la mayor, `feat` la menor y lo demás el parche. Un pie `Release-As: 3.0.0` la fija a mano.
+2. Pasa las pruebas, compila el planner y crea el tag.
+3. Publica la branch `release`, que es lo que se instala, y la release de GitHub con las novedades.
+
+`node scripts/release.mjs plan` dice qué versión saldría. Si algo falla a mitad, se relanza la action y retoma el tag ya creado.
+
+## Licencia
+
+[MIT](https://opensource.org/license/mit). Los logos de productos son de [Simple Icons](https://simpleicons.org) (CC0); las marcas son de sus dueños.

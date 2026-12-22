@@ -5,7 +5,7 @@ description: Crea una app nueva en segundos a partir de otra ya probada, con nec
 
 # Plantillas de apps
 
-Una **plantilla de app** es una aplicación ya probada, convertida en molde: `neco create` copia sus archivos a una carpeta nueva y rellena los datos (nombre, dominio, fechas…) que le pases. Funciona **fuera de un proyecto** de Necodemicon: sirve para empezar uno.
+Una **plantilla de app** es una aplicación ya probada, convertida en molde: `neco create` copia sus archivos a una carpeta nueva y rellena los datos (nombre, dominio, fechas…) que le pases. Funciona **fuera de un proyecto** de Necodemicon y también dentro: desde el dashboard, con **Crear → App → De una plantilla**, o con `neco summon app <plantilla>`, y queda como una app más del [workspace](workspace.md).
 
 ```bash
 neco marketplace add D:/develop/neco-componentes --global   # una vez: dónde están las plantillas
@@ -25,7 +25,7 @@ Si falta una variable obligatoria y estás en una terminal, `neco create` la pre
 | `--dry-run` | Enseña los archivos que crearía, sin escribir nada |
 | `--force` | Escribe aunque la carpeta tenga contenido (pisa los archivos con el mismo nombre) |
 | `--git` | `git init` y un primer commit |
-| `--neco` | Crea también el proyecto de Necodemicon (`.necodemicon/`) en la app nueva |
+| `--neco` | Crea también el proyecto de Necodemicon en la app nueva |
 | `--install` | Ejecuta los comandos de `after` (p. ej. `npm install`) |
 | `--json` | Resultado en JSON (para scripts) |
 
@@ -36,7 +36,7 @@ En este orden (si dos tienen el mismo nombre, gana la primera):
 1. el marketplace de `--from`;
 2. los marketplaces del proyecto en el que estés (los de `neco marketplace add`);
 3. los **globales**, en `~/.necodemicon/marketplaces.yaml` (`neco marketplace add <ref> --global`, `neco marketplace remove <ref> --global`; la carpeta se cambia con la variable `NECO_HOME`);
-4. el marketplace integrado.
+4. el marketplace integrado, que trae `api-node`, `web-estatica` y `cli-node`, sin dependencias.
 
 Fuera de un proyecto, los marketplaces git se clonan en `~/.necodemicon`, no en la carpeta actual.
 

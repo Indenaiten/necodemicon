@@ -5,7 +5,9 @@ description: Scripts con instalación, health check y goals que el equipo y los 
 
 # Herramientas (scripts)
 
-Una herramienta es un script o programa que el equipo declara una vez, con su **ciclo de vida** (comprobar, instalar, actualizar, desinstalar), un **health check** y **goals**: acciones con nombre e inputs. Son un tipo de recurso más (`tools`), así que vienen del marketplace, de plantillas o de `.necodemicon/resources/tools/<nombre>/`.
+Una herramienta es un script o programa que el equipo declara una vez, con su **ciclo de vida** (comprobar, instalar, actualizar, desinstalar), un **health check** y **goals**: acciones con nombre e inputs. Son un tipo de recurso más (`tools`), así que vienen del marketplace, de plantillas o de `manifest/resources/tools/<nombre>/`.
+
+Para lanzar los comandos que ya tienen tus apps (`npm run dev`, `make test`…) no hace falta declarar nada: están en [Scripts](scripts.md). Para instalar programas como Git o Docker, [Servicios](servicios.md#programas).
 
 ## Uso básico
 
@@ -23,7 +25,7 @@ neco tools run git-stats summary days=7
 |---|---|
 | Estado | `INSTALLED` / `MISSING` |
 | Health | `HEALTHY` / `UNHEALTHY` |
-| Alcance | `WORKSPACE` (por workspace) / `GLOBAL` (una vez por máquina) |
+| Alcance | `WORKSPACE` (por workspace) / `GLOBAL` (una vez por ordenador) |
 
 ## Ciclo de vida
 
@@ -35,7 +37,7 @@ neco tools health ripgrep
 ```
 
 :::warning[Los instaladores los ejecutas tú]
-`neco install` **nunca** ejecuta instaladores de herramientas. Instalar, actualizar o desinstalar siempre es una acción explícita (`neco tools install …` o el botón de la consola, que muestra el comando exacto y pide confirmación).
+`neco install` **nunca** ejecuta instaladores de herramientas. Instalar, actualizar o desinstalar siempre es una acción explícita (`neco tools install …` o el botón del dashboard, que muestra el comando exacto y pide confirmación).
 :::
 
 ## Configuración
@@ -65,7 +67,7 @@ tools:
 
 ## Uso por los asistentes
 
-`neco install` añade a `AGENTS.md` una sección **Herramientas del proyecto** con cada herramienta, sus goals y la orden para ejecutarlos (`neco tools run <tool> <goal> input=valor`). Así el asistente puede usarlas por su cuenta. Funciona desde cualquier carpeta del proyecto, también desde el runtime.
+`neco install` añade a `AGENTS.md` una sección **Herramientas del proyecto** con cada herramienta, sus goals y la orden para ejecutarlos (`neco tools run <tool> <goal> input=valor`). Así el asistente puede usarlas por su cuenta. Funciona desde cualquier carpeta del proyecto, también desde la de los asistentes.
 
 Requiere que `neco` esté en el `PATH` (`npm link`). En la [terminal integrada](terminal.md) siempre lo está.
 
@@ -75,7 +77,7 @@ Requiere que `neco` esté en el `PATH` (`npm link`). En la [terminal integrada](
 neco new tool informe
 ```
 
-Crea `.necodemicon/resources/tools/informe/tool.yaml`. El formato completo:
+Crea `manifest/resources/tools/informe/tool.yaml`. El formato completo:
 
 ```yaml
 description: Búsqueda en código
@@ -104,7 +106,7 @@ goals:
 |---|---|
 | `{{toolDir}}` | Carpeta de la herramienta |
 | `{{root}}` | Raíz del proyecto |
-| `{{runtime}}` | Runtime del workspace |
+| `{{runtime}}` | Carpeta de los asistentes (`workspace/<ws>`) |
 | `{{workspace}}` | Nombre del workspace |
 | `{{config.X}}` | Valor de configuración `X` |
 | `{{input.X}}` | Input `X` del goal |
@@ -113,11 +115,11 @@ Se sustituyen **ya entrecomilladas** para la shell: no las pongas entre comillas
 
 ### Dónde se ejecuta
 
-- Alcance `workspace`: en el runtime del workspace. El registro de instalación está en `.necodemicon/cache/tools-<ws>.json`.
+- Alcance `workspace`: en la carpeta del workspace. El registro de instalación está en `.necodemicon/cache/tools-<ws>.json`.
 - Alcance `global`: en la carpeta de la herramienta. El registro está en `~/.necodemicon/tools.json` (cambia la carpeta con `NECO_HOME`).
 
 Los inputs se validan antes de ejecutar: obligatorios, valores de `enum` e inputs desconocidos.
 
-## En la consola web
+## En el dashboard
 
-La sección **Herramientas** muestra estado, health y alcance. El menú **⋯** de cada fila permite instalar, actualizar, desinstalar, comprobar el health, ver detalles y editar la configuración. **Goals** abre un formulario con los inputs y muestra la salida en vivo.
+**Recursos → Herramientas** muestra estado, health y alcance. El menú **⋯** de cada fila permite instalar, actualizar, desinstalar, comprobar el health, ver detalles y editar la configuración. **Goals** abre un formulario con los inputs y muestra la salida en vivo.

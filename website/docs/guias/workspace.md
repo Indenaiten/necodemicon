@@ -1,38 +1,41 @@
 ---
-title: Workspace, changelogs, README y TODOs
-description: Las apps del proyecto en un solo sitio, con su git, su README, su CHANGELOG, sus TODOs y su documentación, y las convenciones que siguen por defecto.
+title: Apps, changelogs, README y TODOs
+description: Las apps del proyecto en un solo sitio, con su Git, su README, su CHANGELOG, sus TODOs y su documentación, y las convenciones que siguen por defecto.
 ---
 
 # Workspace
 
-La página **Workspace** del dashboard reúne el proyecto y todas sus apps (un backend, una web, una librería…). Cada
-una tiene su ficha con cinco pestañas:
+La página **Workspace** del dashboard reúne el proyecto y todas sus apps (un backend, una web, una librería…). Se ven
+en tarjetas o en lista, con buscador, filtros por estado y origen, y orden. Cada una tiene su ficha con cinco pestañas:
 
 | Pestaña | Qué tiene |
 |---|---|
 | **Resumen** | El `README.md` de la app con índice lateral, búsqueda que resalta, secciones que se pliegan y botón de copiar en cada bloque de código |
 | **Changelog** | El `CHANGELOG.md` en línea de tiempo, con búsqueda, filtro por tipo de cambio y orden |
-| **Git** | Cambios con diff y commit, historial con ramas, ramas, remotos y lo apartado (lo que antes era la página Git) |
+| **Git** | Cambios con diff y commit, historial, branches, remotos y stash. Para verlas todas a la vez está la página [Git](git.md) |
 | **TODOs** | Lo que queda pendiente en el código de esa app |
 | **Documentación** | Las documentaciones de la app y la que tenga relacionada |
 
-En la barra lateral, debajo de **Workspace**, salen las apps con el número de cambios sin confirmar de cada una. La
+En la barra lateral, debajo de **Workspace**, salen las apps con el número de cambios sin commit de cada una. La
 flecha las pliega.
 
-Las direcciones de las antiguas páginas **Repositorios** y **Git** llevan aquí solas.
+El menú de cada app (**⋯**) la abre en [VS Code](terminal.md#vs-code) (dentro del dashboard, en otra pestaña o en el de
+escritorio), abre una terminal o su carpeta, y lleva a su repositorio en la web si lo tiene.
 
 ## Dónde están las apps
 
 | Tipo | Carpeta | Git |
 |---|---|---|
-| App nueva (vacía o de una plantilla) | `workspace/<nombre>/` | El suyo propio; el del proyecto no la incluye |
-| App de otro repositorio | `runtimes/<ws>/repos/<nombre>/` | El del repositorio original |
+| App nueva (vacía o de una plantilla) | `workspace/main/<nombre>/` | El suyo propio; el del proyecto no la incluye |
+| App de otro repositorio | `workspace/main/<nombre>/` | El del repositorio original |
 
-**Nueva app** (o **Crear → App**) pregunta cómo empieza: de un repositorio, de una plantilla o vacía. Por la línea
-de órdenes:
+`main` es el workspace de siempre. Si tienes más, cada uno lleva sus apps en su carpeta: ver [Workspaces](workspaces-repos.md).
+
+**Nueva app** (o **Crear → App**) pregunta cómo empieza: de un repositorio, de una plantilla o vacía. Desde la
+terminal:
 
 ```bash
-neco repo new web                          # workspace/web, vacía
+neco repo new web                          # workspace/main/web, vacía
 neco repo new tienda --template shop       # desde una plantilla
 neco repo add github:org/api --name api    # una que ya existe en otro repositorio
 ```
@@ -72,7 +75,7 @@ La página **TODOs** (y la pestaña de cada app) busca en el código los comenta
   por fichero, tipo o autor.
 - Clic en un TODO: se abre el fichero **en su línea**, en el VS Code del dashboard o en el de escritorio (lo eliges en
   *Dónde se abren*).
-- **Copiar** deja la referencia lista para la IA (`apps/web/src/app.js:8 FIXME(ana): …`); *Copiar todas* copia las de
+- **Copiar** deja la referencia lista para la IA (`workspace/main/web/src/app.js:8 FIXME(ana): …`); *Copiar todas* copia las de
   la lista filtrada para pedirle que las resuelva de una vez.
 
 Usa `git grep` en las apps con git (rápido y respeta el `.gitignore`) y, en las demás, recorre la carpeta saltándose
@@ -86,7 +89,7 @@ tienen en cuenta cuando trabajan en esa app.
 
 ```yaml
 repos:
-  - { name: web, source: workspace/web, mode: local, docs: docs/web }
+  - { name: web, source: workspace/main/web, mode: local, docs: docs/web }
 ```
 
 ## Convenciones por defecto
@@ -96,12 +99,12 @@ Los proyectos nuevos traen cuatro reglas del marketplace `builtin`, que los asis
 | Regla | Qué pide |
 |---|---|
 | `conventional-commits` | Commits con [Conventional Commits 1.0.0](https://www.conventionalcommits.org/es/v1.0.0/): `feat(TIEN-12): …`, `fix: …` |
-| `conventional-branch` | Ramas con [Conventional Branch](https://conventionalbranch.org/): `feature/…`, `bugfix/…`, `hotfix/…`, `release/…`, `chore/…` |
+| `conventional-branch` | Branches con [Conventional Branch](https://conventionalbranch.org/): `feature/…`, `bugfix/…`, `hotfix/…`, `release/…`, `chore/…` |
 | `keep-a-changelog` | Apuntar los cambios en `CHANGELOG.md` con [Keep a Changelog 1.1.0](https://keepachangelog.com/es-ES/1.1.0/) |
 | `semver` | Versiones con [SemVer 2.0.0](https://semver.org/lang/es/) y etiquetas `v1.2.0` |
 
-Las ramas que crea `neco work` también siguen Conventional Branch: `feature/tien-12-pantalla-de-pago`, y
-`bugfix/tien-7-…` si el ticket es un bug. Una rama ya creada para un ticket se reutiliza con su nombre.
+Las branches que crea `neco work` también siguen Conventional Branch: `feature/tien-12-pantalla-de-pago`, y
+`bugfix/tien-7-…` si el ticket es un bug. Una branch ya creada para un ticket se reutiliza con su nombre.
 
-Para quitar una convención, quita la regla en **Recursos → Reglas** o con `neco rm rule <nombre>`. Los proyectos que ya
+Para quitar una convención, quita la regla en **Recursos → Reglas** o con `neco remove rule <nombre>`. Los proyectos que ya
 existían no cambian: añádelas con `neco add rule conventional-commits` (y las demás) si las quieres.

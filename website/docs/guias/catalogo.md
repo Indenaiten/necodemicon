@@ -18,7 +18,7 @@ Se copia código, no se instala una dependencia: es tuyo y puedes cambiarlo. Aun
 la pieza mejora se puede actualizar sin perder lo que le hayas cambiado.
 
 Verás las del **proyecto** (en `catalog/`), las que trae **Necodemicon** y las que añadas desde el
-[Marketplace](recursos.md).
+[Marketplace](plantillas-marketplace.md). Se buscan, se filtran por tipo, tecnología y origen, y se ordenan.
 
 ## La ficha de una pieza
 
@@ -26,7 +26,7 @@ Verás las del **proyecto** (en `catalog/`), las que trae **Necodemicon** y las 
   (escritorio, tableta y móvil) y fondo claro u oscuro. Se ejecuta en un marco aislado, sin acceso al dashboard.
 - **Cómo se usa** y **Código**, que en las del proyecto se edita ahí mismo.
 - **En uso**: en qué carpetas está, en qué versión y si la has cambiado.
-- **Cambios**: su CHANGELOG.
+- **Cambios**: su CHANGELOG, en una línea de tiempo de lo más nuevo a lo más antiguo.
 - **Probar** ejecuta su test.
 
 ## Crear una pieza
@@ -79,7 +79,7 @@ catalog/
     CHANGELOG.md
   apps/api-interna/     app.yaml y template/
   documents/informe-mensual.md
-.necodemicon/uses/      qué se copió, dónde y en qué versión
+manifest/uses/          qué se copió, dónde y en qué versión
 ```
 
 ```yaml title="component.yaml"
@@ -124,7 +124,7 @@ variables:
 
 `titulo`, `fecha` y `anio` están siempre. Los filtros son los de las [plantillas de app](plantillas-apps.md).
 
-## Desde la consola
+## Desde la terminal
 
 ```bash
 neco catalog                                   # todo; añade un texto para buscar

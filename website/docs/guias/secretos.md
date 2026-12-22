@@ -1,9 +1,13 @@
 ---
 title: Secretos
-description: Contraseñas y claves que usan los MCP, los servicios y los scripts sin acabar en git ni en la conversación con la IA. Guardados en tu equipo, cifrados en el repositorio con SOPS, en pass, en Infisical o en OpenBao.
+description: Contraseñas y claves que usan los MCP, los servicios y los scripts sin acabar en git ni en la conversación con la IA. Guardados en tu ordenador, cifrados en el repositorio con SOPS, en pass, en Infisical o en OpenBao.
 ---
 
 # Secretos
+
+:::tip[¿Buscas tus contraseñas personales?]
+Las tuyas (el banco, el correo, la VPN) van en [Contraseñas](perfil.md#contraseñas), con una clave maestra. Los secretos son **del proyecto**.
+:::
 
 La página **Secretos** (grupo Operación) guarda las contraseñas y claves que necesitan las conexiones [MCP](mcp.md), los
 [servicios](servicios.md) y los [scripts](scripts.md). Se citan por su nombre y cada proceso recibe el valor al arrancar:
@@ -24,8 +28,8 @@ lanzar un programa que los imprimiera. Los [permisos](permisos.md) deciden qué 
 
 ## Dónde se guardan
 
-Lo elige el proyecto en **Se guardan en… → Cambiar**, y vale para todo el equipo. Puedes llevarte los que ya hay: si algo
-falla a mitad, se queda como estaba. Los marcados **para todos mis proyectos** siguen siempre en tu equipo.
+Lo elige el proyecto en **Se guardan en… → Cambiar**, y vale para todas las personas del proyecto. Puedes llevarte los que ya hay: si algo
+falla a mitad, se queda como estaba. Los marcados **para todos mis proyectos** siguen siempre en tu ordenador.
 
 | Almacén | Cuándo | Qué necesita |
 | --- | --- | --- |
@@ -35,17 +39,17 @@ falla a mitad, se queda como estaba. Los marcados **para todos mis proyectos** s
 | **Infisical** | Hay un servidor (el suyo o uno vuestro) con entornos y permisos | Su CLI, con `infisical login` hecho |
 | **OpenBao** | Tenéis un OpenBao (compatible con Vault) | Su CLI, con `bao login` hecho |
 
-Los programas que hacen falta se instalan desde **Herramientas** (en la pantalla de proyectos), en *Secretos del equipo*. Ver
-[Herramientas del equipo](equipo.md).
+Los programas que hacen falta se instalan desde el catálogo de [Servicios](servicios.md#programas), o con **Instalar** al elegir
+el almacén.
 
 ### Con SOPS + age, en equipo
 
 1. Quien empieza elige **SOPS + age**. Se crea su clave, `secrets.enc.yaml` y `.sops.yaml`. Los dos ficheros van en git:
    el primero está cifrado (los nombres se leen, los valores no) y el segundo dice quién puede abrirlo.
 2. Otra persona abre la página, pulsa **Crear mi clave** y pasa su **clave pública** (empieza por `age1`). No es secreta.
-3. Quien ya tiene acceso pulsa **Dar acceso**, la pega y sube el commit.
+3. Quien ya tiene acceso pulsa **Dar acceso**, la pega y hace push del commit.
 
-Tu clave privada se queda en tu equipo: en `~/.necodemicon/secrets/age.key`, o en la carpeta habitual de SOPS si ya tenías
+Tu clave privada se queda en tu ordenador: en `~/.necodemicon/secrets/age.key`, o en la carpeta habitual de SOPS si ya tenías
 una. **Haz copia**: sin ella no podrás abrir los secretos, salvo que otra persona te dé acceso con una nueva. Al quitar el
 acceso a alguien, cambia también las contraseñas que conocía: las versiones antiguas siguen en la historia de git.
 
@@ -63,7 +67,7 @@ tu usuario que mire la lista de procesos.
 ## En los MCP
 
 Un MCP cita sus secretos con `{{secret:NOMBRE}}` en `args`, `env` o `headers`, o los declara en `secrets: [NOMBRE]`. Al
-aplicar la configuración, los que se ejecutan en tu equipo se lanzan con `neco secrets exec`, y los remotos con cabeceras
+aplicar la configuración, los que se ejecutan en tu ordenador se lanzan con `neco secrets exec`, y los remotos con cabeceras
 secretas pasan por `mcp-remote`: así el `.mcp.json` generado, que la IA puede leer, nunca lleva el valor.
 
 ## Que no lleguen a git
@@ -75,7 +79,7 @@ los ficheros `.env` y los valores exactos de tus secretos. Si se equivoca: `git 
 
 Además, `neco init` deja `.env`, `.env.*` (salvo `.env.example`) y `*.pem` en el `.gitignore`.
 
-## Desde la consola
+## Desde la terminal
 
 ```bash
 neco secrets list                          # nombres, nunca valores

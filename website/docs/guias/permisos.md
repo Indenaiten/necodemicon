@@ -1,14 +1,14 @@
 ---
 title: Permisos de los agentes
-description: Perfiles strict, standard y open, y reglas allow/deny traducidas a cada asistente.
+description: Qué pueden hacer los asistentes sin preguntarte, con un perfil y unas pocas reglas que valen para todos.
 ---
 
 # Permisos de los agentes
 
-Declara una vez qué pueden hacer los asistentes y Necodemicon lo traduce al formato de cada uno.
+Dices una vez qué pueden hacer los asistentes y Necodemicon lo traduce al formato de cada uno. En el dashboard está en **Asistentes → Permisos**; en el manifiesto queda así:
 
 ```yaml
-# .necodemicon/manifest.yaml
+# manifest/manifest.yaml
 permissions:
   profile: standard          # strict | standard | open
   allow: [shell:npm test, shell:git status]
@@ -17,11 +17,11 @@ permissions:
 
 ## Perfiles
 
-| Perfil | Qué hace |
-|---|---|
-| `strict` | Pregunta antes de ejecutar, editar o ir a la web |
-| `standard` | El comportamiento de cada asistente (por defecto) |
-| `open` | Edita y ejecuta sin preguntar (para sandboxes y evals) |
+| Perfil | En el dashboard | Qué hace |
+|---|---|---|
+| `strict` | Prudente | Pregunta antes de ejecutar, editar o ir a la web |
+| `standard` | Normal | El comportamiento de cada asistente (por defecto) |
+| `open` | Sin preguntas | Edita y ejecuta sin pedir permiso. Solo en entornos aislados |
 
 ## Reglas
 
@@ -37,7 +37,7 @@ permissions:
 | `mcp:github` | `mcp__github` | `github_*` | — | `mcp.excluded` | `mcp.excluded` | `--deny-tool github` |
 | perfil | `ask` / `defaultMode` | `ask` / `allow` | `approval_policy`, `sandbox_mode` | `tools.allowed` | `tools.allowed` | `--allow-all-tools` |
 
-Y en los añadidos en la 2.x:
+Y en los demás:
 
 | | Grok Build | Kilo Code | Mistral Vibe | Kiro CLI, Kimi Code, Muse Code, OpenHarness |
 |---|---|---|---|---|

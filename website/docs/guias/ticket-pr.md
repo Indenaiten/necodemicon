@@ -1,46 +1,56 @@
 ---
-title: Del ticket al PR
-description: Rama por ticket, worktree opcional, PR con gh y ticket que avanza solo.
+title: Del ticket a la pull request
+description: Una branch por ticket, en su carpeta aparte si quieres, la pull request abierta sola y el ticket que avanza con ella.
 ---
 
-# Del ticket al PR
+# Del ticket a la pull request
 
-`neco work` no solo abre el asistente: deja el trabajo de cada ticket en **su propia rama** y lo lleva hasta el PR.
+`neco work`, o **Trabajar con IA** en un ticket, no solo abre el asistente: deja el trabajo en **su propia branch** y lo lleva hasta la pull request.
 
 ```bash
-neco work TIEN-1                 # rama tien-1-<título> en los repos del ticket
-neco work TIEN-1 --worktree      # la rama en una carpeta aparte: no toca tu copia de trabajo
-neco work TIEN-1 --pr            # abre el PR al cerrar la sesión
-neco work TIEN-1 --no-branch     # trabaja en la rama actual, como antes
+neco work TIEN-1                 # branch feature/tien-1-<título> en los repos del ticket
+neco work TIEN-1 --worktree      # en una carpeta aparte: no toca lo que tengas a medias
+neco work TIEN-1 --pr            # abre la pull request al cerrar la sesión
+neco work TIEN-1 --no-branch     # trabaja en la branch actual
 ```
 
-## Qué repos
+## En qué repositorios
 
-Los del campo **Repos** del ticket en el planner, buscados entre los repositorios del workspace (por nombre o URL). Si el ticket no tiene ninguno, se usa la raíz del proyecto si es un repo git.
+Los del campo **Repos** del ticket, buscados entre las apps del workspace. Si no tiene ninguno, la raíz del proyecto, si tiene git.
 
-## Rama o worktree
+## Branch o worktree
 
-- **Rama** (por defecto): `git switch -c tien-1-<título>` en cada repo, o `git switch` si ya existe. Si tienes cambios sin guardar que lo impiden, Necodemicon te lo dice: guárdalos o usa `--worktree`.
-- **Worktree** (`--worktree`): `git worktree add runtimes/<ws>/worktrees/TIEN-1/<repo>`. El asistente trabaja ahí, así que puedes tener varios tickets a la vez sin cambiar de rama. En el dashboard, la casilla «Worktree» recuerda tu elección.
+- **Branch** (por defecto): la crea en cada repo o cambia a ella si ya existe. Sigue [Conventional Branch](https://conventionalbranch.org/): `feature/tien-1-…`, o `bugfix/tien-7-…` si el ticket es un bug. Si tienes cambios que lo impiden, te lo dice: haz commit o stash, o usa un worktree.
+- **Worktree**: la branch se abre en `workspace/main/worktrees/TIEN-1/<repo>` y el asistente trabaja ahí. Así puedes tener varios tickets a la vez, cada uno con su IA.
 
-La rama, la base y los repos se guardan en `.necodemicon/work/TIEN-1.json`; la siguiente sesión del mismo ticket reutiliza la rama.
+La siguiente sesión del mismo ticket sigue en la misma branch.
 
-## Abrir el PR
+## Abrir la pull request
 
 ```bash
-neco pr TIEN-1            # push + gh pr create
+neco pr TIEN-1            # push y abre la pull request
 neco pr TIEN-1 --draft
 ```
 
-Sube la rama de cada repo y abre el PR con el título del ticket y su descripción. Sin [GitHub CLI](https://cli.github.com) (o sin `gh auth login`), te da el **enlace para abrirlo** en el navegador. El enlace del PR se comenta en el ticket, y el ticket pasa a **En revisión**.
+Hace push de la branch de cada repo y abre la pull request con el título y la descripción del ticket. Usa [GitHub CLI](https://cli.github.com); sin él, te da el **enlace para abrirla** en el navegador. El enlace se comenta en el ticket, que pasa a **En revisión**.
 
-## Cuando se fusiona
+Para una branch que no es de un ticket, la página [Git](git.md) tiene **Abrir una pull request** en el menú de cada una.
+
+## Cuando se hace el merge
 
 ```bash
-neco pr status            # todos los tickets con rama
+neco pr status            # todos los tickets con branch
 neco pr status TIEN-1
 ```
 
-Consulta el estado de cada PR con `gh pr view`. Si todos los PRs del ticket están fusionados, el ticket pasa a **Hecho** y se quitan sus worktrees. El dashboard hace lo mismo con «Actualizar» en la tarjeta **Ramas y PRs** (sin sondeos en segundo plano).
+Si todas las pull requests del ticket tienen el merge hecho, el ticket pasa a **Hecho** y se quitan sus worktrees. En el dashboard es **Actividad → Pull requests → Consultar en GitHub**; no se pregunta a GitHub en segundo plano.
 
-`neco doctor` avisa de worktrees de tickets ya fusionados que siguen en disco.
+`neco doctor` avisa de los worktrees que se quedaron en el disco.
+
+## Antes de pedir el merge
+
+Una [revisión con IA](revision.md) de la branch, con el resultado comentado en la propia pull request:
+
+```bash
+neco review TIEN-1 --comment-pr
+```
