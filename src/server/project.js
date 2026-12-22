@@ -37,6 +37,7 @@ import * as secrets from '../secrets.js';
 import * as services from '../services.js';
 import { serviceRoutes } from './services.js';
 import { requiredPrograms, setRequiredProgram } from '../machine.js';
+import * as runtimes from '../runtimes.js';
 import { avatarStamp, gitState } from '../projects.js';
 import { locations } from '../locations.js';
 import * as col from '../collections.js';
@@ -864,6 +865,11 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   // Los programas que necesita el proyecto (Node, FFmpeg…): se instalan en cada equipo y aquí se apunta cuáles son.
   route('GET', '/api/programs', () => ({ programs: requiredPrograms(root) }));
   route('PUT', '/api/programs', (_, b) => ({ programs: setRequiredProgram(root, b.id, b.on !== false) }));
+
+  // Node, Java, Python…: qué versión pide cada carpeta y si está aquí. Se instalan en el ordenador, no en el proyecto.
+  route('GET', '/api/runtimes', (_, __, q) => runtimes.projectRuntimes(root, { refresh: q.get('refresh') === '1' }));
+  route('POST', '/api/runtimes/use', (_, b, __, res) => streamRun(res, async (onOutput) => { if (b.version && b.install) await runtimes.installRuntime(b.id, b.version, onOutput); runtimes.setProjectRuntime(root, b.folder, b.id, b.version || null); onOutput('info', b.version ? `${b.folder || 'El proyecto'} usa ${b.id} ${b.version}` : `${b.folder || 'El proyecto'} ya no fija ${b.id}`); return { ok: true }; }, { title: `${b.id} ${b.version || ''}`.trim(), icon: 'pin', lane: 'mise' }));
+  route('POST', '/api/runtimes/missing', (_, __, ___, res) => streamRun(res, (onOutput) => runtimes.installMissingRuntimes(root, onOutput), { title: 'Instalar las versiones que faltan', icon: 'download', lane: 'mise' }));
 
   /* ----- sincronización de la configuración ----- */
   const syncState = async (doFetch) => ({ ...(await offload('sync', 'status', root, { doFetch })), branchBackup: sync.branchBackup(root) });

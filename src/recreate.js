@@ -14,6 +14,7 @@ import { resolveResources } from './resources.js';
 import { install } from './install.js';
 import { detectAssistant, manageAssistant } from './harness.js';
 import { detectTool, manageTool, requiredPrograms } from './machine.js';
+import { installRuntime, miseExe, projectRuntimes } from './runtimes.js';
 import * as secrets from './secrets.js';
 import * as services from './services.js';
 import { status as syncStatus } from './sync.js';
@@ -148,7 +149,7 @@ export function missingSecrets(root) {
 }
 
 /**
- * Lo que el proyecto usa y aquí no está: [{ kind, id, name, text, install, optional }]. kind: program, assistant, service,
+ * Lo que el proyecto usa y aquí no está: [{ kind, id, name, text, install, optional }]. kind: program, runtime, assistant, service,
  * secret, app o folder. `install`: se puede instalar desde Necodemicon sin preguntar nada más.
  */
 export async function missing(root) {
@@ -164,6 +165,9 @@ export async function missing(root) {
   }
   const programs = await Promise.all(requiredPrograms(root).map((id) => detectTool(id)));
   for (const t of programs) if (!t.installed) out.push({ kind: 'program', id: t.id, name: t.name, text: t.about || 'Programa que necesita el proyecto', install: true });
+  const lang = (await projectRuntimes(root)).missing;
+  if (lang.length && !miseExe() && !out.some((x) => x.id === 'mise')) out.push({ kind: 'program', id: 'mise', name: 'mise', text: 'Instala las versiones que pide el proyecto (Node, Java, Python…)', install: true });
+  for (const x of lang) out.push({ kind: 'runtime', id: `${x.id}@${x.version}`, name: `${x.name} ${x.version}`, text: `Lo pide ${x.folder || 'el proyecto'} (${x.file})`, install: true });
   const helpers = await Promise.all(m.assistants.map((id) => detectAssistant(id))), any = helpers.some((a) => a.installed);
   // Con uno se puede trabajar: los demás los usa otra gente del equipo.
   for (const a of helpers) if (!a.installed) out.push({ kind: 'assistant', id: a.id, name: ASSISTANTS[a.id].name, text: a.requires || 'Asistente que usa el proyecto', install: a.installable && !a.requires, optional: any && a.id !== defaultAssistant(m) });
@@ -179,12 +183,13 @@ export async function missing(root) {
 /** Instala lo que falte de los tipos (o elementos `tipo:id`) pedidos; sin nada, todo lo que no sea opcional. */
 export async function installMissing(root, only, onOutput = () => {}) {
   const pick = [].concat(only || []), want = (x) => (pick.length ? pick.includes(x.kind) || pick.includes(`${x.kind}:${x.id}`) : !x.optional);
-  const order = ['program', 'assistant', 'service'], failed = [];
+  const order = ['program', 'runtime', 'assistant', 'service'], failed = [];
   const list = (await missing(root)).filter((x) => x.install && want(x)).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
   for (const x of list) {
     onOutput('info', `── ${x.name}`);
     try {
-      const r = x.kind === 'program' ? await manageTool(x.id, 'install', { onOutput }) : x.kind === 'assistant' ? await manageAssistant(x.id, 'install', onOutput)
+      const at = x.id.indexOf('@');
+      const r = x.kind === 'program' ? await manageTool(x.id, 'install', { onOutput }) : x.kind === 'runtime' ? await installRuntime(x.id.slice(0, at), x.id.slice(at + 1), onOutput) : x.kind === 'assistant' ? await manageAssistant(x.id, 'install', onOutput)
         : (services.addServices(root, [x.id]), await services.act(root, x.id, 'up', onOutput));
       if (!r.ok) failed.push(x.name);
     } catch (e) { onOutput('stderr', e.message); failed.push(x.name); }

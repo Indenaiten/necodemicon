@@ -9,7 +9,7 @@ import { projectHref } from './router.js';
 import { loadAssistants, loadPending, project, refresh } from './state.js';
 
 const MARK = {
-  program: (x) => html`<${ToolMark} id=${x.id} size=${30} />`, assistant: (x) => html`<${AssistantMark} id=${x.id} size=${30} />`, service: (x) => html`<${Logo} id=${x.id} size=${30} />`,
+  program: (x) => html`<${ToolMark} id=${x.id} size=${30} />`, assistant: (x) => html`<${AssistantMark} id=${x.id} size=${30} />`, runtime: (x) => html`<${ToolMark} id=${x.id.split('@')[0]} size=${30} />`, service: (x) => html`<${Logo} id=${x.id} size=${30} />`,
 };
 const ICON = { app: 'repo', folder: 'folder', secret: 'key', manifest: 'file', project: 'home' };
 const FOLDER_ICON = { planner: 'board', notebook: 'notebook', pocket: 'pin', catalog: 'cube', memory: 'memory' };

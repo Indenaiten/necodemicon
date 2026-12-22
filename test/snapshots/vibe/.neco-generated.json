@@ -2,7 +2,7 @@
  "version": 2,
  "files": {
   ".agents/roles/architect.md": "a102fc90d41936e9cc058eac034e8f5bb87d52b4",
-  ".agents/skills/necodemicon/SKILL.md": "eb0ec6f6b385316896ed324fc029378105e95534",
+  ".agents/skills/necodemicon/SKILL.md": "462dff1281041a1bd7e8920532369cef3cefd5e8",
   ".agents/skills/prompt-review-pr/SKILL.md": "4907e34ad0b90593de4de7824ccca5d45b1a287c",
   ".agents/skills/write-tests/SKILL.md": "734d53a05150d0e13abbd69198d20bde0ecd5298",
   ".vibe/config.toml": "49cd5e78856047a92c2ec6bc8853cae11eaf864c",

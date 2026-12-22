@@ -47,6 +47,7 @@ El MCP `necodemicon` sirve para **leer y anotar** (proyecto, código, docs, memo
 ## Ejecutar
 
 - `scripts_list` dice qué comandos tiene cada app. Lánzalos con `neco scripts run <nombre> --app <app>` (`--secrets` si los necesitan).
+- `runtimes_list` (o `neco runtimes`) dice qué versión de Node, Java, Python… pide cada app y si está. En las terminales de Necodemicon ya se usa la que toca según la carpeta; se fija con `neco runtimes use node@22 --app <carpeta>`.
 - Secretos: solo existen por su nombre. Para usarlos, `neco secrets exec -- <comando>`. Nunca los pidas, los imprimas ni los escribas en un fichero.
 
 ## Si algo no va

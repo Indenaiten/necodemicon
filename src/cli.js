@@ -209,6 +209,13 @@ ${c.b('API')} ${c.d('(especificaciones OpenAPI y Swagger)')}
   api rename <fichero> "Título" [--to otro.yaml] | copy <fichero> <copia.yaml|json> ["Título"] | remove <fichero> --yes
   api new [fichero.yaml] "Título"   Una de partida
 
+${c.b('Tecnologías')} ${c.d('(Node, Java, Python, Go… con varias versiones a la vez; las instala mise)')}
+  runtimes [list]              Lo instalado aquí y lo que pide el proyecto y cada app
+  runtimes versions <tec>      Qué versiones hay (Java: además la distribución, p. ej. corretto)
+  runtimes install node@22 | uninstall node@22.21.1
+  runtimes use java@temurin-21 [--app carpeta | --global]   Fija la del proyecto, la de una app o la de este ordenador
+  runtimes unuse java [--app carpeta | --global] | setup    Deja de fijarla | instala mise
+
 ${c.b('Medios')} ${c.d('(imágenes, vídeos, diagramas y documentos de todo el proyecto)')}
   media [list] [texto] [--kind image|video|audio|diagram|doc]
   diagram new "Nombre" [--in carpeta]   Un diagrama de draw.io en blanco
@@ -417,6 +424,7 @@ export async function main(argv) {
     if (h.checks.some((x) => x.level === 'error')) process.exitCode = 1;
     return;
   }
+  if (['runtimes', 'runtime', 'tech'].includes(cmd)) return runtimesCmd(findProjectRoot(opts.dir || process.env.NECO_PROJECT || undefined), rest, opts, out);
   // --dir (o NECO_PROJECT): el proyecto, cuando el comando se lanza desde otra carpeta (una app de escritorio que
   // arranca `neco mcp serve`, por ejemplo).
   const at = opts.dir || process.env.NECO_PROJECT;
@@ -927,6 +935,39 @@ async function collectionCmd(root, ws, [sub = 'list', a, b, d], opts, out) {
   }
   if (sub !== 'list') throw new NecoError('Uso: neco collection [list] | new "Nombre" | add <colección> <tipo> <nombre>');
   return out(list, (l) => { if (!l.length) console.log(c.d('No hay colecciones propias: neco collection new "Nombre"')); l.forEach((x) => console.log(`  ${c.b(x.name)}  ${c.d(x.ref)} ${x.description || ''}`)); });
+}
+
+/** Node, Java, Python… y sus versiones. Funciona también fuera de un proyecto. */
+async function runtimesCmd(root, [sub = 'list', a, ...more], opts, out) {
+  const R = await import('./runtimes.js'), say = (level, line) => { if (!opts.json) console.log(level === 'info' ? c.b(line) : c.d(line)); };
+  const usage = 'Uso: neco runtimes [list] | versions <tecnología> | install <tecnología>@<versión> | use <tecnología>@<versión> [--app carpeta | --global] | unuse <tecnología> [--app carpeta | --global] | uninstall <tecnología>@<versión> | setup';
+  const [id, version] = String(a || '').split(/@(.*)/s);
+  const folder = opts.app ? String(opts.app).replace(/\\/g, '/').replace(/^\.\/|\/$/g, '') : '';
+  const at = () => { if (!root) throw new NecoError('Aquí no hay ningún proyecto. Con --global se elige la de este ordenador.'); if (!folder) return ''; const f = R.runtimeFolders(root).find((x) => x.path === folder || x.name === folder); if (!f) throw new NecoError(`No hay ninguna app «${folder}»`); return f.path; };
+  if (sub === 'setup') { const M = await import('./machine.js'), t = await M.detectTool('mise', { refresh: true }); if (t.installed) { console.log(`${c.g('✔')} mise ${t.version || ''} ya está instalado`); return; } const r = await M.manageTool('mise', 'install', { onOutput: say }); if (!r.ok) process.exitCode = 1; return; }
+  if (sub === 'list') {
+    const d = root ? await R.projectRuntimes(root) : await R.runtimes();
+    return out(d, () => {
+      if (!d.engine.installed) console.log(`  ${c.y('!')} Falta mise, el programa que instala las versiones: ${c.b('neco runtimes setup')}\n`);
+      for (const t of d.list.filter((x) => x.versions.length || x.system)) console.log(`  ${t.name.padEnd(12)} ${[...t.versions.map((v) => (v.default ? c.g(`${v.version} (por defecto)`) : v.version)), t.system && c.d(`${t.system.version} del sistema`)].filter(Boolean).join('  ')}`);
+      const asked = (d.folders || []).filter((f) => f.wants.length);
+      if (asked.length) console.log(`\n${c.b('Lo que pide el proyecto')}`);
+      for (const f of asked) for (const w of f.wants) console.log(`  ${w.state === 'missing' ? c.r('✖') : c.g('✔')} ${(f.path || '.').padEnd(24)} ${w.name || w.id} ${w.version} ${c.d(`(${w.file})${w.state === 'missing' ? ` falta: neco runtimes install ${w.id}@${w.suggest}` : ''}`)}`);
+    });
+  }
+  if (!id) throw new NecoError(usage);
+  if (sub === 'versions') return out(await R.availableVersions(id, { vendor: more[0] || '' }), (d) => d.lines.slice(0, 20).forEach((l) => console.log(`  ${l.line.padEnd(16)} ${l.latest} ${c.d(`${l.date || ''}${l.lts ? ' · soporte largo' : ''}`)}`)));
+  if (sub === 'install') { const r = await R.installRuntime(id, version || (await R.availableVersions(id)).lines.find((l, _, all) => l.lts || !all.some((x) => x.lts)).line, say); return out(r, () => console.log(`${c.g('✔')} ${id} ${r.version} instalado`)); }
+  if (sub === 'uninstall') { await R.uninstallRuntime(id, version, say); console.log(`${c.g('✔')} ${id} ${version} quitado de este ordenador`); return; }
+  if (sub === 'use' || sub === 'unuse') {
+    if (sub === 'use' && !version) throw new NecoError(usage);
+    const v = sub === 'use' ? version : null;
+    if (opts.global) { await R.setDefault(id, v, say); console.log(`${c.g('✔')} ${v ? `${id} ${v} por defecto en este ordenador` : `${id}: vuelve a usarse el del sistema`}`); return; }
+    const f = at();
+    if (v && R.miseExe()) await R.installRuntime(id, v, say);
+    R.setProjectRuntime(root, f, id, v); console.log(`${c.g('✔')} ${f || 'El proyecto'} ${v ? `usa ${id} ${v}` : `ya no fija ${id}`}`); return;
+  }
+  throw new NecoError(usage);
 }
 
 async function mediaCmd(root, cmd, [sub, name], opts, out) {

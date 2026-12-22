@@ -6,7 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { launchSpec } from './assistants.js';
-import { NecoError } from './util.js';
+import { NecoError, necoEnv } from './util.js';
 
 /** Argumentos no interactivos de cada asistente. `auto` permite editar ficheros y ejecutar comandos sin preguntar. */
 export function headlessArgs(assistant, text, { agent, auto = false } = {}) {
@@ -65,7 +65,7 @@ export function runHeadless({ assistant, cwd, task, agent, auto = false, timeout
     // En Windows hace falta shell para los .cmd de npm; los argumentos no llevan comillas dobles ni saltos de línea.
     const child = spawn(spec.command, win ? args.map((a) => (/[\s&|<>()^]/.test(a) ? `"${a}"` : a)) : args, {
       // Kimi Code solo carga los MCP del proyecto sin interfaz si se le dice que confíe en la carpeta.
-      cwd, shell: win, windowsHide: true, env: { ...process.env, NECO_HEADLESS: '1', ...(assistant === 'kimi' ? { KIMI_CODE_TRUST_WORKSPACE: '1' } : {}), ...env },
+      cwd, shell: win, windowsHide: true, env: { ...necoEnv(), NECO_HEADLESS: '1', ...(assistant === 'kimi' ? { KIMI_CODE_TRUST_WORKSPACE: '1' } : {}), ...env },
     });
     let stdout = '', stderr = '';
     const timer = setTimeout(() => child.kill(), timeout);

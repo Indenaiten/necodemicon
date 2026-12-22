@@ -329,6 +329,12 @@ function ownTools(root, { via } = {}) {
       run: async () => { const { custom, places } = (await import('./scripts.js')).listScripts(root); return { project: custom.map((s) => ({ name: s.name, command: s.command, description: s.description || undefined })), apps: places.filter((x) => x.groups.length).map((x) => ({ app: x.name, dir: x.dir, scripts: x.groups.flatMap((g) => g.list.map((s) => ({ name: s.name, command: s.command, from: g.source, ...(s.description ? { description: s.description } : {}) }))) })) }; },
     },
     {
+      name: 'runtimes_list', annotations: R,
+      description: 'Qué versiones de Node, Java, Python, Go… hay en este ordenador, cuáles pide el proyecto y cada app, y cuáles faltan. Para fijar una: neco runtimes use <tecnología>@<versión> [--app carpeta]. Instalar en el ordenador (neco runtimes install) necesita el permiso de la persona.',
+      inputSchema: obj(),
+      run: async () => { const d = await (await import('./runtimes.js')).projectRuntimes(root); return { installed: d.list.filter((t) => t.versions.length || t.system).map((t) => ({ id: t.id, versions: t.versions.map((v) => v.version), default: t.default || undefined, system: t.system?.version })), folders: d.folders.filter((f) => f.wants.length).map((f) => ({ path: f.path || '.', wants: f.wants.map((w) => ({ id: w.id, version: w.version, file: w.file, state: w.state })) })), missing: d.missing.map((x) => `${x.id}@${x.version}`) }; },
+    },
+    {
       name: 'media_list', annotations: R,
       description: 'Las imágenes, vídeos, diagramas y documentos (PDF, hojas de cálculo…) que hay en el proyecto, con su ruta, tipo y tamaño. Sirve para no crear lo que ya existe y para enlazarlo desde la documentación.',
       inputSchema: obj({ query: S('Texto del nombre o de la carpeta'), kind: S('Solo un tipo: image, video, audio, diagram, doc…'), limit: N('Cuántos (por defecto 60)', { minimum: 1, maximum: 300 }) }),

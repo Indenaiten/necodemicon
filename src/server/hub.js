@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import * as projects from '../projects.js';
 import { recreate } from '../recreate.js';
 import { HARNESS_PACKAGES, assistantUpdates, detectAssistants, manageAssistant } from '../harness.js';
+import * as runtimes from '../runtimes.js';
 import { MACHINE_TOOLS, PLATFORM, TOOL_GROUPS, detectTool, detectTools, manageTool, toolPlan } from '../machine.js';
 import { addGlobalMarketplace, globalMarketplaces, listTemplates, marketplaceDir, removeGlobalMarketplace } from '../resources.js';
 import { listApps } from '../apps.js';
@@ -157,6 +158,16 @@ export function hubApp({ terms, token, currentId = null, single = null, quit = (
     if (!MACHINE_TOOLS[id]) throw new NecoError(`Herramienta desconocida: ${id}`);
     // Dos instaladores a la vez se estorban (winget y Homebrew bloquean): de uno en uno.
     return streamRun(res, (onOutput) => manageTool(id, action, { version: b.version, onOutput }), { title: `${TOOL_VERB[action] || ''} ${MACHINE_TOOLS[id].name}`.trim(), icon: 'download', lane: 'machine' });
+  });
+
+  /* ----- tecnologías: Node, Java, Python… y sus versiones ----- */
+  route('GET', '/api/hub/runtimes', (_, __, q) => runtimes.runtimes({ refresh: q.get('refresh') === '1' }));
+  route('GET', '/api/hub/runtimes/:id/versions', ({ id }, _, q) => runtimes.availableVersions(id, { vendor: q.get('vendor') || '' }));
+  const RUNTIME = { install: ['Instalar', 'installRuntime', 'download'], uninstall: ['Quitar', 'uninstallRuntime', 'trash'], default: ['Elegir', 'setDefault', 'pin'] };
+  route('POST', '/api/hub/runtimes/:id/:action', ({ id, action }, b, __, res) => {
+    const a = Object.hasOwn(RUNTIME, action) && RUNTIME[action], t = Object.hasOwn(runtimes.RUNTIMES, id) && runtimes.RUNTIMES[id];
+    if (!a || !t) throw new NecoError('Eso no se puede hacer con una tecnología');
+    return streamRun(res, async (onOutput) => { const r = await runtimes[a[1]](id, b.version, onOutput); if (action === 'install' && b.default) await runtimes.setDefault(id, b.version, onOutput); return r; }, { title: `${a[0]} ${t.name} ${b.version || ''}`.trim(), icon: a[2], lane: 'mise' });
   });
 
   /* ----- lo de la persona: perfil, memoria personal y contraseñas ----- */

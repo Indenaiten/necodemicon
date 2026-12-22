@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { applyRuntimes } from './runtimes.js';
 import { writeText, readText, exists, isInside, walk, git, sha1 } from './util.js';
 import { describe as describeComponent, agentsSection as componentsSection } from './components.js';
 import { configName, ensureGitignore, loadManifest, plannerDir, runtimeDir, wsLabel } from './manifest.js';
@@ -26,7 +27,7 @@ export function install(root, ws, { onLog = () => {}, skipRepos = false, dryRun 
   if (!plan) ensureGitignore(root, m);
 
   const { resources, templates, memory } = resolveResources(root, m, { onWarn: (w) => log(w, 'warn') });
-  if (!dryRun) fs.mkdirSync(rt, { recursive: true });
+  if (!dryRun) { fs.mkdirSync(rt, { recursive: true }); if (applyRuntimes(root)) log('mise.toml: las versiones que pide el proyecto'); }
 
   // Lo generado se acumula aquí (ruta → contenido) y al final solo se escribe lo que ha cambiado.
   const pending = new Map();

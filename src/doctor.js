@@ -19,6 +19,7 @@ import { ghAvailable, listRecords } from './branches.js';
 import { projectServices, dockerAvailable } from './services.js';
 import { hasGitHook } from './secrets.js';
 import { detectTool, requiredPrograms } from './machine.js';
+import { projectRuntimes } from './runtimes.js';
 import { verifyMcp } from './mcp.js';
 import { listComponents, testComponent } from './components.js';
 import { listEvals } from './evals.js';
@@ -133,6 +134,9 @@ export async function doctor(root, ws, { deep = false } = {}) {
     const s = await detectTool(id);
     add(s.installed ? 'ok' : 'warn', 'programas', s.installed ? `${s.name} ${s.version || 'instalado'}` : `El proyecto necesita ${s.name} y no está instalado`, s.installed ? null : `Instálalo desde Servicios${s.lines.install ? ` (${s.lines.install})` : ''}`, { type: 'view', view: 'services', label: 'Instalar' });
   }
+  const tech = await projectRuntimes(root).catch(() => ({ missing: [], folders: [] }));
+  for (const x of tech.missing) add('warn', 'programas', `${x.folder || 'El proyecto'} pide ${x.name} ${x.version} (${x.file}) y no está instalado`, `neco runtimes install ${x.id}@${x.version}`, { href: 'runtimes', label: 'Tecnologías' });
+  if (!tech.missing.length && tech.folders.some((f) => f.wants.length)) add('ok', 'programas', 'Están las versiones de Node, Java, Python… que piden las apps');
   const svcs = projectServices(root);
   if (svcs.length) add(dockerAvailable() ? 'ok' : 'error', 'servicios', dockerAvailable() ? `Docker disponible para ${svcs.join(', ')}` : `Hay servicios (${svcs.join(', ')}) pero Docker no responde`, 'Arranca Docker Desktop o instala Docker');
   // Evaluaciones

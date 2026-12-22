@@ -5,7 +5,7 @@ import { ASSISTANTS, launchSpec } from './assistants.js';
 import { loadManifest, runtimeDir, defaultAssistant } from './manifest.js';
 import { resolveResources } from './resources.js';
 import { ensureRuntime } from './install.js';
-import { NecoError } from './util.js';
+import { NecoError, necoEnv } from './util.js';
 
 /**
  * Kimi Code, Mistral Vibe, Muse Code y OpenHarness no aceptan un primer mensaje al abrir la sesión interactiva:
@@ -119,7 +119,7 @@ function cmdQuote(arg) {
 export function runInvocation(inv, env = {}) {
   const win = process.platform === 'win32';
   if (inv.typed) console.log(`\n${ASSISTANTS[inv.assistant]?.name || inv.assistant} no acepta un primer mensaje al abrirse. Cuando arranque, escríbele:\n\n  ${inv.typed}\n`);
-  const r = spawnSync(inv.command, win ? inv.args.map(cmdQuote) : inv.args, { cwd: inv.cwd, stdio: 'inherit', shell: win, env: { ...process.env, ...env } });
+  const r = spawnSync(inv.command, win ? inv.args.map(cmdQuote) : inv.args, { cwd: inv.cwd, stdio: 'inherit', shell: win, env: necoEnv(env) });
   return r.status ?? 1;
 }
 

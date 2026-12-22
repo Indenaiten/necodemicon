@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
 import { NecoError, necoEnv } from './util.js';
+import { javaHome } from './runtimes.js';
 
 const require = createRequire(import.meta.url);
 let pty = null;
@@ -66,7 +67,8 @@ export class TerminalManager {
     if ([...this.sessions.values()].filter((s) => !s.exited).length >= MAX_SESSIONS) throw new NecoError(`Máximo ${MAX_SESSIONS} terminales abiertas`);
     const id = crypto.randomBytes(6).toString('hex');
     const shell = defaultShell();
-    const fullEnv = necoEnv({ TERM: 'xterm-256color', COLORTERM: 'truecolor', ...this.policy, ...env, NECO_TERMINAL: id });
+    const java = javaHome(cwd);
+    const fullEnv = necoEnv({ TERM: 'xterm-256color', COLORTERM: 'truecolor', ...(java && { JAVA_HOME: java }), ...this.policy, ...env, NECO_TERMINAL: id });
     const s = { id, title: title || 'Terminal', cwd, workspace, project: project || null, command: command || null, mode: this.mode, buffer: '', clients: new Set(), exited: false, exitCode: null, createdAt: new Date().toISOString() };
 
     const onData = (d) => {

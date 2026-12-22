@@ -109,6 +109,12 @@ export const MACHINE_TOOLS = {
     docs: WIN ? 'https://github.com/coreybutler/nvm-windows' : 'https://github.com/nvm-sh/nvm',
     winget: 'CoreyButler.NVMforWindows', unix: { install: NVM_SH, update: NVM_SH },
   },
+  mise: {
+    name: 'mise', group: 'lang', maker: 'Versiones de todo',
+    about: 'Varias versiones de Node, Java, Python, Go… a la vez, y la que pide cada proyecto. Lo usa la página Tecnologías.',
+    detect: ['mise', ['--version']], docs: 'https://mise.jdx.dev/',
+    winget: 'jdx.mise', brew: 'mise', linux: { install: 'curl -fsSL https://mise.run | sh', update: 'mise self-update --yes', uninstall: 'rm -f "$HOME/.local/bin/mise"' }, bin: ['.local/bin'],
+  },
   pnpm: {
     name: 'pnpm', group: 'lang', maker: 'Paquetes de Node.js',
     about: 'Gestor de paquetes de Node.js rápido y que ahorra disco.',

@@ -83,6 +83,7 @@ const P = {
   sidebar: 'M4 5h16v14H4zM9.5 5v14',
   max: 'M4 9.5V4h5.5M20 14.5V20h-5.5M14.5 4H20v5.5M9.5 20H4v-5.5',
   filter: 'M4 5h16l-6 8v6l-4-2v-4z',
+  stack: 'M4 6.5c0-1.4 3.6-2.5 8-2.5s8 1.1 8 2.5S16.4 9 12 9 4 7.9 4 6.5zM4 6.5v11C4 18.9 7.6 20 12 20s8-1.1 8-2.5v-11M4 12c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5',
   layers: 'm12 3.5 9 4.5-9 4.5L3 8zM3.5 12.5 12 16.8l8.5-4.3M3.5 16.5 12 20.8l8.5-4.3',
   hook: 'M12 3a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM12 7v8.5a3.5 3.5 0 0 1-7 0V13M5 13l-2 2.5M5 13l2.5 1.5',
   prompt: 'M4 5.5h16v11h-9L6.5 20v-3.5H4zM8 9.5h8M8 12.5h5',
@@ -165,6 +166,7 @@ const TOOL_MARKS = {
   tailscale: ['#d6d3e3', 'M5 5h.01M12 5h.01M19 5h.01M5 12h.01M12 12h.01M19 12h.01M12 19h.01M5 19h.01M19 19h.01'],
   ngrok: ['#5fa8ff', 'M4 12h16M14 6l6 6-6 6M4 6v12'],
 };
+export const hasMark = (id) => Object.hasOwn(TOOL_MARKS, id);
 export const ToolMark = ({ id, size = 36 }) => {
   const [color, d] = TOOL_MARKS[id] || ['#a78bfa', P.tool];
   return html`<span class="mark" style=${`--c:${color};width:${size}px;height:${size}px`}><svg width=${size * 0.56} height=${size * 0.56} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${d} /></svg></span>`;

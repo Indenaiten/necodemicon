@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFile, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -54,10 +55,17 @@ export function isInside(base, p) {
   return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
 }
 
-/** Entorno en el que `neco` es siempre esta instalación, aunque no esté en el PATH. */
+/** Dónde guarda mise las versiones que instala (ver runtimes.js) y sus accesos directos, si hay alguno. */
+export const miseData = () => process.env.MISE_DATA_DIR || (process.platform === 'win32' ? path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'mise') : path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'mise'));
+export const runtimeShims = () => { const d = path.join(miseData(), 'shims'); return exists(d) ? d : null; };
+
+/**
+ * Entorno de lo que abre Necodemicon: `neco` es siempre esta instalación, aunque no esté en el PATH, y Node, Java,
+ * Python… son los que pide la carpeta en la que se trabaja (y los del sistema si no pide ninguno).
+ */
 export function necoEnv(extra = {}) {
-  const key = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH') || 'PATH';
-  return { ...process.env, ...extra, [key]: `${SHIMS}${path.delimiter}${process.env[key] || ''}` };
+  const key = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH') || 'PATH', runtimes = runtimeShims();
+  return { ...process.env, ...(runtimes && { MISE_IDIOMATIC_VERSION_FILE_ENABLE_TOOLS: 'node,java,python,go,ruby,rust,php,bun,deno,zig,terraform,opentofu' }), ...extra, [key]: [SHIMS, runtimes, process.env[key]].filter(Boolean).join(path.delimiter) };
 }
 
 /**

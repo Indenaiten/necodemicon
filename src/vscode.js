@@ -7,7 +7,7 @@ import net from 'node:net';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
-import { NecoError, exists, whichAll } from './util.js';
+import { NecoError, exists, necoEnv, whichAll } from './util.js';
 import { homePath } from './home.js';
 
 const DIR = () => homePath('vscode');
@@ -152,7 +152,7 @@ export class CodeServer {
         '--server-data-dir', path.join(DIR(), 'server-data'), '--cli-data-dir', path.join(DIR(), 'cli-data')];
       this.push(`$ code serve-web (${cli.source})`);
       // `code` del sistema es un .cmd en Windows: necesita shell.
-      const child = spawn(cli.bin, args, { cwd: this.root, windowsHide: true, shell: win && /\.(cmd|bat)$/i.test(cli.bin) });
+      const child = spawn(cli.bin, args, { cwd: this.root, windowsHide: true, env: necoEnv(), shell: win && /\.(cmd|bat)$/i.test(cli.bin) });
       this.child = child;
       // Uno que se cerró y termina tarde no cambia el estado del que ya haya arrancado después.
       const mine = () => this.child === child || !this.child;
