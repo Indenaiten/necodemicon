@@ -12,11 +12,12 @@ import { appSearch } from './own-apps.js';
 import { get } from './api.js';
 import { TasksButton, openTasks } from './tasks-panel.js';
 import { pickContainer } from './containers.js';
+import { MeMenu, meHref } from './people.js';
 import { WsIcon, editWorkspace, newWorkspace, wsName } from './looks.js';
 
 const HUB_NAV = [
   ['projects', 'Proyectos', 'layers', '/'], ['assistants', 'Asistentes', 'bot', '/assistants'], ['services', 'Servicios', 'server', '/services'], ['marketplaces', 'Marketplaces', 'store', '/marketplaces'],
-  ['settings', 'Ajustes', 'settings', '/settings'], ['changelog', 'Novedades', 'gift', '/changelog'], ['help', 'Ayuda', 'help', '/help'],
+  ['me', 'Mi perfil', 'user', '/me'], ['settings', 'Ajustes', 'settings', '/settings'], ['changelog', 'Novedades', 'gift', '/changelog'], ['help', 'Ayuda', 'help', '/help'],
 ];
 const NAV = [
   [null, [['home', 'Inicio', 'home'], ['planner', 'Planner', 'board'], ['notebook', 'Notebook', 'notebook'], ['pocket', 'Pocket', 'pin']]],
@@ -25,10 +26,10 @@ const NAV = [
   ['Conocimiento', [['docs', 'Documentación', 'docs'], ['media', 'Medios', 'media']]],
   ['Operación', [['services', 'Servicios', 'server'], ['scripts', 'Scripts', 'terminal'], ['secrets', 'Secretos', 'key'], ['activity', 'Actividad', 'activity'], ['settings', 'Ajustes', 'settings']]],
 ];
-const HUB_VIEWS = { projects: 'hub', new: 'new', assistants: 'assistants', services: 'services', marketplaces: 'hub-settings', settings: 'hub-settings', changelog: 'hub-settings', help: 'help' };
+const HUB_VIEWS = { projects: 'hub', new: 'new', assistants: 'assistants', services: 'services', marketplaces: 'hub-settings', settings: 'hub-settings', changelog: 'hub-settings', help: 'help', me: 'me' };
 // Páginas del proyecto que no salen en la barra lateral. Ayuda y Novedades son las del panel general, pero sin salir del proyecto.
-const VIEWS = { ...Object.fromEntries(NAV.flatMap(([, items]) => items.map(([id]) => [id, id]))), profile: 'profile', help: 'help', changelog: 'hub-settings' };
-const NAMES = { terminal: 'Terminal', profile: 'Perfil del proyecto', help: 'Ayuda', changelog: 'Novedades' };
+const VIEWS = { ...Object.fromEntries(NAV.flatMap(([, items]) => items.map(([id]) => [id, id]))), profile: 'profile', help: 'help', changelog: 'hub-settings', me: 'me' };
+const NAMES = { me: 'Mi perfil', terminal: 'Terminal', profile: 'Perfil del proyecto', help: 'Ayuda', changelog: 'Novedades' };
 const viewName = (id) => NAV.flatMap(([, i]) => i).find(([x]) => x === id)?.[1] || NAMES[id];
 // Páginas que han cambiado de sitio: Repositorios y Git están ahora dentro de Workspace.
 const MOVED = {
@@ -172,6 +173,7 @@ function Topbar({ route, openMenu, search }) {
     <button type="button" class=${cx('icon-btn', 'term-toggle', t.open && 'on')} aria-pressed=${t.open} title="Terminal (Ctrl J)" aria-label="Terminal" onClick=${() => toggleTerminal()}><${Icon} name="terminal" />${live > 0 && html`<b class="count">${live}</b>`}</button>
     ${inProject ? html`<${Menu} class="create" icon="plus" label="Crear" items=${CREATE.filter((c) => !(single && c?.[0] === 'Proyecto')).map((c) => (c ? { label: c[0], icon: c[1], run: c[2] } : '-'))} /><${LaunchButton} />`
       : route.view !== 'new' && !single && html`<${Btn} icon="folderOpen" onClick=${openFolderAsProject}>Abrir<//><${Btn} kind="primary" icon="plus" href="/new">Nuevo proyecto<//>`}
+    <${MeMenu} project=${inProject ? { id: route.id, ws: route.ws } : null} />
   </header>`;
 }
 
@@ -213,6 +215,7 @@ function commands(route) {
     { group: 'Acciones', label: 'Terminal de un servicio', icon: 'terminal', words: 'docker contenedor exec máquina', run: () => pickContainer() },
     { group: 'Acciones', label: 'Cambiar entre tema claro y oscuro', icon: 'sun', run: () => saveSettings({ theme: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark' }) },
     { group: 'Ir a', label: 'Asistentes de este ordenador', icon: 'bot', run: () => navigate('/assistants') }, { group: 'Ir a', label: 'Servicios y programas de este ordenador', icon: 'server', words: 'herramientas git docker java node', run: () => navigate('/services') }, { group: 'Ir a', label: 'Preferencias de Necodemicon', icon: 'settings', run: () => navigate('/settings') }, { group: 'Ir a', label: 'Novedades', icon: 'gift', run: () => navigate('/changelog') },
+    ...[['', 'Mi perfil', 'user', 'yo usuario cuenta foto'], ['memory', 'Memoria personal', 'memory', 'ia sabe de mí gustos personalidad'], ['passwords', 'Mis contraseñas', 'lock', 'claves accesos gestor']].map(([tab, label, icon, words]) => ({ group: 'Ir a', label, icon, words, run: () => navigate(meHref(tab)) })),
     { group: 'Ir a', label: 'Ayuda y guías', icon: 'help', words: 'documentación manual cómo', run: () => navigate(helpHref()) },
   ].filter(Boolean);
   if (route.scope !== 'project') return base.sort((a, b) => a.group.localeCompare(b.group));
@@ -223,6 +226,7 @@ function commands(route) {
     ...active.map((a) => ({ group: 'Acciones', label: `Abrir ${a.name}`, icon: 'play', run: () => launch(a.id) })),
     ...CREATE.filter(Boolean).map(([label, icon, run]) => ({ group: 'Crear', label: `Nuevo: ${label.toLowerCase()}`, icon, words: `crear ${label}`, run })),
     { group: 'Acciones', label: 'Aplicar la configuración a los asistentes', icon: 'refresh', run: () => apply() }, { group: 'Acciones', label: 'Abrir la carpeta del proyecto', icon: 'folderOpen', run: () => openFolder() },
+    ...base.filter((b) => /^(Mi |Mis |Memoria p)/.test(b.label)), { group: 'Ir a', label: 'Perfil del proyecto', icon: 'info', words: 'equipo tecnologías enlaces', run: go('profile') },
     ...base.filter((b) => b.group === 'Acciones' && b.label !== 'Nuevo proyecto'), everyone,
   ].filter(Boolean);
 }

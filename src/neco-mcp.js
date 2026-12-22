@@ -13,6 +13,7 @@ import readline from 'node:readline';
 import { spawn, spawnSync } from 'node:child_process';
 import { ROOT_WS, defaultAssistant, listWorkspaces, loadManifest, runtimeDir } from './manifest.js';
 import { repoFolder } from './repos.js';
+import { KINDS as ABOUT, forAssistant, forget, personalMemory, remember } from './me.js';
 import { addDecision, listDecisions, resolvedMemory, store as memoryStore } from './memory/index.js';
 import { docSets, docSetDir } from './docs.js';
 import { allServicesStatus as servicesStatus } from './services.js';
@@ -133,6 +134,32 @@ function searchCode(root, { query, path: where = '.', regex = false, case_sensit
 function memoryFiles(root) {
   const m = loadManifest(root, ROOT_WS);
   return resolvedMemory(root, m).map((cfg) => ({ cfg, st: memoryStore(root, cfg) })).filter(({ st }) => exists(st.dir));
+}
+
+/** Lo que la IA sabe de la persona. Solo desde este ordenador, y sin que quede escrito en el registro del proyecto. */
+function personTools(root) {
+  const W = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
+  const learn = () => { const m = personalMemory(); if (!m.share || !m.learn) throw new NecoError('La persona ha desactivado que la IA apunte cosas en su memoria personal'); };
+  return [
+    {
+      name: 'user_memory', annotations: { readOnlyHint: true, openWorldHint: false }, personal: true,
+      description: 'Quién es la persona con la que trabajas: cómo quiere que le hables, sus gustos y su forma de trabajar. Es suyo y privado: léelo al empezar, adáptate y no lo copies en ficheros, commits ni tickets.',
+      inputSchema: obj(),
+      run: () => forAssistant() || 'La persona no comparte su memoria personal con la IA.',
+    },
+    {
+      name: 'user_remember', annotations: W, personal: true,
+      description: 'Apunta algo duradero sobre la persona (no sobre el proyecto): quién es, un gusto, cómo quiere que le trates o cómo trabaja. Una frase por apunte. No apuntes contraseñas, datos de salud ni nada que te pida no guardar.',
+      inputSchema: obj({ text: S('Qué recordar, en una frase'), kind: { type: 'string', enum: Object.keys(ABOUT), description: 'De qué trata' } }, ['text']),
+      run: (a) => { learn(); const it = remember({ text: a.text, kind: a.kind, by: 'IA', project: loadManifest(root, ROOT_WS).name }); return { id: it.id, known: !!it.known }; },
+    },
+    {
+      name: 'user_forget', annotations: { ...W, destructiveHint: true }, personal: true,
+      description: 'Borra un apunte de la memoria personal que ya no vale o que la persona pide olvidar. El id sale entre corchetes en user_memory.',
+      inputSchema: obj({ id: S('Id del apunte') }, ['id']),
+      run: (a) => { learn(); return forget(String(a.id)); },
+    },
+  ];
 }
 
 function ownTools(root) {
@@ -439,7 +466,7 @@ export function createSession({ root, mode = 'write', via = 'stdio', ip = null, 
     return known;
   };
   const mask = (text) => secrets().reduce((t, v) => t.split(v).join('***'), text);
-  const own = ownTools(root);
+  const own = [...(via === 'remote' ? [] : personTools(root)), ...ownTools(root)];
   const usePlanner = planner && isBuilt() && hasPlanner(root);
 
   async function tools() {
@@ -493,7 +520,7 @@ export function createSession({ root, mode = 'write', via = 'stdio', ip = null, 
           serverInfo: { name: 'necodemicon', title: 'Necodemicon', version: VERSION },
           instructions: `Necodemicon reúne el proyecto «${loadManifest(root, ROOT_WS).name}»: código, documentación, memoria, decisiones, planner y servicios. ` +
             'Empieza con project_overview. Busca con search_code y memory_search antes de leer ficheros enteros. Los tickets se gestionan con las herramientas planner_*. ' +
-            `Los secretos solo se ven por su nombre (secrets_list). ${mode === 'read' ? 'Esta conexión es de solo lectura. ' : ''}Todo lo que hagas queda registrado.`,
+            `${via === 'remote' ? '' : 'Lee user_memory para saber con quién trabajas. '}Los secretos solo se ven por su nombre (secrets_list). ${mode === 'read' ? 'Esta conexión es de solo lectura. ' : ''}Todo lo que hagas queda registrado.`,
         });
       }
       if (method === 'ping') return ok({});
@@ -506,7 +533,8 @@ export function createSession({ root, mode = 'write', via = 'stdio', ip = null, 
         let text, error = null;
         try { text = await call(name, args); } catch (e) { error = e.message || String(e); }
         if (log) {
-          try { record(root, { client, via, ip, tool: name, args, ok: !error, error, ms: Date.now() - started, result: error ? '' : text }, { known: secrets() }); } catch { /* el registro no debe tumbar la llamada */ }
+          const personal = own.find((t) => t.name === name)?.personal;
+          try { record(root, { client, via, ip, tool: name, args: personal ? {} : args, ok: !error, error, ms: Date.now() - started, result: error ? '' : personal ? '(privado)' : text }, { known: secrets() }); } catch { /* el registro no debe tumbar la llamada */ }
         }
         return ok(error ? { content: [{ type: 'text', text: error }], isError: true } : { content: [{ type: 'text', text }] });
       }

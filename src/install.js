@@ -179,6 +179,10 @@ function buildAgentsMd(ctx) {
     for (const mm of ctx.memories) out.push(mm.instructions, '', 'La memoria tiene su propio git: al terminar, guarda los cambios con `neco memory commit "qué has cambiado"`.', '');
   }
 
+  // De la persona solo se dice dónde preguntar: este fichero puede acabar en un repositorio y lo suyo es privado.
+  const me = resources.mcps.some((r) => r.name === 'necodemicon' && !r.missing);
+  out.push('## La persona con la que trabajas', '', `Al empezar, lee ${me ? '`user_memory` (MCP `necodemicon`)' : 'lo que sale con `neco me`'}: quién es, cómo quiere que le hables y qué prefiere. Vale para todos sus proyectos y es privado: no lo copies en la memoria del proyecto, en ficheros, en commits ni en tickets. Si descubres algo duradero sobre ella, apúntalo ahí con ${me ? '`user_remember`' : '`neco me remember "frase" --kind gustos`'}; lo que sea del proyecto va en la memoria del proyecto.`, '');
+
   // Decisiones guardadas fuera de la memoria (docs/decisions): la IA tiene que saber dónde están y cómo añadirlas.
   const adr = decisionStore(ctx.root, m.workspace);
   if (adr.own) {

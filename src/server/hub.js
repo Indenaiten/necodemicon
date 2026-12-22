@@ -20,7 +20,9 @@ import { openNecoTerminal } from '../external.js';
 import { openUrl } from '../ops.js';
 import { VERSION } from '../version.js';
 import { NecoError, exists, isDir, which } from '../util.js';
-import { createRouter, sendTask, streamRun } from './http.js';
+import { createRouter, sendFile, sendTask, streamRun } from './http.js';
+import * as me from '../me.js';
+import * as vault from '../vault.js';
 import { cancelTask, clearTasks, listTasks } from '../tasks.js';
 import { serviceRoutes } from './services.js';
 import { GLOBAL } from '../services.js';
@@ -28,6 +30,7 @@ import { offload } from './offload.js';
 import { helpIndex, helpPage, helpSearch } from '../help.js';
 
 export const HUB_TERMINALS = 'hub';
+const IMAGE_CSP = { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox", 'cache-control': 'private, max-age=600' };
 
 /** `single`: { id, root } si el dashboard es solo de un proyecto (`neco start`): los demás ni se ven ni se abren. */
 export function hubApp({ terms, token, currentId = null, single = null, quit = () => {} }) {
@@ -151,6 +154,37 @@ export function hubApp({ terms, token, currentId = null, single = null, quit = (
     // Dos instaladores a la vez se estorban (winget y Homebrew bloquean): de uno en uno.
     return streamRun(res, (onOutput) => manageTool(id, action, { version: b.version, onOutput }), { title: `${TOOL_VERB[action] || ''} ${MACHINE_TOOLS[id].name}`.trim(), icon: 'download', lane: 'machine' });
   });
+
+  /* ----- lo de la persona: perfil, memoria personal y contraseñas ----- */
+  const roots = () => (single ? [single.root] : projects.listProjects().filter((p) => !p.missing).map((p) => p.path));
+  route('GET', '/api/hub/me', () => me.getMe());
+  route('PUT', '/api/hub/me', (_, b) => me.saveMe(b));
+  route('PUT', '/api/hub/me/git', (_, b) => me.saveGitIdentity(b));
+  route('GET', '/api/hub/me/photo', (_, __, ___, res) => { const f = me.photoFile(); if (!f) throw Object.assign(new NecoError('Sin foto'), { status: 404 }); sendFile(res, f, IMAGE_CSP); });
+  route('GET', '/api/hub/me/activity', () => offload('me', 'contributions', roots()));
+  route('GET', '/api/hub/github/:user', async ({ user }, _, __, res) => { const f = settings().githubPhotos && await me.githubAvatar(user); if (!f) throw Object.assign(new NecoError('Sin foto'), { status: 404 }); sendFile(res, f, IMAGE_CSP); });
+  route('GET', '/api/hub/me/memory', () => ({ ...me.personalMemory(), preview: me.forAssistant() }));
+  route('PUT', '/api/hub/me/memory', (_, b) => me.memorySettings(b));
+  route('POST', '/api/hub/me/memory', (_, b) => me.remember({ text: b.text, kind: b.kind }));
+  route('PUT', '/api/hub/me/memory/:id', ({ id }, b) => me.editMemory(id, b));
+  route('POST', '/api/hub/me/memory/forget', (_, b) => me.forget(b.ids || []));
+  // El testigo va en una cabecera: ni en la dirección ni en el registro de nadie.
+  const tok = (req) => req.headers['x-neco-vault'];
+  const V = (method, p, run) => route(method, `/api/hub/vault${p}`, (params, b, q, res, req) => run({ t: tok(req), b: b || {}, ...params }));
+  V('GET', '', ({ t }) => vault.vaultState(t));
+  V('POST', '/create', ({ b }) => vault.createVault(b.master));
+  V('POST', '/open', ({ b }) => vault.openVault(b.master));
+  V('POST', '/lock', () => vault.lockVault());
+  V('POST', '/master', ({ t, b }) => vault.changeMaster(t, b.old, b.master));
+  V('POST', '/minutes', ({ t, b }) => vault.lockAfter(t, b.minutes));
+  V('GET', '/items', ({ t }) => vault.listItems(t));
+  V('GET', '/items/:id', ({ t, id }) => vault.readItem(t, id));
+  V('GET', '/items/:id/code', ({ t, id }) => vault.itemCode(t, id));
+  V('POST', '/items', ({ t, b }) => vault.saveItem(t, b));
+  V('POST', '/items/remove', ({ t, b }) => vault.removeItems(t, b.ids || []));
+  V('POST', '/import', ({ t, b }) => vault.importCsv(t, b.csv));
+  V('POST', '/backup', ({ t }) => vault.backup(t));
+  V('POST', '/restore', ({ t, b }) => vault.restore(t, b.data, b.master));
 
   /* ----- servicios compartidos por todos los proyectos ----- */
   serviceRoutes(route, '/api/hub', GLOBAL, { terminal: (o, b) => terms.create({ cwd: os.homedir(), project: HUB_TERMINALS, cols: b.cols, rows: b.rows, ...o }) });

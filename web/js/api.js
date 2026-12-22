@@ -15,6 +15,8 @@ async function send(method, url, body, extra) {
   return res;
 }
 
+/** Una llamada con cabeceras propias (el testigo de las contraseñas). */
+export const request = async (method, url, body, headers) => (await send(method, url, body, headers)).json();
 const json = (method) => async (url, body) => (await send(method, url, body)).json();
 export const get = json('GET'), post = json('POST'), put = json('PUT'), del = json('DELETE');
 

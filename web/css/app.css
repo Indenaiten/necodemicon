@@ -1368,6 +1368,10 @@ button.pf-tagline { padding: 0; background: none; border: 0; cursor: pointer; fo
 .pf-team li .grow { min-width: 0; display: grid; }
 .pf-team small { color: var(--text-2); }
 .pf-person { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; flex: none; color: #fff; font-weight: 700; font-size: 14px; background: linear-gradient(135deg, hsl(var(--h) 58% 52%), hsl(calc(var(--h) + 40) 56% 40%)); }
+img.pf-person { object-fit: cover; background: var(--surface-3); }
+.pf-person.big { box-shadow: 0 0 0 5px var(--surface), var(--shadow); }
+.me-btn { padding: 2px !important; border-radius: 50% !important; width: 34px; height: 34px; justify-content: center; }
+.me-btn .pf-person { flex: none; }
 .pf-handles { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 2px; font-size: 12.5px; }
 .pf-handles a { display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); overflow-wrap: anywhere; }
 .pf-handles a:hover { color: var(--text); }
@@ -2348,3 +2352,52 @@ textarea.code-text { flex: 1; border: 0 !important; box-shadow: none !important;
   .is-pocket .pk { grid-template-columns: minmax(0, 1fr); }
   .note-form .dialog-body { padding-left: 18px; }
 }
+
+/* ───────── Lo mío: perfil, memoria personal y contraseñas ───────── */
+.stats-row { display: flex; flex-wrap: wrap; gap: 10px 34px; margin-bottom: 14px; }
+.stats-row b { display: block; font-size: 26px; line-height: 1.15; font-weight: 650; }
+.stats-row small { color: var(--text-3); }
+.heat { display: flex; gap: 3px; max-width: 620px; }
+.heat-col, .heat-days { display: grid; grid-template-rows: 15px repeat(7, 1fr); gap: 3px; flex: 1; min-width: 0; }
+.heat-days { flex: none; width: 14px; font-size: 10px; line-height: 1; color: var(--text-3); }
+.heat-days span { align-self: center; }
+.heat-col small { font-size: 10px; line-height: 1; color: var(--text-3); white-space: nowrap; width: 0; }
+.heat-col i { aspect-ratio: 1; border-radius: 3px; min-width: 5px; }
+.heat-col i:hover { outline: 2px solid var(--text-2); outline-offset: 1px; }
+.heat-foot { display: flex; align-items: center; gap: 4px; margin-top: 10px; max-width: 620px; }
+.heat-foot i { width: 11px; height: 11px; border-radius: 3px; }
+.heat-foot small:last-child, .heat-foot small { margin: 0 3px; }
+.h0 { background: var(--surface-3); }
+.h1 { background: color-mix(in oklab, var(--accent) 30%, var(--surface-3)); }
+.h2 { background: color-mix(in oklab, var(--accent) 52%, var(--surface-3)); }
+.h3 { background: color-mix(in oklab, var(--accent) 76%, var(--surface-3)); }
+.h4 { background: var(--accent); }
+.hbars { list-style: none; padding: 0; display: grid; gap: 7px; }
+.hbars li { display: grid; grid-template-columns: minmax(80px, 34%) 1fr 42px; align-items: center; gap: 10px; }
+.hbars span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbars i { height: 10px; width: var(--w); background: var(--accent); border-radius: 0 4px 4px 0; }
+.hbars b { font-weight: 600; font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.about-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 16px 20px; }
+.about-grid .label { display: flex; align-items: center; gap: 6px; }
+.note-add { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; margin-bottom: 14px; }
+.vault-gate { max-width: 560px; }
+.vault-gate form { display: grid; gap: 12px; }
+.meter { display: flex; align-items: center; gap: 4px; margin: -4px 0 12px; }
+.meter i { width: 38px; height: 4px; border-radius: 2px; background: var(--surface-3); }
+.meter i.error { background: var(--danger); } .meter i.warn { background: var(--warn); } .meter i.ok { background: var(--ok); }
+.meter small { margin-left: 6px; color: var(--text-3); }
+.vault-line { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.vault-line > small { flex: 0 0 100px; color: var(--text-3); }
+.vault-line .vault-code { font-size: 20px; letter-spacing: .06em; flex: 1; }
+.vault-line + .meter { margin: 10px 0; }
+.vault-notes { padding: 10px 0; } .vault-notes small { color: var(--text-3); } .vault-notes p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.vault-gen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px 12px; margin: 0 0 14px; font-size: 13px; }
+.vault-gen legend { padding: 0 6px; color: var(--text-3); font-size: 12.5px; }
+.vault-gen label { display: inline-flex; align-items: center; gap: 6px; }
+.vault-face { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: var(--accent-soft); color: var(--accent-text); font-weight: 700; flex: none; }
+.vault-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 12px; }
+.vault-card { display: grid; gap: 10px; margin: 0; }
+.vault-open { display: flex; align-items: center; gap: 10px; min-width: 0; text-align: left; }
+.vault-open span:last-child { display: grid; min-width: 0; } .vault-open small, .vault-open b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vault-open small { color: var(--text-3); } .vault-open:hover b { color: var(--accent-text); }
+@media (max-width: 620px) { .note-add { grid-template-columns: 1fr; } .hbars li { grid-template-columns: 40% 1fr 34px; } }

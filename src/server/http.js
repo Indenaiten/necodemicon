@@ -11,7 +11,7 @@ export const MIME = {
   '.pdf': 'application/pdf', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.mdx': 'text/plain; charset=utf-8', '.csv': 'text/plain; charset=utf-8', '.tsv': 'text/plain; charset=utf-8',
 };
 
-/** Rutas «MÉTODO /api/cosas/:id». El manejador recibe (params, body, query, res) y devuelve lo que se envía como JSON. */
+/** Rutas «MÉTODO /api/cosas/:id». El manejador recibe (params, body, query, res, req) y devuelve lo que se envía como JSON. */
 export function createRouter() {
   const routes = [];
   return {
@@ -28,12 +28,12 @@ export function createRouter() {
         try {
           const params = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])]));
           const body = req.method === 'GET' ? {} : await readBody(req);
-          const out = await r.fn(params, body, query, res);
+          const out = await r.fn(params, body, query, res, req);
           if (out !== undefined) json(res, 200, out);
         } catch (e) {
           if (res.headersSent) { res.end(); return true; }
           const yaml = e?.name === 'YAMLParseError', known = e instanceof NecoError || yaml;
-          json(res, known ? 400 : 500, { error: yaml ? `YAML inválido en ${e.file || 'el manifiesto'} (¿conflicto de sincronización sin resolver o un error de sintaxis?): ${e.message.split('\n')[0]}` : e.message, code: yaml ? 'yaml' : e.code });
+          json(res, e?.status || (known ? 400 : 500), { error: yaml ? `YAML inválido en ${e.file || 'el manifiesto'} (¿conflicto de sincronización sin resolver o un error de sintaxis?): ${e.message.split('\n')[0]}` : e.message, code: yaml ? 'yaml' : e.code });
           if (!known && !quiet) console.error(e);
         }
         return true;

@@ -59,6 +59,8 @@ ${c.b('Necodemicon')}
                                (en el puerto 4667 o el siguiente libre; los demás proyectos no se ven)
   dashboard [--port P] [--no-open]   Dashboard de todos los proyectos de este ordenador (por defecto, en el puerto 4666)
   projects [list | clean | forget <carpeta>]   Proyectos de este ordenador
+  me [show] | set <campo> "texto" | remember "frase" [--kind k] | forget <id> | share|learn on|off
+                               Tu perfil y tu memoria personal: la IA los lee en todos tus proyectos y no se comparten
   paths                        Dónde guarda Necodemicon cada cosa y qué se versiona
   doctor [--deep]              Comprueba el equipo y el proyecto (--deep: conecta con los MCP y prueba los componentes)
   planner [comando]            Tablero, sprints y tickets (\`neco planner help\`)
@@ -359,6 +361,7 @@ export async function main(argv) {
     return openDashboard(null, ws, opts);
   }
   if (cmd === 'start') return startProject(rest[0], ws, opts);
+  if (cmd === 'me') return meCmd(rest, opts, out);
   if (cmd === 'projects') {
     const [sub = 'list', dir] = rest;
     if (sub === 'clean') { const n = projects.forgetMissing(); console.log(`${c.g('✔')} ${n} proyectos quitados de la lista (su carpeta ya no existe)`); return; }
@@ -1498,6 +1501,29 @@ async function readSecretValue(name) {
 }
 
 /** neco activity: lo que apuntan los hooks de los asistentes y quién ha escrito el código. */
+/** `neco me`: lo de la persona que usa este ordenador. Las contraseñas no están aquí: solo se abren en el dashboard. */
+async function meCmd([sub, ...rest], opts, out) {
+  const M = await import('./me.js');
+  if (!sub || sub === 'show') { const text = M.forAssistant(); return out({ me: M.getMe(), memory: M.personalMemory() }, () => console.log(text || c.d('La memoria personal está desactivada para la IA (neco me share on)'))); }
+  if (sub === 'remember') {
+    const text = rest.join(' ').trim();
+    if (!text) throw new NecoError(`Uso: neco me remember "frase" [--kind ${Object.keys(M.KINDS).join('|')}]`);
+    const it = M.remember({ text, kind: opts.kind, by: process.env.NECO_ASSISTANT || 'CLI' });
+    return out(it, () => console.log(it.known ? c.d('Ya lo sabía') : `${c.g('✔')} Apuntado en tu memoria personal (${it.id})`));
+  }
+  if (sub === 'forget') { if (!rest.length) throw new NecoError('Uso: neco me forget <id>…'); const r = M.forget(rest); return out(r, () => console.log(`${c.g('✔')} Olvidado`)); }
+  if (sub === 'set') {
+    const [k, ...v] = rest;
+    if (!M.FIELDS.some((f) => f.id === k)) throw new NecoError(`Uso: neco me set <${M.FIELDS.map((f) => f.id).join('|')}> "texto"`);
+    return out(M.saveMe({ [k]: v.join(' ') }), () => console.log(`${c.g('✔')} Guardado`));
+  }
+  if (sub === 'share' || sub === 'learn') {
+    if (!['on', 'off'].includes(rest[0])) throw new NecoError(`Uso: neco me ${sub} on|off`);
+    return out(M.memorySettings({ [sub]: rest[0] === 'on' }), () => console.log(`${c.g('✔')} La IA ${rest[0] === 'on' ? 'puede' : 'no puede'} ${sub === 'share' ? 'leer tu memoria personal' : 'apuntar cosas en ella'}`));
+  }
+  throw new NecoError('Uso: neco me [show] | set <campo> "texto" | remember "frase" [--kind k] | forget <id> | share on|off | learn on|off');
+}
+
 async function activityCmd(root, [sub = 'log'], opts, out) {
   const A = await import('./activity.js');
   const days = Number(opts.days) || undefined;

@@ -49,6 +49,7 @@ export function locations(root) {
     add('necodemicon', 'Sesiones de IA y caché', n('sessions'), false, 'Registro local de este ordenador');
   }
   add('pc', 'Secretos', homePath('secrets'), false, 'Cifrados y fuera de los repositorios');
+  add('pc', 'Tu perfil, tu memoria personal y tus contraseñas', homePath('me'), false, 'Solo tuyo y fuera de cualquier repositorio. Las contraseñas, cifradas con tu clave maestra');
   add('pc', 'Lista de proyectos y preferencias', homePath('projects.json'), false, 'Lo que ves en la pantalla de proyectos');
   add('pc', 'Marketplaces descargados', homePath('cache', 'marketplace'), false, 'Se clonan una vez y los usan todos los proyectos');
   add('pc', 'VS Code web y herramientas globales', homePath('vscode'), false, 'Una sola descarga para todos los proyectos');

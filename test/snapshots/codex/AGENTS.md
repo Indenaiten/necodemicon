@@ -56,6 +56,10 @@ Las versiones siguen [Versionado Semántico 2.0.0](https://semver.org/lang/es/):
 - Nada de `skip`, `only` ni tests desactivados en lo que se entrega.
 - No hagas pasar un test cambiando la aserción sin explicar por qué la anterior era incorrecta.
 
+## La persona con la que trabajas
+
+Al empezar, lee `user_memory` (MCP `necodemicon`): quién es, cómo quiere que le hables y qué prefiere. Vale para todos sus proyectos y es privado: no lo copies en la memoria del proyecto, en ficheros, en commits ni en tickets. Si descubres algo duradero sobre ella, apúntalo ahí con `user_remember`; lo que sea del proyecto va en la memoria del proyecto.
+
 ## Decisiones
 
 Si existe `../../docs/decisions/INDEX.md`, léelo al empezar: es corto. Abre una decisión solo si afecta a tu tarea y no contradigas una vigente sin decírselo al usuario. Cuando se tome una que condicione el futuro del proyecto, regístrala: `neco decide "título" "decisión" --why "por qué"`.

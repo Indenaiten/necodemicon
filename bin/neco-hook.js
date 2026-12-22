@@ -4,7 +4,8 @@
 // y añade una línea a .necodemicon/logs/activity/AAAA-MM-DD.jsonl del proyecto.
 //
 // Va aparte de `neco` a propósito: solo usa node:fs y node:path para arrancar en pocos milisegundos, porque
-// el asistente espera a que termine. Nunca falla ni escribe nada: si algo va mal, sale y el asistente sigue.
+// el asistente espera a que termine. Nunca falla: si algo va mal, sale y el asistente sigue. Lo único que escribe es, al
+// empezar una sesión de Claude Code, la memoria personal de quien la abre: así la tiene en cuenta desde la primera frase.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -65,4 +66,8 @@ function main() {
   fs.appendFileSync(path.join(dir, `${day}.jsonl`), `${JSON.stringify(e)}\n`);
 }
 
+const [who, what] = process.argv.slice(2);
 try { main(); } catch { /* el registro nunca debe molestar al asistente */ }
+if (who === 'claude' && what === 'session-start') {
+  try { const me = await import('../src/me.js'); if (me.hasMemory()) process.stdout.write(me.forAssistant()); } catch { /* sin memoria personal */ }
+}
