@@ -11,6 +11,7 @@ import { initProject } from '../src/manifest.js';
 
 process.env.NECO_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'neco-home-'));
 const services = await import('../src/services.js');
+const { setRequiredProgram } = await import('../src/machine.js');
 const hasDocker = spawnSync('docker', ['compose', 'version'], { windowsHide: true }).status === 0;
 
 function tmpProject() {
@@ -95,4 +96,30 @@ test('servicios: Docker da por bueno el compose generado con todo el catálogo',
   const r = services.addServices(root, all);
   const v = await services.validateCompose(root, r.file);
   assert.equal(v.ok, true, v.message);
+});
+
+test('servicios globales: su lista y su compose están en la carpeta de Necodemicon y no en el proyecto', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'neco-svc-'));
+  initProject(root, { name: 'Global' });
+  const r = services.addServices(services.GLOBAL, ['redis']);
+  assert.equal(r.file, services.composeFile(services.GLOBAL));
+  assert.match(fs.readFileSync(r.file, 'utf8'), /name: neco-global[\s\S]*redis:/);
+  assert.deepEqual(services.projectServices(root), []);
+  const t = services.target(root, 'global:redis');
+  assert.equal(t.scope, 'global');
+  assert.ok(t.args.includes(r.file));
+  assert.ok(services.allServicesStatus(root).some((s) => s.name === 'redis' && s.scope === 'global'));
+  services.removeService(services.GLOBAL, 'redis');
+  assert.deepEqual(services.projectServices(services.GLOBAL), []);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('programas que necesita el proyecto: se apuntan en el manifiesto', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'neco-prog-'));
+  initProject(root, { name: 'Programas' });
+  assert.deepEqual(setRequiredProgram(root, 'node'), ['node']);
+  assert.deepEqual(setRequiredProgram(root, 'node'), ['node']);
+  assert.throws(() => setRequiredProgram(root, 'no-existe'), /desconocido/);
+  assert.deepEqual(setRequiredProgram(root, 'node', false), []);
+  fs.rmSync(root, { recursive: true, force: true });
 });

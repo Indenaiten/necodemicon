@@ -68,7 +68,7 @@ export const Tabs = ({ value, tabs, href, onChange }) => html`
 /* ---------- estructura ---------- */
 // La guía de cada página (website/docs), a un clic de su título.
 const GUIDE = {
-  hub: { assistants: 'asistentes', tools: 'equipo', marketplaces: 'plantillas-marketplace', settings: 'consola-web' },
+  hub: { assistants: 'asistentes', services: 'servicios', marketplaces: 'plantillas-marketplace', settings: 'consola-web' },
   project: { planner: 'planner', assistants: 'asistentes', office: 'actividad', resources: 'recursos', market: 'recursos', memory: 'memoria', mcp: 'mcp-necodemicon', workspace: 'workspace', catalog: 'catalogo', todos: 'workspace', code: 'terminal', openapi: 'api', docs: 'documentacion', pocket: 'pocket', media: 'medios', services: 'servicios', scripts: 'scripts', secrets: 'secretos', activity: 'actividad', settings: 'config-sync' },
 };
 function Guide() {

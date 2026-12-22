@@ -56,22 +56,22 @@ ${c.b('Necodemicon')}
   start [carpeta] [--port P] [--no-open]
                                Dashboard solo de un proyecto: el de la carpeta en la que estás o el que indiques
                                (en el puerto 4667 o el siguiente libre; los demás proyectos no se ven)
-  dashboard [--port P] [--no-open]   Dashboard de todos los proyectos de este equipo (por defecto, en el puerto 4666)
-  projects [list | clean | forget <carpeta>]   Proyectos de este equipo
+  dashboard [--port P] [--no-open]   Dashboard de todos los proyectos de este ordenador (por defecto, en el puerto 4666)
+  projects [list | clean | forget <carpeta>]   Proyectos de este ordenador
   paths                        Dónde guarda Necodemicon cada cosa y qué se versiona
   doctor [--deep]              Comprueba el equipo y el proyecto (--deep: conecta con los MCP y prueba los componentes)
   planner [comando]            Tablero, sprints y tickets (\`neco planner help\`)
-  planner import <carpeta>     Trae un tablero de Necodemicon 1.x
+  planner import <carpeta>     Importa un tablero de Necodemicon 1.x
   work <TICKET> [indicación] [--assistant id] [--agent n] [--worktree] [--pr] [--no-branch]
-                               Trabaja en un ticket con IA en su rama (queda registrado en él; --pr abre el PR al salir)
-  pr <TICKET> [--draft]        Sube la rama del ticket, abre el PR y pasa el ticket a «En revisión»
-  pr status [TICKET]           Estado de los PRs; los fusionados pasan el ticket a «Hecho» y quitan su worktree
+                               Trabaja en un ticket con IA en su branch (queda registrado en él; --pr abre el PR al salir)
+  pr <TICKET> [--draft]        Push de la branch del ticket, abre el PR y pasa el ticket a «En revisión»
+  pr status [TICKET]           Estado de los PRs; con el merge hecho, el ticket pasa a «Hecho» y se quitan su worktree
   session list [--issue ID] | end <id>   Sesiones de IA y su ticket
   usage [--issue ID] [--since 7d]       Tokens y coste de las sesiones de IA
   eval list | new <n> --target agent:<a>|prompt:<p> [--example code-reviewer|architect] | run <n> [--case c] [--assistant id] | compare <n>
                                Evalúa agentes y prompts con casos y comprobaciones (.necodemicon/evals/)
-  review [TICKET] [--staged] [--base rama] [--assistant id] [--comment-pr]
-                               Revisión con IA (code-reviewer) de la rama del ticket, del stage o del último commit
+  review [TICKET] [--staged] [--base branch] [--assistant id] [--comment-pr]
+                               Revisión con IA (code-reviewer) de la branch del ticket, del stage o del último commit
   agent list | run <nombre> [tarea] [--assistant id] [--issue ID] [--dry-run]
   prompt list | run <nombre> [argumentos] [--assistant id] [--dry-run]
   component list | show <n> | new <n> [--snippet] [--stack a,b] [--design URL] | use <n> [carpeta] [--force] | test [n] [--verbose]
@@ -93,7 +93,7 @@ ${c.b('Proyecto')}
   init [nombre] [--folder carpeta] [--assistants opencode,claude,…] [--template basic,fullstack…]   (neco assistants list: todos)
        [--memory facts|karpathy|notes|journal|lessons|graph|decisions|hindsight|engram|beads | --no-memory] [--docs] [--no-planner] [--no-git]
                                Crea el proyecto en su carpeta (o en la actual, sin nombre) y lo deja listo
-  update [--check] [--yes]     Comprueba si hay una versión nueva (rama release) y la instala; --check solo consulta
+  update [--check] [--yes]     Comprueba si hay una versión nueva (branch release) y la instala; --check solo consulta
   status                       Resumen del workspace
   config                       Muestra el manifiesto resuelto (YAML)
   install [--dry-run] [--skip-repos] [--keep-edited]   Genera el runtime (solo escribe lo que cambia)
@@ -117,13 +117,13 @@ ${c.b('Repositorios')}
   repo list | add <origen> [--name N] [--ref R] [--mode clone|worktree] [--depth D] | remove <n> | changes <n>
        new <nombre> [--folder apps/x] [--template plantilla] [--var k=v]   App nueva en el proyecto, con su git
 
-${c.b('Config sync')}  (la configuración del equipo vive en una rama del repo de la aplicación)
-  sync [status] [--no-fetch]   Estado: ahead/behind, cambios, ramas guardadas de los repos
+${c.b('Config sync')}  (la configuración del equipo vive en una branch del repo de la aplicación)
+  sync [status] [--no-fetch]   Estado: ahead/behind, cambios, branches guardadas de los repos
   sync setup <remoto> [--branch necodemicon] [--mode push|pull-request]   Primera vez: PUBLISH o PULL
   sync pull                    Fetch y fast-forward
-  sync publish [-m mensaje]    Commit + push (o rama + PR en modo pull-request)
+  sync publish [-m mensaje]    Commit + push (o branch + PR en modo pull-request)
   sync resolve [--strategy merge|ours|theirs] [--continue | --abort]
-  sync save-branches           Guarda la rama actual de cada repo en el manifiesto
+  sync save-branches           Guarda la branch actual de cada repo en el manifiesto
   sync diff                    Cambios locales sin publicar
 
 ${c.b('Repositorios de notebook, pocket, catálogo y memoria')}  (cada uno con su git)
@@ -142,7 +142,7 @@ ${c.b('Herramientas (scripts)')}  (añádelas con \`neco add tool <nombre>\`)
   tools config <n> [clave=valor ...]
 
 ${c.b('Servicios')}  (Docker; catálogo en marketplace/services)
-  service catalog | list | up|add|down|remove <servicio…> | logs [servicio]
+  service catalog | list | up|add|down|remove <servicio…> | logs [servicio]   (--global: para todos tus proyectos)
   service new <nombre> [--from servicio] [--dockerfile]   Uno propio, en service/<nombre>/
 
 ${c.b('Catálogo')}  (piezas probadas para reutilizar, en catalog/ con su git)
@@ -151,7 +151,7 @@ ${c.b('Catálogo')}  (piezas probadas para reutilizar, en catalog/ con su git)
   catalog save <nombre> --files a.js,b.css [--snippet] [--description D] [--stack a,b]   Guarda código tuyo como pieza
   catalog release <pieza> --notes "qué cambia" [--minor | --major]   Publica una versión
   catalog uses                 Dónde se usa cada pieza, y si hay versión nueva o la has cambiado
-  catalog update [pieza] [--replace] [--conflicts]   Actualiza las copias, fusionando tus cambios
+  catalog update [pieza] [--replace] [--conflicts]   Actualiza las copias, con merge de tus cambios
   catalog doc <plantilla> "Título" [--dest fichero.md] [--var k=v]   Documento desde una plantilla
 
 ${c.b('Scripts')}  (los comandos que ya tiene el proyecto)
@@ -555,9 +555,9 @@ export async function main(argv) {
       if (a === 'status') {
         const l = await syncTicketPrs(root, ws, { key: b });
         out(l, (x) => {
-          if (!x.length) console.log(c.d('Ningún ticket tiene rama todavía. Empieza con `neco work <TICKET>`.'));
+          if (!x.length) console.log(c.d('Ningún ticket tiene branch todavía. Empieza con `neco work <TICKET>`.'));
           for (const r of x) {
-            console.log(`${c.b(r.issue.padEnd(10))} ${c.c(r.branch)}${r.done ? c.g('  fusionado → Hecho') : ''}`);
+            console.log(`${c.b(r.issue.padEnd(10))} ${c.c(r.branch)}${r.done ? c.g('  merge → Hecho') : ''}`);
             for (const p of r.prs) console.log(`  ${p.repo.padEnd(14)} ${(p.state || '').padEnd(8)} ${p.url || p.note || ''}`);
             if (!r.prs.length) console.log(c.d('  sin PR: ábrelo con neco pr ' + r.issue));
             if (r.keptWorktrees?.length) console.log(c.y(`  worktrees con cambios sin guardar, no se han quitado: ${r.keptWorktrees.join(', ')}`));
@@ -872,7 +872,7 @@ async function remoteCmd(root, [sub = 'list', id, url], opts, out) {
     return;
   }
   if (sub !== 'list') throw new NecoError('Uso: neco remote [list] | connect <carpeta> <repositorio> | sync [carpeta] | disconnect <carpeta>');
-  out(list, () => list.forEach((f) => console.log(`  ${c.b(f.id.padEnd(10))} ${f.remote || c.d(f.exists ? 'solo en este equipo' : 'sin nada todavía')}${f.remote ? c.d(`  ${f.pending + (f.ahead || 0) + (f.behind || 0) ? 'por sincronizar' : 'al día'}`) : ''}${f.error ? c.r(`  ${f.error}`) : ''}`)));
+  out(list, () => list.forEach((f) => console.log(`  ${c.b(f.id.padEnd(10))} ${f.remote || c.d(f.exists ? 'solo en este ordenador' : 'sin nada todavía')}${f.remote ? c.d(`  ${f.pending + (f.ahead || 0) + (f.behind || 0) ? 'por sincronizar' : 'al día'}`) : ''}${f.error ? c.r(`  ${f.error}`) : ''}`)));
 }
 
 async function catalogCmd(root, ws, [sub = 'list', name, dest], opts, out) {
@@ -1184,7 +1184,7 @@ function syncCmd(root, [sub = 'status', a1], opts, out) {
     case 'setup': {
       const r = sync.setup(root, { remote: a1 || opts.remote, branch: opts.branch || sync.DEFAULT_BRANCH, mode: opts.mode || 'push' });
       out(r, () => {
-        console.log(r.action === 'publish' ? `${c.g('✔')} PUBLISH: configuración publicada en la rama ${r.status.branch}` : `${c.g('✔')} PULL: configuración del equipo descargada (copia de la local en ${r.backup})`);
+        console.log(r.action === 'publish' ? `${c.g('✔')} PUBLISH: configuración publicada en la branch ${r.status.branch}` : `${c.g('✔')} PULL: configuración del equipo descargada (copia de la local en ${r.backup})`);
         printSync(r.status);
       });
       return;
@@ -1195,7 +1195,7 @@ function syncCmd(root, [sub = 'status', a1], opts, out) {
       out(r, () => {
         if (!r.published) console.log(c.d(r.reason));
         else if (r.mode === 'push') console.log(`${c.g('✔')} Publicado en ${r.status.branch}`);
-        else { console.log(`${c.g('✔')} Rama ${r.branch} publicada`); if (r.prUrl) console.log(`  PR: ${c.c(r.prUrl)}`); if (r.note) console.log(c.y(`  ${r.note}`)); }
+        else { console.log(`${c.g('✔')} Branch ${r.branch} publicada`); if (r.prUrl) console.log(`  PR: ${c.c(r.prUrl)}`); if (r.note) console.log(c.y(`  ${r.note}`)); }
       });
       return;
     }
@@ -1346,7 +1346,7 @@ async function startProject(dir, ws, opts) {
 async function workOn(root, ws, o, opts, out) {
   const { session, inv, env } = await startSession(root, ws, { ...o, dryRun: !!opts['dry-run'] });
   if (opts['dry-run']) { out(inv, () => console.log(`${shellLine(inv)}   ${c.d(`(en ${inv.cwd})`)}`)); return; }
-  console.log(`${c.g('✔')} ${session.issue} en curso · sesión ${session.id}${session.branch ? ` · rama ${c.c(session.branch)}${session.worktree ? ' (worktree)' : ''}` : ''}${session.resume ? c.d(` · reanudar con ${session.resume}`) : ''}`);
+  console.log(`${c.g('✔')} ${session.issue} en curso · sesión ${session.id}${session.branch ? ` · branch ${c.c(session.branch)}${session.worktree ? ' (worktree)' : ''}` : ''}${session.resume ? c.d(` · reanudar con ${session.resume}`) : ''}`);
   // Ctrl+C va al asistente: aquí se ignora para poder registrar el final de la sesión.
   const ignore = () => {};
   process.on('SIGINT', ignore);
@@ -1617,7 +1617,7 @@ async function secretsCmd(root, [sub = 'list', name, value], opts, out) {
       if (!name) throw new NecoError('Uso: neco secrets set NOMBRE [valor] [--global] [--description D]  (sin valor lo pide sin mostrarlo)');
       const v = value ?? await readSecretValue(name);
       const r = secrets.setSecret(root, name, v, { global, description: typeof opts.description === 'string' ? opts.description : undefined });
-      console.log(`${c.g('✔')} Secreto ${c.b(r.name)} guardado ${r.backend ? `en ${secrets.BACKENDS[r.backend].name}` : `en este equipo (${r.scope === 'global' ? 'para todos tus proyectos' : 'solo este proyecto'})`}. Úsalo como ${c.c(`{{secret:${r.name}}}`)}`);
+      console.log(`${c.g('✔')} Secreto ${c.b(r.name)} guardado ${r.backend ? `en ${secrets.BACKENDS[r.backend].name}` : `en este ordenador (${r.scope === 'global' ? 'para todos tus proyectos' : 'solo este proyecto'})`}. Úsalo como ${c.c(`{{secret:${r.name}}}`)}`);
       return;
     }
     case 'remove': case 'rm': secrets.removeSecret(root, name, { global }); console.log(`${c.g('✔')} Secreto ${name} eliminado`); return;
@@ -1659,7 +1659,10 @@ async function secretsCmd(root, [sub = 'list', name, value], opts, out) {
 }
 
 /* ---------- servicios ---------- */
-async function serviceCmd(root, [sub = 'list', ...names], opts, out) {
+async function serviceCmd(project, [sub = 'list', ...names], opts, out) {
+  // --global: los servicios de este ordenador, que comparten todos los proyectos (en ~/.necodemicon/services).
+  const root = opts.global ? services.GLOBAL : project;
+  if (sub === 'new' && opts.global) throw new NecoError('Un servicio propio es de un proyecto: neco service new <nombre>, sin --global');
   switch (sub) {
     case 'catalog': {
       const l = services.serviceCatalog(root);
@@ -1667,14 +1670,14 @@ async function serviceCmd(root, [sub = 'list', ...names], opts, out) {
       return;
     }
     case 'list': case 'status': case 'ls': {
-      const l = services.servicesStatus(root);
+      const l = opts.global ? services.servicesStatus(root) : services.allServicesStatus(root);
       out(l, () => {
         if (!l.length) console.log(c.d('Sin servicios. Mira el catálogo con: neco service catalog'));
-        for (const s of l) console.log(`  ${c.b(s.name.padEnd(16))} ${(s.state === 'running' ? c.g : c.d)(String(s.state).padEnd(10))} ${c.d((s.ports || []).join(' '))}  ${s.connection || ''}`);
+        for (const s of l) console.log(`  ${c.b(s.name.padEnd(16))} ${(s.state === 'running' ? c.g : c.d)(String(s.state).padEnd(10))} ${c.d((s.ports || []).join(' '))}  ${s.scope === 'global' ? c.d('global  ') : ''}${s.connection || ''}`);
       });
       return;
     }
-    case 'add': { const r = services.addServices(root, names); console.log(`${c.g('✔')} ${r.services.join(', ')} → ${path.relative(root, r.file)}`); return; }
+    case 'add': { const r = services.addServices(root, names); console.log(`${c.g('✔')} ${r.services.join(', ')} → ${opts.global ? r.file : path.relative(root, r.file)}`); return; }
     case 'remove': case 'rm': {
       for (const n of names) { services.compose(root, ['rm', '-sf', ...services.expand(root, [n])]); services.removeService(root, n); console.log(`${c.g('✔')} ${n} quitado (los datos siguen en su volumen)`); }
       return;
@@ -1687,7 +1690,7 @@ async function serviceCmd(root, [sub = 'list', ...names], opts, out) {
     case 'up': case 'start': {
       if (names.length) services.addServices(root, names);
       else services.writeCompose(root);
-      const missing = services.servicesSecrets(root).filter((n) => !secrets.listSecrets(root).some((x) => x.name === n));
+      const missing = services.servicesSecrets(root).filter((n) => !secrets.listSecrets(opts.global ? null : root).some((x) => x.name === n));
       if (missing.length) console.log(c.y(`! Sin secreto, se usa el valor de desarrollo: ${missing.join(', ')}  (neco secrets set NOMBRE)`));
       const r = services.compose(root, ['up', '-d', ...services.expand(root, names)]);
       if (!r.ok) process.exitCode = r.code || 1;
@@ -1696,6 +1699,6 @@ async function serviceCmd(root, [sub = 'list', ...names], opts, out) {
     }
     case 'down': case 'stop': { const r = services.compose(root, [names.length ? 'stop' : 'down', ...services.expand(root, names)]); if (!r.ok) process.exitCode = r.code || 1; return; }
     case 'logs': { services.compose(root, ['logs', '--tail', '200', ...(opts.follow ? ['-f'] : []), ...services.expand(root, names)]); return; }
-    default: throw new NecoError('Uso: neco service catalog | list | add|up|down|remove <servicio…> | logs [servicio] | new <nombre> [--from servicio] [--dockerfile]');
+    default: throw new NecoError('Uso: neco service catalog | list | add|up|down|remove <servicio…> | logs [servicio] | new <nombre> [--from servicio] [--dockerfile]  (--global: los de este ordenador, para todos tus proyectos)');
   }
 }

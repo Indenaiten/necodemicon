@@ -1,6 +1,6 @@
 // MCP de Necodemicon: le da a cualquier IA acceso al proyecto con herramientas tipadas: el resumen, los ficheros y el
 // código, la documentación, la memoria y las decisiones, el planner, los servicios, los secretos (solo sus nombres) y
-// git. Las IA de este equipo lo usan por stdio (`neco mcp serve`, que Necodemicon configura en cada asistente) y las
+// git. Las IA de este ordenador lo usan por stdio (`neco mcp serve`, que Necodemicon configura en cada asistente) y las
 // de la web (ChatGPT, Claude, Gemini) por HTTPS, a través de la puerta pública (mcp-http.js).
 //
 // Cada llamada queda en el registro del proyecto (mcp-log.js): quién, qué herramienta, con qué argumentos, qué
@@ -15,7 +15,7 @@ import { ROOT_WS, defaultAssistant, listWorkspaces, loadManifest, runtimeDir } f
 import { repoFolder } from './repos.js';
 import { addDecision, listDecisions, resolvedMemory, store as memoryStore } from './memory/index.js';
 import { docSets, docSetDir } from './docs.js';
-import { servicesStatus } from './services.js';
+import { allServicesStatus as servicesStatus } from './services.js';
 import { listSecrets, valuesToMask } from './secrets.js';
 import { DIST, hasPlanner, isBuilt, plannerDir } from './planner.js';
 import { record } from './mcp-log.js';
@@ -246,7 +246,7 @@ function ownTools(root) {
     },
     {
       name: 'git_status', annotations: R,
-      description: 'Rama y cambios sin confirmar del proyecto o de uno de sus repositorios.',
+      description: 'Branch y cambios sin commit del proyecto o de uno de sus repositorios.',
       inputSchema: obj({ repo: S('Nombre del repositorio (por defecto, el del proyecto)') }),
       run: (a) => ({ repo: a.repo || '.', status: git(repoDirOf(root, a.repo), ['status', '--short', '--branch']) }),
     },
@@ -374,7 +374,7 @@ const PLANNER_ABOUT = {
   search: 'Busca en tickets y comentarios', checklist: 'Lee o marca la checklist de un ticket', get_issue: 'Lee un ticket con sus comentarios y enlaces',
   recent_activity: 'Lo último que ha pasado en el planner', add_brief_note: 'Añade una nota al brief', create_issue: 'Crea un ticket',
   update_issue: 'Cambia los campos de un ticket', move_issue: 'Cambia el estado de un ticket', add_comment: 'Comenta en un ticket',
-  link_issues: 'Enlaza dos tickets', manage_sprint: 'Crea, empieza o cierra sprints', attach_file: 'Adjunta un fichero de este equipo a un ticket',
+  link_issues: 'Enlaza dos tickets', manage_sprint: 'Crea, empieza o cierra sprints', attach_file: 'Adjunta un fichero de este ordenador a un ticket',
 };
 
 /** Las herramientas que ofrece el MCP, para enseñarlas en el dashboard: nombre, qué hace y si cambia el proyecto. */
@@ -464,7 +464,7 @@ export function createSession({ root, mode = 'write', via = 'stdio', ip = null, 
     const original = Object.keys(PLANNER).find((k) => PLANNER[k] === name);
     if (original && usePlanner) {
       if (mode === 'read' && !PLANNER_READ.has(original)) throw new NecoError(`${name} cambia el proyecto y esta conexión es de solo lectura`);
-      if (via === 'remote' && PLANNER_LOCAL.has(original)) throw new NecoError(`${name} solo está disponible desde este equipo`);
+      if (via === 'remote' && PLANNER_LOCAL.has(original)) throw new NecoError(`${name} solo está disponible desde este ordenador`);
       bridge ??= new PlannerBridge(root, { name: client.name, version: client.version });
       const r = await bridge.call(original, args || {});
       const text = mask((r?.content || []).map((c) => c.text || '').join('\n'));

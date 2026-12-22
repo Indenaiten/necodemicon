@@ -97,6 +97,7 @@ const P = {
   file: 'M6 3.5h8l4 4V20.5H6zM14 3.5v4h4',
   chart: 'M4 20V11M10 20V4M16 20v-7M21 20H3',
   undo: 'M4 9h10a5.5 5.5 0 0 1 0 11H8M8 5 4 9l4 4',
+  sort: 'M7 4v16M3.5 16.5 7 20l3.5-3.5M13 6h8M13 11h6M13 16h4',
   grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
 };
 const FILL = new Set(['play', 'stop']);

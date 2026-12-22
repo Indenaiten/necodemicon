@@ -12,7 +12,7 @@ import { get, post } from './api.js';
 import { TasksButton, openTasks } from './tasks-panel.js';
 
 const HUB_NAV = [
-  ['projects', 'Proyectos', 'layers', '/'], ['assistants', 'Asistentes', 'bot', '/assistants'], ['tools', 'Herramientas', 'tool', '/tools'], ['marketplaces', 'Marketplaces', 'store', '/marketplaces'],
+  ['projects', 'Proyectos', 'layers', '/'], ['assistants', 'Asistentes', 'bot', '/assistants'], ['services', 'Servicios', 'server', '/services'], ['marketplaces', 'Marketplaces', 'store', '/marketplaces'],
   ['settings', 'Ajustes', 'settings', '/settings'], ['changelog', 'Novedades', 'gift', '/changelog'], ['help', 'Ayuda', 'help', '/help'],
 ];
 const NAV = [
@@ -22,7 +22,7 @@ const NAV = [
   ['Conocimiento', [['notebook', 'Notebook', 'notebook'], ['docs', 'Documentación', 'docs'], ['pocket', 'Pocket', 'pin'], ['media', 'Medios', 'media']]],
   ['Operación', [['services', 'Servicios', 'server'], ['scripts', 'Scripts', 'terminal'], ['secrets', 'Secretos', 'key'], ['activity', 'Actividad', 'activity'], ['settings', 'Ajustes', 'settings']]],
 ];
-const HUB_VIEWS = { projects: 'hub', new: 'new', assistants: 'assistants', tools: 'tools', marketplaces: 'hub-settings', settings: 'hub-settings', changelog: 'hub-settings', help: 'help' };
+const HUB_VIEWS = { projects: 'hub', new: 'new', assistants: 'assistants', services: 'services', marketplaces: 'hub-settings', settings: 'hub-settings', changelog: 'hub-settings', help: 'help' };
 // Páginas del proyecto que no salen en la barra lateral.
 const VIEWS = { ...Object.fromEntries(NAV.flatMap(([, items]) => items.map(([id]) => [id, id]))), profile: 'profile' };
 // Páginas que han cambiado de sitio: Repositorios y Git están ahora dentro de Workspace.
@@ -30,6 +30,7 @@ const MOVED = {
   repos: (r) => projectHref(r.id, r.ws, 'workspace'),
   git: (r) => projectHref(r.id, r.ws, 'workspace', [r.query.get('repo') || 'project', 'git', r.sub[0] || '']),
 };
+const HUB_MOVED = { tools: () => `/services${location.search}${location.hash}` };
 
 /* ---------- carga de vistas ---------- */
 const loaded = new Map();
@@ -79,7 +80,7 @@ function Sidebar({ route, mini, setMini, drawer, close }) {
   const link = (id, name, icon, to, badge) => html`<a key=${id} href=${to} class="nav" aria-current=${route.view === id ? 'page' : undefined} title=${mini ? name : undefined} onClick=${close}><${Icon} name=${icon} /><span>${name}</span>${badge}</a>`;
   const changes = inProject && git[p.id]?.changes;
   const asking = inProject && mcpPending?.[p.id];
-  const badge = (id) => (id === 'workspace' && changes ? html`<b class="count" title=${plural(changes, 'cambio sin confirmar', 'cambios sin confirmar')}>${changes}</b>`
+  const badge = (id) => (id === 'workspace' && changes ? html`<b class="count" title=${plural(changes, 'cambio sin commit', 'cambios sin commit')}>${changes}</b>`
     : id === 'mcp' && asking ? html`<b class="count count-warn" title=${plural(asking, 'solicitud de conexión pendiente', 'solicitudes de conexión pendientes')}>${asking}</b>` : null);
   // `neco start`: el dashboard es solo de un proyecto y no enseña los demás.
   const single = data?.single, home = single ? projectHref(single, 'root') : '/';
@@ -125,7 +126,7 @@ function WorkspaceNav({ route, mini, close, link, badge }) {
     <div class="nav-with-toggle">${link('workspace', 'Workspace', 'repo', projectHref(route.id, route.ws, 'workspace'), badge)}
       ${!mini && mine.length > 0 && html`<button type="button" class="nav-toggle" aria-expanded=${open} aria-label=${open ? 'Ocultar las apps' : 'Ver las apps'} title=${open ? 'Ocultar las apps' : 'Ver las apps'} onClick=${toggle}><${Icon} name=${open ? 'down' : 'right'} size=${14} /></button>`}</div>
     ${!mini && open && mine.length > 0 && html`<div class="nav-sub" role="group" aria-label="Apps del proyecto">${mine.map((a) => html`<a key=${a.id} class="nav" href=${projectHref(route.id, route.ws, 'workspace', a.id)} aria-current=${here === a.id ? 'page' : undefined} title=${a.project ? 'El propio proyecto' : a.path} onClick=${close}>
-      <i class=${`app-dot${a.exists ? '' : ' off'}`} /><span>${a.project ? 'Proyecto' : a.name}</span>${a.changes > 0 && html`<b class="count" title=${plural(a.changes, 'cambio sin confirmar', 'cambios sin confirmar')}>${a.changes}</b>`}</a>`)}</div>`}
+      <i class=${`app-dot${a.exists ? '' : ' off'}`} /><span>${a.project ? 'Proyecto' : a.name}</span>${a.changes > 0 && html`<b class="count" title=${plural(a.changes, 'cambio sin commit', 'cambios sin commit')}>${a.changes}</b>`}</a>`)}</div>`}
   </div>`;
 }
 
@@ -208,7 +209,7 @@ function commands(route) {
     !single && { group: 'Acciones', label: 'Abrir una carpeta como proyecto', icon: 'folderOpen', run: openFolderAsProject }, { group: 'Acciones', label: 'Nueva terminal', icon: 'terminal', run: () => newTerminal(route.scope === 'project' ? { cwd: 'root', workspace: route.ws } : {}) },
     { group: 'Ir a', label: 'Tareas en segundo plano', icon: 'activity', words: 'instalaciones descargas progreso', run: openTasks },
     { group: 'Acciones', label: 'Cambiar entre tema claro y oscuro', icon: 'sun', run: () => saveSettings({ theme: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark' }) },
-    { group: 'Ir a', label: 'Asistentes de este equipo', icon: 'bot', run: () => navigate('/assistants') }, { group: 'Ir a', label: 'Herramientas de este equipo (Git, Docker, Java…)', icon: 'tool', run: () => navigate('/tools') }, { group: 'Ir a', label: 'Preferencias de Necodemicon', icon: 'settings', run: () => navigate('/settings') }, { group: 'Ir a', label: 'Novedades', icon: 'gift', run: () => navigate('/changelog') },
+    { group: 'Ir a', label: 'Asistentes de este ordenador', icon: 'bot', run: () => navigate('/assistants') }, { group: 'Ir a', label: 'Servicios y programas de este ordenador', icon: 'server', words: 'herramientas git docker java node', run: () => navigate('/services') }, { group: 'Ir a', label: 'Preferencias de Necodemicon', icon: 'settings', run: () => navigate('/settings') }, { group: 'Ir a', label: 'Novedades', icon: 'gift', run: () => navigate('/changelog') },
     { group: 'Ir a', label: 'Ayuda y guías', icon: 'help', words: 'documentación manual cómo', run: () => navigate('/help') },
   ].filter(Boolean);
   if (route.scope !== 'project') return base.sort((a, b) => a.group.localeCompare(b.group));
@@ -251,7 +252,7 @@ function App() {
   useEffect(() => { void loadMcpPending(); const t = setInterval(() => { if (!document.hidden) void loadMcpPending(); }, 15000); return () => clearInterval(t); }, []);
   useEffect(() => { if (p.version) void loadGit(); }, [p.version]);
   useEffect(() => { if (inProject && p.id === route.id && p.ws === route.ws && p.data) void loadApps(); }, [p.id, p.ws, !!p.data, p.version]);
-  useEffect(() => { if (inProject && MOVED[route.view]) void navigate(MOVED[route.view](route), { replace: true }); }, [route.view, route.id, route.ws]);
+  useEffect(() => { const to = (inProject ? MOVED : HUB_MOVED)[route.view]; if (to) void navigate(to(route), { replace: true }); }, [inProject, route.view, route.id, route.ws]);
   useEffect(() => {
     const name = inProject ? NAV.flatMap(([, i]) => i).find(([id]) => id === route.view)?.[1] : route.view === 'new' ? 'Nuevo proyecto' : HUB_NAV.find(([id]) => id === route.view)?.[1];
     document.title = [name, inProject && p.info?.name, 'Necodemicon'].filter(Boolean).join(' · ');
@@ -270,7 +271,7 @@ function App() {
   const ready = !inProject || (p.id === route.id && p.ws === route.ws);
   let body;
   if (h.error && !h.data) body = html`<div class="page"><${Empty} title="Necodemicon no responde" actions=${html`<${Btn} kind="primary" icon="refresh" onClick=${() => loadHub()}>Reintentar<//>`}>${h.error.message}<//></div>`;
-  else if (!inProject) body = h.data ? HUB_VIEWS[route.view] ? html`<${View} file=${HUB_VIEWS[route.view]} name=${route.view} route=${route} />` : html`<div class="page"><${Empty} title="Aquí no hay nada" actions=${html`<${Btn} kind="primary" href="/">Ir a los proyectos<//>`}>Esta página no existe o ha cambiado de sitio.<//></div>` : html`<div class="page"><${Skeleton} rows=${4} height=${110} /></div>`;
+  else if (!inProject) body = h.data && !HUB_MOVED[route.view] ? HUB_VIEWS[route.view] ? html`<${View} file=${HUB_VIEWS[route.view]} name=${route.view} route=${route} />` : html`<div class="page"><${Empty} title="Aquí no hay nada" actions=${html`<${Btn} kind="primary" href="/">Ir a los proyectos<//>`}>Esta página no existe o ha cambiado de sitio.<//></div>` : html`<div class="page"><${Skeleton} rows=${4} height=${110} /></div>`;
   else if (ready && p.error) body = html`<${ProjectError} error=${p.error} />`;
   else if (!ready || !p.data) body = html`<div class="page"><${Skeleton} rows=${4} height=${110} /></div>`;
   else body = html`<${View} key=${`${route.id}/${route.ws}`} file=${VIEWS[route.view] || 'home'} name=${VIEWS[route.view] || 'home'} route=${route} p=${p} />`;

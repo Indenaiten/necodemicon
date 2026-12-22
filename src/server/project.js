@@ -33,6 +33,8 @@ import * as gitops from '../gitops.js';
 import { OpencodeWeb, detectAssistant, detectAssistants } from '../harness.js';
 import * as secrets from '../secrets.js';
 import * as services from '../services.js';
+import { serviceRoutes } from './services.js';
+import { requiredPrograms, setRequiredProgram } from '../machine.js';
 import { avatarStamp, gitState } from '../projects.js';
 import { locations } from '../locations.js';
 import { listApps, newApp } from '../apps.js';
@@ -92,7 +94,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   const ready = (ws) => { const rt = rtOf(ws); if (!exists(path.join(rt, 'AGENTS.md'))) applyConfig(ws); return rt; };
   async function requireAssistant(aid) {
     const st = await detectAssistant(aid);
-    if (!st.installed) throw Object.assign(new NecoError(`${st.name} no está instalado en este equipo`), { code: 'assistant-missing' });
+    if (!st.installed) throw Object.assign(new NecoError(`${st.name} no está instalado en este ordenador`), { code: 'assistant-missing' });
   }
 
   /* ----- proyecto ----- */
@@ -772,26 +774,14 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
 
   /* ----- servicios ----- */
   // Del catálogo (id = su nombre), propios (own:<nombre>, en service/) y de las apps (app:<carpeta>).
-  route('GET', '/api/services', async () => { await secretNames(); return services.overview(root); });
-  route('POST', '/api/services/add', (_, b, __, res) => { services.addServices(root, [b.name]); return streamRun(res, (onOutput) => services.act(root, b.name, 'up', onOutput)); });
-  route('POST', '/api/services/run', (_, b, __, res) => streamRun(res, (onOutput) => services.act(root, b.id, b.action, onOutput)));
-  route('POST', '/api/services/remove', async (_, b) => {
-    const t = services.target(root, b.id);
-    if (t.kind === 'app') throw new NecoError('El compose de una app no se quita desde aquí: es parte de su código');
-    await services.act(root, b.id, 'down');
-    if (t.kind === 'catalog') services.removeService(root, b.id);
-    else if (b.files) services.removeOwn(root, t.name);
-    return { ok: true };
-  });
-  route('GET', '/api/services/logs', (_, __, q) => services.logs(root, q.get('id'), { tail: q.get('tail') }));
+  serviceRoutes(route, '/api', root, { before: secretNames });
   route('POST', '/api/services/own', (_, b) => services.createOwn(root, b));
   route('GET', '/api/services/file', (_, __, q) => services.readFile(root, q.get('path')));
   route('PUT', '/api/services/file', (_, b) => services.saveFile(root, b.path, b.text, { base: b.base }));
   route('POST', '/api/services/validate', (_, b) => services.validateCompose(root, b.path));
-  route('GET', '/api/docker', () => services.dockerPanel());
-  route('POST', '/api/docker/container', (_, b, __, res) => streamRun(res, (onOutput) => services.containerAction(b.id, b.action, onOutput)));
-  route('GET', '/api/docker/logs', (_, __, q) => services.containerLogs(q.get('id'), q.get('tail')));
-  route('POST', '/api/docker/prune', (_, b, __, res) => streamRun(res, (onOutput) => services.prune(b.what, onOutput)));
+  // Los programas que necesita el proyecto (Node, FFmpeg…): se instalan en cada equipo y aquí se apunta cuáles son.
+  route('GET', '/api/programs', () => ({ programs: requiredPrograms(root) }));
+  route('PUT', '/api/programs', (_, b) => ({ programs: setRequiredProgram(root, b.id, b.on !== false) }));
 
   /* ----- sincronización de la configuración ----- */
   const syncState = async (doFetch) => ({ ...(await offload('sync', 'status', root, { doFetch })), branchBackup: sync.branchBackup(root) });

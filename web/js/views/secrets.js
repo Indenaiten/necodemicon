@@ -1,6 +1,6 @@
 // Secretos: contraseñas y claves que usan los MCP, los servicios y los scripts sin que nadie (tampoco la IA) vea su valor.
-// El proyecto elige dónde se guardan: en este equipo (Necodemicon), cifrados en el repositorio (SOPS + age) para
-// compartirlos con el equipo, en pass/gopass, en Infisical o en OpenBao. Los globales siempre van en este equipo.
+// El proyecto elige dónde se guardan: en este ordenador (Necodemicon), cifrados en el repositorio (SOPS + age) para
+// compartirlos con el equipo, en pass/gopass, en Infisical o en OpenBao. Los globales siempre van en este ordenador.
 import { html, ago, plural } from '../lib.js';
 import { enc } from '../api.js';
 import { Icon } from '../icons.js';
@@ -20,16 +20,16 @@ function Found({ list, close }) {
 /** Elegir dónde se guardan los del proyecto (y llevarse los que ya hay). */
 const chooseBackend = (p, d, count) => form({
   title: 'Dónde se guardan los secretos', icon: 'key', submit: 'Usar este', width: 640,
-  intro: 'Lo elige el proyecto (se apunta en su configuración), así que vale para todo el equipo. Los secretos «de todos tus proyectos» se quedan siempre en este equipo.',
+  intro: 'Lo elige el proyecto (se apunta en su configuración), así que vale para todo el equipo. Los secretos «de todos tus proyectos» se quedan siempre en este ordenador.',
   fields: (v) => {
     const b = d.backends.find((x) => x.id === (v.backend || d.status.backend)) || d.backends[0];
     return [
       { name: 'backend', label: 'Almacén', type: 'choice', value: d.status.backend, options: d.backends.map((x) => ({ value: x.id, label: x.name, hint: x.about, icon: ICON[x.id] })) },
       ...b.fields.map((f) => ({ ...f, value: d.status.backend === b.id ? d.status[f.name] ?? f.value : f.value })),
-      b.id !== d.status.backend && count > 0 && { name: 'migrate', label: count === 1 ? 'Llevarme el secreto que ya hay' : `Llevarme los ${count} secretos que ya hay`, type: 'checkbox', value: true, hint: `Se copian de un almacén al otro sin pasar por esta página.${d.status.backend === 'necodemicon' ? ' Después se borran de este equipo.' : ` En ${d.status.name} se quedan como están.`}` },
+      b.id !== d.status.backend && count > 0 && { name: 'migrate', label: count === 1 ? 'Llevarme el secreto que ya hay' : `Llevarme los ${count} secretos que ya hay`, type: 'checkbox', value: true, hint: `Se copian de un almacén al otro sin pasar por esta página.${d.status.backend === 'necodemicon' ? ' Después se borran de este ordenador.' : ` En ${d.status.name} se quedan como están.`}` },
     ];
   },
-  extra: (v) => { const b = d.backends.find((x) => x.id === (v.backend || d.status.backend)); return b?.tools.length ? html`<small class="muted">Necesita ${b.tools.join(' y ')}: <a href="/tools">Herramientas</a></small>` : null; },
+  extra: (v) => { const b = d.backends.find((x) => x.id === (v.backend || d.status.backend)); return b?.tools.length ? html`<small class="muted">Necesita ${b.tools.join(' y ')}: <a href="/services/catalogo">Herramientas</a></small>` : null; },
   onSubmit: async (v) => {
     const r = await p.api.put('/secret-store', v);
     toast(r.moved ? `Listo: ${plural(r.moved, 'secreto copiado', 'secretos copiados')}` : 'Listo');
@@ -55,7 +55,7 @@ function Where({ p, count, onChanged }) {
   const change$ = async (d) => { if (await chooseBackend(p, d, count)) { await st.reload(); await onChanged(); } };
   return html`<${Loaded} from=${st} rows=${1} height=${84}>${(d) => { const s = d.status; return html`<${Card} icon=${ICON[s.backend] || 'lock'} title=${`Se guardan en ${s.name}`} desc=${d.backends.find((b) => b.id === s.backend)?.about}
     actions=${html`<${Btn} size="sm" onClick=${() => change$(d)}>Cambiar<//>`}>
-    <p class=${`sec-status ${s.ok ? 'ok' : 'warn'}`} role="status"><${Icon} name=${s.ok ? 'check' : 'alert'} size=${14} />${s.message}${!s.ok && s.tool && html` · <a href="/tools">Instalar</a>`}${!s.ok && html` <button type="button" class="link-btn" onClick=${st.reload}>Volver a comprobar</button>`}</p>
+    <p class=${`sec-status ${s.ok ? 'ok' : 'warn'}`} role="status"><${Icon} name=${s.ok ? 'check' : 'alert'} size=${14} />${s.message}${!s.ok && s.tool && html` · <a href="/services/catalogo">Instalar</a>`}${!s.ok && html` <button type="button" class="link-btn" onClick=${st.reload}>Volver a comprobar</button>`}</p>
     ${s.backend === 'sops' && html`<${People} p=${p} status=${s} reload=${st.reload} />`}
   <//>`; }}<//>`;
 }
@@ -65,7 +65,7 @@ export function secrets({ p }) {
   const where = useLoad(() => p.api.get('/secret-store'), [p.id]);
   const backendName = where.data?.status.backend !== 'necodemicon' ? where.data?.status.name : null;
   const save = async (preset) => { if (await secretForm({ ...preset, where: backendName })) await st.reload(); };
-  const drop = async (s) => { if (await confirm({ title: `¿Eliminar ${s.name}?`, text: s.scope === 'global' ? 'Se elimina de todos tus proyectos de este equipo.' : `Lo que lo use dejará de funcionar hasta que lo vuelvas a guardar.${s.backend ? ` Se borra de ${backendName}.` : ''}`, yes: 'Eliminar', danger: true }) && await change((api) => api.del(`/secrets/${enc(s.name)}${s.scope === 'global' ? '?global=1' : ''}`), 'Secreto eliminado')) await st.reload(); };
+  const drop = async (s) => { if (await confirm({ title: `¿Eliminar ${s.name}?`, text: s.scope === 'global' ? 'Se elimina de todos tus proyectos de este ordenador.' : `Lo que lo use dejará de funcionar hasta que lo vuelvas a guardar.${s.backend ? ` Se borra de ${backendName}.` : ''}`, yes: 'Eliminar', danger: true }) && await change((api) => api.del(`/secrets/${enc(s.name)}${s.scope === 'global' ? '?global=1' : ''}`), 'Secreto eliminado')) await st.reload(); };
   const scan = () => attempt(async () => { const list = await p.api.post('/secrets/scan'); if (list.length) void open(Found, { list }); else toast('No se ve ningún secreto en lo preparado para el commit'); });
   const projectCount = (st.data?.items || []).filter((s) => s.scope === 'project').length;
   return html`<div class="page">

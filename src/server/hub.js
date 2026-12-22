@@ -1,4 +1,4 @@
-// API de la pantalla de proyectos y de lo que es de este equipo y no de un proyecto: la lista de proyectos,
+// API de la pantalla de proyectos y de lo que es de este ordenador y no de un proyecto: la lista de proyectos,
 // los asistentes instalados, las preferencias, los marketplaces globales y la actualización de Necodemicon.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -22,6 +22,8 @@ import { VERSION } from '../version.js';
 import { NecoError, exists, isDir, which } from '../util.js';
 import { createRouter, sendTask, streamRun } from './http.js';
 import { cancelTask, clearTasks, listTasks } from '../tasks.js';
+import { serviceRoutes } from './services.js';
+import { GLOBAL } from '../services.js';
 import { offload } from './offload.js';
 import { helpIndex, helpPage, helpSearch } from '../help.js';
 
@@ -102,8 +104,9 @@ export function hubApp({ terms, token, currentId = null, single = null, quit = (
     return { id: projects.projectId(to) };
   });
   route('POST', '/api/hub/projects/:id/folder', ({ id }) => { const { path: dir } = project(id); if (!exists(dir)) throw new NecoError(`No existe ${dir}`); openUrl(dir); return { ok: true }; });
-  route('POST', '/api/hub/projects/:id/editor', ({ id }) => {
-    const { path: dir } = project(id);
+  route('POST', '/api/hub/projects/:id/editor', ({ id }, b) => {
+    const { path: base } = project(id), dir = path.resolve(base, String(b?.dir || ''));
+    if (!isInside(base, dir)) throw new NecoError('Esa carpeta no es de este proyecto');
     if (!exists(dir)) throw new NecoError(`No existe ${dir}`);
     const win = process.platform === 'win32';
     spawn('code', [win ? `"${dir}"` : dir], { shell: win, detached: true, stdio: 'ignore', windowsHide: true }).on('error', () => {}).unref();
@@ -114,7 +117,7 @@ export function hubApp({ terms, token, currentId = null, single = null, quit = (
   route('POST', '/api/hub/mkdir', (_, b) => ({ path: projects.makeFolder(b.parent, b.name) }));
   route('POST', '/api/hub/scan', (_, b) => solo() || projects.scan(b.from || undefined));
 
-  /* ----- asistentes de este equipo ----- */
+  /* ----- asistentes de este ordenador ----- */
   route('GET', '/api/hub/assistants', (_, __, q) => detectAssistants({ refresh: q.get('refresh') === '1' }));
   route('GET', '/api/hub/assistants/updates', () => assistantUpdates());
   route('POST', '/api/hub/assistants/:id/login', ({ id }, b) => {
@@ -129,7 +132,7 @@ export function hubApp({ terms, token, currentId = null, single = null, quit = (
     return streamRun(res, (onOutput) => manageAssistant(id, action, onOutput), { title: ASSISTANTS[id].name, icon: 'download', lane: 'npm' });
   });
 
-  /* ----- herramientas de este equipo (Git, Docker, Java…) ----- */
+  /* ----- herramientas de este ordenador (Git, Docker, Java…) ----- */
   const TOOL_VERB = { install: 'Instalar', update: 'Actualizar', uninstall: 'Desinstalar' };
   route('GET', '/api/hub/tools', async (_, __, q) => ({ platform: PLATFORM, groups: TOOL_GROUPS, tools: await detectTools({ refresh: q.get('refresh') === '1' }) }));
   route('GET', '/api/hub/tools/:id', ({ id }) => detectTool(id, { refresh: true }));
@@ -148,6 +151,9 @@ export function hubApp({ terms, token, currentId = null, single = null, quit = (
     // Dos instaladores a la vez se estorban (winget y Homebrew bloquean): de uno en uno.
     return streamRun(res, (onOutput) => manageTool(id, action, { version: b.version, onOutput }), { title: `${TOOL_VERB[action] || ''} ${MACHINE_TOOLS[id].name}`.trim(), icon: 'download', lane: 'machine' });
   });
+
+  /* ----- servicios compartidos por todos los proyectos ----- */
+  serviceRoutes(route, '/api/hub', GLOBAL);
 
   /* ----- tareas en segundo plano ----- */
   route('GET', '/api/hub/tasks', () => listTasks().filter((t) => !single || !t.project || t.project === single.id));

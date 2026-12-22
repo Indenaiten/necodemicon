@@ -10,6 +10,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { NecoError, exists, which } from './util.js';
 import { refreshPath } from './harness.js';
 import { track } from './tasks.js';
+import { ROOT_WS, readRaw, updateRaw } from './manifest.js';
 
 const WIN = process.platform === 'win32', MAC = process.platform === 'darwin';
 export const PLATFORM = WIN ? 'windows' : MAC ? 'macos' : 'linux';
@@ -331,7 +332,7 @@ async function requirement(id, t, spec) {
 let winget;
 const wingetReady = () => (winget ??= run('winget', ['--version'], 30000).then((r) => r.code === 0 || exists(path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'WindowsApps', 'winget.exe'))));
 
-/** Estado de una herramienta en este equipo. */
+/** Estado de una herramienta en este ordenador. */
 export async function detectTool(id, { refresh = false } = {}) {
   const t = MACHINE_TOOLS[id];
   if (!t) throw new NecoError(`Herramienta desconocida: ${id}`);
@@ -413,7 +414,7 @@ export async function manageTool(id, action, { version, onOutput = () => {} } = 
   return finish(id, action, plan, code, onOutput);
 }
 
-/** Comprueba el resultado: lo que cuenta es si la herramienta está (o ya no está) en este equipo. */
+/** Comprueba el resultado: lo que cuenta es si la herramienta está (o ya no está) en este ordenador. */
 export async function finish(id, action, plan, code, onOutput = () => {}) {
   const t = MACHINE_TOOLS[id];
   refreshPath([...(t.bin || [])]);
@@ -432,4 +433,14 @@ export async function finish(id, action, plan, code, onOutput = () => {}) {
       : `Se ha instalado, pero \`${after.command}\` aún no está en el PATH de Necodemicon. Ciérralo y vuelve a abrirlo.`);
   }
   return { ok, code, state: after };
+}
+
+/* ---------- los que necesita un proyecto ---------- */
+
+/** `programs: [node, ffmpeg]` en el manifiesto: lo que hay que tener instalado para trabajar en el proyecto. */
+export const requiredPrograms = (root) => [].concat(readRaw(root, ROOT_WS).programs || []).map(String).filter((id) => MACHINE_TOOLS[id]);
+export function setRequiredProgram(root, id, on = true) {
+  if (!MACHINE_TOOLS[id]) throw new NecoError(`Programa desconocido: ${id}`);
+  updateRaw(root, ROOT_WS, (m) => { const l = [].concat(m.programs || []).filter((x) => x !== id); if (on) l.push(id); if (l.length) m.programs = l; else delete m.programs; });
+  return requiredPrograms(root);
 }

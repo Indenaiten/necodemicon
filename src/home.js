@@ -1,4 +1,4 @@
-// Carpeta de Necodemicon en este equipo (~/.necodemicon; NECO_HOME la cambia): lo que es de la persona y no
+// Carpeta de Necodemicon en este ordenador (~/.necodemicon; NECO_HOME la cambia): lo que es de la persona y no
 // de un proyecto (lista de proyectos, preferencias, secretos, marketplaces clonados, VS Code…).
 // No se usa la carpeta donde se instala el paquete porque `neco update` la sustituye entera.
 import fs from 'node:fs';
@@ -14,8 +14,8 @@ export function readHomeJson(file, fallback) {
 
 /** Escribe con renombrado: dos dashboards abiertos a la vez no dejan el fichero a medias. */
 export function writeHomeJson(file, data) {
-  fs.mkdirSync(necoHome(), { recursive: true });
   const tmp = homePath(`${file}.${process.pid}.tmp`);
+  fs.mkdirSync(path.dirname(tmp), { recursive: true });
   fs.writeFileSync(tmp, JSON.stringify(data, null, 2));
   fs.renameSync(tmp, homePath(file));
 }
@@ -25,7 +25,7 @@ const DEFAULTS = { theme: 'dark', skin: 'arcano', autoApply: true, launchMode: '
 const VALID = {
   theme: (v) => ['dark', 'light', 'auto'].includes(v),
   skin: (v) => typeof v === 'string' && /^[a-z0-9-]{1,40}$/.test(v),
-  // draw.io de diagrams.net o uno propio en este equipo (docker run -p 8080:8080 jgraph/drawio): la cabecera CSP solo deja esos.
+  // draw.io de diagrams.net o uno propio en este ordenador (docker run -p 8080:8080 jgraph/drawio): la cabecera CSP solo deja esos.
   drawioUrl: (v) => typeof v === 'string' && /^(https:\/\/embed\.diagrams\.net|http:\/\/(localhost|127\.0\.0\.1)(:\d{2,5})?)\/?$/.test(v),
   autoApply: (v) => typeof v === 'boolean',
   launchMode: (v) => ['integrated', 'external'].includes(v),

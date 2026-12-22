@@ -174,7 +174,7 @@ function Diagrams({ p, st, openDiagram, server, setServer }) {
         actions=${html`<${Menu} size="sm" label=${local ? 'draw.io local' : 'diagrams.net'} icon="settings" items=${() => [
           { title: 'Dónde se abre draw.io' },
           { label: 'diagrams.net', hint: 'Se carga de internet; los diagramas no salen de tu equipo', checked: !local, run: () => setServer(DRAWIO_ONLINE) },
-          { label: 'En este equipo…', hint: 'docker run -p 8080:8080 jgraph/drawio', checked: local, run: () => form({ title: 'draw.io en este equipo', icon: 'server', intro: 'Para no depender de internet, arranca draw.io con Docker (docker run -d -p 8080:8080 jgraph/drawio) y pon aquí su dirección.', fields: [{ name: 'url', label: 'Dirección', value: local ? server : 'http://localhost:8080', mono: true, required: true }], onSubmit: (v) => setServer(v.url.trim().replace(/\/+$/, '')) }) },
+          { label: 'En este ordenador…', hint: 'docker run -p 8080:8080 jgraph/drawio', checked: local, run: () => form({ title: 'draw.io en este ordenador', icon: 'server', intro: 'Para no depender de internet, arranca draw.io con Docker (docker run -d -p 8080:8080 jgraph/drawio) y pon aquí su dirección.', fields: [{ name: 'url', label: 'Dirección', value: local ? server : 'http://localhost:8080', mono: true, required: true }], onSubmit: (v) => setServer(v.url.trim().replace(/\/+$/, '')) }) },
         ]} /><${Btn} size="sm" kind="primary" icon="plus" onClick=${create}>Nuevo diagrama<//>`}>
       ${list.length === 0 ? html`<${Empty} small icon="diagram" title="Sin diagramas" actions=${html`<${Btn} size="sm" icon="plus" onClick=${create}>Crear el primero<//>`}>Arquitectura, flujos, modelos de datos… La IA también puede dibujarlos con el MCP de draw.io del Marketplace.<//>`
       : html`<ul class="md-grid diagrams">${list.map((it) => html`<li key=${it.path} class="md-item k-diagram">
@@ -203,8 +203,8 @@ function Tools({ act, go }) {
         <li><${Icon} name="diagram" /><div class="grow"><b>Diagramas</b><small>draw.io, guardados en el proyecto.</small></div><${Btn} size="sm" onClick=${() => go('diagramas')}>Abrir<//></li>
       </ul>
     <//>
-    <${Card} icon="tool" title="Programas para este equipo" desc="Se instalan y actualizan desde Herramientas." actions=${html`<${Btn} size="sm" href="/tools" iconEnd="right">Herramientas<//>`}>
-      <${Loaded} from=${st} rows=${2} height=${48}>${() => html`<ul class="rows">${mine.map((t) => html`<li key=${t.id}><${Icon} name=${t.id === 'upscayl' ? 'image' : 'camera'} /><div class="grow"><b>${t.name}</b><small>${t.about}</small></div>${t.installed ? html`<${Tag} kind="ok" icon="check">instalado<//>` : html`<${Btn} size="sm" href="/tools">Instalar<//>`}</li>`)}</ul>`}<//>
+    <${Card} icon="tool" title="Programas para este ordenador" desc="Se instalan y actualizan desde Herramientas." actions=${html`<${Btn} size="sm" href="/services/catalogo" iconEnd="right">Herramientas<//>`}>
+      <${Loaded} from=${st} rows=${2} height=${48}>${() => html`<ul class="rows">${mine.map((t) => html`<li key=${t.id}><${Icon} name=${t.id === 'upscayl' ? 'image' : 'camera'} /><div class="grow"><b>${t.name}</b><small>${t.about}</small></div>${t.installed ? html`<${Tag} kind="ok" icon="check">instalado<//>` : html`<${Btn} size="sm" href="/services/catalogo">Instalar<//>`}</li>`)}</ul>`}<//>
     <//>
   </div>`;
 }

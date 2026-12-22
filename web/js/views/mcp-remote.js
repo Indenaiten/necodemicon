@@ -39,7 +39,7 @@ function Publish({ p, d, reload }) {
   const term = (kind) => attempt(async () => showTerminal(await p.api.post('/mcp/remote/tunnel', { kind, ...termSize() })));
   const detect = (kind) => attempt(async () => { await p.api.post('/mcp/remote/tunnel/detect', { kind }); await reload(); }, 'URL detectada');
   const save = () => attempt(async () => { await p.api.put('/mcp/remote/config', { publicUrl: url }); await reload(); }, url ? 'URL pública guardada' : 'URL pública quitada');
-  const missing = (bin, name) => !d.tunnels[bin] && html`<${Btn} size="sm" icon="download" href="/tools">Instalar ${name}<//>`;
+  const missing = (bin, name) => !d.tunnels[bin] && html`<${Btn} size="sm" icon="download" href="/services/catalogo">Instalar ${name}<//>`;
   return html`<div class="tunnels">
     <div class="tunnel">
       <h4>Cloudflare Quick Tunnel</h4><p class="muted small">Sin cuenta. La URL cambia cada vez que se arranca, así que hay que volver a añadir el conector. Ideal para probar.</p>
@@ -96,7 +96,7 @@ export function Remote({ p }) {
   };
 
   if (!d.enabled) return html`<${Card} icon="cloud" title="Acceso remoto · ChatGPT, Claude y Gemini">
-    <p>Deja que una IA de la web use este proyecto a través del MCP. Necodemicon abre una puerta aparte, solo para el MCP, en el puerto <code>${d.port}</code> de este equipo, y un túnel la publica en una URL https.</p>
+    <p>Deja que una IA de la web use este proyecto a través del MCP. Necodemicon abre una puerta aparte, solo para el MCP, en el puerto <code>${d.port}</code> de este ordenador, y un túnel la publica en una URL https.</p>
     <ul class="checks">
       <li>Cada conexión nueva la apruebas tú aquí, comprobando el código que enseña la app.</li>
       <li>OAuth 2.1 con PKCE, tokens que caducan cada hora y se pueden revocar.</li>
@@ -116,7 +116,7 @@ export function Remote({ p }) {
         <${Switch} label="Compartir este proyecto" checked=${!!d.shared} onChange=${(on) => share({ shared: on, mode: 'read' })} />
       </div>
       ${url && html`<div class="url-row"><span class="muted small">URL del MCP</span><code class="grow">${url}</code><${Copy} text=${url} label="Copiar la URL" /></div>
-        ${!d.publicUrl && html`<p class="muted small">Esta URL solo funciona en este equipo. Para ChatGPT, Claude o Gemini, publícala con uno de estos túneles:</p>`}`}
+        ${!d.publicUrl && html`<p class="muted small">Esta URL solo funciona en este ordenador. Para ChatGPT, Claude o Gemini, publícala con uno de estos túneles:</p>`}`}
       <h4 class="section-title">Publicación${d.publicUrl ? html` · <span class="mono lower">${d.publicUrl}</span>` : ''}</h4>
       <${Publish} p=${p} d=${d} reload=${reload} />
     <//>

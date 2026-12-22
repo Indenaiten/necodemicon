@@ -362,6 +362,29 @@ img.project-icon { object-fit: cover; background: var(--surface-3); }
 .term-empty { position: absolute; inset: 42px 0 0; display: grid; place-content: center; justify-items: center; gap: 12px; color: #9488ab; }
 .term-empty .btn { background: #211a2d; border-color: #42365c; color: #ede7f7; }
 
+/* ───────── Buscar, filtrar y ordenar (list.js) ───────── */
+.lbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lbar .search { flex: 1 1 220px; max-width: 340px; min-width: 160px; }
+.lbar .seg .n { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.lbar .seg button { min-height: 28px; }
+.lfilter { font-weight: 500; color: var(--text-2); }
+.lfilter.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
+.lcount { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lrows { list-style: none; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden; }
+.lrow { display: flex; align-items: center; gap: 12px; padding: 9px 12px 9px 14px; min-width: 0; }
+.lrow + .lrow { border-top: 1px solid var(--border); }
+.lrow:hover { background: var(--hover); }
+.lrow.on { background: var(--active); }
+.lrow-ico { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--surface-3); color: var(--text-2); flex: none; }
+.lrow-main { flex: 1; min-width: 0; display: grid; color: inherit; text-align: left; }
+a.lrow-main:hover { text-decoration: none; }
+a.lrow-main:hover b, button.lrow-main:hover b { color: var(--accent-text); }
+.lrow-main b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lrow-main small { color: var(--text-3); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lrow-meta { display: flex; align-items: center; gap: 6px; flex: none; max-width: 50%; flex-wrap: wrap; justify-content: flex-end; }
+.lrow-act { display: flex; align-items: center; gap: 4px; flex: none; }
+@media (max-width: 760px) { .lrow { flex-wrap: wrap; } .lrow-main { flex-basis: 60%; } .lrow-meta { max-width: none; } .lbar .search { max-width: none; flex-basis: 100%; } }
+
 /* ───────── Tareas en segundo plano ───────── */
 .task-toggle .count { position: absolute; top: -3px; right: -4px; min-width: 16px; line-height: 16px; font-size: 10px; background: var(--accent); color: var(--on-accent); }
 .alert-dot { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--sidebar); }

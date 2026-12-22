@@ -18,6 +18,7 @@ import { defaultAssistant } from './manifest.js';
 import { ghAvailable, listRecords } from './branches.js';
 import { projectServices, dockerAvailable } from './services.js';
 import { hasGitHook } from './secrets.js';
+import { detectTool, requiredPrograms } from './machine.js';
 import { verifyMcp } from './mcp.js';
 import { listComponents, testComponent } from './components.js';
 import { listEvals } from './evals.js';
@@ -63,7 +64,7 @@ export async function doctor(root, ws, { deep = false } = {}) {
     const st = await detectAssistant(id);
     if (st.installed) add('ok', 'asistentes', `${a.name} ${st.version}${id === defaultAssistant(m) ? ' (por defecto)' : ''}`);
     else if (st.broken) add('warn', 'asistentes', `\`${a.command}\` existe pero no responde a --version`, `Reinstala ${a.name} (${installCommand(id)})`, { type: 'assistant-install', id, label: `Reinstalar ${a.name}` });
-    else add('warn', 'asistentes', `${a.name} está activo pero no está instalado en este equipo`, `Instálalo (${installCommand(id)}) o desactívalo con neco assistants remove ${id}`, { type: 'assistant-install', id, label: `Instalar ${a.name}` });
+    else add('warn', 'asistentes', `${a.name} está activo pero no está instalado en este ordenador`, `Instálalo (${installCommand(id)}) o desactívalo con neco assistants remove ${id}`, { type: 'assistant-install', id, label: `Instalar ${a.name}` });
   }
   if (!m.assistants.length) add('warn', 'asistentes', 'Ningún asistente activo', 'neco assistants set opencode', { type: 'view', view: 'assistants', label: 'Elegir asistente' });
   else if (m.default && !m.assistants.includes(m.default)) add('warn', 'asistentes', `El asistente por defecto (${m.default}) no está activo; se usa ${defaultAssistant(m)}`, `neco assistants default ${defaultAssistant(m)}`, { type: 'assistant-default', id: defaultAssistant(m), label: `Usar ${ASSISTANTS[defaultAssistant(m)]?.name}` });
@@ -126,6 +127,10 @@ export async function doctor(root, ws, { deep = false } = {}) {
   if (unprotected.length) add('warn', 'secretos', `Sin pre-commit de secretos: ${unprotected.join(', ')}`, 'neco secrets protect', { type: 'secrets-protect', label: 'Proteger' });
   else if (repoDirs.some((d) => hooks.get(d))) add('ok', 'secretos', 'Pre-commit de secretos instalado');
   // Servicios
+  for (const id of requiredPrograms(root)) {
+    const s = await detectTool(id);
+    add(s.installed ? 'ok' : 'warn', 'programas', s.installed ? `${s.name} ${s.version || 'instalado'}` : `El proyecto necesita ${s.name} y no está instalado`, s.installed ? null : `Instálalo desde Servicios${s.lines.install ? ` (${s.lines.install})` : ''}`, { type: 'view', view: 'services', label: 'Instalar' });
+  }
   const svcs = projectServices(root);
   if (svcs.length) add(dockerAvailable() ? 'ok' : 'error', 'servicios', dockerAvailable() ? `Docker disponible para ${svcs.join(', ')}` : `Hay servicios (${svcs.join(', ')}) pero Docker no responde`, 'Arranca Docker Desktop o instala Docker');
   // Evaluaciones
