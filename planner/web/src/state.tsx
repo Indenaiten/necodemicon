@@ -114,6 +114,8 @@ export function ProjectProvider({ children, onMissing }: { children: ReactNode; 
   const scopeQuery = useCallback((q: string) => workspaces.length ? `board:${workspaces.join(',')} ${q}`.trim() : q, [workspaces])
   const { toast } = useToast()
   const busy = useRef(0)
+  // Cuántas veces ha empezado o terminado un cambio: lo que se pidió antes del último ya no vale (detrás viene otra recarga).
+  const turn = useRef(0)
   // Caché de issues vistas (modo grande)
   const cache = useRef(new Map<string, Issue>())
   const [cacheVer, setCacheVer] = useState(0)
@@ -123,6 +125,7 @@ export function ProjectProvider({ children, onMissing }: { children: ReactNode; 
     setCacheVer((v) => v + 1)
   }, [])
   const load = useCallback(async () => {
+    const asked = turn.current
     try {
       const [p, sprints, templates] = await Promise.all([
         api<{ root: string; config: Config; me: string; user: string; count?: number; large?: boolean; indexing?: Base['indexing'] }>('project'),
@@ -130,6 +133,7 @@ export function ProjectProvider({ children, onMissing }: { children: ReactNode; 
         api<Template[]>('templates'),
       ])
       const issues = p.large ? [] : await api<Issue[]>('issues')
+      if (busy.current || asked !== turn.current) return
       setState((s) => ({ ...p, large: !!p.large, issues, sprints, templates, git: s?.git ?? null, version: (s?.version ?? 0) + 1 }))
     } catch (e) {
       if ((e as { status?: number }).status === 409) onMissing()
@@ -169,6 +173,7 @@ export function ProjectProvider({ children, onMissing }: { children: ReactNode; 
   const run = useCallback(
     async <T,>(fn: () => Promise<T>, ok?: string) => {
       busy.current++
+      turn.current++
       try {
         const r = await fn()
         if (ok) toast(ok)
@@ -178,6 +183,7 @@ export function ProjectProvider({ children, onMissing }: { children: ReactNode; 
         return undefined
       } finally {
         busy.current--
+        turn.current++
         await load()
         void reloadGit()
       }

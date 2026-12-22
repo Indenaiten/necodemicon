@@ -95,12 +95,20 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
   const [addingTask, setAddingTask] = useState(false)
   // Adjuntos plegados siempre al abrir una issue; se despliegan al pulsar o al adjuntar algo.
   const [attOpen, setAttOpen] = useState(false)
+  // Una lectura que se pidió antes del último cambio (o de pasar a otra issue) no se enseña: desharía en pantalla lo que se
+  // acaba de hacer, y el siguiente cambio lo guardaría así. Al terminar cada cambio se vuelve a leer.
+  const now = useRef({ id, turn: 0, busy: 0 })
+  now.current.id = id
   const load = useCallback(async () => {
+    const asked = now.current.turn
+    const old = () => now.current.id !== id || now.current.busy > 0 || now.current.turn !== asked
     try {
-      setDetail(await api<IssueDetail>('issues/' + encodeURIComponent(id)))
+      const d = await api<IssueDetail>('issues/' + encodeURIComponent(id))
+      if (old()) return
+      setDetail(d)
       setError('')
     } catch (e) {
-      setError((e as Error).message)
+      if (!old()) setError((e as Error).message)
     }
   }, [id])
   // Recarga cuando cambian los datos del proyecto (otra pestaña, editor externo, git pull)
@@ -118,7 +126,14 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
   const set = async (p: Partial<Issue>) => {
     if (!issue) return
     setDetail((d) => (d ? { ...d, issue: { ...d.issue, ...p } } : d))
-    await patch(issue.id, p)
+    now.current.busy++
+    now.current.turn++
+    try {
+      await patch(issue.id, p)
+    } finally {
+      now.current.busy--
+      now.current.turn++
+    }
     await load()
   }
   const uploadFiles = async (files: File[]) => {

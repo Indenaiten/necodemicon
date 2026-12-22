@@ -456,3 +456,35 @@ test('propiedades de la issue reordenables arrastrando', { skip: !chrome && 'Sin
   assert.equal(await page.locator('.prop-row').first().getAttribute('data-prop'), 'reporter')
   assert.deepEqual(errors, [])
 })
+
+test('checklist deprisa: una lectura atrasada no deshace lo que se acaba de hacer', { skip: !chrome && 'Sin Chrome' }, async () => {
+  const { chromium } = await import('playwright-core')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'neco-checklist-'))
+  process.env.NECO_HOME = path.join(dir, 'home')
+  process.env.NECO_USER = 'angel'
+  const root = createDemo(path.join(dir, 'ludocon'))
+  const server = createServer({ root, assets })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] })
+  try {
+    const page = await browser.newPage()
+    await page.goto(`http://127.0.0.1:${server.address().port}/board?selected=LUDO-14`)
+    const panel = page.locator('.side-panel')
+    await panel.getByRole('button', { name: 'Checklist', exact: true }).click()
+    // Las lecturas de la issue tardan en llegar, con lo que había al pedirlas.
+    await page.route(/\/api\/issues\/LUDO-14$/, async (route) => {
+      if (route.request().method() !== 'GET') return route.continue()
+      const response = await route.fetch().catch(() => null)
+      await new Promise((r) => setTimeout(r, 300))
+      if (response) await route.fulfill({ response }).catch(() => {})
+    })
+    // Cuántas tareas hay en pantalla en cada momento: solo puede subir.
+    await page.evaluate(() => { window.seen = [0]; new MutationObserver(() => { const n = document.querySelectorAll('.side-panel .task').length; if (n !== window.seen.at(-1)) window.seen.push(n) }).observe(document.body, { childList: true, subtree: true }) })
+    const add = panel.locator('.task-add input')
+    for (const t of ['Una', 'Dos', 'Tres', 'Cuatro']) { await add.fill(t); await add.press('Enter'); await page.waitForTimeout(170) }
+    await panel.getByRole('checkbox', { name: /Una/ }).check()
+    await page.waitForTimeout(900)
+    assert.deepEqual(await page.evaluate(() => window.seen), [0, 1, 2, 3, 4])
+    assert.match(fs.readFileSync(path.join(root, 'issues', 'LUDO-14.md'), 'utf8'), /\[x\] Una"\s+- "\[ \] Dos"\s+- "\[ \] Tres"\s+- "\[ \] Cuatro"/)
+  } finally { await closeFixture(browser, server, dir) }
+})
