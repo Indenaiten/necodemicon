@@ -199,7 +199,7 @@ function Detail({ p, kind, name, reloadAll }) {
       ${now === 'use' && html`<div class="code-box"><${Copy} text=${x.usage} label="Copiar el ejemplo" /><pre class="code"><code>${x.usage}</code></pre></div>`}
       ${now === 'code' && html`<${Files} p=${p} x=${x} files=${code} reload=${reload} />`}
       ${now === 'design' && html`<div class="cat-frame tall"><iframe title="Diseño" src=${embed} allow="fullscreen" /></div>`}
-      ${now === 'uses' && (x.usages.length ? html`<ul class="rows">${x.usages.map((u) => html`<${UseRow} key=${u.id} p=${p} u=${u} reload=${reload} />`)}</ul>` : html`<p class="muted">Todavía no se usa en ningún sitio del proyecto.</p>`)}
+      ${now === 'uses' && (x.usages.length ? html`<ul class="rows wrap">${x.usages.map((u) => html`<${UseRow} key=${u.id} p=${p} u=${u} reload=${reload} />`)}</ul>` : html`<p class="muted">Todavía no se usa en ningún sitio del proyecto.</p>`)}
       ${now === 'log' && html`<${Markdown} text=${x.changelog.replace(/^# .*\n/, '')} />`}
       ${now === 'doc' && html`<div class="card"><${Markdown} text=${x.body.replace(/\{\{\s*neco\.(\w+)[^}]*\}\}/g, '‹$1›')} /></div>`}
       ${now === 'card' && html`<${CardTab} key=${x.id} p=${p} x=${x} reload=${reload} />`}
@@ -242,7 +242,7 @@ export function catalog({ route, p }) {
     <${Tabs} value=${kind} href=${(k) => href('catalog', k)} tabs=${[...Object.entries(KIND).map(([id, k]) => ({ id, name: k.name, icon: k.icon, count: d ? total(id) : undefined })), { id: 'uses', name: 'En uso', icon: 'folder', count: d ? uses.length : undefined }]} />
     <${Loaded} from=${st} rows=${2} height=${220}>${() => {
       if (kind === 'uses') return !uses.length ? html`<${Empty} icon="folder" title="Todavía no se ha usado ninguna pieza" actions=${html`<${Btn} kind="primary" href=${href('catalog', 'component')}>Ver el catálogo<//>`}>Al usar una, aquí se ve dónde está, si le has hecho cambios y si hay una versión mejor.<//>`
-        : html`<${Card} icon="folder" title="Dónde se usan" desc=${outdated ? `${plural(outdated, 'copia tiene', 'copias tienen')} una versión nueva` : 'Todas las copias están al día'}><ul class="rows">${uses.map((u) => html`<${UseRow} key=${u.id} p=${p} u=${u} reload=${st.reload} withName />`)}</ul><//>`;
+        : html`<${Card} icon="folder" title="Dónde se usan" desc=${outdated ? `${plural(outdated, 'copia tiene', 'copias tienen')} una versión nueva` : 'Todas las copias están al día'}><ul class="rows wrap">${uses.map((u) => html`<${UseRow} key=${u.id} p=${p} u=${u} reload=${st.reload} withName />`)}</ul><//>`;
       const k = KIND[kind];
       if (!total(kind)) return html`<${Empty} icon=${k.icon} title=${`Sin ${k.name.toLowerCase()}`} actions=${html`<${Btn} kind="primary" icon="plus" onClick=${() => newPiece(p, kind)}>Nueva pieza<//>${['component', 'snippet'].includes(kind) && html`<${Btn} icon="store" href=${href('market', '', 'kind=components')}>Buscar en el marketplace<//>`}`}>${k.what}<//>`;
       return html`<div class="toolbar">${total(kind) > 6 && html`<${Search} value=${q} onChange=${setQ} placeholder=${`Buscar en ${k.name.toLowerCase()}`} />`}<span class="muted small grow">${k.what}</span>

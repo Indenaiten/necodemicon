@@ -92,7 +92,7 @@ export function market({ route, p }) {
   const update = () => attempt(async () => { await p.api.w.get('/marketplace?refresh=1'); await st.reload(); }, 'Colecciones actualizadas');
   const grid = (list) => html`<div class="market">${list.map((i) => html`<${Card} key=${i.kind + i.name} it=${i} data=${p.data} />`)}</div>`;
   return html`<div class="page wide">
-    <${PageHead} title="Marketplace" desc="Recursos listos para usar. Se añaden con un clic y los asistentes los ven al momento.">
+    <${PageHead} title="Marketplace" icon="store" desc="Recursos listos para usar. Se añaden con un clic y los asistentes los ven al momento.">
       ${(st.data?.sources || []).length > 1 && html`<${Btn} icon="refresh" onClick=${update}>Actualizar<//>`}<${Btn} icon="layers" onClick=${() => open(Sources, { onChange: st.reload })}>Colecciones<//>
     <//>
     <${Loaded} from=${st} rows=${3} height=${130}>${() => html`

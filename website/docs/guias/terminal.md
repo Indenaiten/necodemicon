@@ -46,3 +46,7 @@ La conexión a la shell (WebSocket `/api/terminal/<id>`) solo se acepta con:
 - un token aleatorio que se genera en cada arranque de la consola.
 
 Sin estas comprobaciones, cualquier página abierta en tu navegador podría abrir una shell en tu equipo.
+
+## VS Code en el navegador
+
+`neco code` (o la vista **Código** del dashboard) abre VS Code en el navegador sobre el proyecto: explorador, búsqueda, editor, Git, editor de conflictos y extensiones. Usa `code serve-web`; si el equipo no tiene VS Code, descarga una vez el CLI oficial (~10 MB) en `~/.necodemicon/vscode` y este baja el servidor web la primera vez. En el dashboard se sirve a través del propio servidor (`/code/`), solo en `127.0.0.1` y con token aleatorio.

@@ -98,7 +98,7 @@ export function tools() {
   useEffect(() => () => { for (const t of watching.values()) clearInterval(t); watching.clear(); }, []);
   const d = st.data;
   return html`<div class="page wide">
-    <${PageHead} title="Herramientas" desc=${`Lo que necesitan tus proyectos en este equipo. Se instalan con ${d ? MANAGER[d.platform] : 'el gestor de paquetes del sistema'} y se actualizan desde aquí.`}>
+    <${PageHead} title="Herramientas" icon="tool" desc=${`Lo que necesitan tus proyectos en este equipo. Se instalan con ${d ? MANAGER[d.platform] : 'el gestor de paquetes del sistema'} y se actualizan desde aquí.`}>
       <${Btn} icon="refresh" onClick=${() => attempt(() => reload(true), 'Comprobado')}>Comprobar de nuevo<//>
     <//>
     ${!d ? html`<${Skeleton} rows=${3} height=${150} />` : d.groups.map(([g, label]) => {

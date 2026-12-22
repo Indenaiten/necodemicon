@@ -177,7 +177,7 @@ export function activity({ route, p }) {
   const tab = VIEWS[route.sub[0]] ? route.sub[0] : 'log';
   const View = VIEWS[tab];
   return html`<div class="page wide">
-    <${PageHead} title="Actividad" desc="Qué han hecho la IA y las personas en este proyecto, cuánto código ha escrito cada una, lo que ha costado y con qué calidad.">
+    <${PageHead} title="Actividad" icon="activity" desc="Qué han hecho la IA y las personas en este proyecto, cuánto código ha escrito cada una, lo que ha costado y con qué calidad.">
       <${Btn} icon="office" href=${href('office')}>Ver la oficina<//>
     <//>
     <${Tabs} value=${tab} href=${(id) => href('activity', id === 'log' ? '' : id)} tabs=${TABS} />

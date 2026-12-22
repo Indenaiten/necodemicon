@@ -1,5 +1,5 @@
 // Necodemicon: armazón del dashboard (barra lateral, barra superior, terminal) y rutas.
-import { html, render, useEffect, useState, useErrorBoundary, cx, store$, plural } from './lib.js';
+import { html, render, useEffect, useRef, useState, useErrorBoundary, cx, store$, plural } from './lib.js';
 import { Emblem, Icon, ProjectIcon, AssistantMark } from './icons.js';
 import { Btn, Dialogs, Empty, Kbd, Menu, Note, Skeleton, Toasts, attempt, closeDialogs, form } from './ui.js';
 import { currentRoute, navigate, plannerUrl, projectHref, useRoute } from './router.js';
@@ -12,7 +12,7 @@ import { get, post } from './api.js';
 
 const HUB_NAV = [
   ['projects', 'Proyectos', 'layers', '/'], ['assistants', 'Asistentes', 'bot', '/assistants'], ['tools', 'Herramientas', 'tool', '/tools'], ['marketplaces', 'Marketplaces', 'store', '/marketplaces'],
-  ['settings', 'Ajustes', 'settings', '/settings'], ['changelog', 'Novedades', 'gift', '/changelog'],
+  ['settings', 'Ajustes', 'settings', '/settings'], ['changelog', 'Novedades', 'gift', '/changelog'], ['help', 'Ayuda', 'help', '/help'],
 ];
 const NAV = [
   [null, [['home', 'Inicio', 'home'], ['planner', 'Planner', 'board']]],
@@ -21,7 +21,7 @@ const NAV = [
   ['Conocimiento', [['notebook', 'Notebook', 'notebook'], ['docs', 'Documentación', 'docs'], ['pocket', 'Pocket', 'pin'], ['media', 'Medios', 'media']]],
   ['Operación', [['services', 'Servicios', 'server'], ['scripts', 'Scripts', 'terminal'], ['secrets', 'Secretos', 'key'], ['activity', 'Actividad', 'activity'], ['settings', 'Ajustes', 'settings']]],
 ];
-const HUB_VIEWS = { projects: 'hub', new: 'new', assistants: 'assistants', tools: 'tools', marketplaces: 'hub-settings', settings: 'hub-settings', changelog: 'hub-settings' };
+const HUB_VIEWS = { projects: 'hub', new: 'new', assistants: 'assistants', tools: 'tools', marketplaces: 'hub-settings', settings: 'hub-settings', changelog: 'hub-settings', help: 'help' };
 // Páginas del proyecto que no salen en la barra lateral.
 const VIEWS = { ...Object.fromEntries(NAV.flatMap(([, items]) => items.map(([id]) => [id, id]))), profile: 'profile' };
 // Páginas que han cambiado de sitio: Repositorios y Git están ahora dentro de Workspace.
@@ -82,14 +82,22 @@ function Sidebar({ route, mini, setMini, drawer, close }) {
     : id === 'mcp' && asking ? html`<b class="count count-warn" title=${plural(asking, 'solicitud de conexión pendiente', 'solicitudes de conexión pendientes')}>${asking}</b>` : null);
   // `neco start`: el dashboard es solo de un proyecto y no enseña los demás.
   const single = data?.single, home = single ? projectHref(single, 'root') : '/';
+  // Los grupos del menú se pliegan; plegado, enseña solo dónde estás (y lo que pide atención).
+  const [closed, setClosed] = useState(() => (store$.get('neco-nav-closed') || '').split('|').filter(Boolean));
+  const folded = (g) => !mini && !!g && closed.includes(g);
+  const fold = (g) => { const next = closed.includes(g) ? closed.filter((x) => x !== g) : [...closed, g]; setClosed(next); store$.set('neco-nav-closed', next.join('|') || null); };
+  const nav = useRef();
+  // También al llegar las apps, que alargan el menú y empujan lo de abajo.
+  const under = apps.use().list?.length;
+  useEffect(() => { nav.current?.querySelector('[aria-current=page]')?.scrollIntoView({ block: 'nearest' }); }, [route.view, inProject, under]);
   const recent = single ? [] : (data?.projects || []).filter((x) => x.kind === 'project').slice(0, 6);
   return html`<aside class=${cx('sidebar', drawer && 'open')}>
     <div class="side-top">
       <a class="brand" href=${home} onClick=${close} title=${single ? 'Inicio del proyecto' : 'Todos los proyectos'}><span class="logo"><${Emblem} size=${22} /></span><b>Necodemicon</b></a>
       ${inProject && html`<${Switcher} route=${route} />`}
     </div>
-    <nav class="side-nav" aria-label="Secciones">
-      ${inProject ? NAV.map(([group, items], i) => html`<div class="nav-group" key=${i}>${group && html`<h2>${group}</h2>`}${items.map(([id, name, icon]) => id === 'planner'
+    <nav class="side-nav" aria-label="Secciones" ref=${nav}>
+      ${inProject ? NAV.map(([group, items], i) => html`<div class="nav-group" key=${i}>${group && html`<h2><button type="button" aria-expanded=${!folded(group)} title=${folded(group) ? `Mostrar ${group}` : `Plegar ${group}`} onClick=${() => fold(group)}><span>${group}</span><${Icon} name=${folded(group) ? 'right' : 'down'} size=${12} /></button></h2>`}${items.filter(([id]) => !folded(group) || route.view === id || (id === 'mcp' && asking)).map(([id, name, icon]) => id === 'planner'
         ? html`<a key=${id} href=${plannerUrl(route.id, route.ws)} target="_blank" rel="noopener" class="nav" aria-current=${route.view === id ? 'page' : undefined} title=${mini ? `${name} (se abre en una pestaña nueva)` : 'Se abre en una pestaña nueva'} onClick=${close}><${Icon} name=${icon} /><span>${name}</span><${Icon} name="external" size=${13} class="nav-ext" /></a>`
         : id === 'workspace' ? html`<${WorkspaceNav} key=${id} route=${route} mini=${mini} close=${close} link=${link} badge=${badge(id)} />`
         : link(id, name, icon, projectHref(route.id, route.ws, id), badge(id)))}</div>`)
@@ -100,6 +108,7 @@ function Sidebar({ route, mini, setMini, drawer, close }) {
       <${Menu} icon=${theme === 'light' ? 'sun' : 'moon'} title="Tema" align="start" items=${[['dark', 'Oscuro', 'moon'], ['light', 'Claro', 'sun'], ['auto', 'El del sistema', 'settings']].map(([id, label, icon]) => ({ label, icon, checked: theme === id, run: () => saveSettings({ theme: id }) }))} />
       <a class="version" href="/changelog" title=${`Necodemicon ${data?.version || ''} · novedades`}>v${(data?.version || '…').replace(/^(\d+\.\d+\.\d+)-\d+-g[0-9a-f]+$/, '$1+')}</a>
       <span class="grow" />
+      <a class="icon-btn" href="/help" target=${inProject ? '_blank' : undefined} rel="noopener" title="Ayuda" aria-label="Ayuda"><${Icon} name="help" size=${17} /></a>
       <${Btn} icon="sidebar" title=${mini ? 'Ampliar la barra' : 'Reducir la barra'} aria-label="Reducir o ampliar la barra lateral" class="hide-narrow" onClick=${() => setMini(!mini)} />
     </div>
   </aside>`;
@@ -197,6 +206,7 @@ function commands(route) {
     !single && { group: 'Acciones', label: 'Abrir una carpeta como proyecto', icon: 'folderOpen', run: openFolderAsProject }, { group: 'Acciones', label: 'Nueva terminal', icon: 'terminal', run: () => newTerminal(route.scope === 'project' ? { cwd: 'root', workspace: route.ws } : {}) },
     { group: 'Acciones', label: 'Cambiar entre tema claro y oscuro', icon: 'sun', run: () => saveSettings({ theme: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark' }) },
     { group: 'Ir a', label: 'Asistentes de este equipo', icon: 'bot', run: () => navigate('/assistants') }, { group: 'Ir a', label: 'Herramientas de este equipo (Git, Docker, Java…)', icon: 'tool', run: () => navigate('/tools') }, { group: 'Ir a', label: 'Preferencias de Necodemicon', icon: 'settings', run: () => navigate('/settings') }, { group: 'Ir a', label: 'Novedades', icon: 'gift', run: () => navigate('/changelog') },
+    { group: 'Ir a', label: 'Ayuda y guías', icon: 'help', words: 'documentación manual cómo', run: () => navigate('/help') },
   ].filter(Boolean);
   if (route.scope !== 'project') return base.sort((a, b) => a.group.localeCompare(b.group));
   const active = project.get().data?.assistants.filter((a) => a.active) || [];

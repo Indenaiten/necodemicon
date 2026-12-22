@@ -59,7 +59,7 @@ export function code({ p, route }) {
   const ToDesktop = html`<${Btn} size="sm" kind="ghost" icon="code" onClick=${() => desktop(p.id)}>Abrir el de escritorio<//>`;
 
   if (here) return html`<div class="page full framed"><div class="frame-bar"><b>VS Code</b><span class="muted small grow">El de tu equipo, con tus extensiones, en el navegador</span><${Btn} size="sm" kind="ghost" icon="external" onClick=${inTab}>En una pestaña nueva<//>${ToDesktop}<${Btn} size="sm" kind="ghost" icon="stop" onClick=${stop}>Cerrar<//></div><div class="frame-slot" ref=${slot} /></div>`;
-  return html`<div class="page"><${PageHead} title="Editor" desc="Edita el código sin salir del dashboard, en una pestaña aparte o en tu VS Code." />
+  return html`<div class="page"><${PageHead} title="Editor" icon="code" desc="Edita el código sin salir del dashboard, en una pestaña aparte o en tu VS Code." />
     <${Loaded} from=${st} rows=${2} height=${120}>${() => html`
       ${BUSY[s.state] ? html`<div class="card"><${Spinner} label=${BUSY[s.state]} />${s.log.length > 0 && html`<${Log} lines=${s.log.map((line) => ({ line }))} />`}</div>`
         : running ? html`<${Empty} vortex title="VS Code está abierto en otra pestaña" actions=${html`<${Btn} kind="primary" icon="external" onClick=${() => openTab(p.id, url)}>Ir a la pestaña<//><${Btn} icon="code" onClick=${inside}>Abrirlo aquí<//><${Btn} kind="ghost" icon="stop" onClick=${stop}>Cerrar VS Code<//>`}>Sigue arrancado hasta que lo cierres. Si cerraste la pestaña, vuelve a abrirla desde aquí.<//>`

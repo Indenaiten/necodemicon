@@ -1,6 +1,7 @@
 // Componentes comunes: botones, avisos, menús, diálogos, formularios y estados vacíos.
 import { html, store, useState, useEffect, useLayoutEffect, useRef, useCallback, useAlive, cx, plain, copy } from './lib.js';
 import { Icon, Mage } from './icons.js';
+import { currentRoute } from './router.js';
 
 /* ---------- avisos ---------- */
 const toasts = store({ list: [] });
@@ -64,11 +65,20 @@ export const Tabs = ({ value, tabs, href, onChange }) => html`
   })}</nav>`;
 
 /* ---------- estructura ---------- */
+// La guía de cada página (website/docs), a un clic de su título.
+const GUIDE = {
+  hub: { assistants: 'asistentes', tools: 'equipo', marketplaces: 'plantillas-marketplace', settings: 'consola-web' },
+  project: { planner: 'planner', assistants: 'asistentes', office: 'actividad', resources: 'recursos', market: 'recursos', memory: 'memoria', mcp: 'mcp-necodemicon', workspace: 'workspace', catalog: 'catalogo', todos: 'workspace', code: 'terminal', openapi: 'api', docs: 'documentacion', pocket: 'pocket', media: 'medios', services: 'servicios', scripts: 'scripts', secrets: 'secretos', activity: 'actividad', settings: 'config-sync' },
+};
+function Guide() {
+  const r = currentRoute(), id = GUIDE[r.scope]?.[r.view];
+  return id && html`<a class="icon-btn sm page-guide" href=${`/help/guias/${id}`} target="_blank" rel="noopener" title="Cómo funciona esta página" aria-label="Cómo funciona esta página"><${Icon} name="help" size=${15} /></a>`;
+}
 export const PageHead = ({ title, desc, icon, children, back }) => html`
   <header class="page-head">
     ${back && html`<a class="icon-btn" href=${back} aria-label="Volver"><${Icon} name="left" /></a>`}
     ${icon && html`<span class="page-icon"><${Icon} name=${icon} size=${20} /></span>`}
-    <div class="grow"><h1>${title}</h1>${desc && html`<p>${desc}</p>`}</div>
+    <div class="grow"><h1>${title}<${Guide} /></h1>${desc && html`<p>${desc}</p>`}</div>
     <div class="actions">${children}</div>
   </header>`;
 export const Card = ({ title, icon, desc, actions, children, class: cls, foot }) => html`

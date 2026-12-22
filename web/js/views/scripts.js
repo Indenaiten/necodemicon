@@ -56,7 +56,7 @@ function Row({ p, s, pinned, onPin, onEdit, onRemove }) {
       <b class="mono">${s.name}</b>
       <small class=${s.description ? '' : 'mono'}>${s.description || s.detail || s.command}</small>
     </button>
-    <span class="scr-tags">${s.long && html`<${Tag} title="Se queda en marcha hasta que lo pares (Ctrl+C en su terminal)">en marcha<//>`}${s.secrets && html`<${Tag} kind="accent" icon="key">secretos<//>`}${s.where && html`<span class="scr-where">${s.where}</span>`}</span>
+    <span class="scr-tags">${s.long && html`<${Tag} title="Se queda en marcha hasta que lo pares (Ctrl+C en su terminal)">sin parar<//>`}${s.secrets && html`<${Tag} kind="accent" icon="key">secretos<//>`}${s.where && html`<span class="scr-where">${s.where}</span>`}</span>
     <${Btn} size="sm" icon="play" title=${`Lanzar ${s.name} en una terminal`} onClick=${() => runScript(p, s)}>Lanzar<//>
     <${Menu} title=${`Opciones de ${s.name}`} items=${items} />
   </li>`;

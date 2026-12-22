@@ -31,7 +31,7 @@ Los ganchos de npm (`postinstall`, `prebuild`…) no salen: no se lanzan a mano.
   en la terminal ni en un `.env`.
 - **⋯ → Fijar arriba** lo deja en *Fijados* (en este navegador).
 - Los que parecen publicar algo (`deploy`, `release`, `publish`) piden confirmación.
-- La etiqueta **en marcha** avisa de los que no terminan solos (`dev`, `watch`…).
+- La etiqueta **sin parar** avisa de los que no terminan solos (`dev`, `watch`…).
 
 ## Los del proyecto
 

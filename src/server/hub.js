@@ -22,6 +22,7 @@ import { VERSION } from '../version.js';
 import { NecoError, exists, isDir, which } from '../util.js';
 import { createRouter, streamRun } from './http.js';
 import { offload } from './offload.js';
+import { helpIndex, helpPage, helpSearch } from '../help.js';
 
 export const HUB_TERMINALS = 'hub';
 
@@ -62,6 +63,11 @@ export function hubApp({ terms, token, currentId = null, single = null, quit = (
     }
     return out;
   });
+
+  /* ----- ayuda: las guías de website/docs ----- */
+  route('GET', '/api/hub/help', () => helpIndex());
+  route('GET', '/api/hub/help/page', (_, __, q) => helpPage(q.get('id') || ''));
+  route('GET', '/api/hub/help/search', (_, __, q) => helpSearch(q.get('q')));
 
   /* ----- proyectos ----- */
   route('GET', '/api/hub/templates', () => {

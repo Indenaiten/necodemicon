@@ -100,11 +100,11 @@ function ServiceCard({ p, s, docker, again }) {
   return html`<article class=${cx('card svc', on && 'on')}>
     <header>
       ${s.kind === 'catalog' ? html`<${Logo} id=${s.name} name=${titleOf(s)} />` : html`<span class="page-icon"><${Icon} name=${kindIcon} size=${18} /></span>`}
-      <div class="grow"><h2>${s.name}</h2><small class="muted">${kindName}${s.members > 1 ? ` · ${s.members} contenedores` : ''}${s.kind !== 'catalog' ? html` · <span class="mono">${s.file}</span>` : ''}</small></div>
+      <div class="grow"><h2>${s.kind === 'catalog' ? titleOf(s) : s.name}</h2><small class="muted">${kindName}${s.members > 1 ? ` · ${s.members} contenedores` : ''}${s.kind !== 'catalog' ? html` · <span class="mono">${s.file}</span>` : ''}</small></div>
       ${stateTag(s)}
       <${Menu} title=${`Opciones de ${s.name}`} items=${menu} />
     </header>
-    ${s.missing ? html`<p class="small warn"><${Icon} name="alert" size=${14} /> Ya no está en el catálogo. Quítalo o vuelve a añadir su marketplace.</p>` : s.description && html`<p class="muted small svc-desc">${s.description}</p>`}
+    ${s.missing ? html`<p class="small warn"><${Icon} name="alert" size=${14} /> Ya no está en el catálogo. Quítalo o vuelve a añadir su marketplace.</p>` : s.description && html`<p class="muted small svc-desc">${textOf(s)}</p>`}
     ${(s.ports?.length > 0 || s.lan) && html`<div class="facts">${s.ports.slice(0, 6).map((x) => html`<${Tag} key=${x} icon="link" title=${`http://localhost:${x}`}>${x}<//>`)}${s.ports.length > 6 && html`<${Tag}>+${s.ports.length - 6}<//>`}${s.lan && html`<${Tag} kind="warn" icon="globe" title="Sus puertos se abren a la red local, no solo a este equipo">red local<//>`}</div>`}
     ${s.connection && html`<div class="command"><code>${s.connection}</code><${Copy} text=${s.connection} label="Copiar la conexión" /></div>`}
     ${s.login && html`<p class="small muted svc-login"><${Icon} name="user" size=${13} />${s.login}</p>`}

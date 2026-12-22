@@ -13,7 +13,7 @@ function Summary({ p, d, sub }) {
   const path = `/${sub.join('/')}`, open = plannerUrl(p.id, p.ws, path);
   const max = Math.max(1, ...d.statuses.map((s) => s.count));
   return html`<div class="page">
-    <${PageHead} title="Planner" desc="Tickets, sprints, épicas y roadmap. Se abre en su propia pestaña para tener todo el espacio.">
+    <${PageHead} title="Planner" icon="board" desc="Tickets, sprints, épicas y roadmap. Se abre en su propia pestaña para tener todo el espacio.">
       <${Btn} icon="plus" onClick=${() => newTicket()}>Nuevo ticket<//>
       <${Btn} kind="primary" icon="external" href=${open} target="_blank" rel="noopener">Abrir el planner<//>
     <//>

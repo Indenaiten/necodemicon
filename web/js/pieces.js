@@ -19,8 +19,8 @@ const initials = (s) => { const w = s.replace(/[^\p{L}\p{N} -]/gu, '').split(/[ 
 /** El logo de un producto o, si no lo hay, sus iniciales. */
 export function Logo({ id, name = id, size = 36 }) {
   const b = brandOf(id);
-  if (!b) return html`<span class="logo mono" style=${`--h:${hue(id)};width:${size}px;height:${size}px;font-size:${size * 0.36}px`} aria-hidden="true">${initials(name)}</span>`;
-  return html`<span class=${`logo ${b.tone}`} style=${`--c:${b.color};width:${size}px;height:${size}px`} aria-hidden="true"><svg viewBox="0 0 24 24" width=${size * 0.56} height=${size * 0.56}><path d=${b.path} /></svg></span>`;
+  if (!b) return html`<span class="product mono" style=${`--h:${hue(id)};width:${size}px;height:${size}px;font-size:${size * 0.36}px`} aria-hidden="true">${initials(name)}</span>`;
+  return html`<span class=${`product ${b.tone}`} style=${`--c:${b.color};width:${size}px;height:${size}px`} aria-hidden="true"><svg viewBox="0 0 24 24" width=${size * 0.56} height=${size * 0.56}><path d=${b.path} /></svg></span>`;
 }
 const PREFIX = /^([^:.,()—]{2,26})(?::| —)\s+/;
 /** Cómo se llama de cara a la gente: el de la marca, o lo que haya antes de «:» o «—» en la descripción. */

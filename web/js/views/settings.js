@@ -96,7 +96,7 @@ export function BrokenManifest({ error }) {
 export function settings({ route, p }) {
   const tab = ['sync', 'manifest', 'files', 'locations', 'health'].includes(route.sub[0]) ? route.sub[0] : 'general';
   return html`<div class="page">
-    <${PageHead} title="Ajustes del proyecto" desc="Lo que vale para este proyecto. Las preferencias de este equipo están en los ajustes generales.">${tab === 'general' && html`<${Btn} icon="settings" href="/settings">Ajustes de este equipo<//>`}<//>
+    <${PageHead} title="Ajustes del proyecto" icon="settings" desc="Lo que vale para este proyecto. Las preferencias de este equipo están en los ajustes generales.">${tab === 'general' && html`<${Btn} icon="settings" href="/settings">Ajustes de este equipo<//>`}<//>
     <${Tabs} value=${tab} href=${(id) => href('settings', id === 'general' ? '' : id)} tabs=${[{ id: 'general', name: 'Proyecto', icon: 'edit' }, { id: 'sync', name: 'Compartir', icon: 'sync' }, { id: 'manifest', name: 'Manifiesto', icon: 'file' }, { id: 'files', name: 'Ficheros generados', icon: 'bot' }, { id: 'locations', name: 'Dónde está cada cosa', icon: 'folder' }, { id: 'health', name: 'Diagnóstico', icon: 'heart' }]} />
     ${tab === 'sync' ? html`<${Sync} p=${p} />` : tab === 'manifest' ? html`<${ManifestEditor} p=${p} />` : tab === 'files' ? html`<${Files} p=${p} />` : tab === 'locations' ? html`<${Locations} p=${p} />` : tab === 'health' ? html`<${Health} p=${p} />` : html`<${General} p=${p} />`}
   </div>`;

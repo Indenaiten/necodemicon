@@ -14,7 +14,7 @@ export function marketplaces() {
   const [ref, setRef] = useState('');
   const add = async (value) => { if (value.trim() && await attempt(() => post('/api/hub/marketplaces', { ref: value }), 'Marketplace añadido')) { setRef(''); await list.reload(); } };
   return html`<div class="page">
-    <${PageHead} title="Marketplaces" desc="Colecciones de agentes, skills, reglas y plantillas que quieres tener en todos tus proyectos." />
+    <${PageHead} title="Marketplaces" icon="store" desc="Colecciones de agentes, skills, reglas y plantillas que quieres tener en todos tus proyectos." />
     <${Card} icon="store" title="Añadir una colección" desc="Una carpeta de este equipo o un repositorio con la misma estructura que el marketplace de Necodemicon.">
       <form class="path-bar" onSubmit=${(e) => { e.preventDefault(); void add(ref); }}><input class="mono" value=${ref} placeholder="github:org/repo, una dirección de git o una carpeta" aria-label="Origen del marketplace" onInput=${(e) => setRef(e.target.value)} /><${Btn} icon="folder" onClick=${async () => { const f = await pickFolder({ title: 'Carpeta del marketplace' }); if (f) await add(f); }}>Carpeta…<//><${Btn} kind="primary" type="submit" disabled=${!ref.trim()} onClick=${() => add(ref)}>Añadir<//></form>
     <//>
@@ -33,7 +33,7 @@ export function settings() {
   const { data, update } = hub.use(), s = data.settings;
   const places = useLoad(() => get('/api/hub/locations'), []);
   return html`<div class="page">
-    <${PageHead} title="Ajustes" desc="Preferencias de este equipo. Las de cada proyecto están dentro del proyecto." />
+    <${PageHead} title="Ajustes" icon="settings" desc="Preferencias de este equipo. Las de cada proyecto están dentro del proyecto." />
     <${Appearance} s=${s} />
     <${Card} icon="bot" title="Trabajo">
       <div class="setting"><div class="grow"><b>Dónde se abren los asistentes</b><small>En la terminal del dashboard o en una ventana de tu sistema.</small></div><${Seg} label="Dónde se abren los asistentes" value=${s.launchMode} options=${[{ id: 'integrated', name: 'Aquí', icon: 'terminal' }, { id: 'external', name: 'Otra ventana', icon: 'external' }]} onChange=${(launchMode) => attempt(() => saveSettings({ launchMode }))} /></div>
@@ -58,7 +58,7 @@ export function changelog() {
   const log = useLoad(() => get('/api/hub/changelog'), []);
   const [all, setAll] = useState(false);
   return html`<div class="page">
-    <${PageHead} title="Novedades" desc="Qué ha cambiado en cada versión de Necodemicon." ><${Seg} label="Qué se muestra" value=${all ? 'all' : 'main'} options=${[{ id: 'main', name: 'Lo importante' }, { id: 'all', name: 'Todo' }]} onChange=${(x) => setAll(x === 'all')} /><//>
+    <${PageHead} title="Novedades" icon="gift" desc="Qué ha cambiado en cada versión de Necodemicon." ><${Seg} label="Qué se muestra" value=${all ? 'all' : 'main'} options=${[{ id: 'main', name: 'Lo importante' }, { id: 'all', name: 'Todo' }]} onChange=${(x) => setAll(x === 'all')} /><//>
     <${UpdateBanner} />
     <${Loaded} from=${log} rows=${3} height=${160}>${(d) => d.releases.length ? d.releases.map((r) => {
       const list = r.commits.filter((c) => all || c.type === 'feat' || c.type === 'fix' || c.breaking);

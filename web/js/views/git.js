@@ -212,7 +212,7 @@ export function Repo({ p, repo, repos = [], tab, tabHref = (id) => href('workspa
     `}<//>`;
   if (embedded) return html`<div class="git-embed">${body}</div>`;
   return html`<div class="page wide">
-    <${PageHead} title="Git" desc="Los cambios, el historial y las ramas, sin salir de aquí.">${actions}<//>
+    <${PageHead} title="Git" icon="git" desc="Los cambios, el historial y las ramas, sin salir de aquí.">${actions}<//>
     ${body}
   </div>`;
 }

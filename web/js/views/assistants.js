@@ -104,11 +104,11 @@ function Chat({ p }) {
 export function assistants({ route, p }) {
   const h = hub.use();
   const tab = p ? route.sub[0] || 'list' : 'list';
-  if (!p) return html`<div class="page wide"><${PageHead} title="Asistentes" desc="Los programas de IA que escriben el código. Instálalos aquí y úsalos en cualquier proyecto."><${Btn} icon="refresh" onClick=${recheck}>Comprobar de nuevo<//><//>
+  if (!p) return html`<div class="page wide"><${PageHead} title="Asistentes" icon="bot" desc="Los programas de IA que escriben el código. Instálalos aquí y úsalos en cualquier proyecto."><${Btn} icon="refresh" onClick=${recheck}>Comprobar de nuevo<//><//>
     ${h.assistants ? html`<${Cards} list=${h.assistants} />` : html`<${Skeleton} rows=${3} height=${150} />`}</div>`;
   const active = p.data.assistants.filter((a) => a.active), chat = active.some((a) => a.id === 'opencode');
   return html`<div class=${cx('page wide', tab === 'chat' && 'framed')}>
-    <${PageHead} title="Asistentes" desc="Quién trabaja en este proyecto. Todos comparten los mismos recursos, reglas y memoria."><${Btn} icon="refresh" onClick=${recheck}>Comprobar de nuevo<//><//>
+    <${PageHead} title="Asistentes" icon="bot" desc="Quién trabaja en este proyecto. Todos comparten los mismos recursos, reglas y memoria."><${Btn} icon="refresh" onClick=${recheck}>Comprobar de nuevo<//><//>
     <${Tabs} value=${tab} href=${(id) => href('assistants', id === 'list' ? '' : id)} tabs=${[{ id: 'list', name: 'Asistentes', icon: 'bot', count: active.length }, { id: 'permissions', name: 'Permisos', icon: 'shield' }, chat && { id: 'chat', name: 'Chat', icon: 'chat' }]} />
     ${tab === 'permissions' ? html`<${Permissions} data=${p.data} />` : tab === 'chat' ? html`<${Chat} p=${p} />`
       : html`${!active.length && html`<section class="callout"><${Mage} size=${84} /><div class="grow"><h2>Este proyecto no tiene asistente</h2><p>Activa al menos uno: Necodemicon le prepara los agentes, las reglas y las conexiones.</p></div></section>`}<${Cards} list=${p.data.assistants} inProject />`}

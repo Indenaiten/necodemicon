@@ -60,10 +60,20 @@ La CLI de Infisical recibe el valor como argumento al guardarlo, así que durant
 tu usuario que mire la lista de procesos.
 :::
 
+## En los MCP
+
+Un MCP cita sus secretos con `{{secret:NOMBRE}}` en `args`, `env` o `headers`, o los declara en `secrets: [NOMBRE]`. Al
+aplicar la configuración, los que se ejecutan en tu equipo se lanzan con `neco secrets exec`, y los remotos con cabeceras
+secretas pasan por `mcp-remote`: así el `.mcp.json` generado, que la IA puede leer, nunca lleva el valor.
+
 ## Que no lleguen a git
 
 **Protegerlos** instala un hook que revisa cada commit y lo frena si lleva algo con pinta de clave. **Revisar el commit**
-hace lo mismo con lo que ya tienes preparado.
+hace lo mismo con lo que ya tienes preparado. Reconoce las claves más
+comunes (AWS, GitHub, GitLab, Anthropic, OpenAI, Google, Slack, Stripe, JWT, claves privadas, direcciones con contraseña),
+los ficheros `.env` y los valores exactos de tus secretos. Si se equivoca: `git commit --no-verify`.
+
+Además, `neco init` deja `.env`, `.env.*` (salvo `.env.example`) y `*.pem` en el `.gitignore`.
 
 ## Desde la consola
 

@@ -138,7 +138,7 @@ export function mcp({ route, p }) {
   const tab = ['tools', 'connect'].includes(route.sub[0]) ? route.sub[0] : 'log';
   const info = useLoad(() => p.api.get('/mcp'), [p.id]);
   return html`<div class="page wide">
-    <${PageHead} title="MCP de Necodemicon" desc="Da a cualquier IA acceso a este proyecto, con herramientas para el código, la documentación, la memoria y el planner, y registra cada llamada." />
+    <${PageHead} title="MCP de Necodemicon" icon="plug" desc="Da a cualquier IA acceso a este proyecto, con herramientas para el código, la documentación, la memoria y el planner, y registra cada llamada." />
     <${Pending} p=${p} />
     <${Tabs} value=${tab} href=${(id) => href('mcp', id === 'log' ? '' : id)} tabs=${[{ id: 'log', name: 'Registro', icon: 'history' }, { id: 'tools', name: 'Herramientas', icon: 'tool' }, { id: 'connect', name: 'Conectar', icon: 'link' }]} />
     ${tab === 'log' ? html`<${Log} p=${p} />` : html`<${Loaded} from=${info} rows=${3} height=${80}>${(i) => (tab === 'tools' ? html`<${Tools} info=${i} />` : html`<${Connect} p=${p} info=${i} reload=${info.reload} />`)}<//>`}

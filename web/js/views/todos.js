@@ -92,7 +92,7 @@ export function TodoList({ p, data, app: fixedApp }) {
 export function todos({ p }) {
   const st = useLoad(() => p.api.w.get('/todos'), [p.id, p.ws]);
   return html`<div class="page wide">
-    <${PageHead} title="TODOs" desc="Lo que queda pendiente en el código de todas las apps del proyecto: ábrelo en su línea o pásaselo a la IA para que lo resuelva.">
+    <${PageHead} title="TODOs" icon="todo" desc="Lo que queda pendiente en el código de todas las apps del proyecto: ábrelo en su línea o pásaselo a la IA para que lo resuelva.">
       <${Btn} icon="refresh" onClick=${() => st.reload()}>Volver a buscar<//>
     <//>
     <${Loaded} from=${st} rows=${4} height=${64}>${(d) => html`<${TodoList} p=${p} data=${d} />`}<//>

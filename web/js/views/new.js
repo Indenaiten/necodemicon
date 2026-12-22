@@ -105,7 +105,7 @@ export default function New({ route }) {
   const fromTemplates = (catalog.data?.templates || []).filter((t) => v.templates.includes(t.id)).flatMap((t) => t.resources);
   const memoryFromTemplate = fromTemplates.some((r) => r.kind === 'memory');
   return html`<div class="page wide new-project">
-    <${PageHead} title="Nuevo proyecto" back="/" desc="Elige de dónde sale y qué lleva. Todo se puede cambiar después." />
+    <${PageHead} title="Nuevo proyecto" icon="plus" back="/" desc="Elige de dónde sale y qué lleva. Todo se puede cambiar después." />
     <div class="two-cols">
       <div class="stack">
         <section class="card">

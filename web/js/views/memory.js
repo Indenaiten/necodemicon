@@ -254,7 +254,7 @@ export function memory({ route, p }) {
   const tab = tabs.some((t) => t.id === asked) ? asked : tabs[0].id;
   const drop = async () => { if (await confirm({ title: '¿Quitar la memoria del proyecto?', text: `Los asistentes dejarán de usarla. Sus ficheros se quedan en ${m.path}, por si la quieres de vuelta.`, yes: 'Quitar', danger: true })) await change((api) => api.w.del(base(m)), 'Memoria quitada'); };
   return html`<div class="page wide">
-    <${PageHead} title="Memoria" desc="Lo que la IA recuerda entre sesiones: lo lee antes de empezar y lo actualiza cuando aprende algo.">
+    <${PageHead} title="Memoria" icon="memory" desc="Lo que la IA recuerda entre sesiones: lo lee antes de empezar y lo actualiza cuando aprende algo.">
       ${tab === 'decisions' || !m ? html`<${Btn} kind="primary" icon="plus" onClick=${() => newDecision()}>Nueva decisión<//>` : !broken && !ENGINES.includes(m.system) && html`<${Btn} kind="primary" icon="plus" onClick=${() => (only ? newDecision() : addSource(p, m))}>${{ notes: 'Nueva nota', decisions: 'Nueva decisión', facts: 'Nuevo hecho', journal: 'Apuntar en el diario', lessons: 'Nueva lección', graph: 'Nueva observación' }[m.system] || 'Añadir fuente'}<//>`}
       ${m && html`<${Menu} title="Más opciones de la memoria" items=${[
         !broken && { label: 'Revisar', hint: 'Enlaces rotos, páginas sueltas y duplicados', icon: 'heart', run: () => review(p, m) },

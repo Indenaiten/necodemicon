@@ -130,7 +130,7 @@ export function office({ p }) {
   const count = (k) => sessions.filter((s) => s.state === k).length;
   const live = html`<span class="live-chip" title="Se actualiza cada pocos segundos"><i class="live-dot" />En directo</span>`;
   return html`<div class="page wide office-page">
-    <${PageHead} title="Oficina" desc="Los asistentes de IA trabajando ahora en este proyecto, cada sesión en su puesto.">${live}<${Btn} icon="history" href=${href('activity')}>Ver el registro<//>
+    <${PageHead} title="Oficina" icon="office" desc="Los asistentes de IA trabajando ahora en este proyecto, cada sesión en su puesto.">${live}<${Btn} icon="history" href=${href('activity')}>Ver el registro<//>
       <${Menu} label="Más opciones" icon="more" items=${[d?.enabled === false ? { label: 'Activar el registro de actividad', icon: 'check', run: () => toggle(true) } : { label: 'Desactivar el registro de actividad', icon: 'stop', run: () => toggle(false) }]} /><//>
     ${d?.enabled === false && html`<${Note} kind="warn" title="El registro de actividad está desactivado" actions=${html`<${Btn} size="sm" onClick=${() => toggle(true)}>Activarlo<//>`}>Los asistentes no avisan de lo que hacen, así que aquí solo aparecen las sesiones lanzadas desde el planner.<//>`}
     ${!d ? html`<div class="office-floor"><div class="desks">${[0, 1, 2].map((i) => html`<div key=${i} class="desk skeleton-desk" />`)}</div></div>` : html`

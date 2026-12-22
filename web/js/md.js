@@ -11,20 +11,22 @@ export function splitFront(text) {
   return m ? { front: m[1], body: text.slice(m[0].length) } : { front: null, body: text || '' };
 }
 
-function inline(src, ctx) {
-  const keep = [];
+/** `keep`: lo ya resuelto (código, enlaces…), que se reserva para no volver a interpretarlo. Un enlace interpreta su texto con la misma lista. */
+function inline(src, ctx, keep = []) {
+  const inner = arguments.length > 2;
   const hold = (s) => `\u0001${keep.push(s) - 1}\u0001`;
   let t = src.replace(/(`+)([\s\S]*?[^`])\1(?!`)/g, (_, __, c) => hold(`<code>${esc(c.trim())}</code>`));
   t = t.replace(/\\([\\`*_{}[\]()#+\-.!|>~])/g, (_, ch) => hold(esc(ch)));
   t = t.replace(/!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"([^"]*)")?\s*\)/g, (all, alt, src2) => { const u = ctx.image(src2); return u ? hold(`<img src="${esc(u)}" alt="${esc(alt)}" loading="lazy">`) : hold(`<span class="muted">[imagen: ${esc(alt || src2)}]</span>`); });
   t = t.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, to, label) => hold(`<a href="#" data-ref="${esc(to.trim())}">${esc(label || to)}</a>`));
-  t = t.replace(/\[([^\]]+)\]\(\s*<?([^)\s>]*)>?(?:\s+"[^"]*")?\s*\)/g, (_, label, to) => hold(link(to, inline(label, ctx))));
+  t = t.replace(/\[([^\]]+)\]\(\s*<?([^)\s>]*)>?(?:\s+"[^"]*")?\s*\)/g, (_, label, to) => hold(link(to, inline(label, ctx, keep))));
   t = t.replace(/<(https?:\/\/[^\s>]+)>/g, (_, u) => hold(link(u, esc(u))));
   t = t.replace(/\bhttps?:\/\/[^\s<>()"']+[^\s<>()"'.,;:!?]/g, (u) => hold(link(u, esc(u))));
   t = esc(t)
-    .replace(/\*\*([^\s*](?:[\s\S]*?[^\s*])?)\*\*/g, '<strong>$1</strong>').replace(/__([^\s_](?:[\s\S]*?[^\s_])?)__/g, '<strong>$1</strong>')
+    .replace(/\*\*([^\s*](?:[\s\S]*?[^\s*])??)\*\*/g, '<strong>$1</strong>').replace(/__([^\s_](?:[\s\S]*?[^\s_])??)__/g, '<strong>$1</strong>')
     .replace(/(^|[^\w*])\*([^\s*](?:[^*]*?[^\s*])?)\*(?![\w*])/g, '$1<em>$2</em>').replace(/(^|[^\w_])_([^\s_](?:[^_]*?[^\s_])?)_(?![\w_])/g, '$1<em>$2</em>')
     .replace(/~~([\s\S]+?)~~/g, '<del>$1</del>').replace(/ {2,}\n|\\\n/g, '<br>');
+  if (inner) return t;
   // Lo reservado puede llevar dentro más reservas (código dentro de un enlace).
   for (let i = 0; i < 4 && /\u0001/.test(t); i++) t = t.replace(/\u0001(\d+)\u0001/g, (_, n) => keep[n]);
   return t;
@@ -61,7 +63,7 @@ function blocks(lines, ctx) {
       for (i++; i < lines.length && !/^:::\s*$/.test(lines[i]); i++) inner.push(lines[i]);
       i++;
       const kind = { tip: 'ok', info: 'info', note: 'info', warning: 'warn', caution: 'warn', danger: 'error' }[m[1]] || 'info';
-      out.push(`<div class="note note-${kind}"><div class="grow">${m[2] ? `<strong>${inline(m[2], ctx)}</strong>` : ''}${blocks(inner, ctx)}</div></div>`);
+      out.push(`<div class="note note-${kind}"><div class="grow">${m[2] ? `<strong>${inline(m[2].replace(/^\[(.*)\]$/, '$1'), ctx)}</strong>` : ''}${blocks(inner, ctx)}</div></div>`);
       continue;
     }
     if (/^\s*>/.test(l)) {

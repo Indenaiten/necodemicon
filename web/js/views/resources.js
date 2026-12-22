@@ -201,7 +201,7 @@ export function resources({ route, p }) {
   };
   if (kind === 'components') return null;
   return html`<div class="page wide">
-    <${PageHead} title="Recursos" desc="Lo que hace mejores a tus asistentes: qué saben, qué pueden usar y qué normas siguen.">
+    <${PageHead} title="Recursos" icon="puzzle" desc="Lo que hace mejores a tus asistentes: qué saben, qué pueden usar y qué normas siguen.">
       ${(kind === 'templates' || all.length > 0) && html`<${Btn} icon="store" href=${href('market', '', kind === 'agents' ? '' : `kind=${kind}`)}>Marketplace<//>`}
       ${k && all.length > 0 && html`<${Btn} kind="primary" icon="plus" onClick=${async () => { const r = await newResource(kind); if (r?.name) void navigate(href('resources', [kind, r.name])); }}>Crear ${k.one}<//>`}
     <//>

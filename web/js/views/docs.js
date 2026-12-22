@@ -54,7 +54,7 @@ export function docs({ route, p }) {
   useEffect(() => setQ(''), [set?.id]);
   const canAdd = set && set.pages.length > 0 && (!set.main || d.created);
   return html`<div class="page wide">
-    <${PageHead} title="Documentación" desc="Toda la del proyecto: la de docs/, que se versiona con el código y se publica como web, y la de cada repositorio o app.">
+    <${PageHead} title="Documentación" icon="docs" desc="Toda la del proyecto: la de docs/, que se versiona con el código y se publica como web, y la de cada repositorio o app.">
       ${canAdd && html`<${Btn} kind="primary" icon="plus" onClick=${() => newDoc(dirOf(wanted), set)}>Nueva página<//>`}
     <//>
     <${Loaded} from=${st} rows=${3} height=${100}>${() => {
