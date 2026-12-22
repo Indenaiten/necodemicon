@@ -2,12 +2,13 @@
 import { html, render, useEffect, useRef, useState, useErrorBoundary, cx, store$, plural } from './lib.js';
 import { Emblem, Icon, ProjectIcon, AssistantMark } from './icons.js';
 import { Btn, Dialogs, Empty, Kbd, Menu, Note, Skeleton, Toasts, attempt, closeDialogs, form } from './ui.js';
-import { currentRoute, navigate, plannerUrl, projectHref, useRoute } from './router.js';
+import { OWN_APPS, appOf, currentRoute, navigate, plannerUrl, projectHref, useRoute } from './router.js';
 import { apply, apps, checkUpdate, closeProject, defaultAssistant, hub, launch, loadApps, loadAssistants, loadGit, loadHub, loadMcpPending, openFolder, openProject, project, refresh, saveSettings, settings } from './state.js';
 import { TerminalDrawer, newTerminal, setScope, term, toggleTerminal } from './terminal.js';
 import { Frames, dropOtherFrames } from './frames.js';
 import { openPalette } from './palette.js';
-import { newAppDialog, newDecision, newDoc, newResource, newTicket, openFolderAsProject } from './dialogs.js';
+import { newAppDialog, newDecision, newDoc, newNote, newResource, newSite, newTicket, openFolderAsProject } from './dialogs.js';
+import { appSearch } from './own-apps.js';
 import { get, post } from './api.js';
 import { TasksButton, openTasks } from './tasks-panel.js';
 
@@ -16,15 +17,17 @@ const HUB_NAV = [
   ['settings', 'Ajustes', 'settings', '/settings'], ['changelog', 'Novedades', 'gift', '/changelog'], ['help', 'Ayuda', 'help', '/help'],
 ];
 const NAV = [
-  [null, [['home', 'Inicio', 'home'], ['planner', 'Planner', 'board']]],
+  [null, [['home', 'Inicio', 'home'], ['planner', 'Planner', 'board'], ['notebook', 'Notebook', 'notebook'], ['pocket', 'Pocket', 'pin']]],
   ['Inteligencia', [['assistants', 'Asistentes', 'bot'], ['office', 'Oficina', 'office'], ['resources', 'Recursos', 'puzzle'], ['market', 'Marketplace', 'store'], ['memory', 'Memoria', 'memory'], ['mcp', 'MCP', 'plug']]],
   ['Código', [['workspace', 'Workspace', 'repo'], ['catalog', 'Catálogo', 'cube'], ['todos', 'TODOs', 'todo'], ['code', 'Editor', 'code'], ['openapi', 'API', 'api']]],
-  ['Conocimiento', [['notebook', 'Notebook', 'notebook'], ['docs', 'Documentación', 'docs'], ['pocket', 'Pocket', 'pin'], ['media', 'Medios', 'media']]],
+  ['Conocimiento', [['docs', 'Documentación', 'docs'], ['media', 'Medios', 'media']]],
   ['Operación', [['services', 'Servicios', 'server'], ['scripts', 'Scripts', 'terminal'], ['secrets', 'Secretos', 'key'], ['activity', 'Actividad', 'activity'], ['settings', 'Ajustes', 'settings']]],
 ];
 const HUB_VIEWS = { projects: 'hub', new: 'new', assistants: 'assistants', services: 'services', marketplaces: 'hub-settings', settings: 'hub-settings', changelog: 'hub-settings', help: 'help' };
-// Páginas del proyecto que no salen en la barra lateral.
-const VIEWS = { ...Object.fromEntries(NAV.flatMap(([, items]) => items.map(([id]) => [id, id]))), profile: 'profile' };
+// Páginas del proyecto que no salen en la barra lateral. Ayuda y Novedades son las del panel general, pero sin salir del proyecto.
+const VIEWS = { ...Object.fromEntries(NAV.flatMap(([, items]) => items.map(([id]) => [id, id]))), profile: 'profile', help: 'help', changelog: 'hub-settings' };
+const NAMES = { profile: 'Perfil del proyecto', help: 'Ayuda', changelog: 'Novedades' };
+const viewName = (id) => NAV.flatMap(([, i]) => i).find(([x]) => x === id)?.[1] || NAMES[id];
 // Páginas que han cambiado de sitio: Repositorios y Git están ahora dentro de Workspace.
 const MOVED = {
   repos: (r) => projectHref(r.id, r.ws, 'workspace'),
@@ -54,7 +57,7 @@ const narrow = matchMedia('(max-width: 760px)');
 function useMedia(mq) { const [on, set] = useState(mq.matches); useEffect(() => { const f = () => set(mq.matches); mq.addEventListener('change', f); return () => mq.removeEventListener('change', f); }, []); return on; }
 
 const newWorkspace = () => form({
-  title: 'Nuevo workspace', icon: 'layers', submit: 'Crear workspace', intro: 'Un workspace es un espacio dentro del proyecto con sus propios asistentes, repositorios y recursos. Hereda lo que haya en el principal.',
+  title: 'Nuevo workspace', icon: 'layers', submit: 'Crear workspace', intro: 'Un workspace es un espacio dentro del proyecto con sus propios asistentes, repositorios y recursos. Hereda lo que haya en main.',
   fields: [{ name: 'name', label: 'Nombre', required: true, placeholder: 'backend' }, { name: 'description', label: 'Para qué es' }],
   onSubmit: async (v) => { const { api, id } = project.get(); await api.post('/workspaces', v); await refresh({ info: true }); void navigate(projectHref(id, v.name.trim())); },
 });
@@ -65,11 +68,11 @@ function Switcher({ route }) {
   const { info, ws, id } = project.use(), { data } = hub.use(), single = data?.single;
   const others = single ? [] : (data?.projects || []).filter((p) => p.kind === 'project' && p.id !== id).slice(0, 8);
   return html`<${Menu} class="switcher" align="start" title="Cambiar de proyecto o de workspace" items=${() => [
-    { title: 'Workspace' }, ...(info?.workspaces || ['root']).map((w) => ({ label: w === 'root' ? 'Principal' : w, icon: 'layers', checked: w === ws, href: projectHref(id, w, route.view) })),
+    { title: 'Workspace' }, ...(info?.workspaces || ['root']).map((w) => ({ label: w === 'root' ? 'main' : w, icon: 'layers', checked: w === ws, href: projectHref(id, w, route.view) })),
     { label: 'Nuevo workspace…', icon: 'plus', run: newWorkspace },
     others.length > 0 && { title: 'Proyectos' }, ...others.map((p) => ({ label: p.name, mark: html`<${ProjectIcon} name=${p.name} size=${20} src=${hubAvatar(p)} />`, href: projectHref(p.id, 'root') })),
     '-', { label: 'Perfil del proyecto', icon: 'user', href: projectHref(id, ws, 'profile') }, !single && { label: 'Todos los proyectos', icon: 'layers', href: '/' }, { label: 'Abrir la carpeta', icon: 'folderOpen', run: () => openFolder() },
-  ]}><${ProjectIcon} name=${info?.name || '…'} size=${32} src=${info?.avatar ? `${info.base}/api/profile/avatar?v=${info.avatar}` : null} /><span class="grow"><b>${info?.name || 'Cargando…'}</b><small>${ws === 'root' ? 'Proyecto' : `Workspace ${ws}`}</small></span><${Icon} name="down" size=${15} /><//>`;
+  ]}><${ProjectIcon} name=${info?.name || '…'} size=${32} src=${info?.avatar ? `${info.base}/api/profile/avatar?v=${info.avatar}` : null} /><span class="grow"><b>${info?.name || 'Cargando…'}</b><small>Workspace ${ws === 'root' ? 'main' : ws}</small></span><${Icon} name="down" size=${15} /><//>`;
 }
 
 function Sidebar({ route, mini, setMini, drawer, close }) {
@@ -99,8 +102,8 @@ function Sidebar({ route, mini, setMini, drawer, close }) {
       ${inProject && html`<${Switcher} route=${route} />`}
     </div>
     <nav class="side-nav" aria-label="Secciones" ref=${nav}>
-      ${inProject ? NAV.map(([group, items], i) => html`<div class="nav-group" key=${i}>${group && html`<h2><button type="button" aria-expanded=${!folded(group)} title=${folded(group) ? `Mostrar ${group}` : `Plegar ${group}`} onClick=${() => fold(group)}><span>${group}</span><${Icon} name=${folded(group) ? 'right' : 'down'} size=${12} /></button></h2>`}${items.filter(([id]) => !folded(group) || route.view === id || (id === 'mcp' && asking)).map(([id, name, icon]) => id === 'planner'
-        ? html`<a key=${id} href=${plannerUrl(route.id, route.ws)} target="_blank" rel="noopener" class="nav" aria-current=${route.view === id ? 'page' : undefined} title=${mini ? `${name} (se abre en una pestaña nueva)` : 'Se abre en una pestaña nueva'} onClick=${close}><${Icon} name=${icon} /><span>${name}</span><${Icon} name="external" size=${13} class="nav-ext" /></a>`
+      ${inProject ? NAV.map(([group, items], i) => html`<div class="nav-group" key=${i}>${group && html`<h2><button type="button" aria-expanded=${!folded(group)} title=${folded(group) ? `Mostrar ${group}` : `Plegar ${group}`} onClick=${() => fold(group)}><span>${group}</span><${Icon} name=${folded(group) ? 'right' : 'down'} size=${12} /></button></h2>`}${items.filter(([id]) => !folded(group) || route.view === id || (id === 'mcp' && asking)).map(([id, name, icon]) => id === 'planner' || OWN_APPS.includes(id)
+        ? html`<a key=${id} href=${id === 'planner' ? plannerUrl(route.id, route.ws) : projectHref(route.id, route.ws, id)} target="_blank" rel="noopener" class="nav" aria-current=${route.view === id ? 'page' : undefined} title=${mini ? `${name} (se abre en una pestaña nueva)` : 'Se abre en una pestaña nueva'} onClick=${close}><${Icon} name=${icon} /><span>${name}</span><${Icon} name="external" size=${13} class="nav-ext" /></a>`
         : id === 'workspace' ? html`<${WorkspaceNav} key=${id} route=${route} mini=${mini} close=${close} link=${link} badge=${badge(id)} />`
         : link(id, name, icon, projectHref(route.id, route.ws, id), badge(id)))}</div>`)
         : html`<div class="nav-group">${single && link('back', 'Volver al proyecto', 'undo', home)}${HUB_NAV.filter(([id]) => !single || id !== 'projects').map(([id, name, icon, to]) => link(id, name, icon, to, id === 'changelog' && update?.state === 'outdated' ? html`<b class="count">nueva</b>` : null))}</div>
@@ -108,9 +111,9 @@ function Sidebar({ route, mini, setMini, drawer, close }) {
     </nav>
     <div class="side-foot">
       <${Menu} icon=${theme === 'light' ? 'sun' : 'moon'} title="Tema" align="start" items=${[['dark', 'Oscuro', 'moon'], ['light', 'Claro', 'sun'], ['auto', 'El del sistema', 'settings']].map(([id, label, icon]) => ({ label, icon, checked: theme === id, run: () => saveSettings({ theme: id }) }))} />
-      <a class="version" href="/changelog" title=${`Necodemicon ${data?.version || ''} · novedades`}>v${(data?.version || '…').replace(/^(\d+\.\d+\.\d+)-\d+-g[0-9a-f]+$/, '$1+')}</a>
+      <a class="version" href=${inProject ? projectHref(route.id, route.ws, 'changelog') : '/changelog'} title=${`Necodemicon ${data?.version || ''} · novedades`}>v${(data?.version || '…').replace(/^(\d+\.\d+\.\d+)-\d+-g[0-9a-f]+$/, '$1+')}</a>
       <span class="grow" />
-      <a class="icon-btn" href="/help" target=${inProject ? '_blank' : undefined} rel="noopener" title="Ayuda" aria-label="Ayuda"><${Icon} name="help" size=${17} /></a>
+      <a class="icon-btn" href=${inProject ? projectHref(route.id, route.ws, 'help') : '/help'} title="Ayuda" aria-label="Ayuda"><${Icon} name="help" size=${17} /></a>
       <${Btn} icon="sidebar" title=${mini ? 'Ampliar la barra' : 'Reducir la barra'} aria-label="Reducir o ampliar la barra lateral" class="hide-narrow" onClick=${() => setMini(!mini)} />
     </div>
   </aside>`;
@@ -140,7 +143,8 @@ function RuntimePill() {
 }
 
 const CREATE = [
-  ['Ticket', 'ticket', () => newTicket()], ['Página de documentación', 'docs', () => newDoc()], ['Decisión', 'scroll', () => newDecision()], null,
+  ['Ticket', 'ticket', () => newTicket()], ['Nota', 'notebook', () => newNote()], ['Sitio en Pocket', 'pin', () => newSite()], null,
+  ['Página de documentación', 'docs', () => newDoc()], ['Decisión', 'scroll', () => newDecision()], null,
   ['Agente', 'bot', () => newResource('agents')], ['Skill', 'wand', () => newResource('skills')], ['Regla', 'rule', () => newResource('rules')], ['Prompt', 'prompt', () => newResource('prompts')], ['Servidor MCP', 'plug', () => newResource('mcps')], ['Componente', 'cube', () => newResource('components')], null,
   ['App', 'repo', () => newAppDialog()], ['Workspace', 'layers', newWorkspace], ['Proyecto', 'plus', () => navigate('/new')],
 ];
@@ -224,13 +228,32 @@ function commands(route) {
   ].filter(Boolean);
 }
 
+/* ---------- Notebook y Pocket: cada uno, su aplicación ---------- */
+function OwnApp({ route, p, name, down, search, children }) {
+  const theme = hub.use().data?.settings?.theme || 'dark', { info } = p, [label, icon] = { notebook: ['Notebook', 'notebook'], pocket: ['Pocket', 'pin'] }[name];
+  return html`<div class=${cx('own-app', `is-${name}`)}>
+    <header class="own-bar">
+      <a class="own-brand" href=${projectHref(route.id, route.ws, name)} title=${`${label} de ${info?.name || 'este proyecto'}`}><span class="own-logo"><${Icon} name=${icon} size=${18} /></span><b>${label}</b></a>
+      ${info && html`<span class="own-proj"><${ProjectIcon} name=${info.name} size=${20} src=${info.avatar ? `${info.base}/api/profile/avatar?v=${info.avatar}` : null} /><span>${info.name}</span></span>`}
+      <span class="grow" />
+      <button type="button" class="searchbox" onClick=${search}><${Icon} name="search" size=${16} /><span>Buscar en ${label}…</span><${Kbd}>Ctrl K<//></button>
+      <span class="grow" />
+      <${Menu} icon=${theme === 'light' ? 'sun' : 'moon'} title="Tema" items=${[['dark', 'Oscuro', 'moon'], ['light', 'Claro', 'sun'], ['auto', 'El del sistema', 'settings']].map(([id, l, i]) => ({ label: l, icon: i, checked: theme === id, run: () => saveSettings({ theme: id }) }))} />
+    </header>
+    ${down && html`<div class="down"><${Note} kind="error" title="Necodemicon se ha cerrado.">Vuelve a abrirlo con <code>neco</code> en una terminal: esta página se conecta sola.<//></div>`}
+    <main class="view" tabindex="-1">${children}</main>
+    <${Dialogs} /><${Toasts} />
+  </div>`;
+}
+
 /* ---------- aplicación ---------- */
 function App() {
   const route = useRoute(), h = hub.use(), p = project.use(), down = useServer(), small = useMedia(narrow);
   const [mini, setMiniState] = useState(store$.get('neco-mini') === '1'), [drawer, setDrawer] = useState(false);
   const setMini = (v) => { setMiniState(v); store$.set('neco-mini', v ? '1' : null); };
   const inProject = route.scope === 'project';
-  const search = () => openPalette(commands(currentRoute()));
+  const own = inProject ? appOf() : null;
+  const search = () => (own ? appSearch.get().open?.() : openPalette(commands(currentRoute())));
 
   useEffect(() => { void loadHub().then((d) => { if (d) { window.necoTheme.set(d.settings.theme); window.necoTheme.skin(d.skin?.css || ''); } }); void loadAssistants().catch(() => {}); void checkUpdate(); }, []);
   // En la pantalla de proyectos, el git de todos; dentro de uno se pide el suyo al cargarlo.
@@ -254,7 +277,7 @@ function App() {
   useEffect(() => { if (inProject && p.id === route.id && p.ws === route.ws && p.data) void loadApps(); }, [p.id, p.ws, !!p.data, p.version]);
   useEffect(() => { const to = (inProject ? MOVED : HUB_MOVED)[route.view]; if (to) void navigate(to(route), { replace: true }); }, [inProject, route.view, route.id, route.ws]);
   useEffect(() => {
-    const name = inProject ? NAV.flatMap(([, i]) => i).find(([id]) => id === route.view)?.[1] : route.view === 'new' ? 'Nuevo proyecto' : HUB_NAV.find(([id]) => id === route.view)?.[1];
+    const name = inProject ? viewName(route.view) : route.view === 'new' ? 'Nuevo proyecto' : HUB_NAV.find(([id]) => id === route.view)?.[1];
     document.title = [name, inProject && p.info?.name, 'Necodemicon'].filter(Boolean).join(' · ');
   }, [route.view, inProject, p.info]);
   useEffect(() => {
@@ -274,8 +297,9 @@ function App() {
   else if (!inProject) body = h.data && !HUB_MOVED[route.view] ? HUB_VIEWS[route.view] ? html`<${View} file=${HUB_VIEWS[route.view]} name=${route.view} route=${route} />` : html`<div class="page"><${Empty} title="Aquí no hay nada" actions=${html`<${Btn} kind="primary" href="/">Ir a los proyectos<//>`}>Esta página no existe o ha cambiado de sitio.<//></div>` : html`<div class="page"><${Skeleton} rows=${4} height=${110} /></div>`;
   else if (ready && p.error) body = html`<${ProjectError} error=${p.error} />`;
   else if (!ready || !p.data) body = html`<div class="page"><${Skeleton} rows=${4} height=${110} /></div>`;
-  else body = html`<${View} key=${`${route.id}/${route.ws}`} file=${VIEWS[route.view] || 'home'} name=${VIEWS[route.view] || 'home'} route=${route} p=${p} />`;
+  else body = html`<${View} key=${`${route.id}/${route.ws}`} file=${VIEWS[route.view] || 'home'} name=${VIEWS[route.view] ? route.view : 'home'} route=${route} p=${p} />`;
 
+  if (own) return html`<${OwnApp} route=${route} p=${p} down=${down} name=${own} search=${search}>${body}<//>`;
   return html`<div class=${cx('app', mini && !small && 'mini')}>
     <${Sidebar} route=${route} mini=${mini && !small} setMini=${setMini} drawer=${drawer} close=${() => setDrawer(false)} />
     ${drawer && html`<div class="scrim" onClick=${() => setDrawer(false)} />`}

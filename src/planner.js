@@ -64,10 +64,10 @@ export async function ticketTypes(root) {
   return p.config().types.filter((t) => t.kind !== 'subtask' && t.id !== 'question').map(({ id, name, color }) => ({ id, name, color }));
 }
 
-export async function createTicket(root, { title, type, body, refs }) {
+export async function createTicket(root, { title, type, body, refs, private: secret }) {
   if (!String(title || '').trim()) throw new NecoError('El ticket necesita un título');
   const { p, flush } = await openPlanner(root);
-  const issue = p.create({ title: String(title).trim(), ...(type ? { type } : {}), ...(body ? { body: String(body) } : {}), ...(Array.isArray(refs) && refs.length ? { refs: refs.map(String) } : {}) });
+  const issue = p.create({ title: String(title).trim(), ...(secret ? { private: true } : {}), ...(type ? { type } : {}), ...(body ? { body: String(body) } : {}), ...(Array.isArray(refs) && refs.length ? { refs: refs.map(String) } : {}) });
   await flush();
   return { id: issue.id, title: issue.title };
 }
@@ -87,23 +87,25 @@ export async function runPlanner(root, argv, name) {
  * (botón «Trabajar con IA» en cada ticket). Si el puerto pedido está ocupado, usa uno libre.
  * `onWork(datos)`: abre la sesión en la terminal del dashboard; si no la abre, se usa una ventana aparte.
  */
-export async function servePlanner(root, { workspace = 'root', port = 0, onWork } = {}) {
+export async function servePlanner(root, { workspace = 'root', port = 0, onWork, link } = {}) {
   requireBuilt();
   if (!hasPlanner(root)) throw new NecoError('Este proyecto aún no tiene planner. Créalo con `neco planner status`.');
   const { createServer } = await load('server.js');
   // standalone: solo este tablero. Los proyectos se eligen en el dashboard de Necodemicon.
-  const server = createServer({ root: plannerDir(root), standalone: true, ai: aiBridge(root, workspace, onWork) });
+  const server = createServer({ root: plannerDir(root), standalone: true, ai: aiBridge(root, workspace, onWork, link) });
   const listen = (p) => new Promise((resolve, reject) => { server.once('error', reject); server.listen(p, '127.0.0.1', resolve); });
   await listen(port).catch((e) => (port && e.code === 'EADDRINUSE' ? listen(0) : Promise.reject(e)));
   return { server, url: `http://127.0.0.1:${server.address().port}/` };
 }
 
 /** Lo que el planner necesita para abrir sesiones de IA sobre sus tickets y enlazarlos con el resto del proyecto. */
-function aiBridge(root, ws, onWork) {
+function aiBridge(root, ws, onWork, link) {
+  // El planner no sabe dónde está el dashboard: las cosas del proyecto le llegan ya con su dirección.
+  const linked = (list) => list.map((r) => (r.url || r.missing || !r.view ? r : { ...r, url: link?.(r.view) }));
   return {
     // Se carga aquí porque refs.js también usa este módulo.
-    async searchRefs(q, kind) { const r = await import('./refs.js'); return { kinds: r.REF_KINDS, items: r.searchRefs(root, ws, { q, kind }) }; },
-    async resolveRefs(ids) { return (await import('./refs.js')).resolveRefs(root, ws, ids); },
+    async searchRefs(q, kind) { const r = await import('./refs.js'); return { kinds: r.REF_KINDS, items: linked(r.searchRefs(root, ws, { q, kind })) }; },
+    async resolveRefs(ids) { return linked((await import('./refs.js')).resolveRefs(root, ws, ids)); },
     info() {
       const m = loadManifest(root, ws);
       return {

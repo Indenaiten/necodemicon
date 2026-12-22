@@ -229,6 +229,8 @@ export function SprintsPage({ onCreate }: { onCreate: (d: Partial<Issue>) => voi
 }
 
 export function TeamPage({ inSettings }: { inSettings?: boolean }) {
+  // Dentro de Necodemicon el equipo es uno solo, el del proyecto.
+  const managed = document.documentElement.dataset.standalone === 'true'
   const P = useProject()
   const { go } = useRouter()
   const [edit, setEdit] = useState(false)
@@ -247,8 +249,8 @@ export function TeamPage({ inSettings }: { inSettings?: boolean }) {
     <Frame
       inSettings={inSettings}
       title="Equipo"
-      sub={`Personas del proyecto y su trabajo pendiente. Tú eres ${P.user}.`}
-      actions={<EditToggle open={edit} onToggle={() => setEdit(!edit)} label="Editar personas" />}
+      sub={`Personas del proyecto y su trabajo pendiente. Tú eres ${P.user}.${managed ? ' El equipo es el mismo que el de Necodemicon: se cambia en el perfil del proyecto.' : ''}`}
+      actions={managed ? undefined : <EditToggle open={edit} onToggle={() => setEdit(!edit)} label="Editar personas" />}
     >
       {edit && <Settings tab="members" embedded />}
       <div className="card-grid">

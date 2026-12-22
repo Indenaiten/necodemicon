@@ -171,7 +171,7 @@ export function Issues() {
       case 'type':
         return <TypeIcon id={i.type} />
       case 'id':
-        return <span className={'issue-key' + (L.category(i.status) === 'done' ? ' done' : '')}>{i.id}</span>
+        return <span className={'issue-key' + (L.category(i.status) === 'done' ? ' done' : '')}>{i.id}{i.private && <span className="private-mark" title="Privada: solo la ves tú, en este ordenador"><I.lock size={12} /></span>}</span>
       case 'title':
         return <span className="cell-title">{i.title}</span>
       case 'status':

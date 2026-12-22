@@ -19,6 +19,8 @@ let guard = null;
 export const setGuard = (fn) => { guard = fn; };
 
 export async function navigate(to, { replace = false } = {}) {
+  // Un botón que lleva a otra aplicación la abre en su pestaña.
+  if (!replace && appOf(new URL(to, location.origin).pathname) !== appOf()) { window.open(to, '_blank', 'noopener'); return true; }
   if (to === location.pathname + location.search) return true;
   if (guard && !replace && !(await guard())) return false;
   if (!replace) guard = null;
@@ -43,8 +45,12 @@ export const projectHref = (id, ws, view = 'home', sub = '', query = '') => {
 /** El planner se abre en su propia pestaña: esta dirección lo arranca y lleva a `path` (por ejemplo, /issue/WEB-12). */
 export const plannerUrl = (id, ws, path = '/') => `/p/${id}/api/planner/go?${new URLSearchParams({ ws, path: path || '/', theme: document.documentElement.dataset.theme || 'dark' })}`;
 const PLANNER = /^\/p\/([^/]+)\/([^/]+)\/planner(\/.*)?$/;
+/** Notebook y Pocket son aplicaciones aparte, cada una en su pestaña y sin el menú del proyecto: la que se ve en una dirección, o null. */
+export const OWN_APPS = ['notebook', 'pocket'];
+export const appOf = (pathname = location.pathname) => { const [p, , , view] = pathname.split('/').filter(Boolean); return p === 'p' && OWN_APPS.includes(view) ? view : null; };
 
-// Los enlaces internos no recargan la página; los del planner abren su pestaña (salvo «verlo aquí», con ?aqui=1).
+// Los enlaces internos no recargan la página; los que llevan a otra aplicación (planner, Notebook, Pocket) abren su
+// pestaña, y desde una de ellas también los del dashboard. El planner se puede ver dentro, con ?aqui=1.
 document.addEventListener('click', (e) => {
   if (e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
   const a = e.target.closest?.('a[href]');
@@ -52,5 +58,6 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   const pl = PLANNER.exec(a.pathname);
   if (pl && !/[?&]aqui=1/.test(a.search)) { window.open(plannerUrl(pl[1], decodeURIComponent(pl[2]), pl[3] ? decodeURI(pl[3]) : '/'), '_blank', 'noopener'); return; }
+  if (appOf(a.pathname) !== appOf()) { window.open(a.href, '_blank', 'noopener'); return; }
   void navigate(a.pathname + a.search);
 });

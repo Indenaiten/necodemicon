@@ -4,7 +4,9 @@ import { html, useEffect, useMemo, useRef, useState, ago, cx, plural, store$ } f
 import { Icon } from '../icons.js';
 import { Btn, Dialog, Empty, Loaded, Menu, Spinner, attempt, confirm, form, open, toast, useLoad } from '../ui.js';
 import { href } from '../state.js';
-import { navigate } from '../router.js';
+import { navigate, projectHref } from '../router.js';
+import { appSearch } from '../own-apps.js';
+import { byDate, byName, useList } from '../list.js';
 import { BlockEditor } from '../blocks.js';
 import { GraphView } from '../graph.js';
 import { Markdown } from '../md.js';
@@ -24,6 +26,13 @@ const TEMPLATES = [
 ];
 
 const pageHref = (id) => href('notebook', `p/${id}`);
+/** Las páginas privadas llevan «~/» delante: están solo en este ordenador (ver src/notebook.js). */
+const PRIVATE = '~';
+const isPrivate = (id) => String(id || '').startsWith(`${PRIVATE}/`);
+/** Dónde está una página, para enseñarlo: «Arquitectura/Datos». */
+const placeOf = (id) => { const s = isPrivate(id) ? id.slice(2) : String(id); return s.includes('/') ? s.slice(0, s.lastIndexOf('/')) : ''; };
+const SHARE = (title) => ({ title: `¿Compartir «${title}» con el equipo?`, text: 'Pasa a notebook/ con sus subpáginas y adjuntos: la verán el equipo y la IA, y quedará en el historial de git. No se puede volver a hacer privada.', yes: 'Compartir' });
+const Lock = () => html`<span class="private-mark" title="Privada: solo la ves tú, en este ordenador"><${Icon} name="lock" size=${12} /></span>`;
 const titleOf = (id) => String(id).slice(String(id).lastIndexOf('/') + 1);
 const flat = (nodes, out = []) => { for (const n of nodes) { out.push(n); flat(n.children || [], out); } return out; };
 const fold = (s) => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -258,10 +267,10 @@ function Page({ p, page, setPage, nb, reload }) {
   const setValue = async (name, value) => { setPage((pg) => ({ ...pg, row: { ...pg.row, values: { ...pg.row.values, [name]: value } } })); const r = await attempt(() => p.api.put('/notebook/page', { id: page.id, values: { [name]: value } })); if (r) base.current = r.updated; };
   const addRowOption = (prop) => async (name) => { const dbp = await p.api.get(`/notebook/page?id=${encodeURIComponent(page.row.database)}`); const r = await attempt(() => p.api.put('/notebook/database', { id: page.row.database, properties: dbp.database.properties.map((x) => (x.name === prop.name ? { ...x, options: [...x.options, { name, color: COLORS[x.options.length % COLORS.length] }] } : x)) })); if (r) setPage((pg) => ({ ...pg, row: { ...pg.row, properties: r.database.properties } })); };
   const upload = async (file) => {
-    const res = await fetch(p.api.url(`/notebook/upload?name=${encodeURIComponent(file.name || 'imagen.png')}`), { method: 'PUT', headers: { 'x-neco': '1', 'content-type': file.type || 'application/octet-stream' }, body: file });
+    const res = await fetch(p.api.url(`/notebook/upload?name=${encodeURIComponent(file.name || 'imagen.png')}&page=${encodeURIComponent(page.id)}`), { method: 'PUT', headers: { 'x-neco': '1', 'content-type': file.type || 'application/octet-stream' }, body: file });
     const j = await res.json().catch(() => ({}));
     if (!res.ok) { toast(j.error || 'No se pudo subir', 'error'); throw new Error(j.error); }
-    return `${'../'.repeat(page.id.split('/').length - 1)}${j.path}`;
+    return `${'../'.repeat(page.id.split('/').length - (page.private ? 2 : 1))}${j.path}`;
   };
   const imageUrl = (src) => { const r = resolveSrc(page.id, src); return r === null ? src : p.api.url(`/notebook/file?path=${encodeURIComponent(r)}`); };
   const createSub = async (t, opts = {}) => { const r = await attempt(() => p.api.post('/notebook/pages', { parent: page.id, title: t || (opts.database ? 'Base de datos' : 'Sin título'), database: opts.database || undefined })); if (r) { void nb.reload(); return { id: r.id, title: r.title }; } return null; };
@@ -272,12 +281,13 @@ function Page({ p, page, setPage, nb, reload }) {
   };
   const menu = () => [
     { label: 'Copiar el enlace [[…]]', icon: 'link', hint: 'Para pegarlo en otra página', run: async () => { await navigator.clipboard?.writeText(`[[${page.title}]]`); toast('Enlace copiado'); } },
-    { label: 'Historial', icon: 'history', run: () => open(History, { p, id: page.id, onRestored: (r) => { base.current = r.updated; setPage(r); } }) },
+    ...(page.private ? [{ label: 'Compartir con el equipo', icon: 'users', run: () => share(p, page, nb) }] : []),
+    !page.private && { label: 'Historial', icon: 'history', run: () => open(History, { p, id: page.id, onRestored: (r) => { base.current = r.updated; setPage(r); } }) },
     { label: 'Duplicar', icon: 'copy', run: async () => { const r = await attempt(() => p.api.post('/notebook/duplicate', { id: page.id })); if (r) { await nb.reload(); navigate(pageHref(r.id)); } } },
     { label: 'Mover a…', icon: 'folder', run: () => moveDialog(p, page.id, nb) },
     ...(!page.database && !page.row ? [{ label: 'Convertir en base de datos', icon: 'grid', hint: 'Sus subpáginas pasan a ser filas', run: async () => { const r = await attempt(() => p.api.post('/notebook/make-database', { id: page.id })); if (r) { setPage(r); void nb.reload(); } } }] : []),
     '-', { label: 'Borrar la página', icon: 'trash', danger: true, run: () => deletePage(p, page, nb) },
-  ];
+  ].filter(Boolean);
   const linked = new Set([...String(page.body).matchAll(/\[\[([^\]|#]+)/g)].map((m) => m[1].trim().toLowerCase()));
   const loose = page.children.filter((c) => !linked.has(c.title.toLowerCase()) && !linked.has(c.id.toLowerCase()));
   const statusText = { saved: `Guardado · ${ago(page.updated)}`, dirty: 'Sin guardar…', saving: 'Guardando…', error: 'No se ha podido guardar: se reintentará', conflict: 'Ha cambiado fuera de aquí' }[status];
@@ -285,12 +295,12 @@ function Page({ p, page, setPage, nb, reload }) {
 
   return html`<article class=${cx('nb-page', page.database && 'is-db')}>
     <header class="nb-head">
-      <nav class="nb-crumbs" aria-label="Ruta">${page.crumbs.map((c) => html`<a key=${c.id} href=${pageHref(c.id)}>${c.icon && html`<span>${c.icon}</span>`}${c.title}</a><${Icon} name="right" size=${12} />`)}<span aria-current="page">${page.icon && html`<span>${page.icon}</span>`}${page.title}</span></nav>
+      <nav class="nb-crumbs" aria-label="Ruta"><a href=${href('notebook')} title="Todas las páginas"><${Icon} name="home" size=${14} /></a><${Icon} name="right" size=${12} />${page.crumbs.map((c) => html`<a key=${c.id} href=${pageHref(c.id)}>${c.icon && html`<span>${c.icon}</span>`}${c.title}</a><${Icon} name="right" size=${12} />`)}<span aria-current="page">${page.icon && html`<span>${page.icon}</span>`}${page.title}</span>${page.private && html`<span class="private-pill" title="Se guarda solo en este ordenador: ni se versiona, ni la ven el equipo ni la IA"><${Icon} name="lock" size=${12} />Privada</span>`}</nav>
       <span class="grow" />
       <span class=${cx('nb-status', `s-${status}`)} role="status">${status === 'saving' && html`<${Spinner} />`}${statusText}</span>
       ${status === 'conflict' && html`<${Btn} size="sm" icon="refresh" onClick=${() => { pendingBody.current = null; reload(); }}>Cargar la de fuera<//><${Btn} size="sm" kind="danger" onClick=${() => { base.current = null; setStatus('dirty'); void saveNow(); }}>Guardar la mía<//>`}
-      <${Tickets} p=${p} refId=${`note:${page.id}`} about=${page.title} />
-      <button type="button" class="icon-btn" title="Historial de la página" aria-label="Historial de la página" onClick=${() => open(History, { p, id: page.id, onRestored: (r) => { base.current = r.updated; setPage(r); } })}><${Icon} name="history" size=${17} /></button>
+      ${!page.private && html`<${Tickets} p=${p} refId=${`note:${page.id}`} about=${page.title} />
+      <button type="button" class="icon-btn" title="Historial de la página" aria-label="Historial de la página" onClick=${() => open(History, { p, id: page.id, onRestored: (r) => { base.current = r.updated; setPage(r); } })}><${Icon} name="history" size=${17} /></button>`}
       <${Menu} title="Más opciones de la página" items=${menu} />
     </header>
     <div class="nb-doc">
@@ -312,25 +322,32 @@ function Page({ p, page, setPage, nb, reload }) {
 }
 
 function moveDialog(p, id, nb) {
-  const options = [{ value: '', label: '(Raíz del notebook)' }, ...nb.pages.filter((x) => x.id !== id && !x.id.startsWith(`${id}/`) && !x.db).map((x) => ({ value: x.id, label: `${'  '.repeat(x.id.split('/').length - 1)}${x.icon ? `${x.icon} ` : ''}${x.title}` }))];
+  // Las del equipo no pueden pasar a privadas: seguirían en el historial de git.
+  const mine = isPrivate(id), indent = (x) => '  '.repeat(x.id.split('/').length - (isPrivate(x.id) ? 2 : 1));
+  const options = [mine ? { value: PRIVATE, label: '(Entre tus páginas privadas)' } : { value: '', label: '(Raíz del notebook)' }, ...nb.pages.filter((x) => x.id !== id && !x.id.startsWith(`${id}/`) && !x.db && isPrivate(x.id) === mine).map((x) => ({ value: x.id, label: `${indent(x)}${x.icon ? `${x.icon} ` : ''}${x.title}` }))];
   return form({ title: `Mover «${titleOf(id)}»`, icon: 'folder', submit: 'Mover', fields: [{ name: 'parent', label: 'Dentro de', type: 'select', value: id.includes('/') ? id.slice(0, id.lastIndexOf('/')) : '', options }], onSubmit: async (v) => { const r = await p.api.post('/notebook/move', { id, parent: v.parent }); await nb.reload(); navigate(pageHref(r.id), { replace: true }); } });
+}
+async function share(p, page, nb) {
+  if (!(await confirm(SHARE(page.title)))) return;
+  const r = await attempt(() => p.api.post('/notebook/move', { id: page.id, parent: '' }), 'Compartida con el equipo');
+  if (r) { await nb.reload(); navigate(pageHref(r.id), { replace: true }); }
 }
 async function deletePage(p, page, nb) {
   const subs = nb.pages.filter((x) => x.id.startsWith(`${page.id}/`)).length;
-  if (!(await confirm({ title: `¿Borrar «${page.title}»?`, text: `${subs ? `También sus ${plural(subs, 'subpágina')}. ` : ''}Queda en el historial de git del notebook, por si hay que recuperarla.`, yes: 'Borrar', danger: true }))) return;
-  if (await attempt(() => p.api.del(`/notebook/page?id=${encodeURIComponent(page.id)}`), 'Página borrada')) { await nb.reload(); const parent = page.id.includes('/') ? page.id.slice(0, page.id.lastIndexOf('/')) : null; navigate(parent ? pageHref(parent) : href('notebook'), { replace: true }); }
+  if (!(await confirm({ title: `¿Borrar «${page.title}»?`, text: `${subs ? `También sus ${plural(subs, 'subpágina')}. ` : ''}${isPrivate(page.id) ? 'Es privada y no está en git: no se podrá recuperar.' : 'Queda en el historial de git del notebook, por si hay que recuperarla.'}`, yes: 'Borrar', danger: true }))) return;
+  if (await attempt(() => p.api.del(`/notebook/page?id=${encodeURIComponent(page.id)}`), 'Página borrada')) { await nb.reload(); const parent = placeOf(page.id) ? page.id.slice(0, page.id.lastIndexOf('/')) : null; navigate(parent ? pageHref(parent) : href('notebook'), { replace: true }); }
 }
 
 /* ---------- el árbol ---------- */
 function TreeNode({ n, depth, cur, openSet, toggle, nb, p, dragId }) {
-  const [over, setOver] = useState(false);
+  const [over, setOver] = useState(false), mine = isPrivate(n.id);
   const isOpen = openSet.has(n.id), has = n.children.length > 0;
   const on = cur === n.id;
   const add = async () => { const r = await attempt(() => p.api.post('/notebook/pages', { parent: n.id, title: 'Sin título' })); if (r) { toggle(n.id, true); await nb.reload(); navigate(pageHref(r.id)); setTimeout(() => document.querySelector('.nb-title')?.select(), 300); } };
   return html`<li class=${cx('nb-node', on && 'on', over && 'over')} role="treeitem" aria-expanded=${has ? isOpen : undefined} aria-selected=${on}>
     <div class="nb-node-row" style=${`--d:${depth}`} draggable="true"
       onDragStart=${(e) => { dragId.current = n.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', n.title); }} onDragEnd=${() => { dragId.current = null; }}
-      onDragOver=${(e) => { if (dragId.current && dragId.current !== n.id && !n.id.startsWith(`${dragId.current}/`) && !n.db) { e.preventDefault(); setOver(true); } }} onDragLeave=${() => setOver(false)}
+      onDragOver=${(e) => { if (dragId.current && isPrivate(dragId.current) === mine && dragId.current !== n.id && !n.id.startsWith(`${dragId.current}/`) && !n.db) { e.preventDefault(); setOver(true); } }} onDragLeave=${() => setOver(false)}
       onDrop=${async (e) => { e.preventDefault(); setOver(false); const from = dragId.current; dragId.current = null; if (!from || from === n.id) return; const r = await attempt(() => p.api.post('/notebook/move', { id: from, parent: n.id }), `Movida a «${n.title}»`); if (r) { toggle(n.id, true); await nb.reload(); if (cur === from || cur?.startsWith(`${from}/`)) navigate(pageHref(r.id), { replace: true }); } }}>
       <button type="button" class=${cx('nb-chev', !has && 'leaf')} tabindex="-1" aria-label=${isOpen ? 'Plegar' : 'Desplegar'} onClick=${() => has && toggle(n.id)}>${has ? html`<${Icon} name=${isOpen ? 'down' : 'right'} size=${13} />` : html`<span class="nb-dot" />`}</button>
       <a href=${pageHref(n.id)} class="nb-node-link" aria-current=${on ? 'page' : undefined}><span class="nb-node-ico">${n.icon || html`<${Icon} name=${n.db ? 'grid' : 'file'} size=${15} />`}</span><span class="grow">${n.title}</span>${n.db && n.rows > 0 && html`<small class="muted">${n.rows}</small>`}</a>
@@ -340,6 +357,7 @@ function TreeNode({ n, depth, cur, openSet, toggle, nb, p, dragId }) {
           { label: 'Renombrar', icon: 'edit', run: () => form({ title: `Renombrar «${n.title}»`, icon: 'edit', submit: 'Renombrar', fields: [{ name: 'title', label: 'Título', value: n.title, required: true }], onSubmit: async (v) => { const r = await p.api.post('/notebook/rename', { id: n.id, title: v.title }); await nb.reload(); if (cur === n.id || cur?.startsWith(`${n.id}/`)) navigate(pageHref(r.id + (cur.slice(n.id.length) || '')), { replace: true }); } }) },
           { label: 'Duplicar', icon: 'copy', run: async () => { const r = await attempt(() => p.api.post('/notebook/duplicate', { id: n.id })); if (r) { await nb.reload(); navigate(pageHref(r.id)); } } },
           { label: 'Mover a…', icon: 'folder', run: () => moveDialog(p, n.id, nb) },
+          ...(mine ? [{ label: 'Compartir con el equipo', icon: 'users', run: () => share(p, n, nb) }] : []),
           '-', { label: 'Borrar', icon: 'trash', danger: true, run: () => deletePage(p, { id: n.id, title: n.title }, nb) },
         ]} />
         ${!n.db && html`<button type="button" class="icon-btn sm" title="Añadir una subpágina" aria-label=${`Añadir una subpágina a ${n.title}`} onClick=${add}><${Icon} name="plus" size=${14} /></button>`}
@@ -358,24 +376,33 @@ function Sidebar({ p, tree, cur, nb, section, show, setShow }) {
   useEffect(() => { if (!cur) return; const parts = cur.split('/'); const need = parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join('/')).filter((x) => !openSet.has(x)); if (need.length) setOpen((s) => new Set([...s, ...need])); }, [cur]);
   useEffect(() => store$.set(key, JSON.stringify([...openSet])), [openSet]);
   const toggle = (id, force) => setOpen((s) => { const n = new Set(s); if (force === true || (force === undefined && !n.has(id))) n.add(id); else n.delete(id); return n; });
-  const add = async () => { const r = await attempt(() => p.api.post('/notebook/pages', { title: 'Sin título' })); if (r) { await nb.reload(); navigate(pageHref(r.id)); setShow(false); setTimeout(() => document.querySelector('.nb-title')?.select(), 300); } };
+  const add = (extra) => nb.create(extra).then(() => setShow(false));
+  const input = useRef();
+  useEffect(() => { appSearch.set({ open: () => { setShow(true); input.current?.focus(); } }); return () => appSearch.set({ open: null }); }, []);
+  // Las privadas empiezan desplegadas aunque no haya ninguna, para que se sepa que existen.
+  const [closed, setClosed] = useState(() => store$.get('neco-nb-private-closed') === '1');
+  const fold2 = () => { store$.set('neco-nb-private-closed', closed ? null : '1'); setClosed(!closed); };
   const hits = q.trim() ? nb.pages.filter((x) => fold(x.title).includes(fold(q))).slice(0, 40) : null;
   return html`<aside class=${cx('nb-side', show && 'show')} aria-label="Páginas del notebook">
     <div class="nb-side-top">
-      <label class="search"><${Icon} name="search" size=${14} /><input type="search" value=${q} placeholder="Buscar páginas" aria-label="Buscar páginas por título" onInput=${(e) => setQ(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter' && q.trim()) { navigate(href('notebook', 'buscar', new URLSearchParams({ q }).toString())); setShow(false); } }} /></label>
-      <${Btn} kind="primary" size="sm" icon="plus" title="Nueva página" onClick=${add}>Nueva<//>
+      <label class="search"><${Icon} name="search" size=${14} /><input ref=${input} type="search" value=${q} placeholder="Buscar páginas" aria-label="Buscar páginas por título" onInput=${(e) => setQ(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter' && q.trim()) { navigate(href('notebook', 'buscar', new URLSearchParams({ q }).toString())); setShow(false); } }} /></label>
+      <${Btn} kind="primary" size="sm" icon="plus" title="Nueva página" onClick=${() => add()}>Nueva<//>
     </div>
     <nav class="nb-side-links">
+      <a href=${href('notebook')} class=${cx(!section && 'on')} onClick=${() => setShow(false)}><${Icon} name="home" size=${15} />Inicio</a>
       <a href=${href('notebook', 'buscar')} class=${cx(section === 'buscar' && 'on')} onClick=${() => setShow(false)}><${Icon} name="search" size=${15} />Buscar en el contenido</a>
       <a href=${href('notebook', 'grafo')} class=${cx(section === 'grafo' && 'on')} onClick=${() => setShow(false)}><${Icon} name="graph" size=${15} />Grafo</a>
     </nav>
-    <h4>Páginas</h4>
-    ${hits ? html`<ul class="nb-hits">${hits.map((x) => html`<li key=${x.id}><a href=${pageHref(x.id)} class=${cx(cur === x.id && 'on')} onClick=${() => setShow(false)}><span class="nb-node-ico">${x.icon || html`<${Icon} name=${x.db ? 'grid' : 'file'} size=${15} />`}</span><span class="grow">${x.title}${x.id.includes('/') && html`<small>${x.id.slice(0, x.id.lastIndexOf('/'))}</small>`}</span></a></li>`)}${!hits.length && html`<li class="muted nb-hint">Ningún título coincide. Pulsa Intro para buscar en el contenido.</li>`}</ul>`
+    <h4>${hits ? 'Resultados' : 'Páginas del equipo'}</h4>
+    ${hits ? html`<ul class="nb-hits">${hits.map((x) => html`<li key=${x.id}><a href=${pageHref(x.id)} class=${cx(cur === x.id && 'on')} onClick=${() => setShow(false)}><span class="nb-node-ico">${x.icon || html`<${Icon} name=${x.db ? 'grid' : 'file'} size=${15} />`}</span><span class="grow">${x.title}${isPrivate(x.id) && html`<${Lock} />`}${placeOf(x.id) && html`<small>${placeOf(x.id)}</small>`}</span></a></li>`)}${!hits.length && html`<li class="muted nb-hint">Ningún título coincide. Pulsa Intro para buscar en el contenido.</li>`}</ul>`
     : html`<ul class="nb-tree" role="tree" onClick=${(e) => { if (e.target.closest('a')) setShow(false); }}
         onDragOver=${(e) => { if (dragId.current && e.target === e.currentTarget) e.preventDefault(); }}
-        onDrop=${async (e) => { if (e.target !== e.currentTarget) return; e.preventDefault(); const from = dragId.current; dragId.current = null; if (from && from.includes('/')) { const r = await attempt(() => p.api.post('/notebook/move', { id: from, parent: '' }), 'Movida a la raíz'); if (r) { await nb.reload(); if (cur === from) navigate(pageHref(r.id), { replace: true }); } } }}>
+        onDrop=${async (e) => { if (e.target !== e.currentTarget) return; e.preventDefault(); const from = dragId.current; dragId.current = null; if (from && from.includes('/') && !isPrivate(from)) { const r = await attempt(() => p.api.post('/notebook/move', { id: from, parent: '' }), 'Movida a la raíz'); if (r) { await nb.reload(); if (cur === from) navigate(pageHref(r.id), { replace: true }); } } }}>
       ${tree.pages.map((n) => html`<${TreeNode} key=${n.id} n=${n} depth=${0} cur=${cur} openSet=${openSet} toggle=${toggle} nb=${nb} p=${p} dragId=${dragId} />`)}
-    </ul>`}
+    </ul>
+    <h4 class="nb-mine"><button type="button" aria-expanded=${!closed} onClick=${fold2}><${Icon} name=${closed ? 'right' : 'down'} size=${12} /><${Icon} name="lock" size=${12} />Privadas</button><button type="button" class="icon-btn sm" title="Nueva página privada" aria-label="Nueva página privada" onClick=${() => add({ private: true })}><${Icon} name="plus" size=${14} /></button></h4>
+    ${!closed && (tree.private?.length ? html`<ul class="nb-tree" role="tree" onClick=${(e) => { if (e.target.closest('a')) setShow(false); }}>${tree.private.map((n) => html`<${TreeNode} key=${n.id} n=${n} depth=${0} cur=${cur} openSet=${openSet} toggle=${toggle} nb=${nb} p=${p} dragId=${dragId} />`)}</ul>`
+      : html`<p class="muted nb-hint">Solo para ti: se guardan en este ordenador y no las ven ni el equipo ni la IA.</p>`)}`}
     <div class="own-git"><p class="nb-git muted"><${Icon} name="git" size=${13} />${tree.git ? 'Cada cambio queda en el git de notebook/' : 'notebook/ se versiona en cuanto haya git'}</p>${tree.git && html`<${RemoteButton} p=${p} id="notebook" onSynced=${nb.reload} />`}</div>
   </aside>`;
 }
@@ -391,7 +418,7 @@ function SearchView({ p, route }) {
     <label class="search nb-search-box"><${Icon} name="search" size=${16} /><input type="search" autofocus value=${q} placeholder="Palabras que aparezcan en el título o en el texto" aria-label="Buscar en el notebook" onInput=${(e) => setQ(e.target.value)} /></label>
     ${res === null ? html`<p class="muted">Busca en todas las páginas, también en las filas de las bases de datos.</p>`
     : res.length === 0 ? html`<${Empty} small icon="search" title="Nada por aquí">Prueba con otras palabras.<//>`
-    : html`<ul class="nb-results">${res.map((r) => html`<li key=${r.id}><a href=${pageHref(r.id)}><b><span class="nb-node-ico">${r.icon || html`<${Icon} name="file" size=${15} />`}</span>${mark(r.title)}</b>${r.id.includes('/') && html`<small class="muted">${r.id.slice(0, r.id.lastIndexOf('/'))}</small>`}${r.snippet && html`<p>${mark(r.snippet)}</p>`}</a></li>`)}</ul>`}
+    : html`<ul class="nb-results">${res.map((r) => html`<li key=${r.id}><a href=${pageHref(r.id)}><b><span class="nb-node-ico">${r.icon || html`<${Icon} name="file" size=${15} />`}</span>${mark(r.title)}</b>${isPrivate(r.id) && html`<${Lock} />`}${placeOf(r.id) && html`<small class="muted">${placeOf(r.id)}</small>`}${r.snippet && html`<p>${mark(r.snippet)}</p>`}</a></li>`)}</ul>`}
   </div>`;
 }
 function GraphPage({ p, nb }) {
@@ -400,15 +427,95 @@ function GraphPage({ p, nb }) {
     <${Loaded} from=${st} rows=${1} height=${420}>${(g) => (g.nodes.length ? html`<${GraphView} data=${g} label="Grafo del notebook" height=${Math.max(460, Math.min(780, innerHeight - 250))} onOpen=${(n) => nb.openRef(n.missing ? n.label : n.id)} />` : html`<${Empty} small icon="graph" title="Aún no hay páginas" />`)}<//></div>`;
 }
 
+/* ---------- inicio ---------- */
+function PageCard({ x, big }) {
+  return html`<a class=${cx('nb-tile', big && 'big')} href=${pageHref(x.id)}>
+    <span class="nb-tile-ico">${x.icon || html`<${Icon} name=${x.db ? 'grid' : 'file'} size=${20} />`}</span>
+    <b>${x.title}${isPrivate(x.id) && html`<${Lock} />`}</b>
+    <p>${x.db ? plural(x.rows || 0, 'fila') : x.excerpt || 'Página vacía'}</p>
+    <small class="muted">${[placeOf(x.id), x.updated && ago(x.updated)].filter(Boolean).join(' · ')}</small>
+  </a>`;
+}
+function Home({ p, nb, seen }) {
+  const recent = seen.map((id) => nb.pages.find((x) => x.id === id)).filter(Boolean).slice(0, 4);
+  const l = useList('notebook', nb.pages, {
+    text: (x) => `${x.title} ${placeOf(x.id)} ${x.excerpt || ''}`, placeholder: 'Buscar por título o contenido', noun: ['página', 'páginas'], views: ['cards', 'rows'],
+    filters: [
+      { id: 'who', name: 'De quién', of: (x) => (isPrivate(x.id) ? 'mine' : 'team'), label: (v) => (v === 'mine' ? 'Privadas' : 'Del equipo'), seg: true, all: 'Todas' },
+      { id: 'kind', name: 'Tipo', of: (x) => (x.db ? 'db' : 'page'), label: (v) => (v === 'db' ? 'Bases de datos' : 'Páginas') },
+      { id: 'in', name: 'Sección', of: (x) => placeOf(x.id).split('/')[0] || null },
+    ],
+    sorts: [{ id: 'updated', name: 'Últimas cambiadas', cmp: byDate((x) => x.updated) }, { id: 'name', name: 'Título', cmp: byName((x) => x.title) }],
+  });
+  return html`<div class="nb-home">
+    <header class="nb-hello"><h1>Notebook</h1><p>Notas, decisiones, guías y reuniones${p.info?.name ? ` de ${p.info.name}` : ''}, en páginas de Markdown que se enlazan entre sí.</p></header>
+    <div class="nb-new" aria-label="Crear una página">
+      <button type="button" class="main" onClick=${() => nb.create()}><${Icon} name="plus" size=${18} />Página en blanco</button>
+      ${TEMPLATES.map((t) => html`<button key=${t.id} type="button" onClick=${() => nb.create({ template: t })}><span>${t.icon}</span>${t.name}</button>`)}
+      <button type="button" onClick=${() => nb.create({ private: true })} title="Se guarda solo en este ordenador"><${Icon} name="lock" size=${16} />Página privada</button>
+    </div>
+    ${recent.length > 0 && html`<section><h2>Sigue donde lo dejaste</h2><div class="nb-tiles recent">${recent.map((x) => html`<${PageCard} key=${x.id} x=${x} big />`)}</div></section>`}
+    <section><h2>Todas las páginas</h2>${l.bar}${l.empty ? l.none : l.view === 'rows' ? html`<ul class="nb-rows">${l.list.map((x) => html`<li key=${x.id}><a href=${pageHref(x.id)}><span class="nb-node-ico">${x.icon || html`<${Icon} name=${x.db ? 'grid' : 'file'} size=${16} />`}</span><b>${x.title}${isPrivate(x.id) && html`<${Lock} />`}</b><span class="muted grow">${placeOf(x.id)}</span><small class="muted">${x.updated ? ago(x.updated) : ''}</small></a></li>`)}</ul>`
+      : html`<div class="nb-tiles">${l.list.map((x) => html`<${PageCard} key=${x.id} x=${x} />`)}</div>`}</section>
+  </div>`;
+}
+
+/* ---------- crear una nota desde el dashboard ---------- */
+/** El editor del notebook en una ventana: título, sitio, si es privada y el contenido. → la página creada. */
+function NoteForm({ close, p, tree, preset }) {
+  const [v, setV] = useState({ title: preset.title || '', icon: null, parent: preset.parent || '', private: !!preset.private }), [busy, setBusy] = useState(false), [tpl, setTpl] = useState(0), [fixed, setFixed] = useState(false);
+  const body = useRef(preset.body || ''), set = (k, x) => setV((s) => ({ ...s, [k]: x }));
+  const pages = flat(tree.pages), database = useRef(false);
+  const use = (t) => { database.current = !!t.database; body.current = t.body || ''; setV((s) => ({ ...s, icon: s.icon || t.icon })); setTpl((n) => n + 1); };
+  // Las imágenes se suben al sitio de la nota: después de la primera ya no se puede cambiar si es privada.
+  const base = v.private ? `${PRIVATE}/` : '';
+  const upload = async (file) => {
+    const res = await fetch(p.api.url(`/notebook/upload?name=${encodeURIComponent(file.name || 'imagen.png')}&page=${encodeURIComponent(`${base}x`)}`), { method: 'PUT', headers: { 'x-neco': '1', 'content-type': file.type || 'application/octet-stream' }, body: file }), j = await res.json().catch(() => ({}));
+    if (!res.ok) { toast(j.error || 'No se pudo subir', 'error'); throw new Error(j.error); }
+    setFixed(true);
+    return j.path;
+  };
+  const save = async () => {
+    if (busy) return;
+    if (!v.title.trim()) { toast('Ponle un título a la nota', 'error'); document.querySelector('.note-form .nb-title')?.focus(); return; }
+    setBusy(true);
+    const r = await attempt(() => p.api.post('/notebook/pages', { title: v.title, icon: v.icon || undefined, parent: v.private ? '' : v.parent, private: v.private, body: v.parent && !v.private ? body.current.replace(/\]\(adjuntos\//g, `](${'../'.repeat(v.parent.split('/').length)}adjuntos/`) : body.current, database: database.current || undefined }));
+    setBusy(false);
+    if (!r) return;
+    toast(`«${r.title}» creada`, 'ok', { label: 'Abrirla', run: () => window.open(projectHref(p.id, p.ws, 'notebook', `p/${r.id}`), '_blank', 'noopener') });
+    close(r);
+  };
+  return html`<${Dialog} icon="notebook" title="Nueva nota" width=${860} class="note-form" onClose=${async () => { if (busy) return; if (!body.current.trim() && !v.title.trim()) { close(); return; } if (await confirm({ title: '¿Descartar la nota?', text: 'Lo que has escrito no se ha guardado.', yes: 'Descartar', danger: true })) close(); }}
+      foot=${html`<label class="check private-check" title="Se guarda solo en este ordenador: ni se versiona, ni la ven el equipo ni la IA"><input type="checkbox" checked=${v.private} disabled=${fixed} onChange=${(e) => set('private', e.target.checked)} /><${Icon} name="lock" size=${14} />Privada</label>
+        ${!v.private && html`<select class="note-where" aria-label="Dentro de" value=${v.parent} onChange=${(e) => set('parent', e.target.value)}><option value="">En la raíz del notebook</option>${pages.filter((x) => !x.db).map((x) => html`<option key=${x.id} value=${x.id}>En ${x.icon ? `${x.icon} ` : ''}${x.id}</option>`)}</select>`}
+        <span class="grow" /><${Btn} kind="ghost" onClick=${() => close()}>Cancelar<//><${Btn} kind="primary" busy=${busy} onClick=${save}>Crear nota<//>`}>
+    <div class="nb-title-row">
+      <${Menu} class=${cx('nb-icon', !v.icon && 'none')} align="start" title=${v.icon ? 'Cambiar el icono' : 'Añadir un icono'} items=${() => [{ render: (c) => html`<${IconPicker} value=${v.icon} onPick=${(i) => set('icon', i)} close=${c} />` }]}>${v.icon || html`<${Icon} name="plus" size=${16} /><span>Icono</span>`}<//>
+      <textarea class="nb-title" rows="1" autofocus value=${v.title} placeholder="Título" aria-label="Título de la nota" onInput=${(e) => set('title', e.target.value.replace(/\n/g, ''))} onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); document.querySelector('.note-form .blk-text')?.focus(); } }} />
+    </div>
+    ${database.current ? html`<p class="muted">Se crea una base de datos con las columnas Estado, Etiquetas y Fecha. Después se cambian como quieras.</p>`
+    : html`<${BlockEditor} key=${tpl} value=${body.current} onChange=${(md) => { body.current = md; }} pages=${pages} onOpenRef=${() => {}} onUpload=${upload} onCreatePage=${async () => { toast('Crea antes la nota: las subpáginas se añaden dentro', 'info'); return null; }} imageUrl=${(s) => (/^(https?:|data:)/i.test(s) ? s : p.api.url(`/notebook/file?path=${encodeURIComponent(base + s)}`))} />`}
+    ${!body.current.trim() && html`<div class="nb-start"><small class="muted">Empezar con</small><div>${TEMPLATES.map((t) => html`<button key=${t.id} type="button" class="nb-tpl" onClick=${() => use(t)}><span>${t.icon}</span>${t.name}</button>`)}</div></div>`}
+  <//>`;
+}
+export async function noteDialog(p, preset = {}) {
+  const tree = await attempt(() => p.api.get('/notebook'));
+  return tree ? open(NoteForm, { p, tree, preset }) : undefined;
+}
+
 /* ---------- la página Notebook ---------- */
 export function notebook({ p, route }) {
   const st = useLoad(() => p.api.get('/notebook'), [p.id]);
   const [version, setVersion] = useState(0), [show, setShow] = useState(false);
   const [section, ...rest] = route.sub;
   const cur = section === 'p' ? rest.join('/') : null;
-  const pages = useMemo(() => flat(st.data?.pages || []), [st.data]);
+  const pages = useMemo(() => flat([...(st.data?.pages || []), ...(st.data?.private || [])]), [st.data]);
   const nb = {
     pages, version,
+    create: async ({ template, ...extra } = {}) => {
+      const r = await attempt(() => p.api.post('/notebook/pages', { title: template ? template.name.replace(/ \(.*\)$/, '') : 'Sin título', icon: template?.icon, body: template?.body, database: template?.database, ...extra }));
+      if (r) { await nb.reload(); navigate(pageHref(r.id)); setTimeout(() => document.querySelector('.nb-title')?.select(), 300); }
+    },
     reload: async () => { await st.reload(); setVersion((v) => v + 1); },
     openRef: async (target, from = '') => {
       const t = String(target).trim();
@@ -421,14 +528,10 @@ export function notebook({ p, route }) {
       if (r) { await nb.reload(); navigate(pageHref(r.id)); }
     },
   };
-  // Sin página elegida: la última abierta, o la primera.
-  useEffect(() => {
-    if (!st.data || section) return;
-    const last = store$.get(`neco-nb-last-${p.id}`);
-    const go = pages.find((x) => x.id === last) || pages[0];
-    if (go) navigate(pageHref(go.id), { replace: true });
-  }, [st.data, section]);
-  useEffect(() => { if (cur) store$.set(`neco-nb-last-${p.id}`, cur); }, [cur]);
+  // Las últimas abiertas aquí, para volver a ellas desde el inicio.
+  const seenKey = `neco-nb-seen-${p.id}`;
+  useEffect(() => { if (cur) store$.set(seenKey, JSON.stringify([cur, ...JSON.parse(store$.get(seenKey) || '[]').filter((x) => x !== cur)].slice(0, 12))); }, [cur]);
+  useEffect(() => { const page = cur && pages.find((x) => x.id === cur); if (page) document.title = `${page.title} · Notebook · ${p.info?.name || ''}`; }, [cur, pages]);
 
   return html`<div class="page wide notebook">
     <${Loaded} from=${st} rows=${4} height=${36}>${(tree) => html`<div class=${cx('nb', show && 'side-open')}>
@@ -438,8 +541,7 @@ export function notebook({ p, route }) {
         ${section === 'p' && cur ? html`<${PageView} key=${cur} p=${p} id=${cur} nb=${nb} />`
         : section === 'grafo' ? html`<${GraphPage} p=${p} nb=${nb} />`
         : section === 'buscar' ? html`<${SearchView} p=${p} route=${route} />`
-        : pages.length ? html`<${Spinner} />`
-        : html`<${Empty} icon="notebook" title="El notebook está vacío">Crea la primera página con el botón «Nueva».<//>`}
+        : html`<${Home} p=${p} nb=${nb} seen=${JSON.parse(store$.get(seenKey) || '[]')} />`}
       </main>
     </div>`}<//>
   </div>`;

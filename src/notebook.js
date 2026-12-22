@@ -7,6 +7,9 @@
 //   notebook/Tareas/Preparar la demo.md         …y cada fila es una subpágina, con sus valores en el frontmatter
 //   notebook/adjuntos/                          imágenes y ficheros pegados en las páginas
 //
+// Las páginas privadas llevan «~/» delante en su id y se guardan en .necodemicon/private/notebook/: ni van a git, ni las
+// ve el equipo, ni se enseñan a la IA (por eso hay que pedirlas con `mine`).
+//
 // Los enlaces entre páginas son [[Título]] (como en Obsidian): al renombrar una página se cambian en todas las demás.
 // Guardar no hace un commit cada vez: se junta lo escrito y se guarda en un commit a los pocos segundos de parar.
 import fs from 'node:fs';
@@ -15,6 +18,7 @@ import { spawnSync } from 'node:child_process';
 import { pipeline } from 'node:stream/promises';
 import YAML from 'yaml';
 import { NecoError, exists, isInside, parseFrontmatter, readText, writeText } from './util.js';
+import { privateDir } from './manifest.js';
 import { commit, hasRepo, ownRepo } from './memory/git.js';
 
 export const NOTEBOOK_DIR = 'notebook';
@@ -23,7 +27,12 @@ const RESERVED = new Set(['title', 'icon', 'cover', 'created', 'updated', 'order
 export const PROP_TYPES = { text: 'Texto', number: 'Número', select: 'Selección', multi: 'Selección múltiple', date: 'Fecha', checkbox: 'Casilla', url: 'Enlace' };
 const COLORS = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'];
 const MAX_UPLOAD = 50 * 1024 * 1024;
-const dirOf = (root) => path.join(root, NOTEBOOK_DIR);
+/** Donde cuelgan las páginas privadas: su «raíz» en los ids. */
+export const PRIVATE = '~';
+export const isPrivate = (id) => id === PRIVATE || String(id || '').startsWith(`${PRIVATE}/`);
+const dirOf = (root, id) => (isPrivate(id) ? privateDir(root, NOTEBOOK_DIR) : path.join(root, NOTEBOOK_DIR));
+/** El id sin la marca de privada: la ruta dentro de su carpeta. */
+const inner = (id) => (isPrivate(id) ? String(id).slice(2) : String(id || ''));
 const posix = (p) => p.split(path.sep).join('/');
 const git = (dir, args) => spawnSync('git', ['-c', 'core.quotepath=false', ...args], { cwd: dir, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
 
@@ -53,7 +62,8 @@ export function ensureNotebook(root) {
 /* ---------- commits agrupados ---------- */
 const pending = new Map();
 /** Guarda en un commit lo escrito, unos segundos después del último cambio (y no uno por tecla). */
-function commitSoon(root, message) {
+function commitSoon(root, message, id) {
+  if (isPrivate(id)) return;
   const dir = dirOf(root);
   const cur = pending.get(dir);
   if (cur) clearTimeout(cur.timer);
@@ -69,6 +79,9 @@ export function flush(root, message) {
   commit(dir, message || (cur ? (cur.msgs.size === 1 ? [...cur.msgs][0] : `Edita ${cur.msgs.size} páginas`) : 'Actualiza el notebook'));
 }
 
+/** Guarda ya lo que se ha hecho con una página. El título de una privada no sale en el historial del equipo. */
+const done = (root, id, message) => flush(root, isPrivate(id) ? undefined : message);
+
 /* ---------- rutas ---------- */
 /** Título → nombre de fichero válido en Windows, macOS y Linux (sin / \ : * ? " < > |). */
 export function cleanTitle(t) {
@@ -77,12 +90,12 @@ export function cleanTitle(t) {
   return s;
 }
 function fileOf(root, id) {
-  const abs = path.join(dirOf(root), `${String(id || '')}.md`);
-  if (!isInside(dirOf(root), abs)) throw new NecoError('Esa página está fuera del notebook');
+  const abs = path.join(dirOf(root, id), `${inner(id)}.md`);
+  if (!isInside(dirOf(root, id), abs)) throw new NecoError('Esa página está fuera del notebook');
   return abs;
 }
 const pageFile = (root, id) => { const f = fileOf(root, id); if (!exists(f)) throw new NecoError('Esa página no existe (puede que la hayan movido o borrado)'); return f; };
-const childDir = (root, id) => path.join(dirOf(root), String(id));
+const childDir = (root, id) => path.join(dirOf(root, id), inner(id));
 const parentOf = (id) => (id.includes('/') ? id.slice(0, id.lastIndexOf('/')) : '');
 const titleOf = (id) => id.slice(id.lastIndexOf('/') + 1);
 
@@ -97,9 +110,12 @@ function write(root, id, data, body) {
   fs.writeFileSync(f, `${Object.keys(clean).length ? `---\n${YAML.stringify(clean, { lineWidth: 0 })}---\n` : ''}${String(body || '').replace(/^\n+/, '')}`);
 }
 
+/** El principio de un Markdown sin sus marcas, para las tarjetas. */
+const plainText = (md) => String(md || '').slice(0, 1200).replace(/```[\s\S]*?(```|$)/g, ' ').replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/\[\[([^\]|]+\|)?([^\]]+)\]\]/g, '$2').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^\s*(#{1,6}|[-*+]|\d+\.|>)\s+(\[[ x]\]\s*|\[!\w+\]\s*)?/gim, '').replace(/[*_`~|]+/g, '').replace(/\s+/g, ' ').trim();
+
 /* ---------- árbol ---------- */
-/** Todas las páginas, anidadas, sin el contenido. */
-export function tree(root) {
+/** Todas las páginas, anidadas, sin el contenido. Con `mine`, también las privadas (en `private`). */
+export function tree(root, { mine } = {}) {
   const base = dirOf(root);
   const walk = (dir, prefix, depth) => {
     if (depth > 8 || !exists(dir)) return [];
@@ -107,19 +123,20 @@ export function tree(root) {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       if (!e.isFile() || !e.name.endsWith('.md') || e.name.startsWith('.')) continue;
       const id = `${prefix}${e.name.slice(0, -3)}`;
-      let data = {};
-      try { data = parseFrontmatter(fs.readFileSync(path.join(dir, e.name), 'utf8')).data || {}; } catch { /* una rota no tumba el árbol */ }
-      out.push({ id, title: titleOf(id), icon: data.icon || null, db: !!data.database, order: Number.isFinite(data.order) ? data.order : null, children: data.database ? [] : walk(path.join(dir, e.name.slice(0, -3)), `${id}/`, depth + 1), rows: data.database ? countMd(path.join(dir, e.name.slice(0, -3))) : undefined });
+      let data = {}, excerpt = '';
+      try { const r = parseFrontmatter(fs.readFileSync(path.join(dir, e.name), 'utf8')); data = r.data || {}; excerpt = plainText(r.body).slice(0, 160); } catch { /* una rota no tumba el árbol */ }
+      out.push({ id, title: titleOf(id), excerpt: excerpt || undefined, updated: data.updated || data.created || null, icon: data.icon || null, db: !!data.database, order: Number.isFinite(data.order) ? data.order : null, children: data.database ? [] : walk(path.join(dir, e.name.slice(0, -3)), `${id}/`, depth + 1), rows: data.database ? countMd(path.join(dir, e.name.slice(0, -3))) : undefined });
     }
     return out.sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || a.title.localeCompare(b.title, 'es', { numeric: true }));
   };
-  return { exists: exists(base), git: hasRepo(base), dir: NOTEBOOK_DIR, pages: walk(base, '', 0) };
+  return { exists: exists(base), git: hasRepo(base), dir: NOTEBOOK_DIR, pages: walk(base, '', 0), ...(mine ? { private: walk(dirOf(root, PRIVATE), `${PRIVATE}/`, 0) } : {}) };
 }
 const countMd = (dir) => (exists(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.md')).length : 0);
-function allIds(root) {
+function allIds(root, mine) {
   const ids = [];
   const walk = (nodes) => nodes.forEach((n) => { ids.push(n.id); walk(n.children); if (n.db) for (const f of exists(childDir(root, n.id)) ? fs.readdirSync(childDir(root, n.id)) : []) if (f.endsWith('.md')) ids.push(`${n.id}/${f.slice(0, -3)}`); });
-  walk(tree(root).pages);
+  const t = tree(root, { mine });
+  walk([...t.pages, ...(t.private || [])]);
   return ids;
 }
 
@@ -142,9 +159,9 @@ function resolver(ids) {
 const linksIn = (body) => [...String(body).matchAll(LINK)].map((m) => m[1].trim());
 
 /** El grafo de páginas: enlaces [[…]] y, más suaves, de cada página a sus subpáginas. */
-export function graph(root) {
-  const ids = allIds(root), find = resolver(ids);
-  const nodes = new Map(ids.map((id) => [id, { id, label: titleOf(id), group: id.includes('/') ? id.split('/')[0] : 'Raíz', degree: 0 }]));
+export function graph(root, { mine } = {}) {
+  const ids = allIds(root, mine), find = resolver(ids);
+  const nodes = new Map(ids.map((id) => [id, { id, label: titleOf(id), group: isPrivate(id) ? 'Privadas' : id.includes('/') ? id.split('/')[0] : 'Raíz', degree: 0 }]));
   const links = [], seen = new Set();
   const add = (source, target, label) => { const k = `${source}→${target}`; if (source === target || seen.has(k)) return; seen.add(k); links.push({ source, target, label }); nodes.get(source).degree++; nodes.get(target).degree++; };
   for (const id of ids) {
@@ -163,13 +180,14 @@ export function graph(root) {
 
 /* ---------- una página ---------- */
 /** La página entera: contenido, propiedades (si es una fila), la base de datos (si lo es), migas y quién la enlaza. */
-export function getPage(root, id) {
+export function getPage(root, id, { mine = true } = {}) {
   const { data, body } = read(root, id);
   const parent = parentOf(id);
   const st = fs.statSync(pageFile(root, id));
   const out = {
     id, title: titleOf(id), icon: data.icon || null, cover: data.cover || null, body, created: data.created || null, updated: data.updated || st.mtime.toISOString(),
-    crumbs: id.split('/').slice(0, -1).map((_, i, a) => { const cid = a.slice(0, i + 1).join('/'); let icon = null; try { icon = read(root, cid).data.icon || null; } catch { /* sin página para esa carpeta */ } return { id: cid, title: titleOf(cid), icon }; }),
+    private: isPrivate(id),
+    crumbs: id.split('/').slice(0, -1).map((_, i, a) => { const cid = a.slice(0, i + 1).join('/'); let icon = null; try { icon = read(root, cid).data.icon || null; } catch { /* sin página para esa carpeta */ } return { id: cid, title: titleOf(cid), icon }; }).filter((c) => c.id !== PRIVATE),
     children: childrenOf(root, id),
   };
   // Una fila de una base de datos: sus valores, con las columnas de la base.
@@ -178,7 +196,7 @@ export function getPage(root, id) {
     if (pd.database) out.row = { database: parent, properties: schema(pd.database).properties, values: valuesOf(data, schema(pd.database).properties) };
   }
   if (data.database) out.database = { ...schema(data.database), rows: rowsOf(root, id, schema(data.database).properties) };
-  const ids = allIds(root), find = resolver(ids);
+  const ids = allIds(root, mine), find = resolver(ids);
   out.backlinks = ids.filter((o) => o !== id).filter((o) => { try { return linksIn(read(root, o).body).some((l) => find(l, o) === id); } catch { return false; } }).map((o) => ({ id: o, title: titleOf(o) }));
   return out;
 }
@@ -206,25 +224,26 @@ export function savePage(root, id, { body, icon, cover, values, base } = {}) {
   data.updated = new Date().toISOString();
   if (!data.created) data.created = data.updated;
   write(root, id, data, body !== undefined ? String(body).slice(0, 2e6) : old);
-  commitSoon(root, `Edita «${titleOf(id)}»`);
+  commitSoon(root, `Edita «${titleOf(id)}»`, id);
   return getPage(root, id);
 }
 
 /** Una página nueva (o una base de datos) dentro de `parent`. Si el título está cogido, le añade un número. */
-export function createPage(root, { parent = '', title, icon, body = '', database, values } = {}) {
+export function createPage(root, { parent = '', title, icon, body = '', database, values, private: secret } = {}) {
   ensureNotebook(root);
-  if (parent) pageFile(root, parent);
+  if (secret && !parent) parent = PRIVATE;
+  if (parent && parent !== PRIVATE) pageFile(root, parent);
   let t = cleanTitle(title) || 'Sin título';
   const at = (x) => (parent ? `${parent}/${x}` : x);
   for (let i = 2; exists(fileOf(root, at(t))); i++) t = `${cleanTitle(title) || 'Sin título'} ${i}`;
   const id = at(t), now = new Date().toISOString();
   const data = { icon: icon || undefined, created: now, updated: now };
   if (database) data.database = database === true ? defaultDatabase() : schema(database);
-  const pd = parent ? read(root, parent).data : {};
+  const pd = parent && parent !== PRIVATE ? read(root, parent).data : {};
   if (pd.database && values) for (const p of schema(pd.database).properties) if (values[p.name] !== undefined) data[p.name] = cleanValue(p, values[p.name]);
   write(root, id, data, body);
   if (database) fs.mkdirSync(childDir(root, id), { recursive: true });
-  flush(root, `Crea «${t}»`);
+  done(root, id, `Crea «${t}»`);
   return getPage(root, id);
 }
 
@@ -237,7 +256,7 @@ export function renamePage(root, id, title) {
   if (to === id) return getPage(root, id);
   if (exists(fileOf(root, to)) && to.toLowerCase() !== id.toLowerCase()) throw new NecoError(`Ya hay una página «${t}» aquí`);
   flush(root);
-  const before = allIds(root), find = resolver(before);
+  const before = allIds(root, true), find = resolver(before);
   // Quién enlaza a esta página, antes de moverla.
   const linking = before.filter((o) => o !== id).map((o) => ({ o, body: read(root, o).body })).filter(({ o, body }) => linksIn(body).some((l) => find(l, o) === id));
   moveFiles(root, id, to);
@@ -247,22 +266,44 @@ export function renamePage(root, id, title) {
     const next = body.replace(LINK, (m, target) => (find(target, o) === id ? m.replace(target, target.trim().includes('/') ? to : t) : m));
     if (next !== body) { const { data } = read(root, oid); write(root, oid, data, next); }
   }
-  flush(root, `Renombra «${oldTitle}» a «${t}»`);
+  done(root, id, `Renombra «${oldTitle}» a «${t}»`);
   return getPage(root, to);
 }
 
 /** Mueve una página (con sus subpáginas) dentro de otra, o a la raíz con parent ''. */
 export function movePage(root, id, parent = '') {
   pageFile(root, id);
-  if (parent) pageFile(root, parent);
+  if (parent && parent !== PRIVATE) pageFile(root, parent);
+  if (isPrivate(parent) && !isPrivate(id)) throw new NecoError('Una página del equipo no puede pasar a ser privada: seguiría en el historial de git. Crea una privada y copia ahí lo que quieras.');
   if (parent === id || parent.startsWith(`${id}/`)) throw new NecoError('Una página no puede ir dentro de sí misma');
   let to = parent ? `${parent}/${titleOf(id)}` : titleOf(id);
   if (to === id) return getPage(root, id);
   for (let i = 2; exists(fileOf(root, to)); i++) to = `${parent ? `${parent}/` : ''}${titleOf(id)} ${i}`;
   flush(root);
   moveFiles(root, id, to);
-  flush(root, `Mueve «${titleOf(id)}» a ${parent ? `«${titleOf(parent)}»` : 'la raíz'}`);
+  if (isPrivate(id) && !isPrivate(to)) { shareAttachments(root, to); flush(root, `Crea «${titleOf(to)}»`); return getPage(root, to); }
+  done(root, id, `Mueve «${titleOf(id)}» a ${parent ? `«${titleOf(parent)}»` : 'la raíz'}`);
   return getPage(root, to);
+}
+/** Al compartir una página privada, los adjuntos que usa (ella y sus subpáginas) pasan con ella a notebook/. */
+function shareAttachments(root, id) {
+  const from = path.join(dirOf(root, PRIVATE), ATTACH_DIR), to = path.join(dirOf(root), ATTACH_DIR);
+  for (const o of allIds(root, false).filter((x) => x === id || x.startsWith(`${id}/`))) {
+    const { data, body } = read(root, o);
+    let changed = false;
+    const next = body.replace(/((?:\.\.\/)*)adjuntos\/([^)\s>"]+)/g, (m, up, name) => {
+      const src = path.join(from, decodeURIComponent(name));
+      if (!isInside(from, src) || !exists(src)) return m;
+      const ext = path.extname(src), stem = path.basename(src, ext);
+      let file = path.join(to, `${stem}${ext}`);
+      for (let i = 2; exists(file) && !fs.readFileSync(file).equals(fs.readFileSync(src)); i++) file = path.join(to, `${stem}-${i}${ext}`);
+      fs.mkdirSync(to, { recursive: true });
+      fs.copyFileSync(src, file);
+      changed = true;
+      return `${'../'.repeat(o.split('/').length - 1)}${ATTACH_DIR}/${encodeURIComponent(path.basename(file))}`;
+    });
+    if (changed) write(root, o, data, next);
+  }
 }
 function moveFiles(root, from, to) {
   const src = fileOf(root, from), dest = fileOf(root, to);
@@ -276,10 +317,10 @@ function moveFiles(root, from, to) {
 export function deletePage(root, id) {
   pageFile(root, id);
   flush(root);
-  const n = 1 + allIds(root).filter((o) => o.startsWith(`${id}/`)).length;
+  const n = 1 + allIds(root, true).filter((o) => o.startsWith(`${id}/`)).length;
   fs.rmSync(fileOf(root, id));
   fs.rmSync(childDir(root, id), { recursive: true, force: true });
-  flush(root, `Borra «${titleOf(id)}»${n > 1 ? ` y ${n - 1} subpáginas` : ''}`);
+  done(root, id, `Borra «${titleOf(id)}»${n > 1 ? ` y ${n - 1} subpáginas` : ''}`);
   return n;
 }
 
@@ -288,7 +329,7 @@ export function duplicatePage(root, id) {
   const { data, body } = read(root, id);
   const p = createPage(root, { parent: parentOf(id), title: `${titleOf(id)} (copia)`, icon: data.icon, body, database: data.database || undefined });
   if (data.database) for (const c of childrenOf(root, id)) { const r = read(root, c.id); write(root, `${p.id}/${titleOf(c.id)}`, r.data, r.body); }
-  flush(root, `Duplica «${titleOf(id)}»`);
+  done(root, id, `Duplica «${titleOf(id)}»`);
   return getPage(root, p.id);
 }
 
@@ -345,7 +386,7 @@ export function saveDatabase(root, id, { properties, views, rename }) {
   if (rename?.from && rename.to) for (const v of next.views) { if (v.groupBy === rename.from) v.groupBy = rename.to; if (v.sort?.prop === rename.from) v.sort.prop = rename.to; }
   data.database = { properties: next.properties, views: next.views };
   write(root, id, data, body);
-  commitSoon(root, `Cambia la base de datos «${titleOf(id)}»`);
+  commitSoon(root, `Cambia la base de datos «${titleOf(id)}»`, id);
   return getPage(root, id);
 }
 
@@ -356,18 +397,18 @@ export function makeDatabase(root, id) {
   data.database = defaultDatabase();
   write(root, id, data, body);
   fs.mkdirSync(childDir(root, id), { recursive: true });
-  flush(root, `Convierte «${titleOf(id)}» en base de datos`);
+  done(root, id, `Convierte «${titleOf(id)}» en base de datos`);
   return getPage(root, id);
 }
 
 /* ---------- buscar ---------- */
 /** Busca en títulos y contenido. → [{ id, title, icon, snippet, score }] */
-export function search(root, q, limit = 30) {
+export function search(root, q, { limit = 30, mine } = {}) {
   const words = String(q || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   const fold = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   const out = [];
-  for (const id of allIds(root)) {
+  for (const id of allIds(root, mine)) {
     let r;
     try { r = read(root, id); } catch { continue; }
     const t = fold(titleOf(id)), b = fold(r.body);
@@ -385,6 +426,7 @@ const HASH = /^[0-9a-f]{7,40}$/;
 /** Las versiones de una página (de su git). */
 export function history(root, id, limit = 40) {
   pageFile(root, id);
+  if (isPrivate(id)) return [];
   flush(root);
   const rel = posix(path.relative(dirOf(root), fileOf(root, id)));
   const r = git(dirOf(root), ['log', `-${limit}`, '--follow', '--format=%H%x09%aI%x09%s', '--', rel]);
@@ -411,17 +453,17 @@ export function restore(root, id, hash) {
 /* ---------- adjuntos ---------- */
 const ATTACH_EXT = /\.(png|jpe?g|gif|webp|svg|avif|pdf|txt|md|csv|json|zip|mp4|webm|mp3|wav|ogg)$/i;
 export function attachmentPath(root, rel) {
-  const abs = path.join(dirOf(root), String(rel || ''));
-  if (!isInside(path.join(dirOf(root), ATTACH_DIR), abs) || !exists(abs)) throw new NecoError('No existe ese adjunto');
+  const abs = path.join(dirOf(root, rel), inner(rel));
+  if (!isInside(path.join(dirOf(root, rel), ATTACH_DIR), abs) || !exists(abs)) throw new NecoError('No existe ese adjunto');
   return abs;
 }
 /** Sube un adjunto a notebook/adjuntos/. → { path: 'adjuntos/x.png' } (relativo al notebook). */
-export async function upload(root, req, name) {
+export async function upload(root, req, name, page = '') {
   ensureNotebook(root);
   const base = String(name || '').normalize('NFC').replace(/[\\/:*?"<>|\x00-\x1f]+/g, '-').trim() || 'archivo';
   if (!ATTACH_EXT.test(base)) throw new NecoError(`«${base}» no es un tipo de adjunto admitido (imágenes, PDF, texto, vídeo o audio)`);
   if (Number(req.headers['content-length'] || 0) > MAX_UPLOAD) throw new NecoError('El adjunto pasa de 50 MB');
-  const dir = path.join(dirOf(root), ATTACH_DIR);
+  const dir = path.join(dirOf(root, page), ATTACH_DIR);
   fs.mkdirSync(dir, { recursive: true });
   const ext = path.extname(base), stem = base.slice(0, -ext.length).slice(0, 80);
   let file = path.join(dir, `${stem}${ext}`);
@@ -430,6 +472,6 @@ export async function upload(root, req, name) {
   req.on('data', (c) => { size += c.length; if (size > MAX_UPLOAD) req.destroy(new NecoError('El adjunto pasa de 50 MB')); });
   try { await pipeline(req, fs.createWriteStream(file)); }
   catch (e) { fs.rmSync(file, { force: true }); throw e instanceof NecoError ? e : new NecoError('La subida se ha cortado'); }
-  commitSoon(root, `Adjunta ${path.basename(file)}`);
-  return { path: posix(path.relative(dirOf(root), file)), name: path.basename(file), size };
+  commitSoon(root, `Adjunta ${path.basename(file)}`, page);
+  return { path: posix(path.relative(dirOf(root, page), file)), name: path.basename(file), size };
 }

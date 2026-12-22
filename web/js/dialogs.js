@@ -18,19 +18,35 @@ const agentField = () => {
   return agents.length > 0 && { name: 'agent', label: 'Agente', type: 'select', options: [{ value: '', label: 'El que elija el asistente' }, ...agents.map((a) => ({ value: a.name, label: a.name }))] };
 };
 
+/** Una ventana con el formulario de crear del propio planner. → { id, title } del ticket, o undefined si se cierra. */
+function PlannerForm({ close, src }) {
+  useEffect(() => {
+    const on = (e) => {
+      if (e.data?.source !== 'necodemicon-planner' || e.origin !== new URL(src).origin) return;
+      if (e.data.type === 'created') close({ id: e.data.id, title: e.data.title });
+      if (e.data.type === 'close') close();
+    };
+    addEventListener('message', on);
+    return () => removeEventListener('message', on);
+  }, [src]);
+  return html`<${Dialog} icon="ticket" title="Nuevo ticket" width=${900} class="planner-form" onClose=${() => close()}><iframe src=${src} title="Crear un ticket en el planner" allow="clipboard-read; clipboard-write" /><//>`;
+}
+/** Nota nueva del notebook, con su mismo editor. */
+export const newNote = async (preset = {}) => (await import('./views/notebook.js')).noteDialog(project.get(), preset);
+/** Sitio nuevo de Pocket, con su mismo formulario. */
+export const newSite = async (preset = {}) => (await import('./views/pocket.js')).siteDialog(project.get(), preset);
+
 export async function newTicket(preset = {}) {
   const { api } = project.get();
   const planner = await api.get('/planner').catch(fail);
   if (!planner) return undefined;
-  const made = await form({
-    title: 'Nuevo ticket', icon: 'ticket', submit: 'Crear ticket',
-    fields: [
-      { name: 'title', label: 'Título', required: true, placeholder: 'Qué hay que hacer', value: preset.title },
-      planner.types.length > 1 && { name: 'type', label: 'Tipo', type: 'select', options: planner.types.map((t) => ({ value: t.id, label: t.name })) },
-      { name: 'body', label: 'Descripción', type: 'textarea', rows: 6, hint: 'Admite Markdown. Cuanto más concreto, mejor lo resolverá la IA.', value: preset.body },
-    ],
-    onSubmit: async (v) => { if (!planner.initialized) await api.post('/planner/init', {}); return api.post('/planner/tickets', { ...v, refs: preset.refs }); },
-  });
+  // El formulario es el del planner, incrustado: con sus tipos, campos, plantillas y borradores.
+  const at = await api.post('/planner/open').catch(fail);
+  if (!at) return undefined;
+  const q = new URLSearchParams({ theme: document.documentElement.dataset.theme || 'dark' });
+  for (const k of ['title', 'type', 'body']) if (preset[k]) q.set(k, preset[k]);
+  for (const r of preset.refs || []) q.append('ref', r);
+  const made = await open(PlannerForm, { src: `${at.url.replace(/\/$/, '')}/new?${q}` });
   if (made?.id) {
     project.set((s) => ({ version: s.version + 1 }));
     toast(`${made.id} creado`, 'ok', { label: 'Trabajar con IA', run: () => workOn(made) });

@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fieldByKey, parseQuery, type Term } from './query.js'
 import { fieldMatches, fieldsSearchText } from './fields.js'
+import { isPrivateId, PRIVATE_KEY } from './boards.js'
 import type { Project } from './store.js'
 import type { CommentHit, Comment, Config, HistoryEntry, Issue, Sprint } from './types.js'
 import { snippet } from './snippet.js'
@@ -278,7 +279,7 @@ export class IssueIndex {
 
   /** Vuelve a leer una issue concreta (tras guardarla, o porque cambió en disco). */
   refresh(id: string) {
-    const dir = path.join(this.project.root, 'issues')
+    const dir = this.project.issuesDir(id)
     const file = path.join(dir, id + '.md')
     const stat = fs.statSync(file, { throwIfNoEntry: false })
     this.tx(() => {
@@ -305,7 +306,7 @@ export class IssueIndex {
 
   /** Historial de una issue: solo se leen las líneas añadidas desde la última vez (es un archivo que solo crece). */
   private syncHistory(id: string) {
-    const file = path.join(this.project.root, 'issues', id, 'history.jsonl')
+    const file = path.join(this.project.issuesDir(id), id, 'history.jsonl')
     const size = fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0
     const known = Number((this.st.histSize.get(id) as { size?: number } | undefined)?.size ?? 0)
     if (size === known) return
@@ -340,11 +341,13 @@ export class IssueIndex {
    */
   async sync() {
     const t0 = now()
-    const root = path.join(this.project.root, 'issues')
-    let entries: fs.Dirent[] = []
-    try {
-      entries = fs.readdirSync(root, { withFileTypes: true })
-    } catch {}
+    const root = this.project.issuesDir()
+    // El índice es de este ordenador y lo usan la persona y sus agentes: guarda también los privados, y las consultas los
+    // filtran cuando pregunta un agente (ver compile).
+    const { hidePrivate } = this.project
+    this.project.hidePrivate = false
+    const entries = this.project.issueEntries()
+    this.project.hidePrivate = hidePrivate
     const dirs = new Set(entries.filter((e) => e.isDirectory()).map((e) => e.name))
     const md = entries.filter((e) => e.isFile() && /^[A-Z][A-Z0-9]*-\d+\.md$/.test(e.name)).map((e) => e.name.slice(0, -3))
     const known = new Map<string, { mtime: number; size: number; dmtime: number }>()
@@ -366,9 +369,10 @@ export class IssueIndex {
         report({ phase: 'scan', done: k, total: md.length })
         await tick()
       }
-      const stat = fs.statSync(path.join(root, id + '.md'), { throwIfNoEntry: false })
+      const at = this.project.issuesDir(id)
+      const stat = fs.statSync(path.join(at, id + '.md'), { throwIfNoEntry: false })
       if (!stat) continue
-      const dm = dirs.has(id) ? dirMtime(path.join(root, id)) : 0
+      const dm = dirs.has(id) ? dirMtime(path.join(at, id)) : 0
       const old = known.get(id)
       if (!old || old.mtime !== stat.mtimeMs || old.size !== stat.size || old.dmtime !== dm) changed.push({ id, mtime: stat.mtimeMs, size: stat.size, dmtime: dm })
     }
@@ -395,7 +399,7 @@ export class IssueIndex {
         const items = []
         for (const c of list.slice(s, s + batch)) {
           try {
-            const issue = this.project.readIssueFile(path.join(root, c.id + '.md'), { hasDir: dirs.has(c.id) })
+            const issue = this.project.readIssueFile(path.join(this.project.issuesDir(c.id), c.id + '.md'), { hasDir: dirs.has(c.id) })
             if (issue) items.push({ issue, mtime: c.mtime, size: c.size, dmtime: c.dmtime })
           } catch {}
         }
@@ -425,6 +429,7 @@ export class IssueIndex {
   private lite(r: Record<string, unknown>): Lite {
     return {
       id: r.id as string,
+      ...(isPrivateId(r.id as string) ? { private: true } : {}),
       title: r.title as string,
       type: r.type as string,
       status: r.status as string,
@@ -468,23 +473,27 @@ export class IssueIndex {
   ids(where: string, ...params: (string | number | null)[]) {
     return (this.db.prepare(`select id from issues where ${where}`).all(...params) as { id: string }[]).map((r) => r.id)
   }
+  /** Quita los privados cuando pregunta un agente. */
+  private only(col = 'id') {
+    return this.project.hidePrivate ? ` and ${VISIBLE.replace('id', col)}` : ''
+  }
   lookup(ids: string[]) {
     if (!ids.length) return []
     const out: Lite[] = []
     for (let s = 0; s < ids.length; s += 500) {
       const part = ids.slice(s, s + 500)
-      const rows = this.db.prepare(`select * from issues where id in (${part.map(() => '?').join(',')})`).all(...part) as Record<string, unknown>[]
+      const rows = this.db.prepare(`select * from issues where id in (${part.map(() => '?').join(',')})${this.only()}`).all(...part) as Record<string, unknown>[]
       out.push(...rows.map((r) => this.lite(r)))
     }
     return this.markBlocked(out)
   }
   children(id: string) {
-    return (this.db.prepare('select * from issues where parent = ? order by rank').all(id) as Record<string, unknown>[]).map((r) => this.lite(r))
+    return (this.db.prepare(`select * from issues where parent = ?${this.only()} order by rank`).all(id) as Record<string, unknown>[]).map((r) => this.lite(r))
   }
   /** Issues que tienen un vínculo hacia `id`. */
   linkingTo(id: string) {
     return (
-      this.db.prepare('select i.*, l.type as ltype from links l join issues i on i.rid = l.rid where l.target = ?').all(id) as (Record<string, unknown> & { ltype: string })[]
+      this.db.prepare(`select i.*, l.type as ltype from links l join issues i on i.rid = l.rid where l.target = ?${this.only('i.id')}`).all(id) as (Record<string, unknown> & { ltype: string })[]
     ).map((r) => ({ type: r.ltype, issue: this.lite(r) }))
   }
   private openStatuses() {
@@ -647,6 +656,9 @@ export class IssueIndex {
               return 'assignee is null'
             case 'epic':
               return inList('type', c.types.filter((x) => x.kind === 'epic').map((x) => x.id))
+            case 'private':
+            case 'privada':
+              return `not (${VISIBLE})`
             case 'estimated':
               return 'points is not null'
           }
@@ -688,6 +700,7 @@ export class IssueIndex {
       const sql = one(t)
       conds.push(t.neg ? `not coalesce((${sql}), 0)` : sql)
     }
+    if (this.project.hidePrivate) conds.push(VISIBLE)
     return { where: conds.length ? conds.join(' and ') : '1', params }
   }
 
@@ -729,12 +742,12 @@ export class IssueIndex {
       .filter(Boolean)
     if (!toks.length) return { total: 0, items: [] }
     const match = toks.map((t) => `"${t.replace(/"/g, '')}"*`).join(' AND ')
-    const total = Number((this.db.prepare('select count(*) n from cfts where cfts match ?').get(match) as { n: number }).n)
+    const total = Number((this.db.prepare(`select count(*) n from cfts join cmts c on c.cid = cfts.rowid where cfts match ?${this.only('c.issue')}`).get(match) as { n: number }).n)
     const rows = this.db
       .prepare(
         `select c.issue, c.id, c.author, c.created, c.body, i.title
          from cfts join cmts c on c.cid = cfts.rowid join issues i on i.id = c.issue
-         where cfts match ? order by c.created desc limit ?`,
+         where cfts match ?${this.only('c.issue')} order by c.created desc limit ?`,
       )
       .all(match, limit) as { issue: string; id: string; author: string; created: string; body: string; title: string }[]
     return { total, items: rows.map((r) => ({ issue: r.issue, title: r.title, id: r.id, author: r.author, created: r.created, snippet: snippet(r.body, toks) })) }
@@ -776,7 +789,7 @@ export class IssueIndex {
   /** Actividad reciente de todas las issues (lo más nuevo primero). */
   activity(limit = 200, issue?: string, boards: string[] = []) {
     const scope = boards.length ? this.compile('board:' + boards.join(',')) : null
-    const where = issue ? 'where issue = ?' : scope ? `where issue in (select id from issues where ${scope.where})` : ''
+    const where = (issue ? 'where issue = ?' : scope ? `where issue in (select id from issues where ${scope.where})` : 'where 1') + this.only('issue')
     const params = issue ? [issue] : scope?.params ?? []
     const rows = this.db.prepare(`select * from history ${where} order by at desc, hid desc limit ?`).all(...params, limit) as Record<string, unknown>[]
     return rows.map((r) => {
@@ -799,6 +812,8 @@ export class IssueIndex {
   }
 }
 
+/** Condición de lo que ve todo el mundo (ver boards.ts). */
+const VISIBLE = `id not like '${PRIVATE_KEY}-%'`
 const tick = () => new Promise<void>((r) => setImmediate(r))
 /** Fecha de modificación más reciente de la carpeta de una issue y sus subcarpetas (comentarios, adjuntos). */
 function dirMtime(dir: string) {

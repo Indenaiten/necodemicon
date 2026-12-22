@@ -1,5 +1,5 @@
 import { clip, flushCommits, journalFor, type Commit } from './commits.js'
-import { boardKey, boardRepos } from './boards.js'
+import { boardKey, boardRepos, isPrivateId, PRIVATE_KEY } from './boards.js'
 import { answerValue, questionSpec, type Answer } from './questions.js'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -232,6 +232,13 @@ export function whoami(cwd?: string) {
     if (n) return n
   } catch {}
   return os.userInfo().username
+}
+
+/** Dónde van los tickets privados: en .necodemicon/private del proyecto (que no se versiona) o, si el tablero va suelto, en su .neco/. */
+export function privateRootOf(root: string) {
+  const up = path.dirname(root)
+  const neco = path.basename(up) === '.necodemicon' ? up : path.join(up, '.necodemicon')
+  return fs.existsSync(neco) ? path.join(neco, 'private', 'planner') : path.join(root, '.neco', 'private')
 }
 
 export const isProject = (dir: string) => fs.existsSync(path.join(dir, CONFIG_FILE))
@@ -805,6 +812,7 @@ export class Project {
     this.root = path.resolve(root)
     if (!isProject(this.root)) fail(404, 'La carpeta no es un proyecto de Necodemicon: ' + this.root)
     this.user = user ?? whoami(this.root)
+    this.privateRoot = privateRootOf(this.root)
     // Git no guarda carpetas vacías: en un clon recién hecho pueden faltar.
     for (const d of ['issues', 'sprints', 'templates']) fs.mkdirSync(path.join(this.root, d), { recursive: true })
   }
@@ -952,10 +960,13 @@ export class Project {
   /** Miembro que corresponde al usuario actual (por id, nombre o email). */
   /** Agente de IA que actúa sobre el proyecto (sus cambios quedan firmados como suyos, no de la persona). */
   agent?: { id: string; name: string }
+  /** Los tickets privados no se enseñan a los agentes (ni a quien pregunta por el MCP). */
+  hidePrivate = false
   /** Hace que las acciones se registren como del agente `name` (por ejemplo «Claude Code»). */
   asAgent(name: string) {
     const id = 'ia-' + (slug(name) || 'agente')
     this.agent = { id, name }
+    this.hidePrivate = true
     return this
   }
   me() {
@@ -970,11 +981,28 @@ export class Project {
   }
 
   // ───────────── Issues ─────────────
+  readonly privateRoot: string
+  /** La carpeta issues/ de un ticket: la compartida o, si es privado, la de este ordenador. */
+  issuesDir(id = '') {
+    return path.join(isPrivateId(id) ? this.privateRoot : this.root, 'issues')
+  }
+  /** Los ficheros y carpetas de todos los tickets que puede ver quien usa el tablero. A los agentes no se les enseñan los privados. */
+  issueEntries(): fs.Dirent[] {
+    const list = (dir: string) => {
+      try {
+        return fs.readdirSync(dir, { withFileTypes: true })
+      } catch {
+        return []
+      }
+    }
+    return [...list(this.issuesDir()), ...(this.hidePrivate ? [] : list(this.issuesDir(PRIVATE_KEY + '-')).filter((e) => isPrivateId(e.name)))]
+  }
   private issueFile(id: string) {
-    return this.p('issues', this.checkId(id) + '.md')
+    if (this.hidePrivate && isPrivateId(id)) fail(404, 'El ticket ' + id + ' es privado: solo lo ve quien lo escribió.')
+    return path.join(this.issuesDir(id), this.checkId(id) + '.md')
   }
   private issueDir(id: string) {
-    return this.p('issues', this.checkId(id))
+    return path.join(this.issuesDir(id), this.checkId(id))
   }
   /**
    * Lee el archivo de una issue. `hasDir: false` evita mirar su carpeta (comentarios y adjuntos) cuando ya se sabe que no
@@ -1005,6 +1033,7 @@ export class Project {
     const issue: Issue = {
       id,
       board: boardKey(c, id),
+      ...(isPrivateId(id) ? { private: true } : {}),
       question: meta.question as Issue['question'],
       title: str(meta.title) ?? '(sin título)',
       type: str(meta.type) ?? c.types[0].id,
@@ -1041,13 +1070,11 @@ export class Project {
     return issue
   }
   issues(): Issue[] {
-    const dir = this.p('issues')
-    if (!fs.existsSync(dir)) return []
     const out: Issue[] = []
-    for (const f of fs.readdirSync(dir)) {
+    for (const { name: f } of this.issueEntries()) {
       if (!f.endsWith('.md')) continue
       try {
-        const i = this.parseIssue(path.join(dir, f))
+        const i = this.parseIssue(path.join(this.issuesDir(f), f))
         if (i) out.push(i)
       } catch {
         // Un archivo mal formado no debe tumbar el tablero.
@@ -1061,7 +1088,7 @@ export class Project {
   nextId(skip = 0, key = this.config().key) {
     if (this.index) return key + '-' + (this.index.maxNum(key) + 1 + skip)
     let max = 0
-    const dir = this.p('issues')
+    const dir = this.issuesDir(key + '-')
     if (fs.existsSync(dir))
       for (const f of fs.readdirSync(dir)) {
         const m = /^([A-Z][A-Z0-9]*)-(\d+)(\.md)?$/.exec(f)
@@ -1221,9 +1248,7 @@ export class Project {
         .map(({ n: _, ...e }) => e)
     }
     const out: (HistoryEntry & { n: number })[] = []
-    const dir = this.p('issues')
-    if (fs.existsSync(dir))
-      for (const d of fs.readdirSync(dir, { withFileTypes: true }))
+    for (const d of this.issueEntries())
         if (d.isDirectory() && /^[A-Z][A-Z0-9]*-\d+$/.test(d.name) && (!boards.length || boards.includes(boardKey(config, d.name)))) this.history(d.name).forEach((e, n) => out.push({ ...e, issue: d.name, n }))
     history.forEach((e, n) => out.push({ ...e, n }))
     // Mismo segundo: lo escrito después va antes.
@@ -1251,6 +1276,9 @@ export class Project {
   }
   private createIssue(input: Partial<Issue> & { title: string; template?: string }) {
     const c = this.config()
+    // Lo que cuelga de algo privado también lo es.
+    if (input.parent && isPrivateId(String(input.parent))) input = { ...input, private: true }
+    if (input.private && this.agent) fail(400, 'Los tickets privados los escribe la persona, no un agente.')
     let tpl: Template | undefined
     if (input.template) tpl = this.templates().find((t) => t.slug === input.template) ?? fail(404, 'Plantilla desconocida.')
     const typeId = input.type ?? (tpl?.type && c.types.some((x) => x.id === tpl!.type) ? tpl.type : undefined) ?? c.types.find((t) => !t.kind || t.kind === 'standard')?.id ?? c.types[0].id
@@ -1272,8 +1300,9 @@ export class Project {
     this.validate(draft)
     const maxRank = this.index ? this.index.maxRank() : this.issues().reduce((m, i) => Math.max(m, i.rank), 0)
     for (let attempt = 0; attempt < 20; attempt++) {
-      const id = this.nextId(attempt, draft.board)
+      const id = this.nextId(attempt, input.private ? PRIVATE_KEY : draft.board)
       const file = this.issueFile(id)
+      if (input.private) fs.mkdirSync(path.dirname(file), { recursive: true })
       try {
         fs.writeFileSync(file, '', { flag: 'wx' }) // reserva el id
       } catch {
@@ -1402,7 +1431,28 @@ export class Project {
     const title = this.issue(id).title
     return this.tx(
       () => this.removeIssue(id),
-      () => ({ type: 'chore', scope: id, subject: `eliminar «${clip(title, 50)}»` }),
+      // El título de un ticket privado no puede acabar en el historial del equipo.
+      () => (isPrivateId(id) ? { type: 'chore', subject: 'quitar los vínculos con un ticket que ya no existe' } : { type: 'chore', scope: id, subject: `eliminar «${clip(title, 50)}»` }),
+    )
+  }
+  /** Comparte un ticket privado: pasa a ser uno normal, con el siguiente número, sus comentarios, adjuntos e historial. */
+  publish(id: string) {
+    if (!isPrivateId(id)) fail(400, 'Ese ticket ya lo ve todo el equipo.')
+    return this.tx(
+      () => {
+        const from = this.issue(id)
+        const next = this.nextId(0, from.board)
+        const dir = this.issueDir(id)
+        if (fs.existsSync(dir)) {
+          fs.cpSync(dir, this.issueDir(next), { recursive: true })
+          this.mark(this.issueDir(next))
+        }
+        const issue = this.writeIssue({ ...from, id: next, private: undefined, file: '', updated: now() })
+        for (const i of this.issues()) if (i.parent === id || i.links.some((l) => l.id === id)) this.update(i.id, { ...(i.parent === id ? { parent: next } : {}), links: i.links.map((l) => (l.id === id ? { ...l, id: next } : l)) })
+        this.removeIssue(id)
+        return issue
+      },
+      (i) => ({ type: 'feat', scope: i.id, subject: `crear «${clip(i.title, 50)}»` }),
     )
   }
   private removeIssue(id: string) {
@@ -1608,18 +1658,14 @@ export class Project {
   }
   /** Todos los adjuntos del proyecto (biblioteca de archivos), los más recientes primero. */
   library(o: { boards?: string[]; kind?: string; q?: string; limit?: number; offset?: number } = {}) {
-    const root = this.p('issues')
     const out: (Attachment & { issue: string })[] = []
-    let dirs: fs.Dirent[] = []
-    try {
-      dirs = fs.readdirSync(root, { withFileTypes: true })
-    } catch {}
+    const dirs = this.issueEntries()
     const config = this.config()
     const q = o.q?.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     for (const d of dirs) {
       if (!d.isDirectory() || !/^[A-Z][A-Z0-9]*-\d+$/.test(d.name)) continue
       if (o.boards?.length && !o.boards.includes(boardKey(config, d.name))) continue
-      const dir = path.join(root, d.name, 'attachments')
+      const dir = path.join(this.issuesDir(d.name), d.name, 'attachments')
       let files: string[] = []
       try {
         files = fs.readdirSync(dir)

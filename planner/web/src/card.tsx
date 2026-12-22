@@ -61,6 +61,7 @@ export const Card = memo(function Card({
       <div className="card-foot">
         <TypeIcon id={issue.type} />
         <span className={'issue-key' + (done ? ' done' : '')}>{issue.id}</span>
+        {issue.private && <span className="private-mark" title="Privada: solo la ves tú, en este ordenador"><I.lock size={12} /></span>}
         {blocked && (
           <span className="badge danger" title="Bloqueada por otra issue abierta">
             <I.link size={11} /> bloqueada

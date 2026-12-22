@@ -312,6 +312,7 @@ function Row({
       <I.grip size={14} className="grip" />
       <TypeIcon id={issue.type} />
       <span className={'issue-key' + (done ? ' done' : '')}>{issue.id}</span>
+      {issue.private && <span className="private-mark" title="Privada: solo la ves tú, en este ordenador"><I.lock size={12} /></span>}
       <span className="bl-row-title">{issue.title}</span>
       {blocked && <span className="badge danger">bloqueada</span>}
       {(issue.repos ?? []).slice(0, 2).map((r) => (

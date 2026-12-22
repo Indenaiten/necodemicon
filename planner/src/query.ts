@@ -152,6 +152,9 @@ export function matcher(q: string, ctx: Ctx) {
             return !i.assignee
           case 'epic':
             return config.types.find((x) => x.id === i.type)?.kind === 'epic'
+          case 'private':
+          case 'privada':
+            return !!i.private
           case 'estimated':
             return i.points !== undefined
         }

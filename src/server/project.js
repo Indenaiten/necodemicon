@@ -41,6 +41,7 @@ import { layoutInfo, migrateLayout } from '../layout.js';
 import { listApps, newApp } from '../apps.js';
 import * as wsp from '../workspace.js';
 import * as profile from '../profile.js';
+import { syncPlannerTeam } from '../team.js';
 import * as scripts from '../scripts.js';
 import * as pieces from '../catalog.js';
 import { changeRefs, ticketsFor } from '../refs.js';
@@ -72,6 +73,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   const code = new CodeServer(root, { basePath: `${base}/code` });
   const ocweb = new OpencodeWeb();
   const docsWeb = new DocsServer(root);
+  let plannerLink = null;
   let plannerServer = null;
   const closePlanner = () => { plannerServer?.then((p) => { p.server.closeAllConnections(); p.server.close(); }).catch(() => {}); plannerServer = null; };
 
@@ -103,7 +105,8 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('GET', '/api/info', () => ({ id, base, name: projectName(), avatar: avatarStamp(root), version: VERSION, root, workspaces: listWorkspaces(root), defaultWorkspace: workspace, platform: process.platform, settings: settings(), terminal: { ...terms.info(), token } }));
   /* ----- perfil del proyecto ----- */
   route('GET', '/api/profile', () => profile.getProfile(root));
-  route('PUT', '/api/profile', (_, b) => profile.saveProfile(root, b));
+  route('PUT', '/api/profile', async (_, b) => { const r = profile.saveProfile(root, b); if (b.team) await syncPlannerTeam(root).catch(() => {}); return r; });
+  route('GET', '/api/team', (_, __, q) => offload('team', 'getTeam', root, { all: q.get('all') === '1' }));
   route('PUT', '/api/profile/avatar', (_, b) => ({ avatar: profile.setAvatar(root, b.data) }));
   route('DELETE', '/api/profile/avatar', () => { profile.removeAvatar(root); return { ok: true }; });
   route('PUT', '/api/project', (_, b) => {
@@ -430,25 +433,28 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   // Los tickets que tratan de algo del proyecto (una página, una app, un servicio…).
   route('GET', '/api/refs/tickets', (_, __, q) => ticketsFor(root, q.get('ref') || ''));
   route('POST', '/api/refs/tickets', async (_, b) => ({ refs: await changeRefs(root, b.ticket, { add: b.add ? [b.add] : [], remove: b.remove ? [b.remove] : [] }) }));
-  const startPlanner = async () => {
+  const startPlanner = async (origin) => {
+    // Las personas del planner son las del proyecto.
+    if (!plannerServer) await syncPlannerTeam(root).catch(() => {});
+    if (origin) plannerLink = (view) => `${origin}${base}/${encodeURIComponent(workspace)}/${view}`;
     const onWork = async (b) => (settings().launchMode === 'external' ? null : { ok: true, terminal: (await openWork(workspace, b)).id });
-    plannerServer ||= servePlanner(root, { workspace, onWork }).catch((e) => { plannerServer = null; throw e; });
+    plannerServer ||= servePlanner(root, { workspace, onWork, link: (view) => plannerLink?.(view) }).catch((e) => { plannerServer = null; throw e; });
     return (await plannerServer).url;
   };
-  route('POST', '/api/planner/open', async () => {
+  route('POST', '/api/planner/open', async (_p, _b, _q, res) => {
     if (!hasPlanner(root)) await initPlanner(root, projectName());
-    return { url: await startPlanner() };
+    return { url: await startPlanner(`http://${res.req.headers.host}`) };
   });
   // El planner se abre en su propia pestaña: esta dirección fija lo arranca y redirige a él (con la página pedida, el
-  // tema y la vuelta al dashboard). Es un GET para que sirva un enlace normal; desde otra web no se acepta.
+  // tema). Es un GET para que sirva un enlace normal; desde otra web no se acepta.
   route('GET', '/api/planner/go', async (_p, _b, q, res) => {
     const req = res.req, ws = q.get('ws') || workspace;
     const back = `http://${req.headers.host}${base}/${encodeURIComponent(ws)}`;
     if (req.headers['sec-fetch-site'] === 'cross-site') { json(res, 403, { error: 'El planner solo se abre desde el dashboard' }); return; }
     if (!hasPlanner(root)) { res.writeHead(302, { location: `${back}/planner` }); res.end(); return; }
     const page = /^\/[\w\-/.%]*$/.test(q.get('path') || '') ? q.get('path') : '/';
-    const query = new URLSearchParams({ back, ...(['light', 'dark'].includes(q.get('theme')) ? { theme: q.get('theme') } : {}) });
-    res.writeHead(302, { location: `${(await startPlanner()).replace(/\/$/, '')}${page}?${query}`, 'cache-control': 'no-store' });
+    const query = ['light', 'dark'].includes(q.get('theme')) ? `?theme=${q.get('theme')}` : '';
+    res.writeHead(302, { location: `${(await startPlanner(`http://${req.headers.host}`)).replace(/\/$/, '')}${page}${query}`, 'cache-control': 'no-store' });
     res.end();
   });
 
@@ -528,7 +534,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('POST', '/api/remotes/:rid/connect', ({ rid }, b) => remotes.connect(root, rid, { url: b.url, create: b.create }));
   route('POST', '/api/remotes/:rid/sync', ({ rid }) => remotes.syncFolder(root, rid));
   route('DELETE', '/api/remotes/:rid', ({ rid }) => remotes.disconnect(root, rid));
-  route('GET', '/api/notebook', () => { notebook.ensureNotebook(root); return notebook.tree(root); });
+  route('GET', '/api/notebook', () => { notebook.ensureNotebook(root); return notebook.tree(root, { mine: true }); });
   route('GET', '/api/notebook/page', (_, __, q) => notebook.getPage(root, q.get('id')));
   route('PUT', '/api/notebook/page', (_, b) => notebook.savePage(root, b.id, b));
   route('POST', '/api/notebook/pages', (_, b) => notebook.createPage(root, b));
@@ -538,14 +544,14 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('DELETE', '/api/notebook/page', (_, __, q) => ({ removed: notebook.deletePage(root, q.get('id')) }));
   route('PUT', '/api/notebook/database', (_, b) => notebook.saveDatabase(root, b.id, b));
   route('POST', '/api/notebook/make-database', (_, b) => notebook.makeDatabase(root, b.id));
-  route('GET', '/api/notebook/search', (_, __, q) => notebook.search(root, q.get('q')));
-  route('GET', '/api/notebook/graph', () => notebook.graph(root));
+  route('GET', '/api/notebook/search', (_, __, q) => notebook.search(root, q.get('q'), { mine: true }));
+  route('GET', '/api/notebook/graph', () => notebook.graph(root, { mine: true }));
   route('GET', '/api/notebook/history', (_, __, q) => notebook.history(root, q.get('id')));
   route('GET', '/api/notebook/version', (_, __, q) => ({ body: notebook.pageAt(root, q.get('id'), q.get('hash')) }));
   route('POST', '/api/notebook/restore', (_, b) => notebook.restore(root, b.id, b.hash));
 
   /* ----- pocket: sitios web guardados ----- */
-  route('GET', '/api/pocket', () => pocket.listPocket(root));
+  route('GET', '/api/pocket', () => pocket.listPocket(root, { mine: true }));
   route('POST', '/api/pocket/sites', (_, b) => pocket.saveSite(root, b));
   route('PUT', '/api/pocket/sites', (_, b) => pocket.saveSite(root, b, b.id));
   route('POST', '/api/pocket/trash', (_, b) => pocket.trashSite(root, b.id, !!b.back));
@@ -876,7 +882,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
       }
       // Las subidas llegan tal cual (no en JSON) para que quepan vídeos.
       if (req.method === 'PUT' && pathname === '/api/notebook/upload') {
-        try { json(res, 200, await notebook.upload(root, req, query.get('name'))); }
+        try { json(res, 200, await notebook.upload(root, req, query.get('name'), query.get('page') || '')); }
         catch (e) { json(res, e instanceof NecoError ? 400 : 500, { error: e.message }); }
         return undefined;
       }

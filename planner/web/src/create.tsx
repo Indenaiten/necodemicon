@@ -11,7 +11,7 @@ import type { Issue } from '../../src/types'
 
 export type CreateDefaults = Partial<Issue>
 
-export function CreateIssue({ defaults, onClose }: { defaults: CreateDefaults; onClose: () => void }) {
+export function CreateIssue({ defaults, onClose, onCreated }: { defaults: CreateDefaults; onClose: () => void; onCreated?: (i: Issue) => void }) {
   const P = useProject()
   const { config, templates, issues, sprints } = P
   const L = useLookups()
@@ -57,7 +57,8 @@ export function CreateIssue({ defaults, onClose }: { defaults: CreateDefaults; o
     const created = await P.create({ ...d, board: selectedBoard, title: d.title.trim(), sprint: isEpic ? undefined : d.sprint })
     setBusy(false)
     if (!created) return
-    toast(`${created.id} creada.`, 'ok', { label: 'Abrir', run: () => go('/issue/' + created.id) })
+    onCreated?.(created)
+    if (!onCreated) toast(`${created.id} creada.`, 'ok', { label: 'Abrir', run: () => go('/issue/' + created.id) })
     if (another) setD((x) => ({ ...x, title: '', body: templates.find((t) => t.slug === x.template)?.body ?? '' }))
     else onClose()
   }
@@ -73,6 +74,9 @@ export function CreateIssue({ defaults, onClose }: { defaults: CreateDefaults; o
         <>
           <label className="check-label">
             <input type="checkbox" checked={another} onChange={(e) => setAnother(e.target.checked)} /> Crear otra
+          </label>
+          <label className="check-label private-check" title="Se guarda solo en este ordenador: ni se versiona, ni la ven el equipo ni los agentes. Podrás compartirla después.">
+            <input type="checkbox" checked={!!d.private} onChange={(e) => set({ private: e.target.checked || undefined })} /> <I.lock size={14} /> Privada
           </label>
           <span className="grow" />
           <button type="button" className="btn btn-ghost" onClick={onClose}>

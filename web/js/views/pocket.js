@@ -7,6 +7,7 @@ import { Btn, Dialog, Empty, Loaded, Menu, PageHead, Seg, Switch, attempt, confi
 import { href } from '../state.js';
 import { navigate } from '../router.js';
 import { RemoteButton } from '../remotes.js';
+import { appSearch } from '../own-apps.js';
 
 const STATUS = [['pending', 'Por ver', 'eye'], ['exploring', 'Explorando', 'search'], ['seen', 'Visto', 'check'], ['reference', 'De referencia', 'star']];
 const STATUS_NAME = Object.fromEntries(STATUS.map(([id, name]) => [id, name]));
@@ -50,14 +51,16 @@ function SiteForm({ close, p, site, folders, defaults = {}, onSaved }) {
     if (!v.url.trim()) { setError('Falta la dirección web'); return; }
     setBusy(true);
     try {
-      const body = { ...v, tags: v.tags };
+      const body = { ...v, private: canHide ? !!v.private : undefined };
+      if (site?.private && !v.private && !(await confirm(SHARE))) { setBusy(false); return; }
       const r = site ? await p.api.put('/pocket/sites', { ...body, id: site.id }) : await p.api.post('/pocket/sites', body);
       toast(site ? 'Guardado' : `«${r.title}» guardado`);
       onSaved?.(r); close(r);
     } catch (err) { setError(err.message); setBusy(false); }
   };
+  const canHide = !site || site.private;
   return html`<${Dialog} icon="pin" title=${site ? `Editar ${site.title}` : 'Guardar un sitio'} width=${600} onClose=${() => !busy && close()}
-      foot=${html`<span class="grow" /><${Btn} kind="ghost" onClick=${() => close()}>Cancelar<//><${Btn} kind="primary" busy=${busy} onClick=${save}>${site ? 'Guardar' : 'Guardar sitio'}<//>`}>
+      foot=${html`${canHide && html`<label class="check private-check" title="Se guarda solo en este ordenador: ni se versiona, ni lo ven el equipo ni la IA"><input type="checkbox" checked=${!!v.private} onChange=${(e) => set('private', e.target.checked)} /><${Icon} name="lock" size=${14} />Privado</label>`}<span class="grow" /><${Btn} kind="ghost" onClick=${() => close()}>Cancelar<//><${Btn} kind="primary" busy=${busy} onClick=${save}>${site ? 'Guardar' : 'Guardar sitio'}<//>`}>
     <form class="pk-form" onSubmit=${save} onKeyDown=${(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void save(e); }}>
       <div class="field"><label class="label" for="pk-url">Dirección web</label>
         <div class="with-end"><input id="pk-url" class="mono" type="url" value=${v.url} placeholder="https://ese-sitio-genial.com" autofocus onInput=${(e) => set('url', e.target.value)} onBlur=${() => read(false)} />
@@ -91,13 +94,20 @@ function Preview({ p, s }) {
   return html`<div class="pk-shot"><img src=${imgUrl(p, s, 'image')} alt="" loading="lazy" decoding="async" onError=${() => setBad(true)} /></div>`;
 }
 
+const SHARE = { title: '¿Compartir este sitio con el equipo?', text: 'Pasa a pocket/, con sus notas: lo verán el equipo y la IA, y quedará en el historial de git.', yes: 'Compartir' };
+/** El formulario de Pocket, para abrirlo desde el dashboard. */
+export async function siteDialog(p, defaults = {}) {
+  const d = await attempt(() => p.api.get('/pocket'));
+  return d ? open(SiteForm, { p, folders: d.folders, defaults }) : undefined;
+}
+
 function useSiteActions(p, st, folders) {
   const reload = () => st.reload();
   const patch = (s, x, ok) => attempt(async () => { const r = await p.api.put('/pocket/sites', { id: s.id, ...x }); st.set((d) => ({ ...d, sites: d.sites.map((y) => (y.id === s.id ? r : y)) })); return r; }, ok);
   const visit = (s) => { window.open(s.url, '_blank', 'noopener,noreferrer'); void p.api.post('/pocket/visit', { id: s.id }).then((r) => st.set((d) => ({ ...d, sites: d.sites.map((y) => (y.id === s.id ? r : y)) }))).catch(() => {}); };
   const edit = (s, defaults) => open(SiteForm, { p, site: s, folders: folders(), defaults, onSaved: reload });
   const trash = async (s, back) => { if (await attempt(() => p.api.post('/pocket/trash', { id: s.id, back }), back ? 'Recuperado' : 'En la papelera')) await reload(); };
-  const destroy = async (s) => { if (await confirm({ title: `¿Borrar «${s.title}» para siempre?`, text: 'Desaparece de Pocket. Queda en el historial de git de pocket/, por si acaso.', yes: 'Borrar', danger: true }) && await attempt(() => p.api.post('/pocket/delete', { id: s.id }), 'Borrado')) await reload(); };
+  const destroy = async (s) => { if (await confirm({ title: `¿Borrar «${s.title}» para siempre?`, text: s.private ? 'Es privado y no está en git: no se podrá recuperar.' : 'Desaparece de Pocket. Queda en el historial de git de pocket/, por si acaso.', yes: 'Borrar', danger: true }) && await attempt(() => p.api.post('/pocket/delete', { id: s.id }), 'Borrado')) await reload(); };
   const move = (s) => form({ title: `Mover «${s.title}»`, icon: 'folder', submit: 'Mover', fields: [{ name: 'folder', label: 'Carpeta', type: 'select', value: s.folder, options: [{ value: '', label: 'Sin carpeta' }, ...folders().map((f) => ({ value: f, label: f }))] }], onSubmit: async (v) => { await p.api.put('/pocket/sites', { id: s.id, folder: v.folder }); await reload(); } });
   const menu = (s) => (s.trashed ? [
     { label: 'Recuperar', icon: 'undo', run: () => trash(s, true) },
@@ -106,6 +116,7 @@ function useSiteActions(p, st, folders) {
     { label: 'Abrir', icon: 'external', run: () => visit(s) },
     { label: 'Editar', icon: 'edit', run: () => edit(s) },
     { label: 'Mover a otra carpeta', icon: 'folder', run: () => move(s) },
+    ...(s.private ? [{ label: 'Compartir con el equipo', icon: 'users', hint: 'Ahora solo lo ves tú, en este ordenador', run: async () => { if (await confirm(SHARE) && await attempt(() => p.api.put('/pocket/sites', { id: s.id, private: false }), 'Compartido')) await reload(); } }] : []),
     { title: 'Estado' }, ...STATUS.map(([id, name]) => ({ label: name, checked: s.status === id, run: () => patch(s, { status: id }) })),
     '-', { label: 'Copiar el enlace', icon: 'link', run: async () => { await copy(s.url); toast('Enlace copiado'); } },
     { label: 'Copiar en Markdown', icon: 'docs', hint: 'Para la documentación o la IA', run: async () => { await copy(`[${s.title}](${s.url})${s.description ? ` — ${s.description.split('\n')[0]}` : ''}`); toast('Copiado'); } },
@@ -118,7 +129,7 @@ function SiteCard({ p, s, act, previews, setTag }) {
   return html`<article class=${cx('pk-card', s.trashed && 'trashed')}>
     ${previews && html`<button type="button" class="pk-shot-btn" tabindex="-1" aria-hidden="true" onClick=${() => act.visit(s)}><${Preview} p=${p} s=${s} /></button>`}
     <div class="pk-body">
-      <div class="pk-top"><${Favicon} p=${p} s=${s} /><span class="pk-host">${s.host}</span>${s.folder && html`<span class="pk-folder"><${Icon} name="folder" size=${11} />${s.folder}</span>`}<span class="grow" />
+      <div class="pk-top"><${Favicon} p=${p} s=${s} /><span class="pk-host">${s.host}</span>${s.private && html`<span class="private-mark" title="Privado: solo lo ves tú, en este ordenador"><${Icon} name="lock" size=${12} /></span>`}${s.folder && html`<span class="pk-folder"><${Icon} name="folder" size=${11} />${s.folder}</span>`}<span class="grow" />
         ${!s.trashed && html`<button type="button" class=${cx('pk-favbtn', s.favorite && 'on')} title=${s.favorite ? 'Quitar de favoritos' : 'Añadir a favoritos'} aria-pressed=${s.favorite} onClick=${() => act.patch(s, { favorite: !s.favorite })}><${Icon} name="star" size=${15} /></button>`}</div>
       <a class="pk-title" href=${s.url} target="_blank" rel="noopener noreferrer" onClick=${(e) => { e.preventDefault(); act.visit(s); }}>${s.title}</a>
       ${s.description && html`<p class="pk-desc">${s.description}</p>`}
@@ -133,7 +144,7 @@ function SiteCard({ p, s, act, previews, setTag }) {
 function SiteRow({ p, s, act, setTag, compact }) {
   return html`<li class=${cx('pk-row', compact && 'compact', s.trashed && 'trashed')}>
     <${Favicon} p=${p} s=${s} />
-    <a class="pk-title grow" href=${s.url} target="_blank" rel="noopener noreferrer" onClick=${(e) => { e.preventDefault(); act.visit(s); }}><b>${s.title}</b><small>${s.host}${s.folder ? ` · ${s.folder}` : ''}</small></a>
+    <a class="pk-title grow" href=${s.url} target="_blank" rel="noopener noreferrer" onClick=${(e) => { e.preventDefault(); act.visit(s); }}><b>${s.title}${s.private && html`<span class="private-mark" title="Privado: solo lo ves tú, en este ordenador"><${Icon} name="lock" size=${12} /></span>`}</b><small>${s.host}${s.folder ? ` · ${s.folder}` : ''}</small></a>
     ${!compact && s.tags.length > 0 && html`<span class="pk-tags">${s.tags.slice(0, 3).map((t) => html`<button key=${t} type="button" class="pk-tag" onClick=${() => setTag(t)}>#${t}</button>`)}${s.tags.length > 3 && html`<small class="muted">+${s.tags.length - 3}</small>`}</span>`}
     ${!compact && html`<span class=${`pk-status s-${s.status}`}>${STATUS_NAME[s.status]}</span>`}
     ${!compact && html`<span class="pk-rating">${s.rating > 0 && html`<${Stars} value=${s.rating} size=${12} />`}</span>`}
@@ -187,7 +198,7 @@ function Stats({ d }) {
 export function pocket({ p, route }) {
   const st = useLoad(() => p.api.get('/pocket'), [p.id]);
   const [sec, ...rest] = route.sub;
-  const section = ['favoritos', 'sin-carpeta', 'papelera', 'estadisticas', 'carpeta', 'etiqueta'].includes(sec) ? sec : 'todos';
+  const section = ['favoritos', 'privados', 'sin-carpeta', 'papelera', 'estadisticas', 'carpeta', 'etiqueta'].includes(sec) ? sec : 'todos';
   const arg = rest.join('/');
   const [q, setQ] = useState(''), [status, setStatus] = useState(''), [minRating, setMinRating] = useState(0), [filters, setFilters] = useState(false);
   const [sort, setSort] = useState(() => store$.get('neco-pocket-sort') || 'newest'), [view, setView] = useState(() => store$.get('neco-pocket-view') || 'cards');
@@ -201,7 +212,8 @@ export function pocket({ p, route }) {
   const act = useSiteActions(p, st, folders);
   const go = (...sub) => navigate(href('pocket', sub.filter(Boolean).join('/')));
   const setTag = (t) => go('etiqueta', t);
-  const add = () => open(SiteForm, { p, folders: folders(), defaults: { folder: section === 'carpeta' ? arg : '', favorite: section === 'favoritos' }, onSaved: () => st.reload() });
+  useEffect(() => { appSearch.set({ open: () => search.current?.focus() }); return () => appSearch.set({ open: null }); }, []);
+  const add = () => open(SiteForm, { p, folders: folders(), defaults: { folder: section === 'carpeta' ? arg : '', favorite: section === 'favoritos', private: section === 'privados' }, onSaved: () => st.reload() });
 
   const d = st.data;
   const counts = useMemo(() => {
@@ -211,13 +223,14 @@ export function pocket({ p, route }) {
       const parts = s.folder ? s.folder.split('/') : [];
       for (let i = 1; i <= parts.length; i++) { const k = parts.slice(0, i).join('/'); f[k] = (f[k] || 0) + 1; }
     }
-    return { all: live.length, fav: live.filter((s) => s.favorite).length, none: live.filter((s) => !s.folder).length, trash: d.sites.length - live.length, folders: f };
+    return { all: live.length, fav: live.filter((s) => s.favorite).length, mine: live.filter((s) => s.private).length, none: live.filter((s) => !s.folder).length, trash: d.sites.length - live.length, folders: f };
   }, [d]);
   const list = useMemo(() => {
     if (!d) return [];
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     let l = d.sites.filter((s) => (section === 'papelera' ? s.trashed : !s.trashed));
     if (section === 'favoritos') l = l.filter((s) => s.favorite);
+    else if (section === 'privados') l = l.filter((s) => s.private);
     else if (section === 'sin-carpeta') l = l.filter((s) => !s.folder);
     else if (section === 'carpeta') l = l.filter((s) => s.folder === arg || s.folder.startsWith(`${arg}/`));
     else if (section === 'etiqueta') l = l.filter((s) => s.tags.includes(arg));
@@ -229,7 +242,7 @@ export function pocket({ p, route }) {
   }, [d, q, status, minRating, sort, section, arg]);
 
   const pages = Math.max(1, Math.ceil(list.length / per)), shown = view === 'kanban' ? list : list.slice((page - 1) * per, page * per);
-  const title = { todos: 'Todos los sitios', favoritos: 'Favoritos', 'sin-carpeta': 'Sin carpeta', papelera: 'Papelera', estadisticas: 'Estadísticas', carpeta: arg, etiqueta: `#${arg}` }[section];
+  const title = { todos: 'Todos los sitios', favoritos: 'Favoritos', privados: 'Privados', 'sin-carpeta': 'Sin carpeta', papelera: 'Papelera', estadisticas: 'Estadísticas', carpeta: arg, etiqueta: `#${arg}` }[section];
   const active = (status ? 1 : 0) + (minRating ? 1 : 0);
 
   const doImport = async (f) => {
@@ -271,6 +284,7 @@ export function pocket({ p, route }) {
         <ul>
           <${Nav} label="Todos los sitios" icon="layers" n=${counts.all} on=${section === 'todos'} onClick=${() => go()} />
           <${Nav} label="Favoritos" icon="star" n=${counts.fav} on=${section === 'favoritos'} onClick=${() => go('favoritos')} />
+          <${Nav} label="Privados" icon="lock" n=${counts.mine} on=${section === 'privados'} onClick=${() => go('privados')} />
           <${Nav} label="Sin carpeta" icon="folderOpen" n=${counts.none} on=${section === 'sin-carpeta'} onClick=${() => go('sin-carpeta')} />
           <${Nav} label="Papelera" icon="trash" n=${counts.trash} on=${section === 'papelera'} onClick=${() => go('papelera')} />
           <${Nav} label="Estadísticas" icon="chart" on=${section === 'estadisticas'} onClick=${() => go('estadisticas')} />
@@ -297,7 +311,7 @@ export function pocket({ p, route }) {
           <span class="grow" /><${Btn} kind="ghost" size="sm" icon="undo" disabled=${!active} onClick=${() => { setStatus(''); setMinRating(0); }}>Restablecer<//>
         </div>`}
         <div class="pk-headline"><h2 class="pk-h">${section === 'carpeta' && html`<${Icon} name="folder" size=${18} />`}${title}<span class="count">${list.length}</span></h2>
-          ${section === 'papelera' && list.length > 0 && html`<${Btn} size="sm" kind="danger" icon="trash" onClick=${async () => { if (await confirm({ title: `¿Vaciar la papelera?`, text: `Se borran ${plural(list.length, 'sitio')} para siempre (quedan en el historial de git de pocket/).`, yes: 'Vaciar', danger: true })) { const r = await attempt(() => p.api.post('/pocket/empty-trash')); if (r) { toast('Papelera vacía'); await st.reload(); } } }}>Vaciar la papelera<//>`}
+          ${section === 'papelera' && list.length > 0 && html`<${Btn} size="sm" kind="danger" icon="trash" onClick=${async () => { if (await confirm({ title: `¿Vaciar la papelera?`, text: `Se borran ${plural(list.length, 'sitio')} para siempre${list.some((s) => s.private) ? '. Los privados no se podrán recuperar.' : ' (quedan en el historial de git de pocket/).'}`, yes: 'Vaciar', danger: true })) { const r = await attempt(() => p.api.post('/pocket/empty-trash')); if (r) { toast('Papelera vacía'); await st.reload(); } } }}>Vaciar la papelera<//>`}
           ${section === 'etiqueta' && html`<${Btn} size="sm" kind="ghost" icon="x" onClick=${() => go()}>Quitar el filtro<//>`}</div>
         ${list.length === 0 ? (counts.all === 0 && section === 'todos' && !q
           ? html`<${Empty} icon="pin" title="Tu biblioteca está vacía" actions=${html`<${Btn} kind="primary" icon="plus" onClick=${add}>Guardar el primer sitio<//><${Btn} icon="upload" onClick=${() => file.current.click()}>Importar marcadores<//>`}>Guarda las webs que usa el proyecto: documentación, inspiración, herramientas… Con notas, etiquetas, estado y valoración. También puedes importar los marcadores de tu navegador.<//>`

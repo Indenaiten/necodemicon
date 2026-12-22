@@ -114,6 +114,8 @@ export type Task = { text: string; done: boolean }
 
 export type Issue = {
   board?: string
+  /** Solo la ve quien la escribió: no se versiona ni se enseña a los agentes. */
+  private?: boolean
   question?: import('./questions.js').Question
   id: string
   title: string

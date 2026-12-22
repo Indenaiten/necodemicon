@@ -201,6 +201,7 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
           >
             <span className={done ? 'strike' : ''}>{issue.id}</span>
           </button>
+          {issue.private && <span className="pill-soft private-pill" title="Se guarda solo en este ordenador: ni se versiona, ni la ven el equipo ni los agentes"><I.lock size={12} /> Privada</span>}
           <button
             type="button"
             className={'iv-head-title' + (titleHidden ? ' show' : '')}
@@ -213,7 +214,7 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
           </button>
         </nav>
         <div className="iv-actions">
-          <AiWorkButton issue={issue.id} />
+          {!issue.private && <AiWorkButton issue={issue.id} />}
           <button
             type="button"
             className="icon-button"
@@ -243,7 +244,7 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
                 label: 'Duplicar',
                 icon: <I.copy size={15} />,
                 run: async () => {
-                  const c = await P.create({ ...issue, board: boardKey(config,issue.id), title: issue.title + ' (copia)', status: config.statuses[0].id, links: [] })
+                  const c = await P.create({ ...issue, private: issue.private, board: boardKey(config,issue.id), title: issue.title + ' (copia)', status: config.statuses[0].id, links: [] })
                   if (c) go('/issue/' + c.id)
                 },
               },
@@ -255,12 +256,28 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
                   toast('Ruta copiada: ' + issue.file)
                 },
               },
+              ...(issue.private
+                ? [
+                    {
+                      label: 'Compartir con el equipo',
+                      icon: <I.lock size={15} />,
+                      run: async () => {
+                        if (!(await confirm(`${issue.id} pasará a ser un ticket normal, con otro número: lo verán el equipo y los agentes, y se versionará con sus comentarios y adjuntos. No se puede deshacer.`))) return
+                        const shared = await run(() => api<Issue>('issues/' + issue.id + '/publish', 'POST'))
+                        if (shared) {
+                          toast(`Compartida como ${shared.id}.`)
+                          go('/issue/' + shared.id)
+                        }
+                      },
+                    },
+                  ]
+                : []),
               {
                 label: 'Eliminar issue',
                 icon: <I.trash size={15} />,
                 danger: true,
                 run: async () => {
-                  if (!(await confirm(`Se borrará ${issue.id} con sus comentarios y adjuntos. Si usas Git, podrás recuperarla desde el historial.`))) return
+                  if (!(await confirm(`Se borrará ${issue.id} con sus comentarios y adjuntos. ${issue.private ? 'Es privada y no está en Git: no se podrá recuperar.' : 'Si usas Git, podrás recuperarla desde el historial.'}`))) return
                   await run(() => api('issues/' + issue.id, 'DELETE'), issue.id + ' eliminada.')
                   onClose ? onClose() : go('/board')
                 },

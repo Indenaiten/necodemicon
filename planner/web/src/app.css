@@ -7019,27 +7019,42 @@ a.workspace-project-name:hover { color: var(--accent-text); }
   .embedded .search-trigger .search-label-mobile { display: inline; }
 }
 
-/* ───────── Vuelta al dashboard de Necodemicon (planner abierto en su pestaña) ───────── */
-.dashboard-back {
-  display: flex;
+/* ───────── Tickets privados ───────── */
+.private-mark {
+  display: inline-flex;
+  margin-left: 4px;
+  color: var(--accent, #a78bfa);
+  vertical-align: -1px;
+}
+.private-pill,
+.private-check {
+  display: inline-flex;
   align-items: center;
-  gap: 7px;
-  margin: 0 0 6px;
-  padding: 6px 8px;
-  border-radius: var(--radius-sm);
-  color: var(--text-3);
-  font-size: 12.5px;
-  font-weight: 600;
-  text-decoration: none;
+  gap: 5px;
 }
-.dashboard-back:hover {
-  background: var(--hover);
-  color: var(--text);
-  text-decoration: none;
+
+/* ───────── Solo el formulario de crear, dentro de una ventana de Necodemicon ───────── */
+[data-only='create'] .modal-backdrop {
+  padding: 0;
+  background: none;
+  backdrop-filter: none;
+  animation: none;
 }
-.collapsed .dashboard-back {
-  justify-content: center;
-  gap: 2px;
+[data-only='create'] .modal {
+  width: 100% !important;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  animation: none;
+}
+[data-only='create'] .modal-head {
+  display: none;
+}
+[data-only='create'] .modal-body {
+  flex: 1;
 }
 
 /* ───────── Enlaces al proyecto ───────── */

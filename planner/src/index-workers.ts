@@ -43,13 +43,12 @@ export async function parseInWorkers(root: string, jobs: Job[], onBatch: (items:
 if (!isMainThread && parentPort && (workerData as { root?: string })?.root) {
   const root = (workerData as { root: string }).root
   const p = new Project(root)
-  const dir = path.join(root, 'issues')
   parentPort.on('message', (jobs: Job[] | null) => {
     if (!jobs) return process.exit(0)
     const out: Issue[] = []
     for (const j of jobs) {
       try {
-        const i = p.readIssueFile(path.join(dir, j.id + '.md'), { hasDir: j.hasDir })
+        const i = p.readIssueFile(path.join(p.issuesDir(j.id), j.id + '.md'), { hasDir: j.hasDir })
         if (i) out.push(i)
       } catch {}
     }

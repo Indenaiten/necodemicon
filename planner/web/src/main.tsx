@@ -25,7 +25,7 @@ import { SprintsPage } from './views/Project'
 import { Changelog } from './views/Changelog'
 import { Profile } from './views/Profile'
 import { repoWebUrl } from './repos'
-import { dashboardUrl, embedded, hostTheme, onHost, tellHost } from './embed'
+import { embedded, hostTheme, onHost, onlyCreate, tellHost } from './embed'
 import type { Issue, SearchResult } from '../../src/types'
 
 // Última apariencia usada, antes del primer render (sin parpadeos)
@@ -196,13 +196,6 @@ function Shell() {
     }
     return (
       <>
-        {dashboardUrl && (
-          <a className="dashboard-back" href={dashboardUrl} title="Volver al dashboard de Necodemicon">
-            <I.chevronLeft width={15} height={15} />
-            <I.logo width={16} height={16} />
-            {!compact && <span>Necodemicon</span>}
-          </a>
-        )}
         <button
           type="button"
           className={'project-switch' + (look.cover && look.cover !== 'none' ? ' with-cover' + coverClass(look.cover) : '')}
@@ -1032,6 +1025,17 @@ function Shortcuts({ onClose }: { onClose: () => void }) {
   )
 }
 
+/** El formulario de crear, incrustado en Necodemicon: la ventana la pone él. */
+function CreateOnly() {
+  const { route } = useRouter()
+  useEffect(() => {
+    if (hostTheme) document.documentElement.dataset.theme = hostTheme
+    return onHost({ theme: (t) => (document.documentElement.dataset.theme = t), go: () => {} })
+  }, [])
+  const type = route.params.get('type'), title = route.params.get('title'), body = route.params.get('body'), refs = route.params.getAll('ref')
+  return <CreateIssue defaults={{ ...(type ? { type } : {}), ...(title ? { title } : {}), ...(body ? { body } : {}), ...(refs.length ? { refs } : {}) }} onClose={() => tellHost({ type: 'close' })} onCreated={(i) => tellHost({ type: 'created', id: i.id, title: i.title })} />
+}
+
 function App() {
   const { route } = useRouter()
   const [missing, setMissing] = useState(false)
@@ -1046,7 +1050,7 @@ function App() {
     )
   return (
     <ProjectProvider onMissing={onMissing}>
-      <Shell />
+      {onlyCreate ? <CreateOnly /> : <Shell />}
     </ProjectProvider>
   )
 }

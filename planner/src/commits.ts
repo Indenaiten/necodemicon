@@ -58,7 +58,7 @@ export class Journal {
 
   /** Añade un commit a la cola. `paths` son rutas absolutas o relativas a la carpeta del proyecto. */
   add(paths: string[], commit: Commit) {
-    const rel = [...new Set(paths.map((p) => path.relative(this.root, path.resolve(this.root, p)).split(path.sep).join('/')))].filter((p) => p && !p.startsWith('..') && !path.isAbsolute(p))
+    const rel = [...new Set(paths.map((p) => path.relative(this.root, path.resolve(this.root, p)).split(path.sep).join('/')))].filter((p) => p && !p.startsWith('..') && !p.startsWith('.neco/') && !path.isAbsolute(p))
     if (!rel.length) return
     this.pending++
     this.chain = this.chain

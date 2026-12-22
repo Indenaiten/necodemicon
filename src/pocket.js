@@ -17,18 +17,24 @@
 //   ---
 //   Lo que me gustó y por qué volvería.
 //
+// Los sitios privados llevan «~/» delante en su id y se guardan en .necodemicon/private/pocket/, con las mismas carpetas:
+// ni van a git, ni los ve el equipo, ni se enseñan a la IA (por eso hay que pedirlos con `mine`).
+//
 // Las imágenes de vista previa y los iconos se descargan solo cuando se ven y se guardan en .necodemicon/cache/pocket/.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import YAML from 'yaml';
 import { NecoError, exists, isInside, parseFrontmatter, readText, slug, writeText } from './util.js';
+import { privateDir } from './manifest.js';
 import { commit, hasRepo, ownRepo } from './memory/git.js';
 
 export const POCKET_DIR = 'pocket';
 export const STATUSES = { pending: 'Por ver', exploring: 'Explorando', seen: 'Visto', reference: 'De referencia' };
 const MAX_TAGS = 30;
-const dirOf = (root) => path.join(root, POCKET_DIR);
+const dirOf = (root, mine) => (mine ? privateDir(root, POCKET_DIR) : path.join(root, POCKET_DIR));
+export const isPrivate = (id) => String(id || '').startsWith('~/');
+const BOTH = [false, true];
 const cacheDir = (root) => path.join(root, '.necodemicon', 'cache', 'pocket');
 const posix = (p) => p.split(path.sep).join('/');
 /** Nombre de fichero corto y legible para un sitio: «Tailwind CSS - Rapidly…» → tailwind-css-rapidly-build-modern. */
@@ -57,39 +63,39 @@ function cleanFolder(name) {
   if (parts.length > 3) throw new NecoError('Las carpetas pueden tener como mucho tres niveles');
   return parts.map((p) => p.slice(0, 60)).join('/');
 }
-function folderPath(root, folder) {
-  const abs = path.join(dirOf(root), cleanFolder(folder));
-  if (abs !== dirOf(root) && !isInside(dirOf(root), abs)) throw new NecoError('Esa carpeta está fuera de pocket/');
+function folderPath(root, folder, mine) {
+  const abs = path.join(dirOf(root, mine), cleanFolder(folder));
+  if (abs !== dirOf(root, mine) && !isInside(dirOf(root, mine), abs)) throw new NecoError('Esa carpeta está fuera de pocket/');
   return abs;
 }
-function listFolders(root) {
-  const out = [];
+function listFolders(root, mine) {
+  const out = new Set();
   const walk = (dir, rel, depth) => {
     if (depth > 3 || !exists(dir)) return;
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       if (!e.isDirectory() || e.name.startsWith('.')) continue;
       const r = rel ? `${rel}/${e.name}` : e.name;
-      out.push(r); walk(path.join(dir, e.name), r, depth + 1);
+      out.add(r); walk(path.join(dir, e.name), r, depth + 1);
     }
   };
-  walk(dirOf(root), '', 1);
-  return out.sort((a, b) => a.localeCompare(b, 'es'));
+  for (const m of mine ? BOTH : [false]) walk(dirOf(root, m), '', 1);
+  return [...out].sort((a, b) => a.localeCompare(b, 'es'));
 }
 
 /* ---------- sitios ---------- */
 const host = (u) => { try { return new URL(u).host.replace(/^www\./, ''); } catch { return ''; } };
 function fileOf(root, id) {
-  const abs = path.join(dirOf(root), `${String(id || '')}.md`);
-  if (!isInside(dirOf(root), abs) || !exists(abs)) throw new NecoError('Ese sitio no existe');
+  const mine = isPrivate(id), abs = path.join(dirOf(root, mine), `${String(id || '').slice(mine ? 2 : 0)}.md`);
+  if (!isInside(dirOf(root, mine), abs) || !exists(abs)) throw new NecoError('Ese sitio no existe');
   return abs;
 }
 function readSite(root, abs) {
   const { data: d, body } = parseFrontmatter(fs.readFileSync(abs, 'utf8'));
-  const id = posix(path.relative(dirOf(root), abs)).replace(/\.md$/, '');
-  const folder = id.includes('/') ? id.slice(0, id.lastIndexOf('/')) : '';
+  const mine = isInside(dirOf(root, true), abs), rel = posix(path.relative(dirOf(root, mine), abs)).replace(/\.md$/, '');
+  const id = mine ? `~/${rel}` : rel, folder = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '';
   const url = String(d.url || '');
   return {
-    id, folder, url, host: host(url), title: String(d.title || host(url) || id), description: body.trim(),
+    id, folder, private: mine || undefined, url, host: host(url), title: String(d.title || host(url) || id), description: body.trim(),
     status: STATUSES[d.status] ? d.status : 'pending', tags: Array.isArray(d.tags) ? d.tags.map(String) : [],
     rating: Number(d.rating) || 0, favorite: !!d.favorite, added: d.added || null, visited: d.visited || null, visits: Number(d.visits) || 0,
     trashed: d.trashed || null, image: d.image || null, icon: d.icon || null,
@@ -105,8 +111,8 @@ function writeSite(abs, s) {
   fs.writeFileSync(abs, `---\n${YAML.stringify(data, { lineWidth: 0 })}---\n${s.description ? `${s.description.trim()}\n` : ''}`);
 }
 
-/** Todos los sitios, las carpetas y las etiquetas con cuántos sitios tienen. */
-export function listPocket(root) {
+/** Todos los sitios, las carpetas y las etiquetas con cuántos sitios tienen. Con `mine`, también los privados. */
+export function listPocket(root, { mine } = {}) {
   const sites = [];
   const walk = (dir, depth) => {
     if (depth > 4 || !exists(dir)) return;
@@ -117,10 +123,10 @@ export function listPocket(root) {
       else if (e.name.endsWith('.md') && !(depth === 0 && e.name === 'README.md')) { try { sites.push(readSite(root, abs)); } catch { /* uno roto no tumba la lista */ } }
     }
   };
-  walk(dirOf(root), 0);
+  for (const m of mine ? BOTH : [false]) walk(dirOf(root, m), 0);
   const tags = {};
   for (const s of sites) if (!s.trashed) for (const t of s.tags) tags[t] = (tags[t] || 0) + 1;
-  return { exists: exists(dirOf(root)), git: hasRepo(dirOf(root)), dir: POCKET_DIR, statuses: STATUSES, sites, folders: listFolders(root), tags };
+  return { exists: exists(dirOf(root)), git: hasRepo(dirOf(root)), dir: POCKET_DIR, statuses: STATUSES, sites, folders: listFolders(root, mine), tags };
 }
 
 const cleanTags = (t) => [...new Set((Array.isArray(t) ? t : String(t || '').split(',')).map((x) => String(x).trim().replace(/^#/, '').slice(0, 40)).filter(Boolean))].slice(0, MAX_TAGS);
@@ -151,7 +157,10 @@ export function saveSite(root, input, id) {
     icon: input.icon !== undefined ? (input.icon ? cleanUrl(input.icon) : null) : old?.icon || null,
   };
   const folder = input.folder !== undefined ? cleanFolder(input.folder) : old?.folder || '';
-  const dir = folderPath(root, folder);
+  // Uno compartido no puede pasar a privado: seguiría en el historial de git.
+  if (old && !old.private && input.private) throw new NecoError('Un sitio del equipo no puede pasar a ser privado: seguiría en el historial de git');
+  const mine = input.private !== undefined ? !!input.private : !!old?.private;
+  const dir = folderPath(root, folder, mine);
   let abs = old ? fileOf(root, id) : null;
   if (!abs || path.dirname(abs) !== dir) {
     const base = fileBase(s.title, url);
@@ -162,7 +171,7 @@ export function saveSite(root, input, id) {
     abs = dest;
   }
   writeSite(abs, s);
-  commit(dirOf(root), old ? `Cambia «${s.title}»` : `Guarda «${s.title}»`);
+  if (!mine) commit(dirOf(root), old && !old.private ? `Cambia «${s.title}»` : `Guarda «${s.title}»`);
   return readSite(root, abs);
 }
 
@@ -172,7 +181,7 @@ export const patchSite = (root, id, patch) => saveSite(root, patch, id);
 export function trashSite(root, id, back = false) {
   const abs = fileOf(root, id), s = readSite(root, abs);
   writeSite(abs, { ...s, trashed: back ? null : new Date().toISOString() });
-  commit(dirOf(root), back ? `Recupera «${s.title}»` : `Manda a la papelera «${s.title}»`);
+  if (!s.private) commit(dirOf(root), back ? `Recupera «${s.title}»` : `Manda a la papelera «${s.title}»`);
   return readSite(root, abs);
 }
 
@@ -181,13 +190,13 @@ export function deleteSite(root, id) {
   const abs = fileOf(root, id), s = readSite(root, abs);
   if (!s.trashed) throw new NecoError('Solo se borra para siempre lo que está en la papelera');
   fs.rmSync(abs);
-  commit(dirOf(root), `Borra «${s.title}»`);
+  if (!s.private) commit(dirOf(root), `Borra «${s.title}»`);
 }
 
 export function emptyTrash(root) {
-  const gone = listPocket(root).sites.filter((s) => s.trashed);
+  const gone = listPocket(root, { mine: true }).sites.filter((s) => s.trashed);
   for (const s of gone) fs.rmSync(fileOf(root, s.id));
-  if (gone.length) commit(dirOf(root), `Vacía la papelera (${gone.length})`);
+  if (gone.some((s) => !s.private)) commit(dirOf(root), `Vacía la papelera (${gone.length})`);
   return gone.length;
 }
 
@@ -211,22 +220,21 @@ export function createFolder(root, name) {
 }
 
 export function renameFolder(root, from, to) {
-  const src = folderPath(root, from), dest = folderPath(root, to);
-  if (!cleanFolder(from) || !exists(src)) throw new NecoError(`No existe la carpeta ${from}`);
-  if (exists(dest)) throw new NecoError(`Ya hay una carpeta ${cleanFolder(to)}`);
-  fs.mkdirSync(path.dirname(dest), { recursive: true });
-  fs.renameSync(src, dest);
+  const moves = BOTH.map((m) => ({ src: folderPath(root, from, m), dest: folderPath(root, to, m) })).filter((m) => exists(m.src));
+  if (!cleanFolder(from) || !moves.length) throw new NecoError(`No existe la carpeta ${from}`);
+  if (moves.some((m) => exists(m.dest))) throw new NecoError(`Ya hay una carpeta ${cleanFolder(to)}`);
+  for (const m of moves) { fs.mkdirSync(path.dirname(m.dest), { recursive: true }); fs.renameSync(m.src, m.dest); }
   commit(dirOf(root), `Renombra la carpeta ${cleanFolder(from)} a ${cleanFolder(to)}`);
   return cleanFolder(to);
 }
 
 /** Borra una carpeta: sus sitios pasan a «Sin carpeta» (no se pierde ninguno). */
 export function removeFolder(root, name) {
-  const abs = folderPath(root, name);
-  if (!cleanFolder(name) || !exists(abs)) throw new NecoError(`No existe la carpeta ${name}`);
-  const inside = listPocket(root).sites.filter((s) => s.folder === cleanFolder(name) || s.folder.startsWith(`${cleanFolder(name)}/`));
+  const dirs = BOTH.map((m) => folderPath(root, name, m)).filter(exists);
+  if (!cleanFolder(name) || !dirs.length) throw new NecoError(`No existe la carpeta ${name}`);
+  const inside = listPocket(root, { mine: true }).sites.filter((s) => s.folder === cleanFolder(name) || s.folder.startsWith(`${cleanFolder(name)}/`));
   for (const s of inside) saveSite(root, { folder: '' }, s.id);
-  fs.rmSync(abs, { recursive: true, force: true });
+  for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
   commit(dirOf(root), `Borra la carpeta ${cleanFolder(name)}`);
   return inside.length;
 }
@@ -234,7 +242,7 @@ export function removeFolder(root, name) {
 /** Renombra o quita (`to` vacío) una etiqueta en todos los sitios. */
 export function renameTag(root, from, to) {
   let n = 0;
-  for (const s of listPocket(root).sites) {
+  for (const s of listPocket(root, { mine: true }).sites) {
     if (!s.tags.includes(from)) continue;
     const tags = cleanTags(s.tags.flatMap((t) => (t === from ? (to ? [to] : []) : [t])));
     writeSite(fileOf(root, s.id), { ...s, tags }); n++;
@@ -277,7 +285,7 @@ export function parseImport(text) {
 export function importSites(root, text, { folder: into = '' } = {}) {
   ensurePocket(root);
   const items = parseImport(text);
-  const have = new Set(listPocket(root).sites.map((s) => s.url));
+  const have = new Set(listPocket(root, { mine: true }).sites.map((s) => s.url));
   let added = 0, skipped = 0, failed = 0;
   for (const it of items.slice(0, 5000)) {
     let url;
@@ -298,7 +306,7 @@ export function importSites(root, text, { folder: into = '' } = {}) {
   return { added, skipped, failed, total: items.length };
 }
 
-/** Los sitios (sin la papelera) en HTML de marcadores, que importa cualquier navegador, o en JSON. */
+/** Los sitios del equipo (sin la papelera ni los privados) en HTML de marcadores, que importa cualquier navegador, o en JSON. */
 export function exportSites(root, format = 'html') {
   const sites = listPocket(root).sites.filter((s) => !s.trashed);
   if (format === 'json') return JSON.stringify(sites.map(({ url, title, description, folder, tags, status, rating, favorite, added }) => ({ url, title, description, folder, tags, status, rating, favorite, added })), null, 2);

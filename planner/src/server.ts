@@ -96,28 +96,35 @@ export function createServer(o: { root?: string; assets?: string; standalone?: b
   const broadcast = (event: string, data: unknown) => {
     for (const c of clients) c.write('event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n')
   }
+  let privateWatcher: fs.FSWatcher | undefined
+  const note = (f: string) => {
+    const name = f.split(path.sep).join('/')
+    if (!name || name.startsWith('.neco/') || name.startsWith('.git/') || name === '.git' || name.includes('node_modules') || name.endsWith('.tmp')) return
+    changed.add(name)
+    clearTimeout(pending)
+    pending = setTimeout(() => {
+      const list = [...changed]
+      changed.clear()
+      try {
+        project?.index?.refreshPaths(list)
+      } catch {}
+      broadcast('change', list)
+    }, 120)
+  }
   const watch = () => {
     watcher?.close()
-    watcher = undefined
+    privateWatcher?.close()
+    watcher = privateWatcher = undefined
     if (!project) return
     try {
-      watcher = fs.watch(project.root, { recursive: true }, (_e, f) => {
-        const name = String(f ?? '')
-          .split(path.sep)
-          .join('/')
-        if (!name || name.startsWith('.neco/') || name.startsWith('.git/') || name === '.git' || name.includes('node_modules') || name.endsWith('.tmp')) return
-        changed.add(name)
-        clearTimeout(pending)
-        pending = setTimeout(() => {
-          const list = [...changed]
-          changed.clear()
-          try {
-            project?.index?.refreshPaths(list)
-          } catch {}
-          broadcast('change', list)
-        }, 120)
-      })
+      watcher = fs.watch(project.root, { recursive: true }, (_e, f) => note(String(f ?? '')))
       watcher.on('error', () => {})
+      const mine = project.privateRoot
+      if (!mine.startsWith(project.root + path.sep)) {
+        fs.mkdirSync(path.join(mine, 'issues'), { recursive: true })
+        privateWatcher = fs.watch(mine, { recursive: true }, (_e, f) => note(String(f ?? '')))
+        privateWatcher.on('error', () => {})
+      }
     } catch {
       // Sin vigilancia recursiva: la interfaz recarga tras cada acción propia.
     }
@@ -384,6 +391,7 @@ export function createServer(o: { root?: string; assets?: string; standalone?: b
           if (b && !c && m === 'GET') return send(200, p.detail(b))
           if (b && !c && m === 'PATCH') return send(200, p.update(b, await body()))
           if (b && !c && m === 'DELETE') return send(200, p.remove(b))
+          if (b && c === 'publish' && m === 'POST') return send(200, p.publish(b))
           if (b && c === 'answer' && m === 'PUT') return send(200, p.answer(b, (await body()).value))
           if (b && c === 'comments') {
             if (!d && m === 'POST') {

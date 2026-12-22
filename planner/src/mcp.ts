@@ -56,6 +56,7 @@ export async function serveMcp(o: { dir?: string; version: string; agent?: strin
     if (!isProject(dir)) throw new Error(`${dir} no es un proyecto de Necodemicon.`)
     project?.index?.close()
     project = new Project(dir).enableCommits()
+    project.hidePrivate = true
     if (agent) project.asAgent(agent)
     register(project.root)
     return project

@@ -1,6 +1,6 @@
 // Perfil del proyecto: lo que lo presenta a las personas y a la IA. Nombre y descripción (los del manifiesto), un
 // lema, la web, el repositorio, la licencia, las tecnologías, enlaces, el equipo y una imagen.
-// Vive en .necodemicon/profile.yaml y la imagen en .necodemicon/profile/avatar.<ext>: se versiona con el proyecto.
+// Vive en manifest/profile.yaml y la imagen en manifest/profile/avatar.<ext>: se comparte con el repositorio del manifiesto.
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT_WS, configDir, readRaw, updateRaw } from './manifest.js';
@@ -40,7 +40,7 @@ export function getProfile(root) {
   return {
     name: m.name, description: m.description || '',
     tagline: p.tagline || '', website: p.website || '', repository: p.repository || webOf(remote) || '', license: p.license || '',
-    stack: Array.isArray(p.stack) ? p.stack : [], links: Array.isArray(p.links) ? p.links : [], team: Array.isArray(p.team) ? p.team : [],
+    stack: Array.isArray(p.stack) ? p.stack : [], links: Array.isArray(p.links) ? p.links : [], team: Array.isArray(p.team) ? p.team.filter((t) => !t.hidden) : [],
     avatar: img ? { file: path.basename(img), updated: Math.round(fs.statSync(img).mtimeMs) } : null,
     remote: remote || null,
   };
@@ -53,7 +53,8 @@ function member(t, i) {
   if (github && !/^[a-z\d](?:[a-z\d-]{0,38})$/i.test(github)) throw new NecoError(`«${github}» no es un usuario de GitHub`);
   const email = text(t.email, 120);
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new NecoError(`«${email}» no es un correo`);
-  return Object.fromEntries(Object.entries({ name, role: text(t.role, 80), github, email }).filter(([, v]) => v));
+  // Quien ha hecho commits pero no es del equipo se apunta como oculto, para que no vuelva a salir (ver team.js).
+  return Object.fromEntries(Object.entries({ name, role: text(t.role, 80), github, email, hidden: !!t.hidden }).filter(([, v]) => v));
 }
 
 /** Guarda lo que llegue (los campos que no vengan se quedan como estaban). */

@@ -52,6 +52,8 @@ const visible = (rel) => !PROTECTED.some((re) => re.test(rel));
 const S = (description, extra = {}) => ({ type: 'string', description, ...extra });
 const N = (description, extra = {}) => ({ type: 'integer', description, ...extra });
 const B = (description) => ({ type: 'boolean', description });
+/** Las notas privadas de la persona no se enseñan a la IA, ni se le dice que están ahí. */
+const shared = (id) => { if (notebook.isPrivate(id)) throw new NecoError('Esa página no existe (puede que la hayan movido o borrado)'); };
 const obj = (properties = {}, required = []) => ({ type: 'object', properties, ...(required.length ? { required } : {}) });
 
 function git(dir, args) {
@@ -280,14 +282,14 @@ function ownTools(root) {
       name: 'notebook_read', annotations: R,
       description: 'Lee una página del notebook: su Markdown, sus subpáginas, quién la enlaza y, si es una base de datos, sus columnas y filas.',
       inputSchema: obj({ id: S('Id de la página: su ruta sin .md, p. ej. «Arquitectura/Base de datos»') }, ['id']),
-      run: (a) => { const p = notebook.getPage(root, a.id); return { id: p.id, title: p.title, body: p.body, children: p.children.map((c) => c.id), backlinks: p.backlinks.map((b) => b.id), row: p.row ? { database: p.row.database, values: p.row.values } : undefined, database: p.database ? { properties: p.database.properties, rows: p.database.rows.map((r) => ({ id: r.id, title: r.title, values: r.values })) } : undefined }; },
+      run: (a) => { shared(a.id); const p = notebook.getPage(root, a.id, { mine: false }); return { id: p.id, title: p.title, body: p.body, children: p.children.map((c) => c.id), backlinks: p.backlinks.map((b) => b.id), row: p.row ? { database: p.row.database, values: p.row.values } : undefined, database: p.database ? { properties: p.database.properties, rows: p.database.rows.map((r) => ({ id: r.id, title: r.title, values: r.values })) } : undefined }; },
     },
     {
       name: 'notebook_write', annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
       description: 'Crea una página del notebook (con parent para que sea una subpágina o una fila de una base de datos) o, con id, sustituye su contenido. El contenido es Markdown; enlaza otras páginas con [[Título]].',
       inputSchema: obj({ id: S('Página que se cambia (si ya existe)'), title: S('Título de la página nueva'), parent: S('Página dentro de la que se crea'), body: S('Contenido en Markdown'), values: { type: 'object', description: 'Valores de las columnas, si es una fila de una base de datos' } }),
       write: true,
-      run: (a) => { const p = a.id ? notebook.savePage(root, a.id, { body: a.body, values: a.values }) : notebook.createPage(root, { title: a.title, parent: a.parent || '', body: a.body || '', values: a.values }); notebook.flush(root); return { id: p.id, title: p.title }; },
+      run: (a) => { shared(a.id || a.parent); const p = a.id ? notebook.savePage(root, a.id, { body: a.body, values: a.values }) : notebook.createPage(root, { title: a.title, parent: a.parent || '', body: a.body || '', values: a.values }); notebook.flush(root); return { id: p.id, title: p.title }; },
     },
     {
       name: 'catalog_search', annotations: R,

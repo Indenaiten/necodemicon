@@ -2,7 +2,6 @@
 // Necodemicon (GET /api/refs); sin él, los enlaces se ven por su nombre pero no se pueden buscar.
 import { useEffect, useRef, useState } from 'react'
 import { api } from './api'
-import { dashboardUrl } from './embed'
 import { I } from './icons'
 import { Modal } from './ui'
 
@@ -15,7 +14,7 @@ const RefIcon = ({ kind }: { kind: string }) => {
   return <Icon size={15} />
 }
 const plain = (id: string): Ref => ({ id, kind: id.split(':')[0], title: id.slice(id.indexOf(':') + 1) })
-const hrefOf = (r: Ref) => r.url ?? (dashboardUrl && r.view && !r.missing ? `${dashboardUrl.replace(/\/$/, '')}/${r.view}` : undefined)
+const hrefOf = (r: Ref) => r.url
 
 export function ProjectRefs({ refs, onChange, picking, onPicking }: { refs: string[]; onChange: (refs: string[]) => void; picking: boolean; onPicking: (v: boolean) => void }) {
   const [known, setKnown] = useState<Record<string, Ref>>({})

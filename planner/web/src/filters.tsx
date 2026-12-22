@@ -185,6 +185,7 @@ export function FilterBar({ q, setQ, extra, count }: { q: string; setQ: (v: stri
                   ['sprint:active', 'sprint activo (o S-3, none)'],
                   ['epic:LUDO-2', 'hijas de una épica o padre'],
                   ['is:open is:overdue is:blocked', 'abiertas, vencidas, bloqueadas'],
+                  ['is:private', 'privadas: solo las ves tú, en este ordenador'],
                   ['due:<+7d updated:>-3d', 'fechas absolutas o relativas'],
                   ['points:>=5', 'estimación'],
                 ].map(([a, b]) => (
