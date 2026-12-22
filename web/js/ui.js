@@ -240,7 +240,7 @@ export const initial = (fields) => Object.fromEntries(fields.filter((f) => f?.na
  * Formulario en un diálogo. `fields` y `submit` (el texto del botón) pueden ser funciones de los valores. `onSubmit(valores)` puede ser asíncrona:
  * si falla, el error se ve en el propio formulario. Se resuelve con lo que devuelva (o true) y con undefined si se cancela.
  */
-export const form = ({ title, icon, intro, fields, submit = 'Guardar', danger, width, onSubmit, extra }) => open(({ close }) => {
+export const form = ({ title, icon, intro, fields, submit = 'Guardar', danger, width, onSubmit = (v) => v, extra }) => open(({ close }) => {
   const list = (v) => (typeof fields === 'function' ? fields(v) : fields).filter(Boolean);
   const [touched, setValues] = useState({});
   // Con `fields` como función pueden aparecer campos nuevos: hasta que se tocan, valen lo que digan ellos.

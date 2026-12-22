@@ -94,13 +94,19 @@ export function removeMarketplace(root, ws, ref) {
   updateRaw(root, ws, (raw) => { raw.marketplace = (raw.marketplace || []).filter((x) => x !== ref); });
 }
 
-/** Crea un recurso local en .necodemicon/resources y lo activa. */
-export function newResource(root, ws, kind, name, { description = '', body = '' } = {}) {
+/** Crea un recurso propio del proyecto (en resources/ del manifiesto) y lo activa. */
+export function newResource(root, ws, kind, name, opts) {
+  const r = writeNewResource(localBase(root), kind, name, opts);
+  addResource(root, ws, r.kind, r.name, 'local');
+  return r;
+}
+
+/** Escribe los ficheros de un recurso nuevo en una carpeta con la estructura de un marketplace. */
+export function writeNewResource(base, kind, name, { description = '', body = '' } = {}) {
   kind = normKind(kind);
   const n = slug(name);
   if (!n) throw new NecoError('Nombre inválido');
-  const base = localBase(root);
-  if (loadResource(base, kind, n)) throw new NecoError(`Ya existe el recurso local ${kind}/${n}`);
+  if (loadResource(base, kind, n)) throw new NecoError(`Ya existe ${kind}/${n}`);
   const desc = description || `Describe aquí el ${KIND_SINGULAR[kind]} ${n}`;
   switch (kind) {
     case 'skills':
@@ -135,7 +141,6 @@ export function newResource(root, ws, kind, name, { description = '', body = '' 
     default:
       writeText(path.join(base, kind, `${n}.md`), withFrontmatter({ description: desc }, body || `# ${n}\n\n`));
   }
-  addResource(root, ws, kind, n, 'local');
   return loadResource(base, kind, n);
 }
 

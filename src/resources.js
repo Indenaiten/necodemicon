@@ -216,7 +216,7 @@ export function catalog(root, m, { q = '', kind = '', refresh = false } = {}) {
     if (!kind || kind === 'templates') {
       if (s.ref !== 'local') for (const t of listTemplates(s.dir)) {
         const ref = `${s.ref}#templates/${t.id}`;
-        items.push({ kind: 'templates', name: t.name, description: t.description, source: s.ref, ref });
+        items.push({ kind: 'templates', name: t.name, description: t.description, source: s.ref, ref, contents: Object.fromEntries(KINDS.map((k) => [k, toList(t.data[k]).length]).filter(([, c]) => c)) });
       }
     }
   }

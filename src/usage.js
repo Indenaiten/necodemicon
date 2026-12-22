@@ -67,24 +67,27 @@ export function claudeUsage(sessionId, table, base = path.join(home(), '.claude'
   return u;
 }
 
-/** OpenCode: `opencode export <id>` da los mensajes con sus tokens y su coste. */
+/** OpenCode: `opencode session export <id>` (`opencode export` en la versión 1) da los mensajes con sus tokens y su coste. */
 export function opencodeUsage(sessionId, cwd, run = (args) => spawnSync('opencode', args, { cwd, encoding: 'utf8', windowsHide: true, shell: process.platform === 'win32', timeout: 30000 })) {
-  const r = run(['export', sessionId]);
-  if (r.status !== 0 || !r.stdout) return null;
-  let data;
-  try { data = JSON.parse(r.stdout.slice(r.stdout.indexOf('{'))); } catch { return null; }
+  let data = null;
+  for (const args of [['session', 'export', sessionId], ['export', sessionId]]) {
+    const r = run(args);
+    if (r.status !== 0 || !r.stdout) continue;
+    try { data = JSON.parse(r.stdout.slice(r.stdout.indexOf('{'))); break; } catch { /* la otra forma */ }
+  }
+  if (!data) return null;
   const u = empty();
   let cost = 0;
   for (const m of data.messages || []) {
     const info = m.info || m;
-    if (info.role !== 'assistant') continue;
+    if ((info.role || info.type) !== 'assistant') continue;
     const t = info.tokens || {};
     u.input += t.input || 0;
     u.output += (t.output || 0) + (t.reasoning || 0);
     u.cacheRead += t.cache?.read || 0;
     u.cacheWrite += t.cache?.write || 0;
     cost += info.cost || 0;
-    const model = info.modelID || info.model;
+    const model = info.modelID || info.model?.id || info.model;
     if (model && !u.models.includes(model)) u.models.push(model);
   }
   u.cost = Math.round(cost * 10000) / 10000;

@@ -96,11 +96,16 @@ export function liveSessions(root, { now = Date.now() } = {}) {
   for (const e of evs) {
     const key = `${e.assistant}|${e.session || ''}`;
     let s = by.get(key);
-    if (!s) { s = { key, assistant: e.assistant, session: e.session || null, started: e.at, tools: 0, prompts: 0 }; by.set(key, s); }
+    if (!s) { s = { key, assistant: e.assistant, session: e.session || null, started: e.at, tools: 0, prompts: 0, helpers: [] }; by.set(key, s); }
     s.last = e;
     if (e.event === 'tool') s.tools++;
     if (e.event === 'prompt') { s.prompts++; s.prompt = e.text; }
     if (e.issue) s.issue = e.issue;
+    if (e.terminal) s.terminal = e.terminal;
+    // Los subagentes que tiene trabajando: los que ha lanzado y todavía no han vuelto.
+    if (e.agent && e.event === 'tool') s.helpers.push(e.agent);
+    if (e.agent && e.event === 'tool-end') { const i = s.helpers.indexOf(e.agent); if (i >= 0) s.helpers.splice(i, 1); }
+    if (e.event === 'turn-end' || e.event === 'session-start') s.helpers = [];
     if (e.event === 'session-start') { s.started = e.at; s.tools = 0; s.prompts = 0; }
   }
   const out = [];
@@ -115,9 +120,33 @@ export function liveSessions(root, { now = Date.now() } = {}) {
     else if (e.event === 'tool' || e.event === 'tool-end') kind = toolKind(e.tool);
     // Si lleva mucho rato sin hacer nada con una herramienta, probablemente ya terminó (sin hook de fin de turno).
     if (state === 'working' && age > AWAY * 5) state = 'idle';
-    out.push({ key: s.key, assistant: s.assistant, session: s.session, issue: s.issue || null, state, kind: state === 'working' ? kind : null, tool: e.tool || null, target: e.target || null, text: e.event === 'waiting' ? e.text || null : null, prompt: s.prompt || null, since: e.at, started: s.started, tools: s.tools, prompts: s.prompts });
+    out.push({ key: s.key, assistant: s.assistant, session: s.session, issue: s.issue || null, state, kind: state === 'working' ? kind : null, tool: e.tool || null, target: e.target || null, text: e.event === 'waiting' ? e.text || null : null, prompt: s.prompt || null, since: e.at, started: s.started, tools: s.tools, prompts: s.prompts, terminal: s.terminal || null, helpers: s.helpers.slice(-3) });
   }
   return out.sort((a, b) => a.started.localeCompare(b.started));
+}
+
+/** Todo lo apuntado de una sesión, de más antiguo a más reciente. */
+export function sessionEvents(root, assistant, session, { days = 30 } = {}) {
+  const from = dayOf(new Date(Date.now() - days * 864e5)), out = [];
+  for (const day of activityDays(root).filter((d) => d >= from).reverse()) for (const e of readDay(root, day)) if (e.assistant === assistant && (e.session || '') === session) out.push(e);
+  return out;
+}
+
+/** Las sesiones de los últimos `days` días, de la más reciente a la más antigua: qué se pidió, cuánto duró y qué tocó. */
+export function pastSessions(root, { days = 14 } = {}) {
+  const from = dayOf(new Date(Date.now() - (days - 1) * 864e5)), by = new Map();
+  for (const day of activityDays(root).filter((d) => d >= from).reverse()) for (const e of readDay(root, day)) {
+    if (!e.session) continue;
+    const key = `${e.assistant}|${e.session}`;
+    let s = by.get(key);
+    if (!s) { s = { key, assistant: e.assistant, session: e.session, started: e.at, tools: 0, prompts: 0, files: new Set(), failed: 0 }; by.set(key, s); }
+    s.last = e.at; s.ended = e.event === 'session-end';
+    if (e.event === 'tool') { s.tools++; if (toolKind(e.tool) === 'write' && e.target) s.files.add(e.target); }
+    if (e.failed) s.failed++;
+    if (e.event === 'prompt') { s.prompts++; s.prompt ||= e.text; }
+    if (e.issue) s.issue = e.issue;
+  }
+  return [...by.values()].filter((s) => s.tools || s.prompts).map((s) => ({ ...s, files: s.files.size })).sort((a, b) => b.last.localeCompare(a.last));
 }
 
 /** Resumen por día y por asistente de los últimos `days` días. */
@@ -183,5 +212,6 @@ const activity = (event, extra = {}) => {
     fs.appendFileSync(path.join(dir, now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate()) + '.jsonl'), JSON.stringify(e) + '\\n');
   } catch { /* nunca molesta al asistente */ }
 };
+const argAgent = (a) => cut(a?.subagent_type || a?.agent);
 const argTarget = (a) => { if (!a || typeof a !== 'object') return undefined; const v = a.filePath || a.file_path || a.path || a.command || a.pattern || a.url || a.query || a.description; return cut(typeof v === 'string' ? v.replace(/\\s+/g, ' ').trim() : undefined); };
 `;

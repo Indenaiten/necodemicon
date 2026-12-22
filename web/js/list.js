@@ -16,11 +16,12 @@ const listOf = (v) => (v == null || v === '' ? [] : Array.isArray(v) ? v : [v]);
  *   sorts: [{ id: 'name', name: 'Nombre', cmp: byName() }],       // el primero es el de por defecto
  *   views: true,                                                  // tarjetas o lista
  * });
+ * `start` son los filtros de entrada y `q0` lo que ya viene buscado (de un enlace).
  * l.bar es la barra, l.list lo que queda, l.view 'cards' | 'rows' y l.none lo que se enseña si nada coincide.
  * Un filtro con `seg` se ve entero (pocas opciones); los demás son un desplegable. `of` puede devolver varias opciones.
  */
-export function useList(key, items, { text = (it) => [it.name], filters = [], sorts = [], views = false, placeholder = 'Buscar…', noun = ['resultado', 'resultados'], extra, view0 = 'cards', start = {} } = {}) {
-  const [s, setS] = useState(() => kept.get(key) || { q: '', f: start, sort: store$.get(`neco-list-${key}-sort`), view: store$.get(`neco-list-${key}-view`) });
+export function useList(key, items, { text = (it) => [it.name], filters = [], sorts = [], views = false, placeholder = 'Buscar…', noun = ['resultado', 'resultados'], extra, view0 = 'cards', start = {}, q0 = '' } = {}) {
+  const [s, setS] = useState(() => (!q0 && kept.get(key)) || { q: q0, f: start, sort: store$.get(`neco-list-${key}-sort`), view: store$.get(`neco-list-${key}-view`) });
   const set = (patch) => setS((x) => { const n = { ...x, ...patch }; kept.set(key, n); return n; });
   const sort = sorts.find((x) => x.id === s.sort) || sorts[0], view = s.view || view0;
   const all = items || [];

@@ -23,7 +23,9 @@ import { DocsServer, buildDocs, contentDir, docSetDir, docSets, docsInfo, initDo
 import { getComponent, listComponents, marketComponent, storyPage, testComponent } from '../components.js';
 import { agentInvocation, listPrompts, promptInvocation, shellLine } from '../launch.js';
 import { getSession, listSessions, planner as plannerProject, startSession } from '../sessions.js';
-import { activitySummary, liveSessions, pruneActivity, readActivity } from '../activity.js';
+import { activitySummary, liveSessions, pastSessions, pruneActivity, readActivity, sessionEvents } from '../activity.js';
+import { transcript } from '../transcript.js';
+import { avatars, saveAvatar } from '../avatars.js';
 import { summarize } from '../usage.js';
 import { review } from '../review.js';
 import { listRecords } from '../branches.js';
@@ -37,6 +39,7 @@ import { serviceRoutes } from './services.js';
 import { requiredPrograms, setRequiredProgram } from '../machine.js';
 import { avatarStamp, gitState } from '../projects.js';
 import { locations } from '../locations.js';
+import * as col from '../collections.js';
 import { layoutInfo, migrateLayout } from '../layout.js';
 import { listApps, newApp } from '../apps.js';
 import * as wsp from '../workspace.js';
@@ -351,8 +354,33 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
       const v = (visitors[e.client?.name || '?'] ||= { client: e.client?.name || '?', connection: e.client?.connection || null, calls: 0, last: e.at, tool: e.tool });
       v.calls++;
     }
-    return { now: new Date(now).toISOString(), enabled: loadManifest(root, ROOT_WS).activity !== false, sessions: [...live, ...tickets], visitors: Object.values(visitors) };
+    return { now: new Date(now).toISOString(), enabled: loadManifest(root, ROOT_WS).activity !== false, sessions: [...live, ...tickets].map((s) => ({ ...s, terminal: terminalOf(s) })), visitors: Object.values(visitors), avatars: avatars(root) };
   });
+  /** La terminal del dashboard en la que corre una sesión: la que apuntó su hook o, si solo hay una de ese asistente, esa. */
+  const terminalOf = (s) => {
+    const open = terms.list(id).filter((t) => !t.exited);
+    if (s.terminal && open.some((t) => t.id === s.terminal)) return s.terminal;
+    const bin = ASSISTANTS[s.assistant]?.command || s.assistant, same = open.filter((t) => new RegExp(`(^|[\\\\/\\s&'"])${bin}(\\.\\w+)?(['"\\s]|$)`, 'i').test(t.command || ''));
+    return same.length === 1 ? same[0].id : null;
+  };
+  // Una sesión por dentro: mensajes, herramientas y ficheros. Se pide cada pocos segundos con la versión que ya se tiene.
+  route('GET', '/api/activity/session', async (_, __, q) => {
+    const assistant = String(q.get('assistant') || ''), session = String(q.get('session') || ''), live = liveSessions(root).find((s) => s.assistant === assistant && s.session === session) || null;
+    const t = await transcript(root, { assistant, session, rev: q.get('rev') || '' });
+    return { ...t, live: live && { ...live, terminal: terminalOf(live) }, resume: RESUME[assistant]?.(session) || null };
+  });
+  const RESUME = { claude: (s) => `claude --resume ${s}`, opencode: (s) => `opencode --session ${s}`, codex: (s) => `codex resume ${s}` };
+  route('POST', '/api/activity/session/resume', async (_, b) => {
+    const session = String(b.session || '');
+    if (!RESUME[b.assistant] || !/^[\w.-]{4,80}$/.test(session)) throw new NecoError('Ese asistente no permite seguir una sesión');
+    await transcript(root, { assistant: b.assistant, session }); // solo las de este proyecto
+    await requireAssistant(b.assistant);
+    const last = sessionEvents(root, b.assistant, session).findLast?.((e) => e.issue);
+    return terminal(ROOT_WS, { cwd: ready(ROOT_WS), title: `${ASSISTANTS[b.assistant].name} · sesión`, command: RESUME[b.assistant](session), env: last ? { NECO_ISSUE: last.issue } : {} }, b);
+  });
+  route('GET', '/api/activity/sessions', (_, __, q) => pastSessions(root, { days: Math.min(60, Number(q.get('days')) || 14) }));
+  route('GET', '/api/avatars', () => avatars(root));
+  route('PUT', '/api/avatars', (_, b) => saveAvatar(root, b.id, b.look));
   route('GET', '/api/activity/log', async (_, __, q) => {
     const days = Math.min(90, Number(q.get('days')) || 7);
     const who = q.get('by') || '';
@@ -481,6 +509,15 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
     return { sources: allMarketplaces(m), items: catalog(root, m, { q: q.get('q') || '', kind: q.get('kind') || '' }) };
   });
   route('GET', '/api/workspaces/:ws/marketplace/item', ({ ws }, _, q) => previewItem(root, loadManifest(root, ws), { kind: q.get('kind'), name: q.get('name'), source: q.get('source') }));
+  // Colecciones: de dónde salen los recursos, y las propias del proyecto.
+  route('GET', '/api/workspaces/:ws/collections', ({ ws }) => col.collections(root, ws));
+  route('POST', '/api/workspaces/:ws/collections', ({ ws }, b) => col.createCollection(root, ws, b));
+  route('PUT', '/api/workspaces/:ws/collections', (_, b) => { col.editCollection(root, b); return { ok: true }; });
+  route('DELETE', '/api/workspaces/:ws/collections', ({ ws }, _, q) => { col.deleteCollection(root, ws, q.get('ref')); return { ok: true }; });
+  route('POST', '/api/workspaces/:ws/collections/share', (_, b) => { col.shareCollection(root, b.ref); return { ok: true }; });
+  route('POST', '/api/workspaces/:ws/collections/items', (_, b) => { const r = col.addToCollection(root, b); return { kind: r.kind, name: r.name }; });
+  route('PUT', '/api/workspaces/:ws/collections/items', (_, b) => { col.saveCollectionItem(root, b); return { ok: true }; });
+  route('DELETE', '/api/workspaces/:ws/collections/items', (_, __, q) => { col.removeFromCollection(root, { ref: q.get('ref'), kind: q.get('kind'), name: q.get('name') }); return { ok: true }; });
   route('POST', '/api/workspaces/:ws/marketplaces', async ({ ws }, b) => {
     const ref = String(b.ref || '').trim();
     if (!ref) throw new NecoError('Indica el origen: una carpeta, github:org/repo o una dirección de git');
@@ -757,6 +794,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
     const atRoot = b.cwd !== 'runtime' || !exists(rt);
     return terminal(ws, { cwd: atRoot ? root : rt, title: b.title || (atRoot ? projectName() : `runtime · ${ws}`), command: b.command || undefined }, b);
   });
+  route('POST', '/api/terminals/:tid/say', ({ tid }, b) => { if (terms.get(tid).project !== id) throw new NecoError('Esa terminal es de otro proyecto'); return terms.say(tid, b.text); });
   route('PUT', '/api/terminals/:tid', ({ tid }, b) => terms.rename(tid, b.title));
   route('DELETE', '/api/terminals/:tid', ({ tid }) => { terms.kill(tid); return { ok: true }; });
 

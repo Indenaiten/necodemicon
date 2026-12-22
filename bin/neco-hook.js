@@ -48,13 +48,15 @@ function main() {
   const now = new Date();
   const e = { at: now.toISOString(), by: 'ai', assistant, event: EVENTS[kind] || kind, session: cut(input.session_id || input.sessionId || process.env.NECO_SESSION_ID) };
   const tool = input.tool_name || input.toolName;
-  if (tool) { e.tool = cut(String(tool)); e.target = target(input.tool_input || input.toolInput || input.args); }
+  if (tool) { e.tool = cut(String(tool)); const a = input.tool_input || input.toolInput || input.args; e.target = target(a); e.agent = cut(a?.subagent_type || a?.agent_name); }
   if (kind === 'post-tool' && failed(input.tool_response || input.toolResponse)) e.failed = true;
   if (kind === 'prompt-submit') e.text = cut(input.prompt);
   if (kind === 'notification') e.text = cut(input.message);
   if (kind === 'session-start' && input.source) e.source = cut(String(input.source));
   if (kind === 'session-end' && input.reason) e.reason = cut(String(input.reason));
   if (process.env.NECO_ISSUE) e.issue = cut(process.env.NECO_ISSUE);
+  // La terminal del dashboard en la que corre, para poder abrirla desde la Oficina.
+  if (process.env.NECO_TERMINAL) e.terminal = cut(process.env.NECO_TERMINAL);
   for (const k of Object.keys(e)) if (e[k] === undefined) delete e[k];
   // La fecha local del fichero, para que «hoy» sea el día de quien mira el dashboard.
   const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;

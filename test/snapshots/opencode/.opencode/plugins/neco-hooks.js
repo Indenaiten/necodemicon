@@ -32,6 +32,7 @@ const activity = (event, extra = {}) => {
     fs.appendFileSync(path.join(dir, now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate()) + '.jsonl'), JSON.stringify(e) + '\n');
   } catch { /* nunca molesta al asistente */ }
 };
+const argAgent = (a) => cut(a?.subagent_type || a?.agent);
 const argTarget = (a) => { if (!a || typeof a !== 'object') return undefined; const v = a.filePath || a.file_path || a.path || a.command || a.pattern || a.url || a.query || a.description; return cut(typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : undefined); };
 const HOOKS = [
   {
@@ -64,8 +65,8 @@ const onEvent = (event) => {
 export default {
   id: 'neco-hooks',
   setup(ctx) {
-    ctx.tool.hook('execute.before', (event) => { busy.set(event.sessionID, true); activity('tool', { tool: event.tool, target: argTarget(event.input || event.args), session: event.sessionID }); run('pre-tool', event.tool); });
-    ctx.tool.hook('execute.after', (event) => run('post-tool', event.tool));
+    ctx.tool.hook('execute.before', (event) => { busy.set(event.sessionID, true); activity('tool', { tool: event.tool, target: argTarget(event.input || event.args), agent: argAgent(event.input || event.args), session: event.sessionID }); run('pre-tool', event.tool); });
+    ctx.tool.hook('execute.after', (event) => { const agent = argAgent(event.input || event.args); if (agent) activity('tool-end', { tool: event.tool, agent, session: event.sessionID }); run('post-tool', event.tool); });
     const controller = new AbortController();
     (async () => {
       try {
@@ -76,8 +77,8 @@ export default {
   },
   // OpenCode 1.x
   server: async () => ({
-    'tool.execute.before': async (input, output) => { activity('tool', { tool: input.tool, target: argTarget(output?.args), session: input.sessionID }); run('pre-tool', input.tool); },
-    'tool.execute.after': async (input) => run('post-tool', input.tool),
+    'tool.execute.before': async (input, output) => { activity('tool', { tool: input.tool, target: argTarget(output?.args), agent: argAgent(output?.args), session: input.sessionID }); run('pre-tool', input.tool); },
+    'tool.execute.after': async (input) => { const agent = argAgent(input.args); if (agent) activity('tool-end', { tool: input.tool, agent, session: input.sessionID }); run('post-tool', input.tool); },
     event: async ({ event }) => onEvent(event),
   }),
 };

@@ -66,7 +66,7 @@ export class TerminalManager {
     if ([...this.sessions.values()].filter((s) => !s.exited).length >= MAX_SESSIONS) throw new NecoError(`Máximo ${MAX_SESSIONS} terminales abiertas`);
     const id = crypto.randomBytes(6).toString('hex');
     const shell = defaultShell();
-    const fullEnv = necoEnv({ TERM: 'xterm-256color', COLORTERM: 'truecolor', ...this.policy, ...env });
+    const fullEnv = necoEnv({ TERM: 'xterm-256color', COLORTERM: 'truecolor', ...this.policy, ...env, NECO_TERMINAL: id });
     const s = { id, title: title || 'Terminal', cwd, workspace, project: project || null, command: command || null, mode: this.mode, buffer: '', clients: new Set(), exited: false, exitCode: null, createdAt: new Date().toISOString() };
 
     const onData = (d) => {
@@ -149,6 +149,16 @@ export class TerminalManager {
       else if (msg.type === 'resize' && Number.isInteger(msg.cols) && Number.isInteger(msg.rows)) s.resize(Math.min(msg.cols, 500), Math.min(msg.rows, 200));
     });
     socket.on('close', () => s.clients.delete(socket));
+  }
+
+  /** Escribe un mensaje en el programa que corre en la terminal, como si se tecleara, y pulsa Intro. */
+  say(id, text) {
+    const s = this.get(id), t = String(text || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 8000);
+    if (s.exited) throw new NecoError('Esa terminal ya se ha cerrado');
+    if (!t) throw new NecoError('Escribe algo');
+    s.write(t);
+    setTimeout(() => !s.exited && s.write('\r'), 250);
+    return { ok: true };
   }
 
   rename(id, title) { const s = this.get(id); s.title = String(title || '').slice(0, 60) || s.title; return { ok: true }; }
