@@ -87,7 +87,7 @@ function Log({ p }) {
 /* ---------- Código: cuánto ha escrito la IA y cuánto las personas ---------- */
 const num = (n) => Number(n || 0).toLocaleString('es');
 const SOURCE = { 'git-ai': ['ok', 'Git AI'], session: ['accent', 'sesión'], coauthor: ['', 'coautoría'], bot: ['', 'bot'], human: ['', 'persona'] };
-const Split = ({ ai, human }) => { const t = ai + human || 1; return html`<span class="split" title=${`${num(ai)} de IA · ${num(human)} de personas`}><i class="ai" style=${`width:${(ai / t) * 100}%`} /><i class="human" style=${`width:${(human / t) * 100}%`} /></span>`; };
+const Split = ({ ai, human }) => { const t = ai + human || 1; return html`<span class="ratio" title=${`${num(ai)} de IA · ${num(human)} de personas`}><i class="ai" style=${`width:${(ai / t) * 100}%`} /><i class="human" style=${`width:${(human / t) * 100}%`} /></span>`; };
 
 function Code({ p }) {
   const [days, setDays] = useState('90');
