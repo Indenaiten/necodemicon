@@ -11,9 +11,9 @@ import { Editor } from '../editor.js';
 import { Markdown, splitFront } from '../md.js';
 import { Frame, Logo, textOf, titleOf } from '../pieces.js';
 
-const ALL = { templates: { name: 'Plantillas', one: 'plantilla', icon: 'layers', what: 'Todo lo necesario para un tipo de proyecto, de una vez' }, ...KINDS };
+export const ALL = { templates: { name: 'Plantillas', one: 'plantilla', icon: 'layers', what: 'Todo lo necesario para un tipo de proyecto, de una vez' }, ...KINDS };
 /** El color de cada tipo, el mismo en toda la página. */
-const TINT = { templates: '#a855f7', agents: '#f97316', skills: '#22c55e', prompts: '#6366f1', rules: '#eab308', mcps: '#06b6d4', hooks: '#ec4899', tools: '#8b9bb4', components: '#14b8a6' };
+export const TINT = { templates: '#a855f7', agents: '#f97316', skills: '#22c55e', prompts: '#6366f1', rules: '#eab308', mcps: '#06b6d4', hooks: '#ec4899', tools: '#8b9bb4', components: '#14b8a6' };
 const FEMALE = new Set(['templates', 'skills', 'rules', 'tools']);
 /** Lo que se enseña primero: lo que casi todos los proyectos acaban usando. */
 const PICKS = ['fullstack', 'basic', 'react-spa', 'api-node', 'code-reviewer', 'architect', 'conventional-commits', 'context7', 'github', 'playwright', 'chrome-devtools', 'figma', 'postgres', 'sentry', 'notion', 'linear', 'atlassian', 'slack', 'supabase', 'stripe', 'drawio', 'frontend-design'];
@@ -59,13 +59,13 @@ function Detail({ it, close }) {
 }
 
 const BRANDED = new Set(['mcps', 'tools']);
-const Mark = ({ it, size = 36 }) => (BRANDED.has(it.kind) ? html`<${Logo} id=${it.name} name=${titleOf(it)} size=${size} />` : html`<span class="mk-mark" style=${`--k:${TINT[it.kind]};width:${size}px;height:${size}px`}><${Icon} name=${ALL[it.kind].icon} size=${size * 0.5} /></span>`);
-const nameOf = (it) => (BRANDED.has(it.kind) ? titleOf(it) : it.name);
-const about = (it) => (BRANDED.has(it.kind) ? textOf(it) : it.description);
+export const Mark = ({ it, size = 36 }) => (BRANDED.has(it.kind) ? html`<${Logo} id=${it.name} name=${titleOf(it)} size=${size} />` : html`<span class="mk-mark" style=${`--k:${TINT[it.kind]};width:${size}px;height:${size}px`}><${Icon} name=${ALL[it.kind].icon} size=${size * 0.5} /></span>`);
+export const nameOf = (it) => (BRANDED.has(it.kind) ? titleOf(it) : it.name);
+export const about = (it) => (BRANDED.has(it.kind) ? textOf(it) : it.description);
 const previewOf = (it) => { const p = project.get(); return p.api.w.url(`/marketplace/preview/${enc(it.source)}/${enc(it.name)}/${it.stories ? '__0.html' : enc(it.preview)}`); };
 const dark = () => document.documentElement.dataset.theme !== 'light';
 const typeName = (it) => it.category || (it.type === 'snippet' ? 'Snippet' : ALL[it.kind].one.replace(/^./, (c) => c.toUpperCase()));
-const Contents = ({ of }) => html`<ul class="mk-has">${Object.entries(of || {}).map(([k, n]) => html`<li key=${k} style=${`--k:${TINT[k]}`} title=${plural(n, ALL[k].one, ALL[k].name.toLowerCase())}><${Icon} name=${ALL[k].icon} size=${13} />${n}</li>`)}</ul>`;
+export const Contents = ({ of }) => html`<ul class="mk-has">${Object.entries(of || {}).map(([k, n]) => html`<li key=${k} style=${`--k:${TINT[k]}`} title=${plural(n, ALL[k].one, ALL[k].name.toLowerCase())}><${Icon} name=${ALL[k].icon} size=${13} />${n}</li>`)}</ul>`;
 
 /* ---------- tarjetas ---------- */
 const Card = ({ it, data }) => { const live = it.type === 'component' && (it.stories > 0 || it.preview), use = usage(data, it); return html`<li class=${cx('mk-card', `k-${it.kind}`, use && 'on')} style=${`--k:${TINT[it.kind]}`}>

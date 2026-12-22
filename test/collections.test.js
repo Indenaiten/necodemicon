@@ -50,3 +50,17 @@ test('colecciones: compartirla con otros proyectos no la duplica, y solo se camb
   assert.equal(col.collections(root, 'root').some((x) => x.ref === ref), false);
   assert.ok(fs.readdirSync(path.join(root, '.necodemicon/cache/papelera')).some((n) => n.includes('coleccion-mi-equipo')), 'se guarda en la papelera');
 });
+
+test('marketplaces: lo que trae cada colección de este ordenador, y una que falla no rompe el resto', () => {
+  const dir = path.join(HOME, 'mia');
+  fs.mkdirSync(path.join(dir, 'agents'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'agents', 'revisor.md'), '---\ndescription: Revisa\n---\nRevisa.\n');
+  res.addGlobalMarketplace(dir);
+  let [builtin, mine] = res.globalCollections();
+  assert.ok(builtin.ref === 'builtin' && builtin.items.length > 100);
+  assert.deepEqual(mine.items.map((x) => [x.kind, x.name, x.description]), [['agents', 'revisor', 'Revisa']]);
+  fs.rmSync(dir, { recursive: true });
+  [builtin, mine] = res.globalCollections();
+  assert.ok(builtin.items.length > 100 && /No existe/.test(mine.error));
+  res.removeGlobalMarketplace(dir);
+});

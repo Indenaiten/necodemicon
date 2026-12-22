@@ -1,28 +1,58 @@
 // Lo que es de este ordenador: marketplaces para todos los proyectos, preferencias y novedades.
-import { html, useState } from '../lib.js';
+import { html, plural, useState } from '../lib.js';
 import { ChangelogView } from '../app-changelog.js';
 import { get, post, del } from '../api.js';
 import { Icon } from '../icons.js';
-import { Btn, Card, Command, Empty, Loaded, Note, PageHead, Seg, Switch, Tag, attempt, confirm, useLoad } from '../ui.js';
+import { Btn, Card, Command, Dialog, Empty, Loaded, Menu, Note, PageHead, Seg, Switch, Tag, attempt, confirm, form, open, toast, useLoad } from '../ui.js';
+import { Row, byName, useList } from '../list.js';
+import { ALL, Contents, Mark, about, nameOf } from './market.js';
 import { checkUpdate, hub, saveSettings } from '../state.js';
 import { pickFolder } from '../dialogs.js';
 import { UpdateBanner } from './hub.js';
 import { Appearance } from '../themes.js';
 
 /* ---------- marketplaces ---------- */
+const isGit = (ref) => /^(github:|https?:|git@|ssh:)/.test(ref);
+const colName = (ref) => (ref === 'builtin' ? 'Necodemicon' : ref.replace(/[\\/]+$/, '').split(/[\\/:]/).pop().replace(/\.git$/, ''));
+const kindsOf = (items) => items.reduce((m, i) => ({ ...m, [i.kind]: (m[i.kind] || 0) + 1 }), {});
+const COLLECTIONS = {
+  noun: ['colección', 'colecciones'], placeholder: 'Buscar una colección o algo de lo que trae', views: true, text: (c) => [colName(c.ref), c.ref, ...c.items.map((i) => i.name)],
+  filters: [{ id: 'from', name: 'De dónde', of: (c) => (c.ref === 'builtin' ? 'own' : isGit(c.ref) ? 'git' : 'folder'), label: (v) => ({ own: 'De serie', git: 'Repositorio', folder: 'Carpeta' })[v] }],
+  sorts: [{ id: 'own', name: 'Como se añadieron' }, { id: 'name', name: 'Nombre', cmp: byName((c) => colName(c.ref)) }, { id: 'size', name: 'Con más recursos', cmp: (a, b) => b.items.length - a.items.length }],
+};
+const INSIDE = {
+  noun: ['recurso', 'recursos'], placeholder: 'Buscar en la colección', text: (i) => [i.name, nameOf(i), i.description, i.category],
+  filters: [{ id: 'kind', name: 'Tipo', of: (i) => i.kind, label: (v) => ALL[v].name, icon: (v) => ALL[v].icon, order: Object.keys(ALL) }],
+  sorts: [{ id: 'kind', name: 'Tipo' }, { id: 'name', name: 'Nombre', cmp: byName(nameOf) }],
+};
+/** Lo que trae una colección, para mirarlo sin abrir un proyecto. */
+function Inside({ c, close }) {
+  const l = useList(`marketplace-${c.ref}`, c.items.map((i) => ({ ...i, source: c.ref })), INSIDE);
+  return html`<${Dialog} side width=${640} icon="store" title=${colName(c.ref)} onClose=${() => close()}>
+    <p class="muted small">Para usar algo, entra en un proyecto y añádelo desde su Marketplace.</p>
+    ${l.bar}${l.empty ? l.none : html`<ul class="lrows">${l.list.map((i) => html`<${Row} key=${i.kind + i.name} mark=${html`<${Mark} it=${i} size=${34} />`} title=${nameOf(i)} text=${about(i)} meta=${html`<${Tag} icon=${ALL[i.kind].icon}>${ALL[i.kind].one}<//>`} />`)}</ul>`}
+  <//>`;
+}
 export function marketplaces() {
-  const list = useLoad(() => get('/api/hub/marketplaces'), []);
-  const [ref, setRef] = useState('');
-  const add = async (value) => { if (value.trim() && await attempt(() => post('/api/hub/marketplaces', { ref: value }), 'Marketplace añadido')) { setRef(''); await list.reload(); } };
-  return html`<div class="page">
-    <${PageHead} title="Marketplaces" icon="store" desc="Colecciones de agentes, skills, reglas y plantillas que quieres tener en todos tus proyectos." />
-    <${Card} icon="store" title="Añadir una colección" desc="Una carpeta de este ordenador o un repositorio con la misma estructura que el marketplace de Necodemicon.">
-      <form class="path-bar" onSubmit=${(e) => { e.preventDefault(); void add(ref); }}><input class="mono" value=${ref} placeholder="github:org/repo, una dirección de git o una carpeta" aria-label="Origen del marketplace" onInput=${(e) => setRef(e.target.value)} /><${Btn} icon="folder" onClick=${async () => { const f = await pickFolder({ title: 'Carpeta del marketplace' }); if (f) await add(f); }}>Carpeta…<//><${Btn} kind="primary" type="submit" disabled=${!ref.trim()} onClick=${() => add(ref)}>Añadir<//></form>
-    <//>
-    <${Card} icon="layers" title="Los tuyos">
-      <ul class="rows"><li><${Icon} name="star" class="accent" /><div class="grow"><b>Necodemicon</b><small>El que viene de serie. Se actualiza con el programa.</small></div><${Tag} kind="ok">incluido<//></li>
-      <${Loaded} from=${list} rows=${1} height=${44}>${(items) => items.filter((x) => x !== 'builtin').map((x) => html`<li key=${x}><${Icon} name=${/^(github:|https?:|git@|ssh:)/.test(x) ? 'cloud' : 'folder'} /><div class="grow"><b class="mono">${x}</b></div><${Btn} size="sm" icon="trash" title="Quitar" aria-label=${`Quitar ${x}`} onClick=${async () => { if (await confirm({ title: '¿Quitar este marketplace?', text: 'Lo que ya uses en tus proyectos dejará de encontrarse si venía de aquí.', yes: 'Quitar', danger: true })) { await del(`/api/hub/marketplaces?ref=${encodeURIComponent(x)}`); await list.reload(); } }} /></li>`)}<//></ul>
-    <//>
+  const st = useLoad(() => get('/api/hub/marketplaces/contents'), []), l = useList('marketplaces', st.data, COLLECTIONS);
+  const add = async () => {
+    const r = await form({ title: 'Añadir una colección', icon: 'store', submit: 'Añadir', intro: 'Una carpeta de este ordenador o un repositorio con la misma estructura que el marketplace de Necodemicon: agents/, skills/, mcps/, templates/… Se ofrece en todos tus proyectos.',
+      fields: [{ name: 'ref', label: 'De dónde sale', required: true, mono: true, placeholder: 'github:org/repo, una dirección de git o una carpeta', end: (_, set) => html`<${Btn} icon="folder" title="Elegir una carpeta" aria-label="Elegir una carpeta" onClick=${async () => { const f = await pickFolder({ title: 'Carpeta de la colección' }); if (f) set(f); }} />` }],
+      onSubmit: (v) => post('/api/hub/marketplaces', v) });
+    if (r) { await st.reload(); toast('Colección añadida'); }
+  };
+  const drop = async (c) => { if (await confirm({ title: `¿Quitar «${colName(c.ref)}»?`, text: 'Deja de ofrecerse en los proyectos que no la tengan añadida. No se borra nada de donde está.', yes: 'Quitar', danger: true }) && await attempt(() => del(`/api/hub/marketplaces?ref=${encodeURIComponent(c.ref)}`), 'Colección quitada')) await st.reload(); };
+  const show = (c) => { void open(Inside, { c }); };
+  const menu = (c) => c.ref !== 'builtin' && html`<${Menu} title=${`Opciones de ${colName(c.ref)}`} items=${[{ label: 'Quitar', icon: 'trash', danger: true, run: () => drop(c) }]} />`;
+  const what = (c) => (c.ref === 'builtin' ? 'La que viene de serie. Se actualiza con el programa.' : c.ref), icon = (c) => (c.ref === 'builtin' ? 'star' : isGit(c.ref) ? 'cloud' : 'folder');
+  return html`<div class="page wide">
+    <${PageHead} title="Marketplaces" icon="store" desc="Colecciones de agentes, skills, reglas, MCP y plantillas que quieres tener en todos tus proyectos."><${Btn} kind="primary" icon="plus" onClick=${add}>Añadir una colección<//><//>
+    <${Loaded} from=${st} rows=${2} height=${130}>${() => html`${l.bar}${l.empty ? l.none : l.view === 'rows'
+      ? html`<ul class="lrows">${l.list.map((c) => html`<${Row} key=${c.ref} icon=${icon(c)} title=${colName(c.ref)} text=${c.error || what(c)} onClick=${() => show(c)} meta=${html`<${Contents} of=${kindsOf(c.items)} />`} actions=${menu(c)} />`)}</ul>`
+      : html`<div class="repo-grid">${l.list.map((c) => html`<article key=${c.ref} class="card mp"><header><span class="lrow-ico"><${Icon} name=${icon(c)} size=${17} /></span><div class="grow"><h2>${colName(c.ref)}</h2><small class="muted">${plural(c.items.length, 'recurso')}</small></div>${menu(c)}</header>
+          <p class=${c.ref === 'builtin' ? '' : 'mono'}>${what(c)}</p>${c.error ? html`<${Note} kind="warn">${c.error}<//>` : html`<${Contents} of=${kindsOf(c.items)} />`}
+          <footer><${Btn} kind="primary" size="sm" disabled=${!c.items.length} onClick=${() => show(c)}>Ver lo que trae<//></footer></article>`)}
+        <button type="button" class="project-new" onClick=${add}><${Icon} name="plus" size=${24} /><b>Añadir una colección</b><small>Una carpeta o un repositorio vuestro</small></button></div>`}`}<//>
   </div>`;
 }
 

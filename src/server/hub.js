@@ -232,6 +232,7 @@ export function hubApp({ terms, token, currentId = null, single = null, quit = (
   route('GET', '/api/hub/locations', () => locations(null));
   route('POST', '/api/hub/home/open', () => { fs.mkdirSync(necoHome(), { recursive: true }); openUrl(necoHome()); return { ok: true }; });
   route('GET', '/api/hub/marketplaces', () => globalMarketplaces());
+  route('GET', '/api/hub/marketplaces/contents', () => offload('resources', 'globalCollections'));
   route('POST', '/api/hub/marketplaces', async (_, b) => {
     const ref = String(b.ref || '').trim();
     if (!ref) throw new NecoError('Indica el origen: una carpeta, github:org/repo o una dirección de git');

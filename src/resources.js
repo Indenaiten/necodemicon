@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { homePath } from './home.js';
+import { homePath, necoHome } from './home.js';
 import { KINDS, KIND_SINGULAR, readText, readYaml, writeYaml, exists, listDir, isDir, parseFrontmatter, git, slug, NecoError } from './util.js';
 import { configDir, entry, toList } from './manifest.js';
 
@@ -28,6 +28,20 @@ export function addGlobalMarketplace(ref) {
 export function removeGlobalMarketplace(ref) {
   const abs = path.resolve(ref);
   writeYaml(globalFile(), globalMarketplaces().filter((x) => x !== ref && x !== abs));
+}
+
+/** Lo que trae una colección, sin proyecto de por medio: [{ kind, name, description, category }]. */
+export function marketplaceItems(ref) {
+  const dir = marketplaceDir(necoHome(), ref);
+  if (!exists(dir)) throw new NecoError(`No existe la carpeta ${dir}`);
+  return [
+    ...listTemplates(dir).map((t) => ({ kind: 'templates', name: t.name, description: t.description || '' })),
+    ...KINDS.flatMap((kind) => listNames(dir, kind).map((name) => { const r = loadResource(dir, kind, name); return { kind, name, description: r?.description || '', category: r?.data?.category }; })),
+  ];
+}
+/** Las colecciones de este ordenador, la de serie incluida, con lo que trae cada una (o por qué no se puede leer). */
+export function globalCollections() {
+  return ['builtin', ...globalMarketplaces().filter((x) => x !== 'builtin')].map((ref) => { try { return { ref, items: marketplaceItems(ref) }; } catch (e) { return { ref, items: [], error: e.message }; } });
 }
 
 /** Carpeta local de un marketplace. Los de git se clonan una vez en ~/.necodemicon/cache y los comparten todos los proyectos. */
