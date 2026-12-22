@@ -10,6 +10,7 @@ import * as ops from './ops.js';
 import { addRepo, removeRepo, repoFolder, reposState, repoChanges } from './repos.js';
 import { verifyMcp } from './mcp.js';
 import { listSystems, addMemory, removeMemory, findStore, getSystem, memoryInfo, resolvedMemory, commitMemory, addDecision, listDecisions } from './memory/index.js';
+import { engineAction, engineStatus } from './memory/engines.js';
 import * as memGit from './memory/git.js';
 import { DEFAULT_PORT, START_PORT, ping, projectPath, startServer } from './server.js';
 import * as projects from './projects.js';
@@ -84,7 +85,7 @@ ${c.b('Apps nuevas')}  (plantillas de app de los marketplaces; funciona fuera de
 
 ${c.b('Proyecto')}
   init [nombre] [--folder carpeta] [--assistants claude,opencode,codex,gemini,qwen,copilot] [--template basic,fullstack…]
-       [--memory facts|karpathy|notes|journal|lessons|graph|decisions] [--docs] [--no-planner] [--no-git]
+       [--memory facts|karpathy|notes|journal|lessons|graph|decisions|hindsight|engram|beads] [--docs] [--no-planner] [--no-git]
                                Crea el proyecto en su carpeta (o en la actual, sin nombre) y lo deja listo
   update [--check] [--yes]     Comprueba si hay una versión nueva (rama release) y la instala; --check solo consulta
   status                       Resumen del workspace
@@ -152,6 +153,8 @@ ${c.b('Memoria')}
   memory note "texto" [--title T]
   memory lint
   memory search <texto>
+  memory engine [start|stop|recreate|install|setup]
+                               Servicio o herramienta de Hindsight, Engram o Beads
 `;
 
 // opciones booleanas que nunca consumen el siguiente argumento
@@ -786,6 +789,18 @@ async function memoryCmd(root, ws, [sub, name, arg], opts, out) {
       console.log(`${c.g('✔')} ${rel} añadido.${st.system === 'karpathy' ? ` Pídele al asistente \`/${st.name}-ingest\` para procesarlo.` : ''}`);
       return;
     }
+    case 'engine': {
+      // Motor de la memoria (Hindsight, Engram, Beads): estado, arrancar, parar, recrear, instalar o preparar el proyecto.
+      if (!sys.engine) throw new NecoError(`${sys.name} no usa ningún servicio ni herramienta aparte`);
+      const ctx = { root, options: st.options };
+      if (arg && arg !== 'status') {
+        const r = await engineAction(sys.engine, arg, ctx, (s, line) => console.log(s === 'stderr' ? c.d(line) : line));
+        if (!r.ok) process.exitCode = 1;
+      }
+      const x = engineStatus(sys.engine, ctx);
+      out({ engine: sys.engine.name, ...x }, () => console.log(`${x.ready ? c.g('●') : c.y('○')} ${c.b(sys.engine.name)}: ${{ 'en-marcha': 'en marcha', parado: 'parado (neco memory engine start)', 'sin-crear': 'sin crear (neco memory engine start)', 'sin-docker': 'Docker no está en marcha', instalado: x.setup === false ? 'instalado; falta preparar el proyecto (neco memory engine setup)' : 'instalado', 'sin-instalar': 'sin instalar (neco memory engine install)' }[x.state]}${sys.engine.ui && x.ready ? c.d(`  ${sys.engine.ui}`) : ''}`));
+      return;
+    }
     case 'note': {
       // Cada sistema toma sus campos: --title, y según el tipo --type, --why, --how, --area…
       const rel = await sys.addSource(st, { ...opts, text: arg, title: opts.title });
@@ -805,7 +820,7 @@ async function memoryCmd(root, ws, [sub, name, arg], opts, out) {
       return;
     }
     case 'show': {
-      const file = path.join(st.dir, arg || { karpathy: 'index.md', decisions: 'INDEX.md', notes: 'MEMORY.md', facts: 'MEMORY.md', journal: 'NOW.md', lessons: 'LESSONS.md', graph: 'GRAFO.md' }[st.system]);
+      const file = path.join(st.dir, arg || { karpathy: 'index.md', decisions: 'INDEX.md', notes: 'MEMORY.md', facts: 'MEMORY.md', journal: 'NOW.md', lessons: 'LESSONS.md', graph: 'GRAFO.md' }[st.system] || 'README.md');
       if (!exists(file)) throw new NecoError(`No existe ${path.relative(root, file)}`);
       console.log(readText(file, ''));
       return;

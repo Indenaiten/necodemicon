@@ -14,6 +14,7 @@ import * as ops from '../ops.js';
 import { addRepo, removeRepo, repoChanges, reposState } from '../repos.js';
 import { verifyMcp } from '../mcp.js';
 import * as memGit from '../memory/git.js';
+import { describeEngine, engineAction, engineStatus } from '../memory/engines.js';
 import { addDecision, addMemory, commitMemory, decisionStore, findStore, getSystem, listDecisions, listSystems, memoryInfo, removeMemory } from '../memory/index.js';
 import * as sync from '../sync.js';
 import * as tools from '../tools.js';
@@ -336,7 +337,8 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('GET', '/api/workspaces/:ws/memory/:name', ({ ws, name }) => {
     const { st, sys } = mem(ws, name);
     const index = st.system === 'karpathy' ? ['index.md', 'log.md', 'SCHEMA.md'] : [];
-    return { name: st.name, system: sys.id, systemName: sys.name, entry: sys.entry || null, path: st.path, status: sys.status(st), files: [...index, ...sys.pages(st)], raw: sys.raw(st), titles: Object.fromEntries([...index, ...sys.pages(st)].map((f) => [f, pageTitle(f, readText(path.join(st.dir, f), ''))])), history: memGit.log(st.dir, 100), versioned: memGit.hasRepo(st.dir), pendingCommit: memGit.pendingChanges(st.dir), fixed: st.system === 'karpathy' ? [...index, 'wiki/overview.md'] : { notes: ['MEMORY.md'], facts: ['MEMORY.md'], journal: ['NOW.md'], lessons: ['LESSONS.md'], graph: ['GRAFO.md'] }[st.system] || ['INDEX.md'] };
+    const engine = sys.engine ? { ...describeEngine(sys.engine), ...engineStatus(sys.engine, { root, options: st.options }) } : null;
+    return { name: st.name, system: sys.id, systemName: sys.name, entry: sys.entry || null, engine, mcp: sys.mcps ? sys.mcps(st).map(({ name, url, command, args }) => ({ name, url, command: command && [command, ...(args || [])].join(' ') })) : [], path: st.path, status: sys.status(st), files: [...index, ...sys.pages(st)], raw: sys.raw(st), titles: Object.fromEntries([...index, ...sys.pages(st)].map((f) => [f, pageTitle(f, readText(path.join(st.dir, f), ''))])), history: memGit.log(st.dir, 100), versioned: memGit.hasRepo(st.dir), pendingCommit: memGit.pendingChanges(st.dir), fixed: st.system === 'karpathy' ? [...index, 'wiki/overview.md'] : { notes: ['MEMORY.md'], facts: ['MEMORY.md'], journal: ['NOW.md'], lessons: ['LESSONS.md'], graph: ['GRAFO.md'] }[st.system] || ['INDEX.md'] };
   });
   route('GET', '/api/workspaces/:ws/memory/:name/file', ({ ws, name }, _, q) => ({ path: q.get('path'), content: readText(safeJoin(mem(ws, name).st.dir, q.get('path')), '') }));
   route('PUT', '/api/workspaces/:ws/memory/:name/file', ({ ws, name }, b, q) => {
@@ -365,6 +367,12 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
     const p = await sys.addSource(st, { ...b, supersedes: b.supersedes || undefined });
     commitMemory(st, `${{ decisions: 'Decisión', facts: 'Hecho', journal: 'Diario', lessons: 'Lección', graph: 'Grafo' }[st.system] || 'Nota'}: ${b.title || p}`);
     return { path: p };
+  });
+  // Motor de la memoria (Hindsight, Engram, Beads): arrancar, parar, recrear, instalar o preparar el proyecto.
+  route('POST', '/api/workspaces/:ws/memory/:name/engine/:action', ({ ws, name, action }, _b, _q, res) => {
+    const { st, sys } = mem(ws, name);
+    if (!sys.engine) throw new NecoError('Esta memoria no tiene un motor que gestionar');
+    return streamRun(res, (onLine) => engineAction(sys.engine, action, { root, options: st.options }, onLine));
   });
   route('POST', '/api/workspaces/:ws/memory/:name/commit', ({ ws, name }, b) => { const { st } = mem(ws, name); if (!memGit.hasRepo(st.dir) && !memGit.initRepo(st.dir)) throw new NecoError('No se pudo crear el historial de la memoria (¿está git instalado?)'); return { saved: commitMemory(st, b.message || 'Actualiza la memoria') }; });
   route('GET', '/api/workspaces/:ws/memory/:name/lint', ({ ws, name }) => { const { st, sys } = mem(ws, name); return sys.lint(st); });

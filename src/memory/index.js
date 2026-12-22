@@ -15,14 +15,18 @@ import facts from './facts.js';
 import journal from './journal.js';
 import lessons from './lessons.js';
 import graph from './graph.js';
+import hindsight from './hindsight.js';
+import engram from './engram.js';
+import beads from './beads.js';
 import { hasRepo, initRepo, commit as commitRepo } from './git.js';
 
 // La memoria de agente va primero: es la que se propone por defecto (la más eficiente: cada sesión carga un índice
 // corto y abre cada hecho solo cuando hace falta).
-export const SYSTEMS = Object.fromEntries([facts, karpathy, notes, journal, lessons, graph, decisions].map((s) => [s.id, s]));
+// Después, los motores que corren en el PC (`engine`): un servicio de Docker o una herramienta instalada.
+export const SYSTEMS = Object.fromEntries([facts, karpathy, notes, journal, lessons, graph, decisions, hindsight, engram, beads].map((s) => [s.id, s]));
 export const DEFAULT_SYSTEM = facts.id;
 /** Nombre de la carpeta de cada sistema en .necodemicon/memory/. */
-const FOLDER = { karpathy: 'wiki', decisions: 'decisiones', facts: 'hechos', journal: 'diario', lessons: 'lecciones', graph: 'grafo' };
+const FOLDER = { karpathy: 'wiki', decisions: 'decisiones', facts: 'hechos', journal: 'diario', lessons: 'lecciones', graph: 'grafo', hindsight: 'hindsight', engram: 'engram', beads: 'beads' };
 
 export function getSystem(id) {
   const s = SYSTEMS[id];
@@ -31,7 +35,7 @@ export function getSystem(id) {
 }
 
 export function listSystems() {
-  return Object.values(SYSTEMS).map(({ id, name, description, fields, entry }) => ({ id, name, description, fields: fields || [], entry: entry || null }));
+  return Object.values(SYSTEMS).map(({ id, name, description, fields, entry, engine }) => ({ id, name, description, fields: fields || [], entry: entry || null, engine: engine ? { kind: engine.kind, name: engine.name, notes: engine.notes } : null }));
 }
 
 /** Build a store descriptor from a manifest memory entry. */

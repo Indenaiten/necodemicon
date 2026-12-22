@@ -2,7 +2,8 @@
 import { html, useEffect, useRef, useState, cx, fold, matches, plural } from '../lib.js';
 import { enc } from '../api.js';
 import { Icon } from '../icons.js';
-import { Btn, Card, Dialog, Empty, Field, Fields, Loaded, Menu, Note, PageHead, Search, Tabs, Tag, attempt, confirm, form, initial, open, toast, useLoad } from '../ui.js';
+import { Btn, Card, Dialog, Empty, Field, Fields, Loaded, Menu, Note, PageHead, Search, Tabs, Tag, attempt, confirm, form, initial, open, runDialog, toast, useLoad } from '../ui.js';
+import { newTerminal } from '../terminal.js';
 import { change, href, openFolder } from '../state.js';
 import { navigate } from '../router.js';
 import { MEMORY, newDecision, runPrompt } from '../dialogs.js';
@@ -39,6 +40,42 @@ function Choose({ p }) {
       ${sys && html`<p class="muted small">${sys.description}</p>`}
       <${Fields} fields=${fields} values=${values} set=${(k, x) => setV((s) => ({ ...s, [k]: x }))} />
       <div class="actions"><${Btn} kind="primary" icon="plus" onClick=${() => change((api) => api.w.post('/memory', { system: id, options: values }), 'Memoria creada: los asistentes ya saben usarla')}>Crear la memoria<//><span class="muted small">Se guarda en <code>.necodemicon/memory/</code>, con su propio historial de versiones.</span></div>`; }}<//>
+  <//>`;
+}
+
+/* ---------- motor (Hindsight, Engram, Beads) ---------- */
+const ENGINES = ['hindsight', 'engram', 'beads'];
+const ENGINE_STATE = {
+  'en-marcha': ['ok', 'En marcha'], parado: ['warn', 'Parado'], 'sin-crear': ['warn', 'Sin arrancar todavía'], 'sin-docker': ['error', 'Docker no está en marcha'],
+  instalado: ['ok', 'Instalado'], 'sin-instalar': ['warn', 'Sin instalar'],
+};
+const engineRun = (p, m, action, title, reload) => runDialog({ title, icon: { install: 'download', setup: 'settings', stop: 'stop' }[action] || 'play', okText: 'Hecho',
+  run: (onLine) => p.api.w.stream(`${base(m)}/engine/${action}`, {}, onLine) }).then(reload);
+const tui = (p, m, cmd) => newTerminal({ cwd: 'root', workspace: p.ws, command: cmd });
+/** Servicio o herramienta de la que depende la memoria: estado, arrancar o instalar, y cómo la usan los asistentes. */
+function Engine({ p, m, d, reload }) {
+  const e = d.engine, [kind, label] = ENGINE_STATE[e.state] || ['warn', e.state];
+  const docker = e.kind === 'docker', setupMissing = e.setup === false;
+  const actions = docker ? [
+    e.state === 'en-marcha' && e.ui && html`<${Btn} kind="primary" icon="external" href=${e.ui} target="_blank">Abrir su panel<//>`,
+    (e.state === 'parado' || e.state === 'sin-crear') && html`<${Btn} kind="primary" icon="play" onClick=${() => engineRun(p, m, 'start', `Arrancar ${e.name}`, reload)}>${e.state === 'sin-crear' ? 'Descargar y arrancar' : 'Arrancar'}<//>`,
+    e.state === 'en-marcha' && html`<${Btn} icon="stop" onClick=${() => engineRun(p, m, 'stop', `Parar ${e.name}`, reload)}>Parar<//>`,
+    e.state !== 'sin-docker' && e.state !== 'sin-crear' && html`<${Btn} icon="history" title="Vuelve a crear el contenedor con la configuración de ahora; los datos se conservan" onClick=${() => engineRun(p, m, 'recreate', `Recrear ${e.name}`, reload)}>Recrear<//>`,
+  ] : [
+    e.state === 'sin-instalar' && html`<${Btn} kind="primary" icon="download" onClick=${() => engineRun(p, m, 'install', `Instalar ${e.name}`, reload)}>Instalar<//>`,
+    e.state === 'instalado' && setupMissing && html`<${Btn} kind="primary" icon="settings" onClick=${() => engineRun(p, m, 'setup', e.setup?.label || 'Preparar el proyecto', reload)}>${'Preparar el proyecto'}<//>`,
+    e.state === 'instalado' && e.tui && html`<${Btn} icon="terminal" onClick=${() => tui(p, m, e.tui)}>Ver la memoria<//>`,
+    e.state === 'instalado' && m.system === 'beads' && !setupMissing && html`<${Btn} icon="terminal" onClick=${() => tui(p, m, 'bd prime')}>Ver la memoria (bd prime)<//>`,
+  ];
+  return html`<${Card} class="engine" icon=${docker ? 'server' : 'terminal'} title=${html`${e.name} <${Tag} kind=${kind}>${label}<//>`}
+      desc=${docker ? 'Corre en tu PC con Docker. Un solo servicio para todos tus proyectos; cada uno tiene su banco.' : 'Una herramienta instalada en tu PC. Los datos no salen de él.'}>
+    ${e.state === 'sin-docker' && html`<${Note} kind="warn" title="Hace falta Docker.">Abre Docker Desktop (o instálalo desde docker.com) y vuelve aquí.<//>`}
+    ${e.state === 'sin-crear' && html`<p class="muted small">La primera vez se descarga la imagen de ${e.name} (varios cientos de MB). ${m.options?.provider && !['ollama', 'lmstudio'].includes(m.options.provider) ? 'Antes guarda la clave del proveedor en Secretos (HINDSIGHT_LLM_API_KEY).' : 'Con Ollama o LM Studio, tenlos abiertos con un modelo descargado.'}</p>`}
+    ${e.state === 'sin-instalar' && html`<p class="muted small">${e.install?.npm ? `Se instala con npm (${e.install.npm}).` : e.install?.go ? 'Se instala con Go (go install); sin Go, descarga su binario de las releases y ponlo en el PATH.' : ''}</p>`}
+    ${e.state === 'instalado' && setupMissing && html`<p class="muted small">Falta preparar el proyecto: crea la carpeta .beads/ en su raíz.</p>`}
+    ${d.mcp?.length ? html`<div class="kv">${d.mcp.map((x) => html`<div key=${x.name}><span class="muted small">MCP ${x.name}</span> <code>${x.url || x.command}</code></div>`)}</div>` : ''}
+    ${e.notes && html`<p class="muted small">${e.notes}</p>`}
+    <div class="actions">${actions.filter(Boolean)}${e.docs && html`<${Btn} kind="ghost" icon="external" href=${e.docs} target="_blank">Documentación<//>`}</div>
   <//>`;
 }
 
@@ -174,7 +211,7 @@ export function memory({ route, p }) {
   useEffect(() => { const f = () => { if (!document.hidden) again(); }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, [p.id, p.ws, m?.name]);
   const only = m?.system === 'decisions', d = st.data, asked = route.sub[0];
   const tabs = [
-    !only && { id: 'pages', name: { notes: 'Notas', facts: 'Hechos', journal: 'Diario', lessons: 'Lecciones', graph: 'Grafo' }[m?.system] || 'Páginas', icon: 'memory', count: !d ? null : m.system === 'graph' ? d.status.entities : m.system === 'journal' ? d.status.days : ['notes', 'lessons', 'facts'].includes(m.system) ? d.status.facts : d.status.pages },
+    !only && { id: 'pages', name: { notes: 'Notas', facts: 'Hechos', journal: 'Diario', lessons: 'Lecciones', graph: 'Grafo', hindsight: 'Servicio', engram: 'Herramienta', beads: 'Herramienta' }[m?.system] || 'Páginas', icon: 'memory', count: !d ? null : m.system === 'graph' ? d.status.entities : m.system === 'journal' ? d.status.days : ['notes', 'lessons', 'facts'].includes(m.system) ? d.status.facts : d.status.pages },
     m?.system === 'karpathy' && { id: 'sources', name: 'Fuentes', icon: 'file', count: d ? d.raw.length : null },
     { id: 'decisions', name: 'Decisiones', icon: 'scroll', count: dec.data ? dec.data.items.length : null },
     m && { id: 'history', name: 'Historial', icon: 'history' },
@@ -183,7 +220,7 @@ export function memory({ route, p }) {
   const drop = async () => { if (await confirm({ title: '¿Quitar la memoria del proyecto?', text: `Los asistentes dejarán de usarla. Sus ficheros se quedan en ${m.path}, por si la quieres de vuelta.`, yes: 'Quitar', danger: true })) await change((api) => api.w.del(base(m)), 'Memoria quitada'); };
   return html`<div class="page wide">
     <${PageHead} title="Memoria" desc="Lo que la IA recuerda entre sesiones: lo lee antes de empezar y lo actualiza cuando aprende algo.">
-      ${tab === 'decisions' || !m ? html`<${Btn} kind="primary" icon="plus" onClick=${() => newDecision()}>Nueva decisión<//>` : !broken && html`<${Btn} kind="primary" icon="plus" onClick=${() => (only ? newDecision() : addSource(p, m))}>${{ notes: 'Nueva nota', decisions: 'Nueva decisión', facts: 'Nuevo hecho', journal: 'Apuntar en el diario', lessons: 'Nueva lección', graph: 'Nueva observación' }[m.system] || 'Añadir fuente'}<//>`}
+      ${tab === 'decisions' || !m ? html`<${Btn} kind="primary" icon="plus" onClick=${() => newDecision()}>Nueva decisión<//>` : !broken && !ENGINES.includes(m.system) && html`<${Btn} kind="primary" icon="plus" onClick=${() => (only ? newDecision() : addSource(p, m))}>${{ notes: 'Nueva nota', decisions: 'Nueva decisión', facts: 'Nuevo hecho', journal: 'Apuntar en el diario', lessons: 'Nueva lección', graph: 'Nueva observación' }[m.system] || 'Añadir fuente'}<//>`}
       ${m && html`<${Menu} title="Más opciones de la memoria" items=${[
         !broken && { label: 'Revisar', hint: 'Enlaces rotos, páginas sueltas y duplicados', icon: 'heart', run: () => review(p, m) },
         m.system === 'karpathy' && { label: 'Preguntar a la memoria', icon: 'chat', run: () => { void runPrompt(`${m.name}-query`, { title: 'Preguntar a la memoria', label: 'Pregunta', placeholder: '¿Por qué elegimos PostgreSQL?' }); } },
@@ -193,6 +230,7 @@ export function memory({ route, p }) {
         { label: 'Quitar la memoria', icon: 'trash', danger: true, disabled: m.fromTemplate, why: m.fromTemplate ? 'La trae una plantilla: quita la plantilla' : undefined, run: drop },
       ]} />`}
     <//>
+    ${tab === 'pages' && d?.engine && html`<${Engine} p=${p} m=${m} d=${d} reload=${again} />`}
     <${Tabs} value=${tab} tabs=${tabs} href=${(id) => href('memory', id)} />
     ${broken ? html`<${Note} kind="error" title="No se puede leer la memoria.">${broken}<//>` : ''}
     ${tab === 'decisions' ? html`<${Loaded} from=${dec} rows=${2} height=${90}>${(x) => html`<${Decisions} p=${p} d=${x} id=${route.sub[1]} />`}<//>`

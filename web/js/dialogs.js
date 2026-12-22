@@ -76,6 +76,9 @@ export const MEMORY = {
   lessons: ['Lecciones aprendidas', 'Reglas que la IA saca de sus errores y de tus correcciones', 'star'],
   graph: ['Grafo de conocimiento', 'Entidades y relaciones que la IA consulta con un MCP local', 'layers'],
   decisions: ['Solo decisiones', 'Qué se decidió y por qué', 'scroll'],
+  hindsight: ['Hindsight', 'Motor de memoria en tu PC con Docker: recuerda hechos y experiencias y los recupera por significado, por palabras y por fecha', 'server'],
+  engram: ['Engram', 'Memoria para agentes en un único programa con SQLite, sin Docker: decisiones, errores y resúmenes de cada sesión', 'terminal'],
+  beads: ['Beads', 'Memoria y tareas con dependencias que la IA lleva con su CLI (bd), guardadas con git en .beads/', 'ticket'],
 };
 export async function newDecision({ supersedes = '' } = {}) {
   const { api } = project.get();

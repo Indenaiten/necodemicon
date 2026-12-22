@@ -8,6 +8,7 @@ import { installedFiles } from './install.js';
 import { isBuilt, hasPlanner } from './planner.js';
 import { hasDocs } from './docs.js';
 import { getSystem, store } from './memory/index.js';
+import { engineStatus } from './memory/engines.js';
 import { count, exists, git } from './util.js';
 import { install } from './install.js';
 import { detectAssistant, installCommand } from './harness.js';
@@ -73,6 +74,12 @@ export async function doctor(root, ws, { deep = false } = {}) {
       const sys = getSystem(cfg.system), st = store(root, cfg);
       const issues = sys.lint(st).filter((i) => i.level === 'error');
       add(issues.length ? 'warn' : 'ok', 'memoria', `${cfg.name}${issues.length ? `: ${count(issues.length, 'error', 'errores')}` : ' sin errores'}`, issues.length ? `neco memory lint ${cfg.name}` : null, { type: 'view', view: 'memory', label: 'Revisar' });
+      if (sys.engine) {
+        // Hindsight, Engram, Beads: la memoria depende de un servicio o de una herramienta del PC.
+        const e = engineStatus(sys.engine, { root, options: st.options });
+        const how = { parado: 'neco memory engine start', 'sin-crear': 'neco memory engine start', 'sin-docker': 'Abre Docker Desktop', 'sin-instalar': 'neco memory engine install' }[e.state] || (e.setup === false ? 'neco memory engine setup' : null);
+        if (!e.ready) add('warn', 'memoria', `${sys.engine.name}: ${{ parado: 'el servicio está parado', 'sin-crear': 'el servicio no se ha arrancado nunca', 'sin-docker': 'Docker no está en marcha', 'sin-instalar': 'no está instalado' }[e.state] || 'falta preparar el proyecto'}; la IA no podrá usar la memoria`, how, { type: 'view', view: 'memory', label: 'Ver' });
+      }
       const pending = sys.status?.(st)?.pending || [];
       if (pending.length) add('warn', 'memoria', `${cfg.name}: ${count(pending.length, 'fuente pendiente', 'fuentes pendientes')} de incorporar`, `/${cfg.name}-ingest en tu asistente`);
     } catch (e) { add('error', 'memoria', `${cfg.name}: ${e.message}`); }

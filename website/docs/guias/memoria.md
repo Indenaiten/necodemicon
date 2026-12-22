@@ -28,7 +28,15 @@ neco memory systems
              Entidades, relaciones y observaciones con un servidor MCP local…
   decisions  Solo decisiones
              Registro de decisiones (ADR): una por fichero, con contexto, consecuencias y a cuál sustituye…
+  hindsight  Hindsight
+             Motor de memoria de código abierto que corre en tu PC con Docker…
+  engram     Engram
+             Memoria persistente para agentes de código: un único programa con SQLite…
+  beads      Beads
+             Memoria y tareas con dependencias para agentes de código, guardadas con git en .beads/…
 ```
+
+Los siete primeros son ficheros markdown dentro del proyecto. Los tres últimos son **motores de memoria que corren en tu PC** (un servicio de Docker o una herramienta instalada): ver [Motores de memoria en tu PC](#motores-de-memoria-en-tu-pc).
 
 ¿Cuál elegir?
 
@@ -41,6 +49,9 @@ neco memory systems
 | Que no repita errores | `lessons` |
 | Un sistema con muchas piezas relacionadas (servicios, equipos, dependencias) | `graph` |
 | Solo dejar constancia de las decisiones | `decisions` |
+| Un motor de memoria con búsqueda semántica y consolidación, en tu PC | `hindsight` |
+| Memoria por proyecto con resúmenes de sesión, sin Docker | `engram` |
+| Memoria y tareas con dependencias en el propio repositorio | `beads` |
 
 ## Crear y gestionar la memoria
 
@@ -165,6 +176,65 @@ Un registro de decisiones (ADR) en `decisions/NNNN-titulo.md` con un `INDEX.md` 
 
 Sin una memoria de decisiones, `neco decide` las guarda en `docs/decisions/`, junto a la documentación.
 
+## Motores de memoria en tu PC
+
+Además de las memorias en ficheros, Necodemicon gestiona tres **motores de memoria de código abierto que se instalan en tu PC**. No dependen de ninguna nube: los datos se quedan en tu equipo. La IA los usa por MCP (o por su CLI) y Necodemicon los configura en todos los asistentes al aplicar la configuración.
+
+| | Cómo corre | Cómo lo usa la IA | Dónde están los datos |
+|---|---|---|---|
+| `hindsight` | Contenedor de Docker (`neco-hindsight`), uno para todo el PC | MCP por HTTP: `http://localhost:8888/mcp/<banco>/` | Volumen `neco-hindsight` |
+| `engram` | Un programa (`engram`) con SQLite | MCP por stdio: `engram mcp` | `~/.engram/engram.db` |
+| `beads` | Un programa (`bd`) | Su CLI: `bd prime`, `bd remember` | `.beads/` del proyecto |
+
+Se arrancan, se instalan y se preparan desde **Memoria** en el dashboard (la tarjeta del motor dice en qué estado está y qué falta) o desde la consola:
+
+```bash
+neco memory engine            # estado
+neco memory engine start      # Hindsight: descarga la imagen la primera vez y arranca el contenedor
+neco memory engine stop
+neco memory engine recreate   # vuelve a crear el contenedor con la configuración actual (los datos se conservan)
+neco memory engine install    # Engram (go install) o Beads (npm install -g @beads/bd)
+neco memory engine setup      # Beads: bd init --skip-agents en la raíz del proyecto
+```
+
+`neco doctor` avisa si el motor está parado o sin instalar.
+
+### `hindsight`
+
+[Hindsight](https://github.com/vectorize-io/hindsight) (MIT) retiene hechos, experiencias y observaciones consolidadas, y los recupera combinando búsqueda semántica, por palabras, por grafo y temporal. Herramientas para la IA: `retain`, `recall` y `reflect`.
+
+- **Un banco por proyecto.** Por defecto, uno estable a partir de la carpeta; con el campo *Banco* puedes compartirlo entre proyectos.
+- **Necesita un modelo** para extraer y consolidar los recuerdos. Por defecto, **Ollama** en tu PC (sin claves; el contenedor llega a él por `host.docker.internal`). También LM Studio, o un proveedor (OpenAI, Anthropic, Gemini, Groq): su clave se guarda en **Secretos** como `HINDSIGHT_LLM_API_KEY` y se pasa al contenedor por el entorno, nunca en el manifiesto.
+- Panel de Hindsight: `http://localhost:9999`.
+
+```bash
+neco memory add hindsight --provider ollama --model qwen3:8b
+```
+
+### `engram`
+
+[Engram](https://github.com/Gentleman-Programming/engram) (MIT) es un único binario de Go con SQLite y búsqueda de texto completo. Guarda decisiones, errores y descubrimientos **por proyecto** y resume cada sesión. Herramientas: `mem_context`, `mem_search`, `mem_save`, `mem_update`, `mem_session_summary`…
+
+- Se instala con `go install` (`neco memory engine install`) o descargando el binario de sus *releases* y poniéndolo en el PATH.
+- Para ver la memoria: `engram tui` (botón **Ver la memoria** en el dashboard).
+
+### `beads`
+
+[Beads](https://github.com/gastownhall/beads) (MIT) guarda memoria y tareas con dependencias en `.beads/`, versionadas con el proyecto. La IA usa su CLI (sus autores la recomiendan antes que su MCP porque gasta muchos menos tokens): `bd prime` al empezar y `bd remember "…"` para lo que aprende.
+
+- Se instala con npm (`@beads/bd`) y el proyecto se prepara con `bd init --skip-agents` (Necodemicon ya escribe las instrucciones de cada asistente).
+- Sus tareas no sustituyen a las del planner: la IA las usa si el proyecto trabaja con ellas.
+
+### Los que no están, y por qué
+
+| | Motivo |
+|---|---|
+| Supermemory | Corre en local con Docker, pero el servidor no es de código abierto y su MCP oficial solo existe en su nube (para la versión local hay puentes de terceros). |
+| Mem0 / OpenMemory | El servidor autoalojado de Mem0 solo expone una API REST (sin MCP) y trae de serie solo OpenAI, Anthropic y Gemini: usar Ollama exige modificarlo. Su MCP oficial es el de su nube, con clave de pago. |
+| MemOS | Se autoaloja con Docker (API + Neo4j + Qdrant), pero no tiene un servidor MCP oficial; su plugin local es para OpenClaw, Hermes y DeepSeek Harness. |
+| Vertex AI Memory Bank, Microsoft Foundry Memory | Solo existen en su nube. |
+| Mastra, CrewAI, LlamaIndex | Son librerías para programar tus propios agentes, no servicios que un asistente pueda usar. |
+
 ## Memoria desde la consola web
 
 La sección **Memoria** del dashboard tiene pestañas de páginas (con editor, enlaces entre páginas y búsqueda; cada tipo añade lo suyo con su propio formulario: una nota, un hecho, una entrada del diario, una lección o una observación), fuentes por incorporar (arrastrar ficheros y pedir a la IA que las incorpore), decisiones (con «Sustituir») e **historial**: cambios pendientes, versiones con su diff y «Volver a esta versión». Desde su menú se revisa (lint, con «Arreglar con IA»), se pregunta a la memoria o se quita.
@@ -192,6 +262,7 @@ export default {
   prompts(store) {},         // comandos de barra que se generan
   search(store, q) {},       // puede ser async
   mcps(store) {},            // opcional: servidores MCP que se añaden a los asistentes
+  engine: {},                // opcional: servicio de Docker o herramienta del PC que hay que arrancar o instalar
   fields: [],                // opcional: opciones al crearla ({ name, label, placeholder, hint })
   entry: {},                 // opcional: formulario para añadir desde el dashboard ({ title, intro, fields… })
 };

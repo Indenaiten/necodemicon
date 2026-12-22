@@ -102,6 +102,7 @@ Tipos: `agents`, `skills`, `rules`, `hooks`, `prompts`, `mcps`, `tools`, `compon
 | `memory note <nombre> "texto" [--title T]` | Añadir una nota |
 | `memory lint <nombre>` | Revisar la salud |
 | `memory search <nombre> <texto>` | Buscar |
+| `memory engine [start\|stop\|recreate\|install\|setup]` | [Motor de la memoria](../guias/memoria.md#motores-de-memoria-en-tu-pc) (Hindsight, Engram, Beads): estado, arrancar, parar, instalar o preparar el proyecto |
 
 ## Herramientas
 

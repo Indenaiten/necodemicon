@@ -80,7 +80,7 @@ export function listPrompts(root, ws) {
   const mem = memory.flatMap((cfg) => MEMORY_PROMPTS[cfg.system]?.map((op) => ({ name: `${cfg.name}-${op}`, description: `Memoria ${cfg.name}: ${op}`, hint: '' })) || []);
   return [...own, ...mem];
 }
-const MEMORY_PROMPTS = { karpathy: ['ingest', 'query', 'lint', 'save'], notes: ['remember'], facts: ['remember'], journal: ['handoff'], lessons: ['learn'], graph: ['remember'], decisions: ['decide'] };
+const MEMORY_PROMPTS = { karpathy: ['ingest', 'query', 'lint', 'save'], notes: ['remember'], facts: ['remember'], journal: ['handoff'], lessons: ['learn'], graph: ['remember'], hindsight: ['remember'], engram: ['remember'], beads: ['remember'], decisions: ['decide'] };
 
 // En Windows los CLI son .cmd y necesitan la shell: se entrecomilla y se rechaza lo que cmd interpretaría.
 function cmdQuote(arg) {
