@@ -1,64 +1,102 @@
 ---
 title: Conceptos
-description: Manifiesto, workspaces, runtime, recursos, plantillas y marketplace.
+description: Manifiesto, workspaces, recursos, colecciones y qué se comparte y qué es solo tuyo.
 ---
 
 # Conceptos
 
-## Manifiesto
+## El manifiesto
 
-`.necodemicon/manifest.yaml` es la **fuente de verdad**: qué asistentes, qué recursos, qué repositorios y qué memoria usa el proyecto. Se edita con la CLI, con la consola web o a mano. Referencia completa en [Manifiesto](referencia/manifiesto.md).
+`manifest/manifest.yaml` es la **fuente de verdad** del proyecto: qué asistentes lo usan, qué agentes, reglas y MCP
+tienen, qué apps lo forman y qué pueden hacer solos. Se cambia desde el dashboard, con la CLI o a mano; los tres
+escriben el mismo fichero.
 
 ```yaml
-name: checkout-platform
-assistants: [claude, opencode, codex, gemini]
-runtime: runtimes/{workspace}
+name: tienda
+assistants: [opencode, claude]
+default: opencode
 marketplace: [builtin]
-templates: ["builtin#templates/basic"]
-rules: [language-es]
+rules: [conventional-commits, language-es]
 mcps: [context7]
 memory:
-  - { name: wiki, system: karpathy }
+  - { name: hechos, system: facts }
 ```
+
+La carpeta `manifest/` tiene **su propio repositorio**, aparte del código. Con él se recrea todo el proyecto en otro
+ordenador. La referencia completa está en [Manifiesto](referencia/manifiesto.md).
+
+## Qué se comparte y qué es solo tuyo
+
+| Carpeta | Qué tiene | Repositorio |
+|---|---|---|
+| `manifest/` | La configuración | El suyo |
+| `planner/`, `notebook/`, `pocket/`, `catalog/` | Tickets, notas, sitios y piezas | Uno cada una |
+| `workspace/<ws>/<app>` | El código de cada app | El de cada app |
+| `docs/`, `service/`, `README.md` | Lo que está en la raíz | El del proyecto |
+| `.necodemicon/memory` | Lo que la IA aprende del proyecto | El suyo |
+| `.necodemicon/private` | Tus notas, sitios y tickets [privados](guias/privado.md) | Ninguno |
+| `~/.necodemicon` | Tu [perfil](guias/perfil.md), secretos, contraseñas y ajustes | Ninguno |
+
+Cada carpeta con su git se conecta a un repositorio cuando quieras, y las que no conectes se quedan en tu ordenador.
+`neco paths` enseña dónde está cada cosa y si se versiona.
 
 ## Workspaces
 
-Un proyecto tiene siempre el workspace **`root`**. Puedes crear más (`neco workspace create frontend`): cada uno tiene su manifiesto en `.necodemicon/workspaces/<ws>/manifest.yaml`, **hereda del root** (`extends: root`) y añade sus propios recursos y repositorios. Las listas se combinan por nombre: lo del workspace se suma a lo del root.
+Un workspace es un espacio dentro del proyecto con sus propios asistentes, apps y recursos. Siempre hay uno, **`main`**.
+Crea más cuando una parte necesite algo distinto: el frontend con sus skills de React, el backend con las suyas.
 
-Casi todos los comandos aceptan `-w <workspace>`.
+Los demás **heredan de `main`** y añaden lo suyo. Cada uno vive en `workspace/<nombre>/`. Ver
+[Workspaces y repositorios](guias/workspaces-repos.md).
 
-## Runtime
+## La carpeta de los asistentes
 
-El **runtime** es la carpeta que genera `neco install` para un workspace (por defecto `runtimes/<workspace>/`). Contiene la configuración nativa de cada asistente, los repositorios montados en `repos/` y la memoria enlazada en `.memory/`. Es donde **se lanza el asistente**.
+Los asistentes se abren en `workspace/<ws>/`. Ahí está lo que cada uno sabe leer: `AGENTS.md`, `CLAUDE.md`,
+`.claude/`, `.opencode/`, `.mcp.json`… Lo genera `neco install` a partir del manifiesto, así que:
 
-- Se regenera siempre desde el manifiesto: no edites sus ficheros a mano.
-- neco guarda la lista de ficheros que generó (`.neco-generated.json`) y borra los que ya no correspondan en la siguiente instalación.
-- Con `runtime: "."` se genera en la raíz del proyecto, si prefieres no usar una carpeta aparte.
+- no se edita a mano ni se versiona;
+- si lo cambias, `neco status` y la página [Salud](guias/salud.md) avisan;
+- lo que ya no toque se borra solo en la siguiente generación.
+
+Ver [Ficheros generados](referencia/ficheros-generados.md).
 
 ## Recursos
 
-Siete tipos, todos declarados por nombre en el manifiesto:
+Son lo que hace mejores a los asistentes. Se declaran por su nombre en el manifiesto:
 
-| Tipo | Qué es | Formato |
-|---|---|---|
-| `agents` | Subagentes especializados | `agents/<n>.md` |
-| `skills` | Capacidades que el asistente carga cuando las necesita | `skills/<n>/SKILL.md` |
-| `rules` | Instrucciones que van a `AGENTS.md` | `rules/<n>.md` |
-| `hooks` | Comandos que se ejecutan en eventos del asistente | `hooks/<n>.yaml` |
-| `prompts` | Comandos de barra (`/review-pr`) | `prompts/<n>.md` |
-| `mcps` | Servidores MCP | `mcps/<n>.yaml` |
-| `tools` | Scripts con ciclo de vida y goals | `tools/<n>/tool.yaml` |
+| Tipo | Qué es |
+|---|---|
+| **Agentes** | Especialistas a los que delegar: arquitectura, revisión, pruebas |
+| **Skills** | Capacidades que el asistente carga cuando las necesita |
+| **Reglas** | Normas que sigue siempre; van a `AGENTS.md` |
+| **Prompts** | Comandos de barra, como `/review-pr` |
+| **Hooks** | Comandos que se lanzan cuando el asistente hace algo |
+| **MCP** | Conexiones con otros programas y servicios |
+| **Herramientas** | Scripts con instalación y acciones que la IA puede ejecutar |
 
-Se buscan, por orden, en los **recursos locales** (`.necodemicon/resources/<tipo>/`) y después en los **marketplaces** configurados. Detalle de cada formato en [Formato de recursos](referencia/formato-recursos.md).
+Se buscan primero en `manifest/resources/` y después en los marketplaces, por orden. Así, uno propio con el mismo
+nombre sustituye al del marketplace. Ver [Recursos](guias/recursos.md) y su [formato](referencia/formato-recursos.md).
 
-## Plantillas
+## Plantillas, colecciones y marketplaces
 
-Una plantilla es un conjunto de recursos (y memoria) con nombre. Activarla equivale a añadir todos sus recursos; en la consola y en `neco list` aparecen con la etiqueta `TEMPLATE`.
+- Una **plantilla** es un conjunto de recursos con nombre. Añadirla los activa todos.
+- Un **marketplace** es una carpeta o un repositorio con recursos. `builtin` viene con Necodemicon.
+- Una **colección** es un marketplace tuyo, creado dentro del proyecto para compartir lo que hacéis.
 
-## Marketplace
-
-Una carpeta o repositorio git con la estructura de recursos. `builtin` es el que trae necodemicon; puedes añadir carpetas locales o repos (`github:org/repo`). Ver [Plantillas y marketplace](guias/plantillas-marketplace.md).
+Ver [Plantillas y marketplace](guias/plantillas-marketplace.md).
 
 ## Memoria
 
-Almacenes de conocimiento persistente en `.necodemicon/memory/<nombre>/`, cada uno gestionado por un **sistema** (`karpathy`, `notes`…). Se enlazan al runtime y se generan instrucciones, skills y comandos para que el asistente los use. Ver [Memoria](guias/memoria.md).
+Lo que la IA aprende y tiene que recordar en la siguiente sesión. Hay tres, y no se mezclan:
+
+- La **del proyecto**: hechos, decisiones y lecciones, en `.necodemicon/memory`. Ver [Memoria](guias/memoria.md).
+- La **personal**: quién eres y cómo quieres que te hable. Sirve en todos tus proyectos y no se comparte. Ver
+  [Tu perfil](guias/perfil.md#la-memoria-personal).
+- Las **decisiones** de arquitectura, con su porqué. Ver [Registro de decisiones](guias/decisiones.md).
+
+## Servicios, tecnologías y programas
+
+- Un **servicio** es un contenedor de Docker: PostgreSQL, Redis, Penpot. Puede ser común a todo el equipo, privado tuyo o
+  global para todos tus proyectos. Ver [Servicios](guias/servicios.md).
+- Una **tecnología** es un lenguaje o una utilidad con versiones: Node 22, Java 21. Cada proyecto fija la suya. Ver
+  [Tecnologías](guias/tecnologias.md).
+- Un **programa** es algo del ordenador, como Docker o GitHub CLI. Se instala desde **Servicios → Catálogo**.

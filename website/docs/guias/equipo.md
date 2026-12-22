@@ -1,43 +1,48 @@
 ---
-title: Herramientas del equipo
-description: Git, Docker, Node.js, Java, Python y lo demás que necesitan los proyectos, instalado y actualizado desde el dashboard.
+title: El equipo
+description: Las personas del proyecto, las mismas en Necodemicon, el planner, el notebook y Pocket, reconocidas por sus commits.
 ---
 
-# Herramientas del equipo
+# El equipo
 
-En el dashboard, **Herramientas** (en la barra lateral de la pantalla de proyectos) reúne lo que necesitan tus proyectos y no trae Necodemicon. Cada tarjeta dice si está instalada y con qué versión, y la instala, actualiza o quita con el gestor de paquetes de tu sistema: **winget** en Windows, **Homebrew** en macOS y **apt**, **dnf**, **pacman** o **zypper** en Linux. La salida se ve en directo.
+El equipo de un proyecto es **uno solo**: el mismo en Necodemicon, el [Planner](planner.md), el [Notebook](notebook.md) y
+[Pocket](pocket.md). Está en el [perfil del proyecto](perfil.md#el-perfil-del-proyecto).
 
-No confundir con las [herramientas del proyecto](herramientas.md), que son scripts con goals que se declaran en cada proyecto.
+## Quién lo forma
 
-| Herramienta | Windows | macOS | Linux |
-|---|---|---|---|
-| Git | winget `Git.Git` | `git` | paquete `git` |
-| GitHub CLI | winget `GitHub.cli` | `gh` | `gh` (`github-cli` en Arch) |
-| Docker | Docker Desktop (winget) | Docker Desktop (cask `docker-desktop`) | Docker Engine con el script oficial `get.docker.com` |
-| Node.js LTS | winget `OpenJS.NodeJS.LTS` | `node` | con nvm, en tu carpeta personal |
-| nvm | nvm para Windows (winget) | instalador oficial de nvm | instalador oficial de nvm |
-| pnpm | winget `pnpm.pnpm` | `pnpm` | instalador oficial |
-| Python | winget (3.14) | `python@3.14` | paquetes del sistema (`python3`, pip y venv) |
-| uv | winget `astral-sh.uv` | `uv` | instalador oficial |
-| Java (Eclipse Temurin 25, 21 o 17) | winget, con `JAVA_HOME` | cask `temurin@<versión>` | OpenJDK de la distribución |
-| Maven | descarga de Maven Central, con su SHA-512 comprobado, en `~/.necodemicon/tools/maven` | `maven` | paquete `maven` |
-| Go | winget `GoLang.Go` | `go` | paquete del sistema |
-| Homebrew | — | instalador oficial | — |
+No hay que darse de alta. **Quien hace un commit** en el proyecto o en una de sus apps aparece solo, con su nombre, su
+usuario de GitHub y cuántos commits lleva. También puedes añadir a mano a quien no programa.
 
-Java pregunta qué versión instalar: las tres que se ofrecen son las de soporte largo (LTS). Maven necesita Java: si falta, la tarjeta ofrece instalar Java primero. GitHub CLI tiene además **Conectar cuenta**, que abre `gh auth login` en la terminal integrada.
+De cada persona se puede apuntar su **papel** (Frontend, Diseño, Producto…). La IA lo lee, así que sabe a quién preguntar o
+a quién asignar un ticket.
 
-## Permisos de administrador
+| Si… | Haz esto |
+|---|---|
+| Alguien sale dos veces, por firmar con dos correos | **Es la misma persona que…**, en su menú |
+| Alguien ya no está, o no es del equipo | **Quitar del equipo**. No vuelve a aparecer |
+| No se reconoce su cuenta | Escribe su usuario de GitHub |
 
-- **Windows**: los instaladores que necesitan permisos de administrador (Docker Desktop, Node.js, Java…) los piden con la ventana de Windows de siempre. Acéptala y la instalación sigue.
-- **macOS y Linux**: lo que lleva `sudo` (los paquetes de Linux, los cask de Homebrew y el propio Homebrew) no puede ejecutarse sin una terminal. Necodemicon te enseña el comando y lo abre en la [terminal integrada](terminal.md), donde escribes tu contraseña. Necodemicon nunca la ve. Cuando termina, la tarjeta se actualiza sola.
+Los bots (Dependabot, Renovate, GitHub Actions…) no cuentan.
 
-**Ver los comandos**, en el menú de cada tarjeta, enseña exactamente qué se ejecuta en tu sistema para instalar, actualizar y desinstalar, por si prefieres hacerlo a mano.
+## Quién eres tú
 
-## Lo que no se toca
+Necodemicon usa tu identidad de git: `user.name` y `user.email`. Es con la que firmas los commits, los comentarios del
+planner y los cambios del notebook. Si tu ordenador no la tiene, **Mi perfil** la pide:
 
-- **Node.js** no se desinstala desde aquí: Necodemicon funciona sobre él. Sí se actualiza.
-- Si tu Java es de otra distribución (Oracle, por ejemplo) o tu Maven lo descomprimiste a mano, no se ofrece actualizarlos ni quitarlos: se haría con otro paquete. Puedes instalar Temurin al lado.
-- **Python**: cada versión es un paquete distinto. Se instala la 3.14 y se actualiza la que tengas (la 3.12 sigue en la 3.12).
-- **Docker Desktop** puede pedir reiniciar el equipo y aceptar sus condiciones la primera vez que lo abres. En Linux, para usar Docker sin `sudo`, cierra la sesión y vuelve a entrar después de instalarlo.
+```bash
+git config --global user.name "Ana Ruiz"
+git config --global user.email ana@example.com
+```
 
-Lo que se acaba de instalar se ve en Necodemicon sin reiniciarlo: al terminar recarga el `PATH` del sistema. Si aun así no aparece, ciérralo y vuelve a abrirlo.
+## Las fotos
+
+La tuya es la de [Mi perfil](perfil.md). Para ver las de los demás, activa **Mi perfil → Fotos de GitHub**: se pide a
+github.com la foto pública de cada usuario y se guarda una semana en tu ordenador. Viene apagado, porque es una petición a
+internet.
+
+## Compartir el trabajo
+
+- El perfil y los papeles van en el manifiesto: [publícalo](config-sync.md) y los tendrá todo el equipo.
+- Los tickets, las notas y los sitios se comparten conectando su carpeta a un repositorio. Ver
+  [Compartir el proyecto](config-sync.md#lo-demás-planner-notas-sitios-catálogo-y-memoria).
+- Lo que quieras solo para ti, márcalo como [privado](privado.md).

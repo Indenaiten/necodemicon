@@ -1,135 +1,127 @@
 ---
 title: Primeros pasos
-description: Un proyecto con contexto de IA para tus asistentes en cinco minutos.
+description: De una carpeta vacía a la IA trabajando en tu primer ticket, en cinco minutos.
 ---
 
 # Primeros pasos
 
-Este recorrido crea la configuración de un proyecto, añade reglas, una skill, un MCP y memoria, y lanza un asistente.
+Este recorrido crea un proyecto, le da criterio a la IA y la pone a trabajar en un ticket. Cada paso se puede hacer desde
+el dashboard o desde la terminal: es lo mismo.
 
-Si aún no tienes Necodemicon, instálalo con un solo comando: ver [Instalación](instalacion.mdx).
+¿Aún no lo tienes? [Instálalo con un comando](instalacion.mdx).
 
-## 1. Crear el proyecto
-
-Hay dos formas. La rápida no pregunta nada y usa los valores por defecto: OpenCode y Claude Code, memoria de hechos, planner y un repositorio git.
-
-```bash
-neco init mi-proyecto            # crea la carpeta mi-proyecto y el proyecto dentro
-neco init                        # o en la carpeta actual
-```
-
-La guiada pregunta los ajustes iniciales: nombre y carpeta, asistentes (y cuál va por defecto), memoria, planner, documentación, qué pueden hacer los asistentes sin preguntar y el repositorio git con su remoto. Intro acepta el valor que va entre paréntesis.
+## 1. Abre el dashboard
 
 ```bash
-neco init -i
+neco
 ```
 
-```
-? Nombre del proyecto (mi-proyecto): Tienda
-? Carpeta (tienda):
-? Asistentes de IA que trabajarán en él
-   1  Claude Code · instalado
-   2  OpenCode · instalado
-   …
-  Elige (separados por comas) (OpenCode): 2, claude
-? Asistente por defecto (el de las revisiones, las evaluaciones y los tickets)
-…
-? Repositorio remoto (URL; vacío para ninguno): git@github.com:yo/tienda.git
-```
+La primera vez no hay proyectos. Si no tienes ningún asistente, la propia página ofrece instalar **OpenCode**, que es de
+código abierto y funciona con cualquier modelo. Los demás están en **Asistentes**.
 
-Al final enseña un resumen y pide confirmación. Se crea la carpeta `.necodemicon/` con el manifiesto y se añaden `runtimes/` y `.necodemicon/cache/` al `.gitignore`. Desde el dashboard, **Nuevo proyecto** hace lo mismo con un formulario.
+## 2. Crea el proyecto
 
-## 2. Añadir una plantilla
+Pulsa **Nuevo proyecto** y elige de dónde sale:
 
-Las [plantillas](guias/plantillas-marketplace.md) agrupan recursos listos para usar. `basic` trae reglas de código y seguridad, una skill de commits convencionales, un hook y una memoria tipo wiki:
+| Opción | Para qué |
+|---|---|
+| **Desde cero** | Una carpeta nueva |
+| **Con código que ya tengo** | Añade Necodemicon a una carpeta, sin tocar su código |
+| **Clonando un repositorio** | De GitHub, GitLab o cualquier git |
+| **De una plantilla de aplicación** | Con código de partida que ya arranca |
+| **Invocar uno que ya existe** | El proyecto de tu equipo, [montado entero](guias/invocar.md) |
+
+Desde la terminal, los valores por defecto valen para empezar:
 
 ```bash
-neco template add basic
+neco init tienda
 ```
 
-## 3. Añadir recursos sueltos
+```
+· Creando manifest/…
+· Repositorio git creado (branch main)
+· Planner creado
+· Memoria creada
+· Generando la configuración de los asistentes…
+· Los commits se revisan para que no lleven secretos
+✔ Proyecto tienda listo
+```
+
+Con `neco init -i` te va preguntando nombre, asistentes, memoria, permisos y repositorio.
+
+## 3. Dale criterio
+
+Un asistente recién instalado no sabe cómo trabajáis. En **Marketplace** hay reglas, skills, agentes y MCP para
+añadir con un clic. Una **plantilla** trae varios de golpe:
 
 ```bash
-neco add mcp context7          # documentación de librerías vía MCP
-neco add rule language-es      # responder en español
-neco marketplace               # ver todo lo disponible
+neco template add basic        # reglas de código y de seguridad
+neco add rule language-es      # que responda en español
+neco add mcp playwright        # que pueda abrir y probar páginas
 ```
 
-## 4. Instalar
+Desde el dashboard los cambios llegan solos a los asistentes. Desde la terminal, aplícalos:
 
 ```bash
 neco install
 ```
 
 ```
-· Workspace root → runtimes\root
-· Memoria hechos (Memoria de agente) → .memory/hechos
-· Generando Claude Code…
+· Workspace main → workspace/main
 · Generando OpenCode…
-· Generando Codex CLI…
-! [codex] los hooks no se generan para Codex CLI
-· Generando Gemini CLI…
-✔ Listo: 31 ficheros.
+· Generando Claude Code…
+✔ Listo: 2 nuevos · 3 actualizados · 9 sin cambios · 0 eliminados.
 ```
 
-El resultado está en `runtimes/root/`. Puedes revisarlo con `neco install --dry-run` antes de escribir nada.
+Los proyectos nuevos ya traen las convenciones de commits, branches, changelog y versiones, y el MCP `context7`, con la
+documentación al día de las librerías.
 
-## 5. Comprobar el estado
+El resultado está en `workspace/main/`, que es donde se abren los asistentes. No edites esos ficheros: salen del
+[manifiesto](referencia/manifiesto.md).
+
+## 4. Añade el código
+
+En **Workspace → Nueva app** eliges un repositorio que ya existe, una plantilla o una carpeta vacía. Desde la terminal:
 
 ```bash
-neco status
+neco repo add github:org/web         # una que ya existe
+neco repo new api --template api-node  # una nueva, desde una plantilla
 ```
 
-```
-mi-proyecto · workspace root · instalado
-  runtime     …/mi-proyecto/runtimes/root
-  asistentes  claude, opencode, codex, gemini
-  plantillas  basic
-  repos       —
-  recursos    agents:0  skills:1  rules:2  hooks:1  prompts:0  mcps:1  tools:0
-  memoria     wiki (karpathy)
-```
+Cada app queda en `workspace/main/<nombre>`, con su propio git. Ver [Workspace](guias/workspace.md).
 
-## 6. Lanzar un asistente
+## 5. Pon a la IA a trabajar
+
+Crea un ticket y ábrelo con ella:
 
 ```bash
-neco run claude          # abre una terminal nueva dentro del runtime
-neco run opencode --here # o en la terminal actual
+neco planner new "Pantalla de pago"
+neco work TIEN-1
 ```
 
-El asistente arranca en `runtimes/root/`, donde encuentra su configuración, las reglas en `AGENTS.md`, las skills, los MCPs y la memoria en `.memory/hechos`.
+O, en el [Planner](guias/planner.md), abre el ticket y pulsa **Trabajar con IA**. Pasa esto:
 
-:::tip[Prueba la memoria]
-Dentro del asistente usa `/wiki-save` al final de una conversación para guardar lo aprendido, o `/wiki-query <pregunta>` para consultar la wiki. Más en [Memoria](guias/memoria.md).
-:::
+1. Se crea la branch del ticket y pasa a **En curso**.
+2. El asistente arranca con el ticket, las reglas del proyecto y lo que haya en la memoria.
+3. En la [Oficina](guias/actividad.md) ves qué está haciendo.
+4. Al cerrarlo, el ticket recibe el tiempo, los commits y lo que ha costado.
 
-## 7. Trabajar en un ticket
+Cuando esté listo, `neco pr TIEN-1` hace push y abre la pull request.
+
+## 6. Compártelo
+
+En **Ajustes → Compartir** publicas el manifiesto en un repositorio. Desde ese momento cualquiera del equipo monta el
+proyecto entero con un comando:
 
 ```bash
-neco planner new "Pantalla de pago"     # crea TIEN-1 (la clave sale del nombre del proyecto)
-neco work TIEN-1 --assistant claude
+neco summon org/tienda-manifest
 ```
 
-El ticket pasa a «en curso», el asistente arranca con él y, al cerrarlo, el ticket recibe el tiempo y los commits de la sesión. Ver [Sesiones de IA](guias/sesiones-ia.md).
+Ver [Compartir el proyecto](guias/config-sync.md).
 
-## 8. O hazlo todo desde el dashboard
+## Y después
 
-```bash
-neco
-```
-
-Se abre `http://127.0.0.1:<puerto>` con todo lo anterior en una interfaz gráfica, incluida una [terminal integrada](guias/terminal.md) para lanzar los asistentes. Ver [Dashboard](guias/consola-web.md).
-
-## Qué versionar en git
-
-| Ruta | ¿Versionar? |
-|---|---|
-| `.necodemicon/manifest.yaml`, `.necodemicon/workspaces/` | Sí, es la fuente de verdad |
-| `.necodemicon/resources/` | Sí, recursos propios del proyecto |
-| `.necodemicon/memory/` | Sí, la memoria del proyecto |
-| `.necodemicon/planner/` | Sí, los tickets (sin `.neco/`, que es caché) |
-| `.necodemicon/sessions/` | No (lo importante queda en el ticket) |
-| `.necodemicon/cache/` | No (ignorado automáticamente) |
-| `runtimes/` | No, se regenera con `neco install` |
-
-Si prefieres que la configuración viaje en una rama aparte del repositorio, usa [Config sync](guias/config-sync.md).
+- [Conceptos](conceptos.md): qué es el manifiesto, un workspace o un recurso.
+- [El dashboard](guias/consola-web.md), página a página.
+- [Memoria](guias/memoria.md): lo que la IA recuerda del proyecto entre sesiones.
+- [Tu perfil](guias/perfil.md): cómo quieres que te hable, en todos tus proyectos.

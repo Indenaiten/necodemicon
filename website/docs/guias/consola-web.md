@@ -1,113 +1,96 @@
 ---
-title: Dashboard
-description: El proyecto entero desde el navegador.
+title: El dashboard
+description: Todo Necodemicon desde el navegador, en tu ordenador. Qué hay en cada página, los atajos y los temas.
 ---
 
-# Dashboard
+# El dashboard
 
 ```bash
-neco dashboard               # todos los proyectos de este equipo (alias: console, web, ui)
-neco start                   # solo el proyecto de la carpeta en la que estás
+neco                         # dentro de un proyecto, ese proyecto; fuera, todos
+neco dashboard               # todos los proyectos de este ordenador
 neco start D:/develop/tienda # solo ese proyecto
-neco                         # dentro de un proyecto, neco start; fuera, neco dashboard
 ```
 
-Abre en el navegador un dashboard local con todo lo que hace la CLI.
-
-- `neco dashboard` es el de todo el equipo: la lista de proyectos, crear y abrir proyectos, instalar asistentes… Va en el puerto 4666 y hay uno solo: si ya está abierto, se usa ese.
-- `neco start [carpeta]` abre otro proceso solo para un proyecto, en el puerto 4667 o el siguiente libre. Los demás proyectos ni se ven ni se pueden abrir desde él. Si ese proyecto ya tiene su `neco start` abierto, se usa ese.
+- `neco dashboard` es el de todo el ordenador. Va en el puerto **4666** y hay uno solo: si ya está abierto, se usa ese.
+- `neco start` abre otro proceso para un único proyecto, en el **4667** o el siguiente libre. Desde él no se ven los
+  demás.
 
 | Opción | Uso |
 |---|---|
-| `--port 8765` | Puerto (por defecto, 4666 para `dashboard` y 4667 o el siguiente libre para `start`) |
-| `--host 127.0.0.1` | Interfaz de escucha |
+| `--port 8765` | Otro puerto |
 | `--no-open` | No abrir el navegador |
-| `-w frontend` | Workspace inicial |
-| `--allowed-origin URL` | Permite incrustar la consola desde ese origen |
+| `-w frontend` | El workspace con el que empieza |
 
-Para cerrarla, `Ctrl+C` en la terminal donde se lanzó.
+Para cerrarlo, `Ctrl+C` en su terminal o **Ajustes → Cerrar Necodemicon**.
 
-## Portada
+## La pantalla de proyectos
 
-Tarjetas con el estado del proyecto y acciones directas:
+Es lo primero que se ve: tus proyectos, con su branch, sus cambios sin commit y sus tickets pendientes, para buscarlos,
+filtrarlos y ordenarlos. **Nuevo proyecto** los crea, **Abrir** añade una carpeta que ya lo es e **Invocar** monta el de tu
+equipo [desde su repositorio](invocar.md).
 
-| Tarjeta | Qué muestra | Acciones |
-|---|---|---|
-| Planner | Tickets por estado y los últimos tickets | Abrir el planner (en una pestaña nueva) |
-| Sesiones de IA | Última sesión | Trabajar en ticket, Historial ([sesiones](sesiones-ia.md)) |
-| Agentes · Prompts | Cuántos hay | Ver e [invocar](agentes-prompts.md) |
-| Componentes | Cuántos tienen test | Ver ([catálogo](catalogo.md)) |
-| Memoria | Decisiones vigentes | Ver ([decisiones](decisiones.md)) |
-| Workspace | Apps del proyecto y sus cambios | Ver ([Workspace](workspace.md)) |
-| Documentación | Si existe el sitio | Crear, Arrancar ([docs](documentacion.md)) |
-| Salud | Avisos de `neco doctor` | Detalle |
+En su menú está lo que vale para todo el ordenador:
 
-## Partes de la interfaz
+| Página | Para qué |
+|---|---|
+| **Asistentes** | Instalar y actualizar Claude Code, OpenCode, Codex, Gemini… |
+| **Servicios** | [Programas y servicios](servicios.md) globales: Docker, GitHub CLI, un PostgreSQL para todos tus proyectos |
+| **Tecnologías** | [Node, Java, Python…](tecnologias.md) con varias versiones |
+| **Marketplaces** | De dónde salen los recursos en todos tus proyectos |
+| **Mi perfil** | Quién eres, tu memoria personal y tus contraseñas. Ver [Tu perfil](perfil.md) |
+| **Salud** | [En qué estado está Necodemicon](salud.md) |
+| **Ajustes** | Aspecto, dónde se abren los asistentes y otras preferencias |
+| **Novedades** | Qué trae cada versión, y actualizar |
 
-**Cabecera**
-- Selector de **workspace** (y creación de uno nuevo).
-- Nombre y ruta del proyecto, versión.
-- Botón **Config sync** con el estado de la sincronización. Ver [Config sync](config-sync.md).
-- Tema claro / oscuro.
+## Dentro de un proyecto
 
-**Secciones** (menú lateral)
-- **Herramientas** (en la pantalla de proyectos): Git, Docker, Node.js, Java, Python… instaladas y actualizadas desde aquí. Ver [Herramientas del equipo](equipo.md).
-- **Asistentes**: activar/desactivar cada asistente, ver si está disponible en el `PATH` y lanzarlo. Ver [Terminal integrada](terminal.md).
-- **Perfil del proyecto** (en el menú del proyecto, arriba a la izquierda, o pulsando su imagen en el Inicio): imagen, nombre, lema, descripción, web, repositorio, licencia, tecnologías, enlaces y equipo. Ver [Perfil del proyecto](#perfil-del-proyecto).
-- **Workspace**: el proyecto y sus apps, cada una con su README, CHANGELOG, git (cambios, historial, ramas), TODOs y documentación. Las apps salen también en la barra lateral. Ver [Workspace](workspace.md).
-- **TODOs**: los `TODO`, `FIXME`, `BUG`, `HACK`… de todas las apps, para abrirlos en su línea o pasárselos a la IA.
-- **Medios**: capturas de pantalla con anotaciones, la galería de `media/`, convertir y comprimir imágenes, y diagramas de draw.io en `diagrams/`. Ver [Medios](medios.md).
-- **Catálogo**: elementos de interfaz con vista previa, snippets, apps base y plantillas de documentos, con versiones y los sitios donde se usa cada uno. Ver [Catálogo](catalogo.md).
-- **Servicios**: bases de datos, correo de pruebas, Penpot, AFFiNE, Tolgee, Graylog… con Docker y un clic; servicios propios en `service/`, los compose de las apps y un panel de Docker. Ver [Servicios](servicios.md).
-- **Scripts**: los comandos de cada app (`package.json`, `Makefile`, `justfile`, `Taskfile`…) y los del proyecto, en una terminal integrada y con los secretos si hacen falta. Ver [Scripts](scripts.md).
-- **Secretos**: contraseñas y claves para los MCP, los servicios y los scripts, en tu equipo, cifradas en git con SOPS, en pass, en Infisical o en OpenBao. Ver [Secretos](secretos.md).
-- **API**: las especificaciones OpenAPI y Swagger del proyecto como documentación navegable, con «Probar» para cada operación y un editor con avisos. Ver [API](api.md).
-- **Notebook**: las notas del proyecto, con un editor de bloques al estilo de Notion, bases de datos con tabla y tablero, enlaces `[[…]]`, grafo e historial, en `notebook/` con su git. Ver [Notebook](notebook.md).
-- **Pocket**: los sitios web del proyecto (documentación, referencias, inspiración…), con carpetas, etiquetas, estado, valoración y notas, en `pocket/` con su git. Ver [Pocket](pocket.md).
-- **Memoria**: tarjetas por memoria, explorador de páginas y fuentes con editor, añadir fuentes, lint y búsqueda.
-- **Recursos**: plantillas activas y una tabla por tipo (agentes, skills, reglas, hooks, prompts, MCPs, herramientas). Los recursos de plantilla llevan la etiqueta `TEMPLATE`. Desde cada tabla se puede añadir, quitar, crear un recurso local y, en MCPs, verificar la conexión.
+**Inicio** resume cómo va: tickets por estado, las últimas sesiones con IA, la salud, los asistentes y lo que sabe el
+proyecto. Mientras falte algo por preparar, enseña los primeros pasos.
 
-**Pie**
-- **Terminal**: abre el panel de [terminal integrada](terminal.md).
-- **Diagnóstico**: avisos de la resolución (recursos no encontrados, marketplaces inaccesibles…).
-- **Marketplace**: búsqueda, filtro por tipo y categoría, cada producto con su logo, los componentes con su vista previa en vivo, añadir con un clic y gestión de marketplaces. Los logos son de [Simple Icons](https://simpleicons.org) (CC0) y van incluidos: la página no pide nada a internet. Las marcas son de sus dueños.
-- **Ver config**: editor YAML del manifiesto y vista del manifiesto resuelto.
-- **Ficheros generados**: lo que hay en el runtime, con su contenido.
-- Estado del runtime e **Instalar configuración**, con el log de la instalación en vivo.
+| Grupo | Páginas |
+|---|---|
+| | [Planner](planner.md), [Notebook](notebook.md) y [Pocket](pocket.md). Se abren en su propia pestaña, como aplicaciones aparte |
+| **IA** | [Asistentes](asistentes.md), [Oficina](actividad.md), [Recursos](recursos.md), [Marketplace](plantillas-marketplace.md), [Memoria](memoria.md) y [MCP](mcp-necodemicon.md) |
+| **Código** | [Workspace](workspace.md), [Git](git.md), [Catálogo](catalogo.md), [TODOs](workspace.md#todos), [Editor](terminal.md#vs-code) y [API](api.md) |
+| **Conocimiento** | [Documentación](documentacion.md) y [Medios](medios.md) |
+| **Operación** | [Servicios](servicios.md), [Tecnologías](tecnologias.md), [Scripts](scripts.md), [Secretos](secretos.md), [Actividad](actividad.md), [Salud](salud.md) y Ajustes |
 
-## Perfil del proyecto
+Arriba a la izquierda se cambia de proyecto y de workspace. Casi todas las listas se buscan, se filtran y se ordenan, y
+se ven en tarjetas o en lista; lo que elijas se recuerda.
 
-Lo que presenta el proyecto a las personas y a la IA. Se edita en **Perfil del proyecto** y se guarda en
-`.necodemicon/profile.yaml`, así que viaja con el proyecto por git como el resto de la configuración:
+## La barra de arriba
 
-```yaml
-tagline: La tienda online del taller
-website: https://taller3.example
-repository: https://github.com/org/taller3   # si no lo pones, se usa el remoto origin de git
-license: MIT
-stack: [JavaScript, React, Vite, PostgreSQL]
-links:
-  - { label: Diseño en Penpot, url: https://design.penpot.app/... }
-team:
-  - { name: Ana Ruiz, role: Frontend, github: anaruiz }
-  - { name: Luis Pérez, role: Backend, email: luis@taller3.example }
-```
+- **Buscar o ir a…** (`Ctrl+K`) lleva a cualquier página, abre un asistente, crea cosas o lanza acciones. Es lo más
+  rápido para moverse.
+- **Al día** / **Aplicar cambios** dice si los asistentes tienen la última configuración.
+- **En marcha** reúne las instalaciones, las terminales, los servicios y las webs de documentación. Puedes cerrar
+  cualquier panel de instalación y volver a él desde aquí.
+- **Terminal** (`Ctrl+J`) abre la [terminal integrada](terminal.md).
+- **Crear** hace algo nuevo: un ticket, una nota, una app, un servicio, una API, un diagrama…
+- **Invocar** trae algo que [ya está hecho](invocar.md#invocar-piezas): una app base, PostgreSQL, un componente, un acta.
+- El botón del asistente lo abre en la carpeta del proyecto. Su flecha ofrece los demás.
+- Tu foto abre tu perfil, tus contraseñas y los ajustes.
 
-El nombre y la descripción son los del manifiesto (`name` y `description`). La imagen (PNG, JPG, WebP, GIF o SVG de
-hasta 2 MB) se elige con el botón de la imagen o soltándola encima, y se guarda en `.necodemicon/profile/avatar.<ext>`;
-sale en la lista de proyectos, en el selector y en el Inicio. Las IA la leen con la herramienta `project_overview`
-del [MCP de Necodemicon](mcp-necodemicon.md) (el correo del equipo no se le pasa).
+| Atajo | Hace |
+|---|---|
+| `Ctrl+K` | Buscar o ir a… |
+| `Ctrl+J` | Mostrar u ocultar la terminal |
+| `Esc` | Cerrar el panel o la ventana |
+
+## La ayuda
+
+El **?** junto al título de cada página abre su guía en un lateral, sin salir de donde estás. La documentación entera
+(esta) está en **Ayuda**, en su pestaña, con buscador. Viene con Necodemicon: funciona sin internet y siempre corresponde a
+la versión que tienes.
 
 ## Temas
 
-En **Ajustes → Aspecto** (los del equipo, en la pantalla de proyectos) se elige el modo (oscuro, claro o el del
-sistema) y el tema de colores. Vienen seis: **Arcano** (la piel del cultista, la de siempre), **Bosque**, **Océano**,
-**Ámbar**, **Sakura** y **Grafito**. Cada miniatura enseña el tema en claro y en oscuro.
+En **Ajustes → Aspecto** se elige el modo (oscuro, claro o el del sistema) y el tema. Vienen seis: **Arcano**,
+**Bosque**, **Océano**, **Ámbar**, **Sakura** y **Grafito**.
 
-- **Crear tema** abre un editor con los colores principales (y todos con «Todos los colores»). Los cambios se ven en
-  toda la página mientras editas, en el modo que elijas arriba; al cancelar, vuelve el tema que tenías.
-- **Duplicar y cambiar**, en el menú de un tema incluido, parte de sus colores.
-- **Subir tema** admite un `.json` con este formato; **Descargar** da el de cualquier tema:
+- **Crear tema** abre un editor de colores. Los cambios se ven en toda la página mientras editas.
+- **Duplicar y cambiar** parte de uno que ya existe.
+- **Subir tema** y **Descargar** usan un JSON como este:
 
 ```json
 {
@@ -119,26 +102,24 @@ sistema) y el tema de colores. Vienen seis: **Arcano** (la piel del cultista, la
 }
 ```
 
-Lo que un tema no dice sale de la piel arcana, y los tonos suaves del acento, el brillo, el foco y la portada del
-Inicio se calculan a partir de `accent`. Las variables que se pueden cambiar son `accent`, `accent-text`,
-`on-accent`, `bg`, `field`, `surface`, `surface-2`, `surface-3`, `sidebar`, `border`, `border-strong`, `text`,
-`text-2`, `text-3`, `ok`, `warn`, `danger`, `brand`, `logo-bg`, `logo-fg`, `accent-soft`, `accent-strong`, `hover`,
-`active`, `glow`, `lane-0` a `lane-5` (los colores de las gráficas) y `radius`, `radius-sm` y `radius-lg`. Solo se
-admiten colores (`#7c3aed`, `rgb(…)`, `hsl(…)`, `color-mix(…)`) y medidas: nada de `url()` ni CSS suelto, así que un
-tema que te pasen no puede cambiar otra cosa que los colores.
+Lo que un tema no dice sale del Arcano. Se pueden cambiar `accent`, `accent-text`, `on-accent`, `bg`, `field`,
+`surface`, `surface-2`, `surface-3`, `sidebar`, `border`, `border-strong`, `text`, `text-2`, `text-3`, `ok`, `warn`,
+`danger`, `brand`, `logo-bg`, `logo-fg`, `accent-soft`, `accent-strong`, `hover`, `active`, `glow`, `lane-0` a `lane-5`
+(los colores de las gráficas), `radius`, `radius-sm` y `radius-lg`. Solo se admiten colores y medidas, así que un tema que
+te pasen no puede cambiar otra cosa.
 
-Los temas propios se guardan en `~/.necodemicon/themes/<id>.json` y el elegido en `~/.necodemicon/settings.json`
-(`skin`). Son de este equipo, no del proyecto. El planner tiene su propio aspecto, en su menú de apariencia.
+Los tuyos se guardan en `~/.necodemicon/themes/`: son de este ordenador, no del proyecto.
 
 ## Seguridad
 
-El dashboard puede modificar ficheros y ejecutar comandos, así que está protegida para que ninguna web externa pueda usarla:
+El dashboard puede cambiar ficheros y ejecutar comandos, así que ninguna web ajena puede usarlo:
 
-- Escucha solo en `127.0.0.1` por defecto.
-- Rechaza peticiones con una cabecera `Host` no local (protección frente a *DNS rebinding*).
-- Las peticiones que modifican algo exigen la cabecera `X-Neco` (protección CSRF).
-- La terminal exige además `Origin` propio y un token aleatorio por arranque.
+- Escucha solo en `127.0.0.1`: nadie de tu red llega a él.
+- Rechaza las peticiones con una cabecera `Host` que no sea local (contra el *DNS rebinding*).
+- Las que cambian algo exigen la cabecera `X-Neco`, que otra web no puede mandar.
+- La terminal exige además su propio origen y un testigo que cambia en cada arranque.
 
-:::danger
-No expongas el dashboard en una interfaz de red pública (`--host 0.0.0.0`). Da acceso a una shell en tu máquina.
+:::danger[No lo abras a internet]
+Quien llega al dashboard tiene una terminal en tu ordenador. No uses `--host 0.0.0.0`. Para entrar desde el móvil o desde
+otro ordenador, mira [Desde otro dispositivo](otro-dispositivo.md).
 :::

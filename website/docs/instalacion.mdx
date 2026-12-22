@@ -1,6 +1,6 @@
 ---
 title: Instalación
-description: Requisitos e instalación de la CLI necodemicon.
+description: Un comando para Windows, macOS y Linux. Trae lo que falte y abre el dashboard.
 ---
 
 import Tabs from '@theme/Tabs';
@@ -10,7 +10,7 @@ import TabItem from '@theme/TabItem';
 
 ## Con un solo comando
 
-No hace falta tener nada instalado: el instalador trae lo que falte (Node.js LTS y Git), instala la última versión publicada y abre el dashboard. Desde ahí se instala todo lo demás: [asistentes](guias/asistentes.md), [herramientas del equipo](guias/equipo.md) (Docker, Java, Python…), motores de [memoria](guias/memoria.md) y servicios.
+No hace falta tener nada instalado: el instalador trae lo que falte (Node.js LTS y Git), instala la última versión publicada y abre el dashboard.
 
 <Tabs groupId="os">
 <TabItem value="win" label="Windows" default>
@@ -35,75 +35,98 @@ Instala Node.js con **nvm**, en tu carpeta personal y sin `sudo`. Si falta Git, 
 </TabItem>
 </Tabs>
 
-Con `NECO_NO_OPEN=1` no abre el dashboard al terminar. Los scripts están en [`scripts/`](https://github.com/Indenaiten/necodemicon/tree/main/scripts): léelos antes si quieres saber exactamente qué hacen.
+Con `NECO_NO_OPEN=1` no abre el dashboard al terminar. Los scripts están en [`scripts/`](https://github.com/Indenaiten/necodemicon/tree/main/scripts), por si quieres leerlos antes.
 
-## Requisitos (instalación a mano)
+## Lo demás, desde el dashboard
 
-- **Node.js 20** o superior
-- **git** (para instalar desde GitHub, los repositorios, los marketplaces remotos y Config sync)
-- Los asistentes no hacen falta para empezar: neco genera su configuración aunque no estén instalados, y el dashboard los instala con un clic.
+No instales nada más a mano. Cada página se ocupa de lo suyo:
 
-## Instalar a mano
+| Qué | Dónde |
+|---|---|
+| Claude Code, OpenCode, Codex, Gemini… | [Asistentes](guias/asistentes.md) |
+| Docker, GitHub CLI, Git AI, bases de datos, Penpot | [Servicios](guias/servicios.md) |
+| Node, Java, Python, Go… con varias versiones a la vez | [Tecnologías](guias/tecnologias.md) |
+| Los motores de memoria (Hindsight, Engram, Beads) | [Memoria](guias/memoria.md) |
 
-La última versión publicada está en la rama `release` del repositorio:
+Las instalaciones siguen en marcha aunque cierres su panel: se ven en **En marcha**, en la barra de arriba.
+
+## A mano
+
+Requisitos: **Node.js 20** o superior y **git**. La última versión publicada está en la branch `release`:
 
 ```bash
-pnpm add -g github:Indenaiten/necodemicon#release   # o: npm install -g github:Indenaiten/necodemicon#release
+npm install -g github:Indenaiten/necodemicon#release
 ```
 
-Comprueba que funciona:
+Con pnpm es igual: `pnpm add -g github:Indenaiten/necodemicon#release`. Comprueba que funciona:
 
 ```bash
 neco --version
-neco help
+neco health
 ```
 
-Para actualizar, `neco update` (o el aviso del dashboard); `neco update --check` solo consulta si hay una versión nueva.
-Las versiones se publican al mergear `develop` en `main`: la action calcula la versión con los commits, crea el tag
-`vX.Y.Z`, la rama `release` y la release de GitHub con las novedades.
+`neco health` dice si a este ordenador le falta algo. Es lo mismo que la página [Salud](guias/salud.md).
 
-### Desde el código fuente
+## Actualizar
 
 ```bash
-cd necodemicon
-npm run setup   # dependencias y planner compilado
-npm link        # deja el comando `neco` disponible en cualquier carpeta
+neco update            # instala la última versión
+neco update --check    # solo mira si la hay
 ```
 
-En el código fuente, `neco --version` sale del último tag (por ejemplo `2.1.0-3-gabc1234`: tres commits después de la 2.1.0).
+El dashboard también avisa cuando hay una versión nueva y la instala desde **Novedades**, donde se lee qué trae.
 
-:::tip[Terminal integrada]
-`npm install` intenta instalar `@lydell/node-pty`, una dependencia **opcional** con binarios precompilados (no necesita herramientas de compilación). Si no se puede instalar, la [terminal integrada](guias/terminal.md) funciona en un modo básico sin PTY.
-:::
+### Si vienes de una versión anterior a la 2.5
 
-## Por sistema operativo
+La configuración del equipo, el planner y las apps han pasado a la raíz del proyecto, cada cosa en su carpeta. Los proyectos antiguos siguen abriéndose, y el dashboard ofrece actualizarlos. Desde la terminal:
+
+```bash
+neco migrate
+```
+
+Mueve las carpetas, sin borrar nada, y vuelve a generar la configuración de los asistentes. Antes, cierra los editores y las terminales que tengan abierto el proyecto: Windows no deja mover una carpeta en uso.
+
+## Desde el código fuente
+
+```bash
+git clone https://github.com/Indenaiten/necodemicon.git
+cd necodemicon
+npm run setup   # dependencias y planner compilado
+npm link        # deja el comando neco disponible en cualquier carpeta
+```
+
+## Según el sistema
 
 <Tabs groupId="os">
 <TabItem value="win" label="Windows" default>
 
-- La terminal integrada y `neco run` usan **PowerShell** / `cmd.exe`.
-- La memoria se enlaza al runtime con una **junction** (no requiere permisos de administrador).
-- Si `npm link` no deja `neco` en el `PATH`, comprueba que la carpeta global de npm (`npm prefix -g`) está en el `PATH`.
+- La terminal integrada y `neco run` usan **PowerShell**.
+- La memoria se enlaza con una **junction**, que no necesita permisos de administrador.
+- Si `neco` no se reconoce, comprueba que la carpeta global de npm (`npm prefix -g`) está en el `PATH`.
 
 </TabItem>
 <TabItem value="mac" label="macOS">
 
-- `neco run <asistente>` abre una ventana de **Terminal.app** con `osascript`.
-- La memoria se enlaza con un enlace simbólico.
+- `neco run <asistente>` abre una ventana de **Terminal.app**.
+- Lo que necesita `sudo` se abre en la terminal integrada, para que escribas tú la contraseña.
 
 </TabItem>
 <TabItem value="linux" label="Linux">
 
-- `neco run <asistente>` usa `x-terminal-emulator`. Si tu escritorio no lo tiene, usa `neco run <asistente> --here` o la terminal integrada.
-- La memoria se enlaza con un enlace simbólico.
+- `neco run <asistente>` usa `x-terminal-emulator`. Si tu escritorio no lo tiene, usa `--here` o la terminal integrada.
+- Para usar Docker sin `sudo`, cierra la sesión y vuelve a entrar después de instalarlo.
 
 </TabItem>
 </Tabs>
 
+:::tip[La terminal integrada]
+Usa `@lydell/node-pty`, una dependencia **opcional** con binarios ya compilados. Si no se puede instalar, la [terminal](guias/terminal.md) funciona en un modo básico: vale para comandos sencillos, no para los asistentes.
+:::
+
 ## Desinstalar
 
 ```bash
-pnpm remove -g necodemicon   # o npm uninstall -g necodemicon (npm unlink -g si lo instalaste con npm link)
+npm uninstall -g necodemicon
 ```
 
-Los proyectos no se modifican: `.necodemicon/` y `runtimes/` son ficheros normales que puedes borrar.
+Con pnpm, `pnpm remove -g necodemicon`. Tus proyectos no se tocan: son ficheros normales. Los datos de este ordenador (la lista de proyectos, los secretos, tu perfil y tus contraseñas) están en `~/.necodemicon`; bórrala solo si ya no los necesitas.
