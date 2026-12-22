@@ -11,7 +11,7 @@ import { PKG_ROOT, allMarketplaces, catalog, previewItem, resolveResources } fro
 import { install, installedFiles } from '../install.js';
 import { ASSISTANTS, launchSpec } from '../assistants.js';
 import * as ops from '../ops.js';
-import { addRepo, removeRepo, repoChanges, repoHome, reposState } from '../repos.js';
+import { addRepo, allRepoDirs, removeRepo, repoChanges, repoHome, reposState } from '../repos.js';
 import { verifyMcp } from '../mcp.js';
 import * as memGit from '../memory/git.js';
 import { describeEngine, engineAction, engineStatus } from '../memory/engines.js';
@@ -44,6 +44,7 @@ import { layoutInfo, migrateLayout } from '../layout.js';
 import { listApps, newApp } from '../apps.js';
 import * as wsp from '../workspace.js';
 import * as profile from '../profile.js';
+import { detectStack } from '../stack.js';
 import { forgetWorkspaceLook, saveWorkspaceLook, workspaceImage, workspaceLooks } from '../workspace-look.js';
 import { syncPlannerTeam } from '../team.js';
 import * as scripts from '../scripts.js';
@@ -111,6 +112,13 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('GET', '/api/profile', () => profile.getProfile(root));
   route('PUT', '/api/profile', async (_, b) => { const r = profile.saveProfile(root, b); if (b.team) await syncPlannerTeam(root).catch(() => {}); return r; });
   route('GET', '/api/team', (_, __, q) => offload('team', 'getTeam', root, { all: q.get('all') === '1' }));
+  const team = async (fn, ...a) => { const r = await offload('team', fn, root, ...a); await syncPlannerTeam(root).catch(() => {}); return r; };
+  route('POST', '/api/team', (_, b) => team('saveMember', null, b));
+  route('PUT', '/api/team/:who', ({ who }, b) => team('saveMember', who, b));
+  route('DELETE', '/api/team/:who', ({ who }) => team('removeMember', who));
+  route('POST', '/api/team/:who/merge', ({ who }, b) => team('mergeMembers', who, b.into));
+  route('GET', '/api/profile/activity', () => offload('team', 'projectActivity', root));
+  route('GET', '/api/profile/stack', () => ({ found: detectStack([root, ...allRepoDirs(root, listWorkspaces(root))]) }));
   route('PUT', '/api/profile/avatar', (_, b) => ({ avatar: profile.setAvatar(root, b.data) }));
   route('DELETE', '/api/profile/avatar', () => { profile.removeAvatar(root); return { ok: true }; });
   route('PUT', '/api/project', (_, b) => {

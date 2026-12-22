@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { getTeam, mergeMembers, projectActivity, removeMember, saveMember } from '../src/team.js';
+import { detectStack } from '../src/stack.js';
 import { initProject, readRaw, ROOT_WS } from '../src/manifest.js';
 import { avatarFile, getProfile, removeAvatar, saveProfile, setAvatar, webOf } from '../src/profile.js';
 
@@ -55,4 +58,30 @@ test('perfil: la web de un remoto de git', () => {
   assert.equal(webOf('https://user:token@gitlab.com/org/tienda.git'), 'https://gitlab.com/org/tienda');
   assert.equal(webOf('ssh://git@github.com/org/tienda.git'), 'https://github.com/org/tienda');
   assert.equal(webOf('/srv/repos/tienda'), '');
+});
+
+test('equipo: editar a quien se detecta, ocultarlo, unir dos correos y tecnologías detectadas', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'neco-team-'));
+  initProject(root, { name: 'Equipo' });
+  const g = (...a) => spawnSync('git', a, { cwd: root, encoding: 'utf8' });
+  if (!fs.existsSync(path.join(root, '.git'))) g('init');
+  g('config', 'user.name', 'Ana'); g('config', 'user.email', 'ana@x.io');
+  const commit = (name, email) => g('-c', `user.name=${name}`, '-c', `user.email=${email}`, 'commit', '--allow-empty', '-m', `feat: de ${name}`);
+  commit('Ana', 'ana@x.io'); commit('Luis Gil', 'luis@casa.es'); commit('lgil', 'luis@trabajo.es');
+  const id = (n) => getTeam(root, { all: true }).find((p) => p.name === n)?.id;
+  saveMember(root, id('Luis Gil'), { role: 'Diseño' });
+  assert.equal(getTeam(root).find((p) => p.name === 'Luis Gil').role, 'Diseño');
+  mergeMembers(root, id('lgil'), id('Luis Gil'));
+  assert.deepEqual(getTeam(root).map((p) => [p.name, p.commits]), [['Ana', 1], ['Luis Gil', 2]]);
+  saveMember(root, null, { name: 'Eva', email: 'eva@x.io' });
+  assert.throws(() => saveMember(root, null, { name: 'Eva' }), /ya está/);
+  removeMember(root, id('Eva')); removeMember(root, id('Luis Gil'));
+  assert.deepEqual(getTeam(root).map((p) => p.name), ['Ana']);
+  assert.equal(getTeam(root, { all: true }).find((p) => p.name === 'Luis Gil').hidden, true);
+  const a = projectActivity(root);
+  assert.equal(a.total, 3);
+  fs.mkdirSync(path.join(root, 'apps', 'web'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'apps', 'web', 'package.json'), JSON.stringify({ dependencies: { react: '1' }, devDependencies: { typescript: '5' } }));
+  fs.writeFileSync(path.join(root, 'compose.yaml'), 'services:\n  db:\n    image: docker.io/library/postgres:16\n');
+  assert.deepEqual(detectStack([root]).sort(), ['Docker', 'PostgreSQL', 'React', 'TypeScript']);
 });

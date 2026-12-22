@@ -66,8 +66,10 @@ function member(t, i) {
   if (github && !/^[a-z\d](?:[a-z\d-]{0,38})$/i.test(github)) throw new NecoError(`«${github}» no es un usuario de GitHub`);
   const email = text(t.email, 120);
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new NecoError(`«${email}» no es un correo`);
+  // Los demás correos con los que hace commits: así no sale repetido.
+  const emails = [...new Set((t.emails || []).map((e) => text(e, 120)).filter((e) => e && e !== email))].slice(0, 20);
   // Quien ha hecho commits pero no es del equipo se apunta como oculto, para que no vuelva a salir (ver team.js).
-  return Object.fromEntries(Object.entries({ name, role: text(t.role, 80), github, email, hidden: !!t.hidden }).filter(([, v]) => v));
+  return Object.fromEntries(Object.entries({ name, role: text(t.role, 80), github, email, emails, hidden: !!t.hidden }).filter(([, v]) => (Array.isArray(v) ? v.length : v)));
 }
 
 /** Guarda lo que llegue (los campos que no vengan se quedan como estaban). */

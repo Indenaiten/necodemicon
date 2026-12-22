@@ -7,8 +7,9 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { configDir, listWorkspaces } from './manifest.js';
 import { allRepoDirs } from './repos.js';
-import { exists, git, readYaml, slug } from './util.js';
+import { NecoError, exists, git, readYaml, slug } from './util.js';
 import { hasPlanner, openPlanner } from './planner.js';
+import { saveProfile } from './profile.js';
 
 const BOT = /\[bot\]|^(necodemicon|dependabot|renovate|github-actions|semantic-release)/i;
 const NOREPLY = /^(?:\d+\+)?([a-z\d][a-z\d-]*)@users\.noreply\.github\.com$/i;
@@ -45,7 +46,7 @@ const same = (a, b) => {
  * `listed`: está escrita en el perfil. `hidden`: ha hecho commits pero se ha quitado del equipo (solo con `all`).
  */
 export function getTeam(root, { all = false } = {}) {
-  const people = (readYaml(configDir(root, 'profile.yaml'), {})?.team || []).map((t) => ({ ...t, commits: 0, listed: !t.hidden, emails: [] }));
+  const people = (readYaml(configDir(root, 'profile.yaml'), {})?.team || []).map((t) => ({ ...t, commits: 0, listed: !t.hidden, emails: t.emails || [] }));
   const dirs = [root, ...allRepoDirs(root, listWorkspaces(root)).filter((d) => exists(d))];
   const add = (p) => {
     const hit = people.find((x) => same(x, p));
@@ -65,6 +66,54 @@ export function getTeam(root, { all = false } = {}) {
     used.add(id);
     return { id, name: p.name, role: p.role, github: p.github || undefined, email: p.email || undefined, emails: [...new Set(p.emails)], commits: p.commits, me: !!mine.name && same(p, mine), listed: p.listed, hidden: !!p.hidden };
   }).filter((p) => all || !p.hidden).sort((a, b) => Number(b.me) - Number(a.me) || Number(b.listed) - Number(a.listed) || b.commits - a.commits || a.name.localeCompare(b.name, 'es'));
+}
+
+/**
+ * Cambia a una persona del equipo. `id` es el de getTeam; sin él, se añade. Al tocar a alguien que solo se había detectado
+ * por sus commits, queda escrito en el perfil.
+ */
+export function saveMember(root, id, patch) {
+  const list = readYaml(configDir(root, 'profile.yaml'), {})?.team || [], p = id && getTeam(root, { all: true }).find((x) => x.id === id);
+  if (id && !p) throw new NecoError('Esa persona ya no está en el equipo');
+  const at = p ? list.findIndex((t) => same(t, p)) : -1;
+  const next = { ...(at >= 0 ? list[at] : p ? { name: p.name, github: p.github, email: p.email } : {}), ...patch };
+  if (!p && list.some((t) => same(t, next))) throw new NecoError(`${next.name} ya está en el equipo`);
+  saveProfile(root, { team: at >= 0 ? list.map((t, i) => (i === at ? next : t)) : [...list, next] });
+  return getTeam(root, { all: true });
+}
+/** La saca del equipo. Si ha hecho commits se apunta como oculta, para que no vuelva a aparecer sola. */
+export function removeMember(root, id) {
+  const p = getTeam(root, { all: true }).find((x) => x.id === id);
+  if (!p) throw new NecoError('Esa persona ya no está en el equipo');
+  if (p.commits || p.me) return saveMember(root, id, { hidden: true });
+  saveProfile(root, { team: (readYaml(configDir(root, 'profile.yaml'), {})?.team || []).filter((t) => !same(t, p)) });
+  return getTeam(root, { all: true });
+}
+/** Dos entradas que son la misma persona (commits con otro nombre u otro correo): se queda `into`. */
+export function mergeMembers(root, id, into) {
+  const all = getTeam(root, { all: true }), a = all.find((x) => x.id === id), b = all.find((x) => x.id === into);
+  if (!a || !b || a === b) throw new NecoError('Elige a otra persona del equipo');
+  saveProfile(root, { team: (readYaml(configDir(root, 'profile.yaml'), {})?.team || []).filter((t) => !same(t, a)) });
+  return saveMember(root, getTeam(root, { all: true }).find((x) => same(x, b)).id, { emails: [...new Set([...b.emails, ...a.emails, a.email].filter(Boolean))], ...(!b.github && a.github ? { github: a.github } : {}), hidden: false });
+}
+
+/** Los commits del proyecto y de sus apps: { days, total, people: [{ name, email, commits }], repos, recent }. */
+export function projectActivity(root, { weeks = 26 } = {}) {
+  const days = {}, repos = {}, people = {}, recent = [], seen = new Set();
+  for (const d of new Set([root, ...allRepoDirs(root, listWorkspaces(root)).filter((x) => exists(x))].map((x) => path.resolve(x)))) {
+    if (!exists(path.join(d, '.git'))) continue;
+    const r = spawnSync('git', ['log', '--all', '--no-merges', `--since=${weeks} weeks ago`, '--format=%H%x09%aI%x09%an%x09%ae%x09%s'], { cwd: d, encoding: 'utf8', windowsHide: true, timeout: 20000, maxBuffer: 32 << 20 });
+    for (const l of (r.stdout || '').split('\n')) {
+      const [hash, at, name, email, ...s] = l.split('\t');
+      if (!at || seen.has(hash) || BOT.test(name) || BOT.test(email)) continue;
+      seen.add(hash);
+      const day = at.slice(0, 10), repo = d === path.resolve(root) ? 'Proyecto' : path.basename(d);
+      days[day] = (days[day] || 0) + 1; repos[repo] = (repos[repo] || 0) + 1; people[email] = (people[email] || 0) + 1;
+      recent.push({ hash: hash.slice(0, 9), at, name, subject: s.join('\t').slice(0, 160), repo });
+    }
+  }
+  recent.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  return { days, total: seen.size, people, repos: Object.entries(repos).map(([name, commits]) => ({ name, commits })).sort((a, b) => b.commits - a.commits), recent: recent.slice(0, 20) };
 }
 
 /** Pasa el equipo a las personas del planner. No quita a quien ya esté: puede tener tickets asignados. */
