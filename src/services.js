@@ -418,7 +418,7 @@ export async function overview(root) {
 
 /* ---------- panel de Docker ---------- */
 // Docker tarda un par de segundos en contar lo que ocupa cada cosa, y el panel se refresca solo: vale para un minuto.
-let usage = null;
+let usage = null, lastUsage = null;
 const forgetUsage = () => { usage = null; };
 export async function dockerPanel() {
   if (!(await dockerState())) return { docker: false };
@@ -426,11 +426,13 @@ export async function dockerPanel() {
     const at = Date.now();
     usage = { at, job: Promise.all([run(['system', 'df', '--format', '{{json .}}']), run(['info', '--format', '{{json .}}'], { timeout: 10000 })]) };
   }
-  const [list, [df, info]] = await Promise.all([containers(), usage.job]);
+  // Los contenedores salen enseguida; el espacio, cuando Docker termine de calcularlo.
+  const list = await containers(), ready = await Promise.race([usage.job, new Promise((r) => setTimeout(() => r(null), 60))]), [df, info] = ready || lastUsage || [{ out: '' }, { out: '' }];
+  if (ready) lastUsage = ready;
   let i = {};
   try { i = JSON.parse(info.out); } catch { /* sin info */ }
   return {
-    docker: true,
+    docker: true, pending: !ready,
     engine: { version: i.ServerVersion || '', os: i.OperatingSystem || '', cpus: i.NCPU || 0, memory: i.MemTotal || 0, images: i.Images || 0, running: i.ContainersRunning || 0, root: i.DockerRootDir || '' },
     usage: df.out.split(/\r?\n/).filter(Boolean).map((l) => { try { const x = JSON.parse(l); return { type: x.Type, total: Number(x.TotalCount) || 0, active: Number(x.Active) || 0, size: x.Size, reclaimable: x.Reclaimable }; } catch { return null; } }).filter(Boolean),
     containers: list || [],
@@ -443,6 +445,25 @@ export function containerAction(id, action, onOutput = () => {}) {
   const args = { start: ['start'], stop: ['stop'], restart: ['restart'], remove: ['rm', '-f'] }[action];
   if (!args) throw new NecoError(`Acción no válida: ${action}`);
   return streamDocker([...args, id], {}, onOutput);
+}
+/** Los contenedores en marcha, para elegir en cuál entrar: primero los del proyecto y los globales. */
+export async function runningContainers(root) {
+  if (!(await dockerState())) return { docker: false, containers: [] };
+  const mine = root === GLOBAL ? '' : composeName(root), titles = new Map();
+  for (const at of new Set([root, GLOBAL])) for (const n of projectServices(at)) { try { for (const m of members(getService(at, n))) titles.set(`${composeName(at)}|${m}`, n); } catch { /* ya no está en el catálogo */ } }
+  return { docker: true, containers: (await containers()).filter((c) => c.state === 'running').map(({ id, name, project, service, image, status }) => {
+    const global = project === composeName(GLOBAL), own = !!mine && (project === mine || project?.startsWith(`${mine}-`));
+    return { id, name, project, service, image, status, mine: global || own, scope: global ? 'global' : own ? 'project' : null, group: titles.get(`${project}|${service}`) || project || '' };
+  }) };
+}
+/** La orden que abre una terminal dentro de un contenedor: bash si lo tiene y, si no, sh. */
+export async function containerShell(id, { root = false } = {}) {
+  if (!ID.test(String(id))) throw new NecoError('Contenedor no válido');
+  const c = (await containers()).find((x) => x.id === id || x.id.startsWith(id) || id.startsWith(x.id));
+  if (!c) throw new NecoError('Ese contenedor ya no existe');
+  if (c.state !== 'running') throw new NecoError(`${c.name} está parado: arráncalo para entrar`);
+  // Sin comillas dobles: así vale igual en PowerShell, bash y zsh.
+  return { title: `${c.service || c.name} · contenedor`, command: `docker exec -it${root ? ' -u 0' : ''} ${c.name} sh -c 'command -v bash >/dev/null 2>&1 && exec bash || exec sh'` };
 }
 export async function containerLogs(id, tail = 300) {
   if (!ID.test(String(id))) throw new NecoError('Contenedor no válido');

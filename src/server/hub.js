@@ -153,7 +153,7 @@ export function hubApp({ terms, token, currentId = null, single = null, quit = (
   });
 
   /* ----- servicios compartidos por todos los proyectos ----- */
-  serviceRoutes(route, '/api/hub', GLOBAL);
+  serviceRoutes(route, '/api/hub', GLOBAL, { terminal: (o, b) => terms.create({ cwd: os.homedir(), project: HUB_TERMINALS, cols: b.cols, rows: b.rows, ...o }) });
 
   /* ----- tareas en segundo plano ----- */
   route('GET', '/api/hub/tasks', () => listTasks().filter((t) => !single || !t.project || t.project === single.id));

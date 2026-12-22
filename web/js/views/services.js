@@ -14,6 +14,7 @@ import { del, get, post, stream } from '../api.js';
 import { Row, byName, useList } from '../list.js';
 import { VIA, act as program, login, showCommands, stopWatching } from '../programs.js';
 import { newTicket } from '../dialogs.js';
+import { containerItems, enterContainer, enterService, pickContainer } from '../containers.js';
 
 const STATE = { running: ['ok', 'en marcha'], partial: ['warn', 'a medias'], exited: ['', 'parado'], stopped: ['', 'parado'], created: ['', 'creado'], restarting: ['warn', 'reiniciando'], paused: ['warn', 'en pausa'], dead: ['danger', 'caído'], removing: ['warn', 'quitándose'] };
 const CAT_ICON = { 'Bases de datos': 'layers', 'Búsqueda e IA': 'search', 'Colas y mensajería': 'sync', Correo: 'chat', Almacenamiento: 'folder', Identidad: 'shield', Observabilidad: 'chart', Diseño: 'diagram', 'Notas y conocimiento': 'notebook', Traducción: 'globe', Automatización: 'bolt', 'Escritorio remoto': 'users' };
@@ -94,6 +95,7 @@ function useService({ p, s, again }) {
   };
   const menu = () => [
     { label: 'Ver los logs', icon: 'scroll', run: () => showLogs(p, s) },
+    some && { label: 'Entrar en su terminal', icon: 'terminal', hint: s.containers?.length > 1 ? 'Eliges en qué contenedor' : 'Dentro del contenedor', run: () => enterService(s) },
     some && { label: 'Reiniciar', icon: 'refresh', run: () => act('restart', `Reiniciar ${s.name}`) },
     { label: 'Descargar las imágenes nuevas', icon: 'download', hint: 'docker compose pull', run: () => act('pull', `Actualizar ${s.name}`) },
     s.dockerfile && { label: 'Construir la imagen', icon: 'cube', run: () => act('build', `Construir ${s.name}`) },
@@ -127,11 +129,12 @@ function ServiceCard({ p, s, docker, again }) {
     ${s.connection && html`<div class="command"><code>${s.connection}</code><${Copy} text=${s.connection} label="Copiar la conexión" /></div>`}
     ${s.login && html`<p class="small muted svc-login"><${Icon} name="user" size=${13} />${s.login}</p>`}
     ${s.missingSecrets?.length > 0 && html`<p class="small muted"><${Icon} name="key" size=${13} /> Usa la contraseña de desarrollo de ${s.missingSecrets.join(', ')}. ${p.id && s.scope === 'project' ? html`<a href=${href('secrets')}>Pon la tuya en Secretos</a>` : html`Pon la tuya con <code>neco secrets set ${s.missingSecrets[0]} --global</code>`}</p>`}
-    ${s.containers?.length > 1 && html`<details class="svc-members"><summary>${s.running || 0} de ${s.total || s.containers.length} en marcha</summary><ul>${s.containers.map((c) => html`<li key=${c.id}><span class=${cx('dot', c.state === 'running' && 'dot-ok', c.state !== 'running' && !/\(0\)/.test(c.status) && 'dot-warn')} /><code>${c.service}</code><small class="muted">${c.status}</small></li>`)}</ul></details>`}
+    ${s.containers?.length > 1 && html`<details class="svc-members"><summary>${s.running || 0} de ${s.total || s.containers.length} en marcha</summary><ul>${s.containers.map((c) => html`<li key=${c.id}><span class=${cx('dot', c.state === 'running' && 'dot-ok', c.state !== 'running' && !/\(0\)/.test(c.status) && 'dot-warn')} /><code>${c.service}</code><small class="muted">${c.status}</small>${c.state === 'running' && html`<button type="button" class="icon-btn sm" title=${`Terminal de ${c.service}`} aria-label=${`Terminal de ${c.service}`} onClick=${() => enterContainer(c)}><${Icon} name="terminal" size=${14} /></button>`}</li>`)}</ul></details>`}
     <footer>
       ${some && s.url && html`<${OpenService} s=${s} />`}
       ${on ? html`<${Btn} size="sm" icon="stop" onClick=${() => act('stop', `Parar ${s.name}`)}>Parar<//>` : html`<${Btn} size="sm" kind=${s.url && some ? '' : 'primary'} icon="play" disabled=${!docker || s.missing} onClick=${() => act('up', `Arrancar ${s.name}`)}>${s.state === 'partial' ? 'Arrancar todo' : 'Arrancar'}<//>`}
       <${Btn} size="sm" kind="ghost" icon="scroll" onClick=${() => showLogs(p, s)}>Logs<//>
+      ${some && (containerItems(s).length > 1 ? html`<${Menu} size="sm" kind="ghost" icon="terminal" label="Terminal" title="En qué contenedor" items=${() => [{ title: 'En qué contenedor' }, ...containerItems(s)]} />` : html`<${Btn} size="sm" kind="ghost" icon="terminal" onClick=${() => enterService(s)}>Terminal<//>`)}
     </footer>
   </article>`;
 }
@@ -182,7 +185,7 @@ const toolHref = (s) => href('resources', `tools/${s.name}`);
 function ToolCard({ s }) {
   const [kind, label] = TOOL_STATE(s);
   return html`<article class=${cx('card svc', s.status === 'installed' && 'on')}><header><span class="page-icon"><${Icon} name="tool" size=${18} /></span><div class="grow"><h2>${s.name}</h2><small class="muted">Herramienta del proyecto</small></div><${Tag} kind=${kind}>${label}<//></header>
-    <p class="muted small svc-desc">${s.description}</p><div class="facts"><${ScopeTag} scope=${s.scope === 'global' ? 'global' : 'project'} />${s.goals?.length > 0 && html`<${Tag} icon="play">${s.goals.length} acciones<//>`}</div>
+    <p class="muted small svc-desc">${s.description}</p><div class="facts"><${ScopeTag} scope=${s.scope === 'global' ? 'global' : 'project'} />${s.goals?.length > 0 && html`<${Tag} icon="play">${s.goals.length === 1 ? "1 acción" : `${s.goals.length} acciones`}<//>`}</div>
     <footer><${Btn} size="sm" icon="right" href=${toolHref(s)}>Abrir<//></footer></article>`;
 }
 
@@ -264,6 +267,7 @@ const USAGE = { Images: ['Imágenes', 'cube', 'images', 'Borra las imágenes sin
 function DockerTab({ p, project }) {
   const st = useLoad(() => p.api.get('/docker'), []);
   const [filter, setFilter] = useState(p.id ? 'project' : 'running'), [q, setQ] = useState('');
+  useEffect(() => { if (!st.data?.pending) return undefined; const t = setTimeout(st.reload, 1200); return () => clearTimeout(t); }, [st.data]);
   useEffect(() => { const t = setInterval(() => { if (!document.hidden) void st.reload(); }, 10000); return () => clearInterval(t); }, []);
   const mine = (c) => c.project && (c.project === 'neco-global' || (project && (c.project === project || c.project.startsWith(`${project}-`))));
   const act = async (c, action) => {
@@ -277,7 +281,7 @@ function DockerTab({ p, project }) {
     if (!d.docker) return html`<${Empty} icon="cube" title="Docker no está en marcha" actions=${html`<${Btn} icon="refresh" onClick=${st.reload}>Comprobar<//>`}>Arranca Docker Desktop (o el servicio de Docker) para ver sus contenedores.<//>`;
     const list = d.containers.filter((c) => (filter === 'all' || (filter === 'project' ? mine(c) : c.state === 'running')) && (!q || `${c.name} ${c.image} ${c.project}`.toLowerCase().includes(q.toLowerCase())));
     return html`<div class="dk">
-      <p class="muted small dk-engine"><${Icon} name="cube" size=${14} />Docker ${d.engine.version}${d.engine.os ? ` · ${d.engine.os}` : ''}${d.engine.cpus ? ` · ${d.engine.cpus} CPU` : ''}${d.engine.memory ? ` · ${fmtBytes(d.engine.memory)} de memoria` : ''} · ${d.engine.running} en marcha</p>
+      ${d.pending ? html`<p class="muted small dk-engine"><span class="spin" />Calculando el espacio que ocupa Docker…</p>` : html`<p class="muted small dk-engine"><${Icon} name="cube" size=${14} />Docker ${d.engine.version}${d.engine.os ? ` · ${d.engine.os}` : ''}${d.engine.cpus ? ` · ${d.engine.cpus} CPU` : ''}${d.engine.memory ? ` · ${fmtBytes(d.engine.memory)} de memoria` : ''} · ${d.engine.running} en marcha</p>`}
       <div class="dk-usage">${d.usage.map((u) => { const [label, icon, what, text] = USAGE[u.type] || [u.type, 'server']; const rec = String(u.reclaimable || '').replace(/\s*\(.*\)/, ''); return html`<div key=${u.type} class="card dk-use"><div class="dk-use-head"><${Icon} name=${icon} size=${16} /><b>${label}</b><span class="grow" />${what && !/^0\s*B$/.test(rec) && html`<${Btn} size="sm" kind="ghost" onClick=${() => clean(what, text, label)}>Limpiar<//>`}</div><div class="dk-big">${u.size}</div><small class="muted">${u.total} · ${u.active} en uso${rec && !/^0\s*B$/.test(rec) ? ` · ${rec} recuperables` : ''}</small></div>`; })}</div>
       <div class="svc-bar">
         <div class="seg" role="radiogroup" aria-label="Qué contenedores">${[p.id && ['project', 'Del proyecto'], ['running', 'En marcha'], ['all', 'Todos']].filter(Boolean).map(([id, n]) => html`<button key=${id} type="button" role="radio" aria-checked=${filter === id} onClick=${() => setFilter(id)}>${n}</button>`)}</div>
@@ -291,7 +295,7 @@ function DockerTab({ p, project }) {
         <td><small>${c.status}</small></td>
         <td><small class="mono dk-ports">${[...new Set([...c.ports.matchAll(/:(\d+)->(\d+\/\w+)/g)].map((m) => `${m[1]}→${m[2]}`))].join('  ') || '—'}</small></td>
         <td class="dk-act">${c.state === 'running' ? html`<button type="button" class="icon-btn sm" title=${`Parar ${c.name}`} onClick=${() => act(c, 'stop')}><${Icon} name="stop" size=${15} /></button>` : html`<button type="button" class="icon-btn sm" title=${`Arrancar ${c.name}`} onClick=${() => act(c, 'start')}><${Icon} name="play" size=${15} /></button>`}
-          <${Menu} title=${`Opciones de ${c.name}`} items=${() => [{ label: 'Ver los logs', icon: 'scroll', run: () => open(Logs, { p, title: `Logs de ${c.name}`, path: `/docker/logs?id=${c.id}` }) }, c.state === 'running' && { label: 'Reiniciar', icon: 'refresh', run: () => act(c, 'restart') }, { label: 'Copiar el id', icon: 'copy', run: () => { navigator.clipboard?.writeText(c.id); toast('Copiado'); } }, '-', { label: 'Borrar el contenedor', icon: 'trash', danger: true, run: () => act(c, 'remove') }].filter(Boolean)} /></td>
+          <${Menu} title=${`Opciones de ${c.name}`} items=${() => [{ label: 'Ver los logs', icon: 'scroll', run: () => open(Logs, { p, title: `Logs de ${c.name}`, path: `/docker/logs?id=${c.id}` }) }, c.state === 'running' && { label: 'Entrar en su terminal', icon: 'terminal', run: () => enterContainer(c) }, c.state === 'running' && { label: 'Entrar como root', icon: 'terminal', run: () => enterContainer(c, { root: true }) }, c.state === 'running' && { label: 'Reiniciar', icon: 'refresh', run: () => act(c, 'restart') }, { label: 'Copiar el id', icon: 'copy', run: () => { navigator.clipboard?.writeText(c.id); toast('Copiado'); } }, '-', { label: 'Borrar el contenedor', icon: 'trash', danger: true, run: () => act(c, 'remove') }].filter(Boolean)} /></td>
       </tr>`)}</tbody></table></div>`}
     </div>`;
   }}<//>`;
@@ -324,6 +328,7 @@ export function services({ p: project, route }) {
   return html`<div class="page wide services">
     <${PageHead} title="Servicios" icon="server" desc=${project ? 'Lo que hace falta para trabajar en el proyecto: bases de datos, Penpot, programas y herramientas. En el proyecto o de forma global, y la IA sabe cómo conectarse.' : 'Lo que comparten todos tus proyectos en este ordenador: servicios de Docker y programas como Git, Node o FFmpeg.'}>
       ${project ? html`<${Btn} icon="cube" onClick=${newOwn}>Servicio propio<//>` : html`<${Btn} icon="refresh" onClick=${() => attempt(async () => { await Promise.all([reload(true), again()]); }, 'Comprobado')}>Comprobar de nuevo<//>`}
+      ${st.data?.docker && html`<${Btn} icon="terminal" title="Entrar en el contenedor de un servicio" onClick=${() => pickContainer()}>Terminal<//>`}
       <${Btn} kind="primary" icon="plus" href=${link('catalogo')}>Añadir<//>
     <//>
     <${Tabs} value=${tab} href=${(id) => link(id === 'mios' ? '' : id)} tabs=${[{ id: 'mios', name: project ? 'En uso' : 'En este ordenador', icon: 'server', count: st.data && pr.data ? items.length : undefined }, { id: 'catalogo', name: 'Catálogo', icon: 'store', count: st.data && pr.data ? st.data.catalog.length + programs.length : undefined }, { id: 'docker', name: 'Docker', icon: 'cube' }]} />

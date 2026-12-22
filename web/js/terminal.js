@@ -54,6 +54,8 @@ export function showTerminal(session) {
   store$.set('neco-term-open', '1');
   term.set((s) => ({ open: true, active: session.id, tabs: s.tabs.some((t) => t.id === session.id) ? s.tabs : [...s.tabs, session] }));
 }
+// Elegir un contenedor (containers.js, que depende de este fichero).
+const pick = () => import('./containers.js').then((m) => m.pickContainer());
 /** Abre una terminal nueva: `cwd` es 'root' o 'runtime' en un proyecto, o una carpeta en la pantalla de proyectos. */
 export const newTerminal = (o = {}) => attempt(async () => { const s = await post(`${term.get().base}/terminals`, { ...termSize(), ...o }); showTerminal(s); return s; });
 
@@ -143,9 +145,10 @@ export function TerminalDrawer({ project, page }) {
     addEventListener('pointermove', move);
     addEventListener('pointerup', up);
   };
+  const service = { label: 'Dentro de un servicio…', hint: 'En el contenedor que elijas', icon: 'server', run: () => pick() };
   const create = project
-    ? [{ label: 'En el proyecto', hint: 'La carpeta del código', icon: 'folder', run: () => newTerminal({ cwd: 'root', workspace: project.ws }) }, { label: 'En la carpeta de los asistentes', hint: 'Donde se abren OpenCode, Claude…', icon: 'bot', run: () => newTerminal({ cwd: 'runtime', workspace: project.ws }) }]
-    : null;
+    ? [{ label: 'En el proyecto', hint: 'La carpeta del código', icon: 'folder', run: () => newTerminal({ cwd: 'root', workspace: project.ws }) }, { label: 'En la carpeta de los asistentes', hint: 'Donde se abren OpenCode, Claude…', icon: 'bot', run: () => newTerminal({ cwd: 'runtime', workspace: project.ws }) }, service]
+    : [{ label: 'En tu carpeta', hint: 'La de tu usuario', icon: 'folder', run: () => newTerminal() }, service];
   return html`<section class=${cx('term', page ? 'in-tab' : s.dock)} hidden=${!s.open} style=${`--term-h:${s.height}px`} aria-label="Terminal integrada">
     ${!page && s.dock !== 'full' && html`<div class="term-resize" role="separator" aria-orientation=${side ? 'vertical' : 'horizontal'} aria-label="Tamaño de la terminal" tabindex="0" onPointerDown=${drag} onKeyDown=${(e) => { if (side && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); wide(s.width + (e.key === 'ArrowLeft' ? 24 : -24)); } if (!side && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); size(s.height + (e.key === 'ArrowUp' ? 24 : -24)); } }} />`}
     <div class="term-bar">
@@ -155,7 +158,7 @@ export function TerminalDrawer({ project, page }) {
           <button type="button" class="x" aria-label=${`Cerrar ${t.title}`} onClick=${() => closeTerminal(t.id)}><${Icon} name="x" size=${13} /></button>
         </div>`)}
       </div>
-      ${create ? html`<${Menu} icon="plus" size="sm" title="Nueva terminal" align="start" items=${create} />` : html`<${Btn} icon="plus" size="sm" title="Nueva terminal" aria-label="Nueva terminal" onClick=${() => newTerminal()} />`}
+      <${Menu} icon="plus" size="sm" title="Nueva terminal" align="start" items=${create} />
       <span class="grow" />
       ${s.mode !== 'pty' && html`<${Tag} kind="warn" title=${s.ptyError}>modo básico<//>`}
       ${!page && html`<span class="term-docks" role="radiogroup" aria-label="Dónde se ve la terminal">${DOCKS.map(([id, name, icon]) => html`<button key=${id} type="button" role="radio" class=${cx('icon-btn', s.dock === id && 'on')} aria-checked=${s.dock === id} aria-label=${name} title=${name} onClick=${() => dockTerminal(id)}><${Icon} name=${icon} size=${16} /></button>`)}
@@ -163,6 +166,6 @@ export function TerminalDrawer({ project, page }) {
       <${Btn} icon="down" size="sm" title="Ocultar (las terminales siguen abiertas)" aria-label="Ocultar la terminal" onClick=${() => toggleTerminal(false)} />`}
     </div>
     <div class="term-body" ref=${body} />
-    ${!s.tabs.length && html`<div class="term-empty"><p>No hay ninguna terminal abierta.</p><div class="actions">${create ? create.map((c) => html`<${Btn} key=${c.label} icon=${c.icon} onClick=${c.run}>${c.label}<//>`) : html`<${Btn} icon="plus" onClick=${() => newTerminal()}>Nueva terminal<//>`}</div></div>`}
+    ${!s.tabs.length && html`<div class="term-empty"><p>No hay ninguna terminal abierta.</p><div class="actions">${create.map((c) => html`<${Btn} key=${c.label} icon=${c.icon} onClick=${c.run}>${c.label}<//>`)}</div></div>`}
   </section>`;
 }

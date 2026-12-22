@@ -4,7 +4,7 @@ import * as services from '../services.js';
 import { streamRun } from './http.js';
 import { NecoError } from '../util.js';
 
-export function serviceRoutes(route, base, root, { before = async () => {} } = {}) {
+export function serviceRoutes(route, base, root, { before = async () => {}, terminal } = {}) {
   const run = (path, fn) => route('POST', `${base}${path}`, (_, b, __, res) => fn(b, res));
   route('GET', `${base}/services`, async () => { await before(); return services.overview(root); });
   run('/services/add', (b, res) => {
@@ -22,6 +22,8 @@ export function serviceRoutes(route, base, root, { before = async () => {} } = {
     return { ok: true };
   });
   route('GET', `${base}/services/logs`, (_, __, q) => services.logs(root, q.get('id'), { tail: q.get('tail') }));
+  route('GET', `${base}/docker/containers`, () => services.runningContainers(root));
+  route('POST', `${base}/services/terminal`, async (_, b) => terminal(await services.containerShell(b.container, { root: !!b.root }), b));
   route('GET', `${base}/docker`, () => services.dockerPanel());
   run('/docker/container', (b, res) => streamRun(res, (onOutput) => services.containerAction(b.id, b.action, onOutput)));
   route('GET', `${base}/docker/logs`, (_, __, q) => services.containerLogs(q.get('id'), q.get('tail')));

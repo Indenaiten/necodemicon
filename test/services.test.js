@@ -123,3 +123,8 @@ test('programas que necesita el proyecto: se apuntan en el manifiesto', () => {
   assert.deepEqual(setRequiredProgram(root, 'node', false), []);
   fs.rmSync(root, { recursive: true, force: true });
 });
+
+test('servicios: la terminal de un contenedor solo acepta contenedores que existen', async () => {
+  const s = await import('../src/services.js');
+  for (const bad of ['', 'x; rm -rf /', '$(whoami)', '-it', undefined]) await assert.rejects(s.containerShell(bad), /no válido/);
+});

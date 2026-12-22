@@ -11,6 +11,7 @@ import { newAppDialog, newDecision, newDoc, newNote, newResource, newSite, newTi
 import { appSearch } from './own-apps.js';
 import { get, post } from './api.js';
 import { TasksButton, openTasks } from './tasks-panel.js';
+import { pickContainer } from './containers.js';
 
 const HUB_NAV = [
   ['projects', 'Proyectos', 'layers', '/'], ['assistants', 'Asistentes', 'bot', '/assistants'], ['services', 'Servicios', 'server', '/services'], ['marketplaces', 'Marketplaces', 'store', '/marketplaces'],
@@ -212,7 +213,8 @@ function commands(route) {
     everyone, !single && { group: 'Acciones', label: 'Nuevo proyecto', icon: 'plus', run: () => navigate('/new') },
     !single && { group: 'Acciones', label: 'Abrir una carpeta como proyecto', icon: 'folderOpen', run: openFolderAsProject }, { group: 'Acciones', label: 'Nueva terminal', icon: 'terminal', run: () => newTerminal(route.scope === 'project' ? { cwd: 'root', workspace: route.ws } : {}) },
     { group: 'Acciones', label: 'Terminal en una columna a la derecha', icon: 'dockSide', run: () => dockTerminal('side') }, { group: 'Acciones', label: 'Terminal a pantalla completa', icon: 'max', run: () => dockTerminal('full') }, { group: 'Acciones', label: 'Terminal en una pestaña nueva', icon: 'external', run: () => terminalInTab(route.scope === 'project' ? route : null) },
-    { group: 'Ir a', label: 'Tareas en segundo plano', icon: 'activity', words: 'instalaciones descargas progreso', run: openTasks },
+    { group: 'Ir a', label: 'En marcha: tareas, terminales y servicios', icon: 'activity', words: 'segundo plano instalaciones descargas progreso', run: openTasks },
+    { group: 'Acciones', label: 'Terminal de un servicio', icon: 'terminal', words: 'docker contenedor exec máquina', run: () => pickContainer() },
     { group: 'Acciones', label: 'Cambiar entre tema claro y oscuro', icon: 'sun', run: () => saveSettings({ theme: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark' }) },
     { group: 'Ir a', label: 'Asistentes de este ordenador', icon: 'bot', run: () => navigate('/assistants') }, { group: 'Ir a', label: 'Servicios y programas de este ordenador', icon: 'server', words: 'herramientas git docker java node', run: () => navigate('/services') }, { group: 'Ir a', label: 'Preferencias de Necodemicon', icon: 'settings', run: () => navigate('/settings') }, { group: 'Ir a', label: 'Novedades', icon: 'gift', run: () => navigate('/changelog') },
     { group: 'Ir a', label: 'Ayuda y guías', icon: 'help', words: 'documentación manual cómo', run: () => navigate(helpHref()) },

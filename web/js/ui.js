@@ -2,7 +2,7 @@
 import { html, store, useState, useEffect, useLayoutEffect, useRef, useCallback, useAlive, cx, plain, copy } from './lib.js';
 import { Icon, Mage } from './icons.js';
 import { currentRoute, helpHref } from './router.js';
-import { cancelTask, loadTasks, showing } from './tasks.js';
+import { showPanel, cancelTask, loadTasks, showing } from './tasks.js';
 
 /* ---------- avisos ---------- */
 const toasts = store({ list: [] });
@@ -197,14 +197,14 @@ export const open = (Comp, props = {}) => new Promise((resolve) => {
 export const closeDialogs = () => { for (const d of dialogs.get().list) d.close(); };
 export const Dialogs = () => dialogs.use().list.map((d) => html`<${d.Comp} key=${d.id} ...${d.props} close=${d.close} />`);
 
-export function Dialog({ title, icon, width = 560, onClose, foot, children, class: cls, side, bare }) {
+export function Dialog({ title, icon, width = 560, onClose, onBack, foot, children, class: cls, side, bare }) {
   const ref = useRef(), down = useRef(false);
   useLayoutEffect(() => { ref.current.showModal(); }, []);
   return html`<dialog ref=${ref} class=${cx('dialog', side && 'side', cls)} style=${`--w:${width}px`} aria-label=${title}
     onCancel=${(e) => { e.preventDefault(); if (e.target === ref.current) onClose(); }}
     onMouseDown=${(e) => { down.current = e.target === ref.current; }} onClick=${(e) => { if (down.current && e.target === ref.current) onClose(); }}>
     <div class="dialog-box">
-      ${!bare && html`<header>${icon && html`<span class="page-icon"><${Icon} name=${icon} size=${18} /></span>`}<h2 class="grow">${title}</h2><button type="button" class="icon-btn" aria-label="Cerrar" onClick=${() => onClose()}><${Icon} name="x" /></button></header>`}
+      ${!bare && html`<header>${onBack && html`<button type="button" class="icon-btn" aria-label="Volver" title="Volver" onClick=${onBack}><${Icon} name="left" /></button>`}${icon && html`<span class="page-icon"><${Icon} name=${icon} size=${18} /></span>`}<h2 class="grow">${title}</h2><button type="button" class="icon-btn" aria-label="Cerrar" onClick=${() => onClose()}><${Icon} name="x" /></button></header>`}
       <div class="dialog-body">${children}</div>
       ${foot && html`<footer>${foot}</footer>`}
     </div>
@@ -273,16 +273,17 @@ export function Log({ lines, class: cls }) {
   useLayoutEffect(() => { const el = ref.current; if (el && stick.current) el.scrollTop = el.scrollHeight; }, [lines.length]);
   return html`<pre ref=${ref} class=${cx('log', cls)} tabindex="0" onScroll=${(e) => { const t = e.currentTarget; stick.current = t.scrollHeight - t.scrollTop - t.clientHeight < 24; }}>${lines.map((l, i) => html`<div key=${i} class=${cx(l.stream === 'info' && 'l-info', l.stream === 'success' && 'l-ok', (l.stream === 'warn') && 'l-warn', l.stream === 'error' && 'l-err')}>${plain(l.line)}</div>`)}</pre>`;
 }
-function RunView({ s, title, icon, okText = 'Terminado', failText = 'No ha terminado bien', actions, width = 720, quiet = 'Algunas instalaciones (npm, por ejemplo) no enseñan el progreso mientras descargan y tardan un par de minutos.', close }) {
+function RunView({ s, title, icon, okText = 'Terminado', failText = 'No ha terminado bien', actions, width = 680, quiet = 'Algunas instalaciones (npm, por ejemplo) no enseñan el progreso mientras descargan y tardan un par de minutos.', close }) {
   const { lines, end, id } = s.use(), [now, setNow] = useState(Date.now());
   // El reloj solo corre mientras trabaja: así se ve que sigue vivo aunque no escriba nada.
   useEffect(() => { if (end) return undefined; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [end]);
   useEffect(() => { if (!id) return undefined; showing(id, true); return () => showing(id, false); }, [id]);
   const secs = Math.max(0, Math.floor((now - s.started) / 1000)), clock = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
-  return html`<${Dialog} title=${title} icon=${icon} width=${width} onClose=${() => close(end)} foot=${html`
+  // En un panel lateral: pulsar fuera lo cierra y la tarea sigue; se vuelve a ella desde el botón de la barra superior.
+  return html`<${Dialog} title=${title} icon=${icon} width=${width} side class="run" onBack=${id && (() => { close(end); showPanel(); })} onClose=${() => close(end)} foot=${html`
       <span class="run-state">${!end ? html`<${Spinner} label=${secs >= 3 ? `En marcha… ${clock}` : 'En marcha…'} />` : end.ok ? html`<${Tag} kind="ok" icon="check">${okText}<//>` : html`<${Tag} kind="danger" icon="alert">${end.error || failText}<//>`}</span><span class="grow" />
-      ${end ? html`${actions?.(end, close)}<${Btn} kind=${end.ok && !actions ? 'primary' : ''} onClick=${() => close(end)}>Cerrar<//>` : html`${id && html`<${Btn} kind="ghost" icon="stop" onClick=${() => cancelTask(id)}>Cancelar<//>`}<${Btn} icon="down" title="Sigue en el panel de tareas" onClick=${() => close()}>Seguir en segundo plano<//>`}`}>
-    <${Log} lines=${lines} class="tall" />
+      ${end ? html`${actions?.(end, close)}<${Btn} kind=${end.ok && !actions ? 'primary' : ''} onClick=${() => close(end)}>Cerrar<//>` : html`${id && html`<${Btn} kind="ghost" icon="stop" onClick=${() => cancelTask(id)}>Cancelar<//>`}<${Btn} icon="down" title="Se vuelve a ver desde «En marcha», en la barra superior" onClick=${() => close()}>Seguir en segundo plano<//>`}`}>
+    <${Log} lines=${lines.length ? lines : [{ line: end ? 'Sin salida.' : 'Esperando la salida del programa…', stream: 'info' }]} class="tall" />
     ${!end && now - s.last > 8000 && quiet && html`<p class="run-quiet muted small" role="status"><${Icon} name="info" size=${14} />Sigue trabajando aunque no escriba nada. ${quiet}</p>`}
   <//>`;
 }

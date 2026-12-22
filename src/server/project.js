@@ -833,7 +833,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
 
   /* ----- servicios ----- */
   // Del catálogo (id = su nombre), propios (own:<nombre>, en service/) y de las apps (app:<carpeta>).
-  serviceRoutes(route, '/api', root, { before: secretNames });
+  serviceRoutes(route, '/api', root, { before: secretNames, terminal: (o, b) => terminal(ROOT_WS, { cwd: root, ...o }, b) });
   route('POST', '/api/services/own', (_, b) => services.createOwn(root, b));
   route('GET', '/api/services/file', (_, __, q) => services.readFile(root, q.get('path')));
   route('PUT', '/api/services/file', (_, b) => services.saveFile(root, b.path, b.text, { base: b.base }));

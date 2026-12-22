@@ -274,6 +274,7 @@ img.project-icon { object-fit: cover; background: var(--surface-3); }
 .menu-title { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-3); padding: 7px 9px 3px; }
 .dialog { border: 0; padding: 0; background: none; color: inherit; width: min(var(--w), calc(100vw - 24px)); max-width: none; max-height: none; margin: min(9vh, 90px) auto auto; overflow: visible; }
 .dialog::backdrop { background: rgba(10, 6, 18, .6); backdrop-filter: blur(2px); animation: fade .15s; }
+.dialog.side::backdrop { background: rgba(10, 6, 18, .38); backdrop-filter: none; }
 .dialog-box { display: flex; flex-direction: column; max-height: calc(100vh - min(9vh, 90px) - 24px); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 14px; box-shadow: var(--shadow-lg); animation: pop .14s ease-out; overflow: hidden; }
 .dialog-box > header { display: flex; align-items: center; gap: 11px; padding: 14px 14px 12px 18px; border-bottom: 1px solid var(--border); }
 .dialog-box > header h2 { font-size: 16px; }
@@ -399,6 +400,11 @@ a.lrow-main:hover b, button.lrow-main:hover b { color: var(--accent-text); }
 /* ───────── Tareas en segundo plano ───────── */
 .task-toggle .count { position: absolute; top: -3px; right: -4px; min-width: 16px; line-height: 16px; font-size: 10px; background: var(--accent); color: var(--on-accent); }
 .alert-dot { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--sidebar); }
+/* Panel lateral de una tarea y de lo que está en marcha */
+.dialog.run .dialog-body { display: flex; flex-direction: column; gap: 10px; min-height: 0; } .dialog.run .log { flex: 1; max-height: none; height: auto; min-height: 0; }
+.running { display: grid; gap: 20px; } .task .dot { display: block; margin: auto; }
+.cnt { display: grid; gap: 14px; } .cnt h3 { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 5px; } .cnt ul { list-style: none; margin: 0; padding: 0; } .cnt-root { display: inline-flex; align-items: center; gap: 9px; font-size: 13px; }
+.cnt li button { display: flex; align-items: center; gap: 11px; width: 100%; padding: 8px 10px; border-radius: 8px; } .cnt li button:hover, .cnt li button.on { background: var(--hover); } .cnt li button > span { flex: 1; min-width: 0; } .cnt li b, .cnt li span small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cnt li span small { color: var(--text-3); font-size: 12px; }
 .task-h { font-size: 12px; font-weight: 700; color: var(--text-3); margin-bottom: 6px; }
 .tasks { list-style: none; padding: 0; display: grid; gap: 6px; }
 .task { display: flex; align-items: center; gap: 10px; padding: 9px 10px 9px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
@@ -2094,7 +2100,7 @@ textarea.code-text { flex: 1; border: 0 !important; box-shadow: none !important;
 .svc-sum { margin: -6px 0 10px; }
 .svc-group { margin-bottom: 22px; }
 .svc-group h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-3); margin: 0 0 10px; }
-.svc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.svc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 14px; }
 .card.svc, .card.svc-item { display: flex; flex-direction: column; gap: 10px; padding: 16px; min-width: 0; }
 .card.svc.on { border-color: color-mix(in srgb, var(--ok) 35%, var(--border)); }
 .svc header, .svc-item header { display: flex; align-items: center; gap: 10px; min-width: 0; }

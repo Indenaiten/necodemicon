@@ -7,6 +7,10 @@ const shown = new Set(); // las que se están viendo en un diálogo: de esas no 
 const known = new Map(); // id → estado, para notar cuándo acaba cada una
 let timer = null, onEnd = () => {};
 export const whenTaskEnds = (fn) => { onEnd = fn; };
+/** Abre el panel (lo pone tasks-panel.js, que depende de los diálogos). */
+let panel = () => {};
+export const setPanel = (fn) => { panel = fn; };
+export const showPanel = () => panel();
 export const showing = (id, on) => { if (on) shown.add(id); else shown.delete(id); };
 
 const active = (t) => t.state === 'running' || t.state === 'queued';
