@@ -21,10 +21,12 @@ export function writeHomeJson(file, data) {
 }
 
 /** Preferencias del dashboard (settings.json). El planner guarda ahí también `appearance`: se respeta. */
-const DEFAULTS = { theme: 'dark', skin: 'arcano', autoApply: true, launchMode: 'integrated', projectsDir: '' };
+const DEFAULTS = { theme: 'dark', skin: 'arcano', autoApply: true, launchMode: 'integrated', projectsDir: '', drawioUrl: 'https://embed.diagrams.net' };
 const VALID = {
   theme: (v) => ['dark', 'light', 'auto'].includes(v),
   skin: (v) => typeof v === 'string' && /^[a-z0-9-]{1,40}$/.test(v),
+  // draw.io de diagrams.net o uno propio en este equipo (docker run -p 8080:8080 jgraph/drawio): la cabecera CSP solo deja esos.
+  drawioUrl: (v) => typeof v === 'string' && /^(https:\/\/embed\.diagrams\.net|http:\/\/(localhost|127\.0\.0\.1)(:\d{2,5})?)\/?$/.test(v),
   autoApply: (v) => typeof v === 'boolean',
   launchMode: (v) => ['integrated', 'external'].includes(v),
   projectsDir: (v) => typeof v === 'string',

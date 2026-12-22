@@ -56,6 +56,7 @@ Tarjetas con el estado del proyecto y acciones directas:
 - **Perfil del proyecto** (en el menú del proyecto, arriba a la izquierda, o pulsando su imagen en el Inicio): imagen, nombre, lema, descripción, web, repositorio, licencia, tecnologías, enlaces y equipo. Ver [Perfil del proyecto](#perfil-del-proyecto).
 - **Workspace**: el proyecto y sus apps, cada una con su README, CHANGELOG, git (cambios, historial, ramas), TODOs y documentación. Las apps salen también en la barra lateral. Ver [Workspace](workspace.md).
 - **TODOs**: los `TODO`, `FIXME`, `BUG`, `HACK`… de todas las apps, para abrirlos en su línea o pasárselos a la IA.
+- **Medios**: capturas de pantalla con anotaciones, la galería de `media/`, convertir y comprimir imágenes, y diagramas de draw.io en `diagrams/`. Ver [Medios](medios.md).
 - **Memoria**: tarjetas por memoria, explorador de páginas y fuentes con editor, añadir fuentes, lint y búsqueda.
 - **Recursos**: plantillas activas y una tabla por tipo (agentes, skills, reglas, hooks, prompts, MCPs, herramientas, componentes). Los recursos de plantilla llevan la etiqueta `TEMPLATE`. Desde cada tabla se puede añadir, quitar, crear un recurso local y, en MCPs, verificar la conexión.
 

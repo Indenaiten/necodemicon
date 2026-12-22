@@ -17,7 +17,7 @@ const HUB_NAV = [
 const NAV = [
   [null, [['home', 'Inicio', 'home'], ['planner', 'Planner', 'board']]],
   ['Inteligencia', [['assistants', 'Asistentes', 'bot'], ['office', 'Oficina', 'office'], ['resources', 'Recursos', 'puzzle'], ['market', 'Marketplace', 'store'], ['memory', 'Memoria', 'memory'], ['mcp', 'MCP', 'plug']]],
-  ['Código', [['workspace', 'Workspace', 'repo'], ['todos', 'TODOs', 'todo'], ['code', 'Editor', 'code'], ['docs', 'Documentación', 'docs']]],
+  ['Código', [['workspace', 'Workspace', 'repo'], ['todos', 'TODOs', 'todo'], ['code', 'Editor', 'code'], ['docs', 'Documentación', 'docs'], ['media', 'Medios', 'media']]],
   ['Operación', [['services', 'Servicios', 'server'], ['secrets', 'Secretos', 'key'], ['activity', 'Actividad', 'activity'], ['settings', 'Ajustes', 'settings']]],
 ];
 const HUB_VIEWS = { projects: 'hub', new: 'new', assistants: 'assistants', tools: 'tools', marketplaces: 'hub-settings', settings: 'hub-settings', changelog: 'hub-settings' };

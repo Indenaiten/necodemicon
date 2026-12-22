@@ -60,3 +60,6 @@ export const matches = (q, ...texts) => { const words = fold(q).split(/\s+/).fil
 export const plain = (s) => String(s).replace(/\u001b\[[0-9;?]*[A-Za-z]|\u001b\][^\u0007]*\u0007/g, '');
 export const copy = async (text) => { await navigator.clipboard.writeText(text); };
 export const baseName = (p) => String(p || '').split(/[\\/]/).filter(Boolean).pop() || '';
+
+/** «820 B», «14 kB», «3,2 MB». */
+export const bytes = (b) => (b >= 1073741824 ? `${(b / 1073741824).toFixed(1).replace('.', ',')} GB` : b >= 1048576 ? `${(b / 1048576).toFixed(1).replace('.', ',')} MB` : b >= 1024 ? `${Math.round(b / 1024)} kB` : `${b} B`);

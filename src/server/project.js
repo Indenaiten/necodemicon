@@ -38,6 +38,7 @@ import { locations } from '../locations.js';
 import { listApps, newApp } from '../apps.js';
 import * as wsp from '../workspace.js';
 import * as profile from '../profile.js';
+import * as media from '../media.js';
 import { settings } from '../home.js';
 import { VERSION } from '../version.js';
 import { KINDS, NecoError, exists, git, listDir, parseFrontmatter, readText, writeText } from '../util.js';
@@ -486,6 +487,14 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('PUT', '/api/workspaces/:ws/apps/:id/docs', ({ ws, id }, b) => { wsp.linkDocs(root, ws, id, b.dir || null); return { ok: true }; });
   route('GET', '/api/workspaces/:ws/todos', ({ ws }, _, q) => offload('workspace', 'todos', root, ws, { app: q.get('app') || undefined }));
   // Abre un fichero del proyecto en el VS Code de escritorio, en su línea (code -g).
+  /* ----- medios y diagramas ----- */
+  route('GET', '/api/media', () => media.listMedia(root));
+  route('POST', '/api/media/image', (_, b) => media.saveDataUrl(root, b));
+  route('POST', '/api/media/rename', (_, b) => media.renameMedia(root, b.path, b.name));
+  route('DELETE', '/api/media', (_, __, q) => { media.removeMedia(root, q.get('path')); return { ok: true }; });
+  route('POST', '/api/diagrams', (_, b) => media.newDiagram(root, b.name));
+  route('GET', '/api/diagrams/read', (_, __, q) => media.readDiagram(root, q.get('path')));
+  route('PUT', '/api/diagrams', (_, b) => media.saveDiagram(root, b.path, b));
   route('POST', '/api/open-in-editor', (_, b) => {
     const f = safeJoin(root, String(b.path || ''));
     if (!exists(f)) throw new NecoError(`No existe ${b.path}`);
@@ -734,11 +743,24 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
         if (img) return docsAsset(res, img[0], query.get('set'));
         const appImg = parts(/^\/api\/workspaces\/([^/]+)\/apps\/([^/]+)\/asset\/(.+)$/);
         if (appImg) return appAsset(res, ...appImg);
+        if (pathname === '/api/media/file') {
+          // Los SVG se sirven con sandbox: abiertos solos no pueden ejecutar nada.
+          let f;
+          try { f = media.mediaPath(root, query.get('path')); } catch { f = null; }
+          if (!f || !exists(f) || !fs.statSync(f).isFile()) { res.writeHead(404); res.end(); return undefined; }
+          return sendFile(res, f, { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; media-src 'self'; sandbox", 'cache-control': 'no-cache' });
+        }
         if (pathname === '/api/profile/avatar') {
           const f = profile.avatarFile(root);
           if (!f) { res.writeHead(404); res.end(); return undefined; }
           return sendFile(res, f, { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox", 'cache-control': 'no-cache' });
         }
+      }
+      // Las subidas llegan tal cual (no en JSON) para que quepan vídeos.
+      if (req.method === 'PUT' && pathname === '/api/media/upload') {
+        try { json(res, 200, await media.upload(root, req, { folder: query.get('folder') || '', name: query.get('name') })); }
+        catch (e) { json(res, e instanceof NecoError ? 400 : 500, { error: e.message }); }
+        return undefined;
       }
       if (!(await handle(req, res, pathname, query, { quiet }))) json(res, 404, { error: 'No encontrado' });
       return undefined;

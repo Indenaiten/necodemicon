@@ -93,7 +93,7 @@ export function startServer({ root = null, workspace = 'root', single = false, p
       if (app) app.proxyCode(req, res); else { res.writeHead(404); res.end(); }
       return;
     }
-    res.setHeader('content-security-policy', `default-src 'self'; connect-src 'self' ws://${req.headers.host}; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self' http://127.0.0.1:* http://localhost:* https://www.figma.com https://embed.figma.com https://design.penpot.app; frame-ancestors 'self'${allowedOrigin ? ` ${allowedOrigin}` : ''}`);
+    res.setHeader('content-security-policy', `default-src 'self'; connect-src 'self' ws://${req.headers.host}; img-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src 'self'; frame-src 'self' http://127.0.0.1:* http://localhost:* https://embed.diagrams.net https://www.figma.com https://embed.figma.com https://design.penpot.app; frame-ancestors 'self'${allowedOrigin ? ` ${allowedOrigin}` : ''}`);
 
     if (rest.startsWith('/api/')) {
       // CSRF: los cambios exigen la cabecera X-Neco, que otra web no puede mandar sin permiso de CORS.

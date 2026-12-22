@@ -27,6 +27,8 @@ export function locations(root) {
     const m = loadManifest(root);
     add('root', root, 'Documentación', contentDir(root), true, 'Markdown que cualquiera lee en el repositorio, sin Necodemicon');
     add('root', root, 'Decisiones (ADR)', decisionStore(root).dir, true, 'El porqué de cada decisión, junto a la documentación');
+    add('root', root, 'Medios', p('media'), true, 'Capturas, imágenes, vídeos y audio del proyecto (las capturas del dashboard van a media/capturas)');
+    add('root', root, 'Diagramas', p('diagrams'), true, 'Diagramas de draw.io guardados como .drawio.svg: se ven como imagen y se vuelven a abrir para cambiarlos');
     add('root', root, 'Apps del proyecto', p('workspace'), 'own', 'Las apps creadas aquí, cada una con su propio git (el del proyecto no las incluye)');
     for (const ws of listWorkspaces(root)) add('root', root, ws === 'root' ? 'Asistentes y repositorios' : `Asistentes del workspace ${ws}`, runtimeDir(root, loadManifest(root, ws)), false, 'Donde arranca cada asistente. Se genera desde .necodemicon/, así que no se versiona');
     add('necodemicon', root, 'Manifiesto y workspaces', n('manifest.yaml'), true, 'Asistentes, recursos, repositorios y permisos del proyecto');

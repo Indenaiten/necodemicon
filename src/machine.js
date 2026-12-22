@@ -59,6 +59,11 @@ const MAVEN_RM_PS = [
  *                     es, no se ofrece actualizarla ni quitarla: se haría con otro paquete
  *   bin               carpetas (relativas a tu carpeta personal) que el instalador añade al PATH
  */
+/** Programas con ventana, que no se ponen en el PATH: basta con encontrar su ejecutable o su app. */
+const appAt = (win = [], mac, linux) => (WIN
+  ? ['powershell', ['-NoProfile', '-NonInteractive', '-Command', `if (${win.map((p) => `(Test-Path "${p}")`).join(' -or ') || '$false'}) { exit 0 } else { exit 1 }`]]
+  : MAC ? ['test', ['-d', mac || '/nonexistent']] : ['sh', ['-c', linux || 'false']]);
+
 export const MACHINE_TOOLS = {
   homebrew: {
     name: 'Homebrew', group: 'base', only: 'macos', maker: 'Gestor de paquetes de macOS',
@@ -171,9 +176,26 @@ export const MACHINE_TOOLS = {
     detect: ['ngrok', ['version']], docs: 'https://ngrok.com/download',
     winget: 'Ngrok.Ngrok', cask: 'ngrok',
   },
+  flameshot: {
+    name: 'Flameshot', group: 'media', maker: 'Capturas de pantalla · GPL-3.0', command: 'flameshot', versionless: true,
+    about: 'Capturas con flechas, texto y difuminado desde un atajo de teclado, en cualquier ventana. Para capturar sin instalar nada está Medios → Capturar.',
+    detect: appAt(['$env:ProgramFiles\\Flameshot\\bin\\flameshot.exe'], '/Applications/flameshot.app', 'command -v flameshot'), docs: 'https://flameshot.org/',
+    winget: 'Flameshot.Flameshot', cask: 'flameshot', pkg: { apt: 'flameshot', dnf: 'flameshot', pacman: 'flameshot', zypper: 'flameshot' },
+  },
+  sharex: {
+    name: 'ShareX', group: 'media', only: 'windows', maker: 'Capturas y grabaciones · GPL-3.0', command: 'ShareX', versionless: true,
+    about: 'Capturas, grabaciones de la pantalla en vídeo o GIF, y textos reconocidos en una imagen (OCR).',
+    detect: appAt(['$env:ProgramFiles\\ShareX\\ShareX.exe']), docs: 'https://getsharex.com/', winget: 'ShareX.ShareX',
+  },
+  upscayl: {
+    name: 'Upscayl', group: 'media', maker: 'Ampliar imágenes con IA · AGPL-3.0', command: 'Upscayl', versionless: true,
+    about: 'Amplía y mejora imágenes con modelos de IA que corren en tu equipo, sin subirlas a ningún sitio. Necesita una tarjeta gráfica compatible con Vulkan.',
+    detect: appAt(['$env:LOCALAPPDATA\\Programs\\upscayl\\Upscayl.exe', '$env:ProgramFiles\\Upscayl\\Upscayl.exe'], '/Applications/Upscayl.app', 'flatpak info org.upscayl.Upscayl >/dev/null 2>&1 || command -v upscayl'),
+    docs: 'https://upscayl.org/', winget: 'Upscayl.Upscayl', cask: 'upscayl', linux: { install: 'flatpak install -y flathub org.upscayl.Upscayl', uninstall: 'flatpak uninstall -y org.upscayl.Upscayl' },
+  },
 };
 
-export const TOOL_GROUPS = [['base', 'Imprescindibles'], ['lang', 'Lenguajes y gestores'], ['ai', 'IA'], ['net', 'Túneles para el acceso remoto']];
+export const TOOL_GROUPS = [['base', 'Imprescindibles'], ['lang', 'Lenguajes y gestores'], ['ai', 'IA'], ['media', 'Capturas e imágenes'], ['net', 'Túneles para el acceso remoto']];
 
 /* ---------- cómo se instala cada una aquí ---------- */
 
@@ -303,7 +325,7 @@ export async function detectTool(id, { refresh = false } = {}) {
     };
     const base = {
       id, name: t.name, maker: t.maker, group: t.group, about: t.about, note: (foreign ? t.foreign : t.note?.[PLATFORM]) || null, docs: t.docs, login: t.login || null,
-      installed, version, current: current || null, foreign, versions: t.versions || null, command: cmd === 'bash' ? 'nvm' : cmd === 'where' ? args[0] : cmd,
+      installed, version, current: current || null, foreign, versions: t.versions || null, command: t.command || (cmd === 'bash' ? 'nvm' : cmd === 'where' ? args[0] : cmd),
       via: specs.install?.via || specs.update?.via || null,
       can: { install: !!specs.install, update: !!specs.update, uninstall: !!specs.uninstall },
       sudo: Object.fromEntries(Object.entries(specs).map(([a, s]) => [a, !!s?.sudo])),
