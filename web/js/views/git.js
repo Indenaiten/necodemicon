@@ -15,6 +15,10 @@ const NAME = { name: 'name', label: 'Nombre de la branch', required: true, mono:
 const drafts = new Map();
 /** La página web de un remoto (git@github.com:a/b.git → https://github.com/a/b), o vacío. Igual que webOf en src/profile.js. */
 export const webOf = (url = '') => (/^(git@|ssh:\/\/|https?:\/\/)/.test(url) ? url.replace(/^ssh:\/\/git@/, 'https://').replace(/^git@([^:]+):/, 'https://$1/').replace(/^https?:\/\/[^@/]+@/, 'https://').replace(/\.git$/, '') : '');
+/** En la web del remoto: una branch, y la página para abrir su pull request. */
+const slashed = (b) => b.split('/').map(encodeURIComponent).join('/');
+const branchUrl = (web, b) => `${web}/${/gitlab/i.test(web) ? '-/tree' : /bitbucket/i.test(web) ? 'branch' : 'tree'}/${slashed(b)}`;
+const pullUrl = (web, b) => (/gitlab/i.test(web) ? `${web}/-/merge_requests/new?merge_request%5Bsource_branch%5D=${encodeURIComponent(b)}` : /bitbucket/i.test(web) ? `${web}/pull-requests/new?source=${encodeURIComponent(b)}` : `${web}/compare/${slashed(b)}?expand=1`);
 
 /* ---------- cambios ---------- */
 function FileRow({ f, staged, on, pick, children }) {
@@ -290,7 +294,7 @@ function BranchList({ repos, act }) {
     if (!b.remote && !b.merged && !(await confirm({ title: `${b.name} tiene commits que no están en ${branchOf(r)}`, text: b.upstream && !/ahead|gone/.test(b.track) ? 'Siguen en el remoto, así que se pueden recuperar.' : 'Si la eliminas se pierden.', yes: 'Eliminar igualmente', danger: true }))) return;
     await act(r, b.remote ? 'branch-delete-remote' : 'branch-delete', { name: b.name, force: !b.remote && !b.merged }, 'Branch eliminada');
   };
-  const short = (b) => (b.remote ? b.name.split('/').slice(1).join('/') : b.name);
+  const short = (b) => (b.remote ? b.name.split('/').slice(1).join('/') : b.name), there = (b) => (b.remote ? short(b) : b.upstream.split('/').slice(1).join('/')); // cómo se llama en el remoto
   return html`${l.bar}${l.empty ? l.none : html`<ul class="lrows gitb">${l.list.slice(0, 300).map((x) => { const { r, b } = x; return html`<li key=${x.id} class="lrow">
       <span class="lrow-ico" title=${KINDS[r.kind][0]}><${Icon} name=${KINDS[r.kind][1]} size=${17} /></span>
       <a class="lrow-main" href=${href('git', [r.id, 'branches'])}><b class="mono">${b.name}</b><small>${b.subject || 'Sin commits'}</small></a>
@@ -300,7 +304,7 @@ function BranchList({ repos, act }) {
           { label: 'Nueva branch desde aquí', icon: 'plus', run: () => { void form({ title: 'Nueva branch', icon: 'branch', submit: 'Crear y cambiar', intro: html`Parte de <b>${b.name}</b>, en ${r.name}.`, fields: [NAME], onSubmit: async (v) => { await act(r, 'checkout', { name: v.name.trim(), create: true, from: b.name }, `${r.name} está ahora en ${v.name.trim()}`); } }); } },
           !b.current && { label: `Merge en ${branchOf(r)}`, icon: 'pr', run: () => act(r, 'merge', { name: b.name }, `Merge de ${b.name} hecho`) }, !b.current && { label: `Rebase de ${branchOf(r)} sobre ella`, icon: 'layers', run: () => act(r, 'rebase', { onto: b.name }, 'Rebase terminado') }, '-',
           !b.remote && r.remote && !b.current && { label: 'Push', icon: 'up', run: () => act(r, 'branch-push', { name: b.name }, 'Push hecho') }, !b.remote && b.upstream && !b.current && { label: 'Pull', icon: 'down', run: () => act(r, 'branch-pull', { name: b.name }, 'Ya tienes lo último') },
-          r.web && (b.remote || b.upstream) && { label: 'Ver en el remoto', icon: 'external', href: `${r.web}/tree/${b.remote ? short(b) : b.upstream.split('/').slice(1).join('/')}`, target: '_blank' }, { label: 'Ver el historial', icon: 'history', href: href('git', [r.id, 'log']) },
+          ...(r.web && (b.remote || b.upstream) ? [{ label: 'Ver en el remoto', icon: 'external', href: branchUrl(r.web, there(b)), target: '_blank' }, !b.merged && !/^(main|master)$/.test(there(b)) && { label: 'Abrir una pull request', icon: 'pr', href: pullUrl(r.web, there(b)), target: '_blank' }] : []), { label: 'Ver el historial', icon: 'history', href: href('git', [r.id, 'log']) },
           !b.remote && { label: 'Cambiar el nombre', icon: 'edit', run: () => { void form({ title: 'Cambiar el nombre', icon: 'edit', fields: [{ ...NAME, value: b.name }], onSubmit: async (v) => { await act(r, 'branch-rename', { from: b.name, to: v.name.trim() }, 'Nombre cambiado'); } }); } },
           !b.current && '-', !b.current && { label: b.remote ? 'Eliminar del remoto' : 'Eliminar', icon: 'trash', danger: true, run: () => drop(x) }]} /></div></li>`; })}</ul>${l.list.length > 300 && html`<p class="muted small">Se ven las 300 primeras: busca o filtra para encontrar las demás.</p>`}`}`;
 }
