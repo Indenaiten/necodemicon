@@ -1,0 +1,278 @@
+// API: las especificaciones OpenAPI / Swagger del proyecto. Documentación navegable (operaciones por etiqueta,
+// parámetros, cuerpos, respuestas y esquemas), «Probar» cada operación contra la API y un editor con avisos.
+import { html, useEffect, useMemo, useRef, useState, cx, plural, store$ } from '../lib.js';
+import { Icon } from '../icons.js';
+import { Btn, Empty, Loaded, Menu, PageHead, Spinner, Tabs, Tag, form, toast, useLoad } from '../ui.js';
+import { href } from '../state.js';
+import { navigate } from '../router.js';
+import { Markdown } from '../md.js';
+
+const METHODS = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'trace'];
+const resolve = (spec, ref) => String(ref).replace(/^#\//, '').split('/').reduce((o, k) => o?.[k.replace(/~1/g, '/').replace(/~0/g, '~')], spec);
+const refName = (ref) => String(ref).split('/').pop();
+const deref = (spec, x) => { let n = x, i = 0; while (n?.$ref && i++ < 20) n = resolve(spec, n.$ref); return n; };
+const specHref = (path, mode) => href('openapi', path ? path.split('/').map(encodeURIComponent).join('/') : '', mode ? `modo=${mode}` : '');
+
+/* ---------- esquemas ---------- */
+function typeOf(spec, s) {
+  if (!s) return 'cualquiera';
+  if (s.$ref) return refName(s.$ref);
+  if (s.enum) return `${s.type || ''} enum`.trim();
+  if (s.type === 'array') return `${typeOf(spec, s.items)}[]`;
+  if (s.oneOf || s.anyOf) return (s.oneOf || s.anyOf).map((x) => typeOf(spec, x)).join(' | ');
+  if (s.allOf) return s.allOf.map((x) => typeOf(spec, x)).join(' & ');
+  const t = Array.isArray(s.type) ? s.type.join(' | ') : s.type || (s.properties ? 'object' : 'cualquiera');
+  return s.format ? `${t} (${s.format})` : t;
+}
+export function exampleOf(spec, s, depth = 0, seen = new Set()) {
+  if (!s || depth > 6) return null;
+  if (s.$ref) { if (seen.has(s.$ref)) return {}; return exampleOf(spec, resolve(spec, s.$ref), depth + 1, new Set([...seen, s.$ref])); }
+  if (s.example !== undefined) return s.example;
+  if (s.examples && Array.isArray(s.examples)) return s.examples[0];
+  if (s.default !== undefined) return s.default;
+  if (s.enum) return s.enum[0];
+  if (s.allOf) return Object.assign({}, ...s.allOf.map((x) => exampleOf(spec, x, depth + 1, seen)).filter((x) => x && typeof x === 'object'));
+  if (s.oneOf || s.anyOf) return exampleOf(spec, (s.oneOf || s.anyOf)[0], depth + 1, seen);
+  const t = Array.isArray(s.type) ? s.type.find((x) => x !== 'null') : s.type;
+  if (t === 'object' || s.properties) return Object.fromEntries(Object.entries(s.properties || {}).filter(([, v]) => !v.readOnly).map(([k, v]) => [k, exampleOf(spec, v, depth + 1, seen)]));
+  if (t === 'array') return [exampleOf(spec, s.items, depth + 1, seen)];
+  if (t === 'integer' || t === 'number') return s.minimum ?? 0;
+  if (t === 'boolean') return true;
+  if (t === 'string') return { 'date-time': new Date().toISOString(), date: new Date().toISOString().slice(0, 10), email: 'ana@ejemplo.com', uuid: '3fa85f64-5717-4562-b3fc-2c963f66afa6', uri: 'https://ejemplo.com' }[s.format] || 'texto';
+  return null;
+}
+
+/** «por defecto 20 · mín. 1 · máx. 100 · patrón ^a» */
+function limits(s) {
+  if (!s || s.$ref) return '';
+  const l = [];
+  if (s.default !== undefined) l.push(`por defecto ${JSON.stringify(s.default)}`);
+  if (s.minimum !== undefined) l.push(`mín. ${s.minimum}`);
+  if (s.maximum !== undefined) l.push(`máx. ${s.maximum}`);
+  if (s.minLength !== undefined) l.push(`${s.minLength}+ caracteres`);
+  if (s.maxLength !== undefined) l.push(`hasta ${s.maxLength} caracteres`);
+  if (s.pattern) l.push(`patrón ${s.pattern}`);
+  return l.join(' · ');
+}
+
+function Schema({ spec, s, depth = 0, seen = [] }) {
+  const [open, setOpen] = useState(depth < 1);
+  if (!s) return html`<span class="muted">cualquiera</span>`;
+  const ref = s.$ref, node = ref ? resolve(spec, ref) : s;
+  if (ref && seen.includes(ref)) return html`<span class="oa-type">${refName(ref)} <small class="muted">(se repite)</small></span>`;
+  const next = ref ? [...seen, ref] : seen;
+  if (!node) return html`<span class="oa-bad">$ref roto: ${ref}</span>`;
+  const props = node.properties ? Object.entries(node.properties) : null;
+  const req = new Set(node.required || []);
+  const kids = node.type === 'array' || node.items ? [['[ ]', node.items]] : null;
+  const combo = node.allOf || node.oneOf || node.anyOf;
+  const body = props || kids || combo;
+  return html`<div class="oa-schema">
+    <button type="button" class=${cx('oa-schema-head', !body && 'leaf')} aria-expanded=${body ? open : undefined} onClick=${() => body && setOpen(!open)}>
+      ${body && html`<${Icon} name=${open ? 'down' : 'right'} size=${12} />`}<span class="oa-type">${typeOf(spec, s)}</span>
+      ${node.enum && html`<span class="oa-enum">${node.enum.slice(0, 8).map((e) => html`<code key=${String(e)}>${JSON.stringify(e)}</code>`)}${node.enum.length > 8 && html`<small>+${node.enum.length - 8}</small>`}</span>`}
+      ${node.nullable && html`<small class="muted">o null</small>`}
+      ${limits(node) && html`<small class="muted">${limits(node)}</small>`}
+    </button>
+    ${node.description && depth === 0 && html`<div class="oa-desc"><${Markdown} text=${node.description} /></div>`}
+    ${open && body && html`<ul class="oa-props">
+      ${props && props.map(([k, v]) => { const dv = deref(spec, v); return html`<li key=${k}><div class="oa-prop"><code class="oa-name">${k}</code>${req.has(k) && html`<span class="oa-req" title="Obligatorio">*</span>`}${dv?.readOnly && html`<small class="muted">solo lectura</small>`}${dv?.deprecated && html`<small class="oa-dep">obsoleto</small>`}<${Schema} spec=${spec} s=${v} depth=${depth + 1} seen=${next} /></div>${dv?.description && html`<p class="oa-prop-desc">${dv.description}</p>`}</li>`; })}
+      ${kids && html`<li><div class="oa-prop"><code class="oa-name">elementos</code><${Schema} spec=${spec} s=${node.items} depth=${depth + 1} seen=${next} /></div></li>`}
+      ${combo && combo.map((x, i) => html`<li key=${i}><div class="oa-prop"><small class="muted">${node.allOf ? 'y' : node.oneOf ? 'uno de' : 'alguno de'}</small><${Schema} spec=${spec} s=${x} depth=${depth + 1} seen=${next} /></div></li>`)}
+    </ul>`}
+  </div>`;
+}
+
+/* ---------- una operación ---------- */
+function Content({ spec, content }) {
+  const types = Object.keys(content || {});
+  const [type, setType] = useState(types[0]);
+  if (!types.length) return null;
+  const media = content[type] || {};
+  const ex = media.example ?? (media.examples ? deref(spec, Object.values(media.examples)[0])?.value : undefined) ?? exampleOf(spec, media.schema);
+  const [show, setShow] = useState('schema');
+  return html`<div class="oa-content">
+    <div class="oa-content-bar">${types.length > 1 ? html`<select value=${type} aria-label="Tipo de contenido" onChange=${(e) => setType(e.target.value)}>${types.map((t) => html`<option key=${t}>${t}</option>`)}</select>` : html`<code class="muted">${type}</code>`}
+      <span class="grow" /><div class="seg">${[['schema', 'Esquema'], ['example', 'Ejemplo']].map(([id, n]) => html`<button key=${id} type="button" role="radio" aria-checked=${show === id} onClick=${() => setShow(id)}>${n}</button>`)}</div></div>
+    ${show === 'schema' ? html`<${Schema} spec=${spec} s=${media.schema} />` : html`<pre class="oa-pre">${ex === undefined || ex === null ? 'Sin ejemplo' : typeof ex === 'string' ? ex : JSON.stringify(ex, null, 2)}</pre>`}
+  </div>`;
+}
+
+function TryIt({ p, path: specPathRel, spec, method, route, op, params, base }) {
+  const body = deref(spec, op.requestBody);
+  const bodyType = body ? Object.keys(body.content || {})[0] : null;
+  const [vals, setVals] = useState(() => Object.fromEntries(params.map((x) => [`${x.in}:${x.name}`, x.example ?? x.schema?.example ?? x.schema?.default ?? ''])));
+  const [text, setText] = useState(() => { if (!bodyType) return ''; const ex = exampleOf(spec, body.content[bodyType]?.schema); return ex == null ? '' : typeof ex === 'string' ? ex : JSON.stringify(ex, null, 2); });
+  const [auth, setAuth] = useState(() => sessionStorage.getItem('neco-oa-auth') || '');
+  const [res, setRes] = useState(null), [busy, setBusy] = useState(false);
+  const url = () => {
+    let u = String(base || '').replace(/\/$/, '') + route.replace(/\{([^}]+)\}/g, (_, n) => encodeURIComponent(vals[`path:${n}`] ?? ''));
+    const q = params.filter((x) => x.in === 'query' && vals[`query:${x.name}`] !== '' && vals[`query:${x.name}`] != null).map((x) => `${encodeURIComponent(x.name)}=${encodeURIComponent(vals[`query:${x.name}`])}`);
+    return q.length ? `${u}?${q.join('&')}` : u;
+  };
+  const send = async () => {
+    setBusy(true); setRes(null);
+    const headers = Object.fromEntries(params.filter((x) => x.in === 'header' && vals[`header:${x.name}`]).map((x) => [x.name, vals[`header:${x.name}`]]));
+    if (bodyType) headers['content-type'] = bodyType;
+    if (auth.trim()) headers.authorization = /^(bearer|basic)\s/i.test(auth.trim()) ? auth.trim() : `Bearer ${auth.trim()}`;
+    try { setRes(await p.api.post('/openapi/try', { spec: specPathRel, method, url: url(), headers, body: bodyType ? text : undefined })); }
+    catch (e) { setRes({ error: e.message }); }
+    setBusy(false);
+  };
+  const pretty = (b, h) => { if (/json/.test(h?.['content-type'] || '')) { try { return JSON.stringify(JSON.parse(b), null, 2); } catch { /* tal cual */ } } return b; };
+  const needsAuth = (op.security ?? spec.security ?? []).length > 0;
+  return html`<div class="oa-try">
+    <div class="oa-try-url"><span class=${`oa-m m-${method}`}>${method.toUpperCase()}</span><code>${url() || route}</code></div>
+    ${!base && html`<p class="oa-warn"><${Icon} name="alert" size=${14} />La especificación no tiene «servers»: añade uno (por ejemplo <code>http://localhost:3000</code>) para probarla.</p>`}
+    ${params.length > 0 && html`<div class="oa-try-grid">${params.map((x) => html`<label key=${`${x.in}:${x.name}`} class="field"><span class="label">${x.name}${x.required && html`<span class="oa-req">*</span>`} <em>${x.in}</em></span>
+      ${x.schema?.enum ? html`<select value=${vals[`${x.in}:${x.name}`]} onChange=${(e) => setVals({ ...vals, [`${x.in}:${x.name}`]: e.target.value })}><option value="">—</option>${x.schema.enum.map((e) => html`<option key=${e}>${e}</option>`)}</select>`
+        : html`<input class="mono" value=${vals[`${x.in}:${x.name}`]} placeholder=${typeOf(spec, x.schema)} onInput=${(e) => setVals({ ...vals, [`${x.in}:${x.name}`]: e.target.value })} />`}</label>`)}</div>`}
+    ${needsAuth && html`<label class="field"><span class="label">Autorización <em>se guarda solo en esta pestaña</em></span><input class="mono" type="password" autocomplete="off" value=${auth} placeholder="Token (se envía como Bearer) o «Basic …»" onInput=${(e) => { setAuth(e.target.value); sessionStorage.setItem('neco-oa-auth', e.target.value); }} /></label>`}
+    ${bodyType && html`<label class="field"><span class="label">Cuerpo <em>${bodyType}</em></span><textarea class="mono oa-body" rows=${Math.min(14, Math.max(4, text.split('\n').length))} value=${text} spellcheck="false" onInput=${(e) => setText(e.target.value)} /></label>`}
+    <div class="oa-try-foot"><${Btn} kind="primary" icon="play" busy=${busy} disabled=${!base} onClick=${send}>Enviar<//><small class="muted">Se envía desde Necodemicon (así no hay problemas de CORS). Solo a este equipo o a los servidores de la especificación.</small></div>
+    ${res && (res.error ? html`<p class="oa-bad" role="alert"><${Icon} name="alert" size=${14} />${res.error}</p>` : html`<div class="oa-res">
+      <div class="oa-res-head"><span class=${cx('oa-code', `c${String(res.status)[0]}`)}>${res.status}</span><b>${res.statusText}</b><span class="grow" /><small class="muted">${res.ms} ms · ${res.size > 1024 ? `${(res.size / 1024).toFixed(1)} kB` : `${res.size} B`}${res.cut ? ' (recortado a 1 MB)' : ''}</small>
+        <button type="button" class="icon-btn sm" title="Copiar la respuesta" onClick=${() => { navigator.clipboard?.writeText(res.body); toast('Copiada'); }}><${Icon} name="copy" size=${14} /></button></div>
+      <details class="oa-res-h"><summary>Cabeceras (${Object.keys(res.headers).length})</summary><pre class="oa-pre">${Object.entries(res.headers).map(([k, v]) => `${k}: ${v}`).join('\n')}</pre></details>
+      <pre class="oa-pre oa-res-body">${pretty(res.body, res.headers) || '(sin cuerpo)'}</pre></div>`)}
+  </div>`;
+}
+
+function Operation({ p, specPathRel, spec, route, method, op, item, base, openId, setOpen }) {
+  const id = `${method} ${route}`;
+  const open = openId === id;
+  const [tab, setTab] = useState('docs');
+  const params = [...(item.parameters || []), ...(op.parameters || [])].map((x) => deref(spec, x)).filter(Boolean).filter((x, i, a) => a.findIndex((y) => y.name === x.name && y.in === x.in) === i);
+  const body = deref(spec, op.requestBody);
+  const codes = Object.entries(op.responses || {});
+  return html`<li class=${cx('oa-op', `m-${method}`, open && 'open', op.deprecated && 'dep')} id=${`op-${method}-${route}`}>
+    <button type="button" class="oa-op-head" aria-expanded=${open} onClick=${() => setOpen(open ? null : id)}>
+      <span class=${`oa-m m-${method}`}>${method.toUpperCase()}</span>
+      <code class="oa-path">${route.split(/(\{[^}]+\})/).map((x, i) => (i % 2 ? html`<i key=${i}>${x}</i>` : x))}</code>
+      <span class="oa-sum">${op.summary || ''}</span>
+      ${op.deprecated && html`<${Tag} kind="warn">Obsoleta<//>`}
+      ${(op.security ?? spec.security ?? []).length > 0 && html`<${Icon} name="lock" size=${13} class="muted" title="Necesita autorización" />`}
+      <${Icon} name=${open ? 'up' : 'down'} size=${15} />
+    </button>
+    ${open && html`<div class="oa-op-body">
+      <div class="seg oa-op-tabs">${[['docs', 'Documentación'], ['try', 'Probar']].map(([t, n]) => html`<button key=${t} type="button" role="radio" aria-checked=${tab === t} onClick=${() => setTab(t)}><${Icon} name=${t === 'try' ? 'play' : 'docs'} size=${14} />${n}</button>`)}</div>
+      ${tab === 'try' ? html`<${TryIt} p=${p} path=${specPathRel} spec=${spec} method=${method} route=${route} op=${op} params=${params} base=${base} />` : html`
+        ${op.description && html`<div class="oa-desc"><${Markdown} text=${op.description} /></div>`}
+        ${op.operationId && html`<p class="oa-opid"><small class="muted">operationId</small> <code>${op.operationId}</code></p>`}
+        ${params.length > 0 && html`<section><h4>Parámetros</h4><table class="oa-params"><tbody>${params.map((x) => html`<tr key=${`${x.in}:${x.name}`}><td><code class="oa-name">${x.name}</code>${x.required && html`<span class="oa-req" title="Obligatorio">*</span>`}<div><small class="muted">${x.in}</small></div></td><td><span class="oa-type">${typeOf(spec, x.schema || x)}</span>${limits(x.schema) && html` <small class="muted">${limits(x.schema)}</small>`}${x.schema?.enum && html`<span class="oa-enum">${x.schema.enum.map((e) => html`<code key=${String(e)}>${JSON.stringify(e)}</code>`)}</span>`}${x.description && html`<p class="oa-prop-desc">${x.description}</p>`}</td></tr>`)}</tbody></table></section>`}
+        ${body && html`<section><h4>Cuerpo de la petición ${body.required && html`<span class="oa-req">*</span>`}</h4>${body.description && html`<p class="oa-prop-desc">${body.description}</p>`}<${Content} spec=${spec} content=${body.content} /></section>`}
+        <section><h4>Respuestas</h4><div class="oa-resps">${codes.map(([code, r0]) => { const r = deref(spec, r0) || {}; return html`<details key=${code} class="oa-resp" open=${codes.length < 3 && /^2/.test(code)}><summary><span class=${cx('oa-code', `c${code[0]}`)}>${code}</span>${r.description || ''}</summary>${r.content ? html`<${Content} spec=${spec} content=${r.content} />` : html`<p class="muted oa-prop-desc">Sin cuerpo.</p>`}</details>`; })}</div></section>`}
+    </div>`}
+  </li>`;
+}
+
+/* ---------- la documentación ---------- */
+function Docs({ p, path: rel, spec, issues }) {
+  const [q, setQ] = useState(''), [openId, setOpen] = useState(null);
+  const servers = (spec.servers || []).map((s) => ({ ...s, url: String(s.url).replace(/\{([^}]+)\}/g, (_, n) => s.variables?.[n]?.default ?? n) }));
+  if (!servers.length && spec.host) servers.push({ url: `${(spec.schemes || ['http'])[0]}://${spec.host}${spec.basePath || ''}` });
+  const [base, setBase] = useState(() => store$.get(`neco-oa-base-${rel}`) || servers[0]?.url || '');
+  useEffect(() => { if (base) store$.set(`neco-oa-base-${rel}`, base); }, [base]);
+  const ops = useMemo(() => Object.entries(spec.paths || {}).flatMap(([route, item]) => METHODS.filter((m) => item?.[m]).map((m) => ({ route, method: m, op: item[m], item }))), [spec]);
+  const shown = ops.filter(({ route, method, op }) => !q || `${method} ${route} ${op.summary || ''} ${op.operationId || ''} ${(op.tags || []).join(' ')}`.toLowerCase().includes(q.toLowerCase()));
+  const tagOrder = [...(spec.tags || []).map((t) => t.name), ...new Set(ops.flatMap((o) => o.op.tags || []))].filter((t, i, a) => a.indexOf(t) === i);
+  const groups = [...tagOrder.map((t) => [t, shown.filter((o) => (o.op.tags || []).includes(t))]), ['Sin etiqueta', shown.filter((o) => !(o.op.tags || []).length)]].filter(([, l]) => l.length);
+  const schemas = Object.entries(spec.components?.schemas || spec.definitions || {});
+  const errs = issues.filter((i) => i.level === 'error').length, warns = issues.filter((i) => i.level === 'warning').length;
+  return html`<div class="oa-docs">
+    <header class="oa-info">
+      <div class="oa-info-top"><h2>${spec.info?.title || 'Sin título'}</h2><${Tag}>${spec.info?.version || '¿versión?'}<//><${Tag} kind="accent">${spec.openapi ? `OpenAPI ${spec.openapi}` : `Swagger ${spec.swagger}`}<//>
+        ${errs + warns > 0 && html`<a class=${cx('oa-issues-chip', errs ? 'err' : 'warn')} href=${specHref(rel, 'editar')}><${Icon} name="alert" size=${13} />${errs ? plural(errs, 'error', 'errores') : ''}${errs && warns ? ' · ' : ''}${warns ? plural(warns, 'aviso') : ''}</a>`}</div>
+      ${spec.info?.description && html`<div class="oa-desc"><${Markdown} text=${spec.info.description} /></div>`}
+      <div class="oa-meta">${spec.info?.contact?.email && html`<a href=${`mailto:${spec.info.contact.email}`}><${Icon} name="chat" size=${13} />${spec.info.contact.name || spec.info.contact.email}</a>`}${spec.info?.license?.name && html`<span><${Icon} name="scale" size=${13} />${spec.info.license.name}</span>`}${spec.externalDocs?.url && html`<a href=${spec.externalDocs.url} target="_blank" rel="noopener noreferrer"><${Icon} name="external" size=${13} />${spec.externalDocs.description || 'Más documentación'}</a>`}</div>
+    </header>
+    <div class="oa-bar">
+      <label class="search"><${Icon} name="search" size=${14} /><input type="search" value=${q} placeholder="Buscar operaciones" aria-label="Buscar operaciones" onInput=${(e) => setQ(e.target.value)} /></label>
+      <span class="grow" />
+      <label class="oa-server"><span class="muted">Servidor</span>
+        ${servers.length ? html`<select value=${base} aria-label="Servidor" onChange=${(e) => setBase(e.target.value)}>${servers.map((s) => html`<option key=${s.url} value=${s.url}>${s.url}${s.description ? ` · ${s.description}` : ''}</option>`)}</select>`
+          : html`<input class="mono" value=${base} placeholder="http://localhost:3000" aria-label="Servidor" onInput=${(e) => setBase(e.target.value)} />`}</label>
+    </div>
+    ${ops.length === 0 ? html`<${Empty} small icon="api" title="Sin operaciones">Añade rutas en <code>paths</code> desde la pestaña Editar.<//>`
+    : groups.map(([tag, list]) => { const info = (spec.tags || []).find((t) => t.name === tag); return html`<section key=${tag} class="oa-group"><h3>${tag}<span class="count">${list.length}</span></h3>${info?.description && html`<p class="muted oa-tag-desc">${info.description}</p>`}
+        <ul class="oa-ops">${list.map((o) => html`<${Operation} key=${`${o.method} ${o.route}`} p=${p} specPathRel=${rel} spec=${spec} ...${o} base=${base} openId=${openId} setOpen=${setOpen} />`)}</ul></section>`; })}
+    ${shown.length === 0 && ops.length > 0 && html`<p class="muted">Ninguna operación coincide con «${q}».</p>`}
+    ${schemas.length > 0 && html`<section class="oa-group"><h3>Esquemas<span class="count">${schemas.length}</span></h3><ul class="oa-schemas">${schemas.map(([name, s]) => html`<li key=${name}><details><summary><code class="oa-name">${name}</code><span class="muted">${typeOf(spec, s)}</span></summary><${Schema} spec=${spec} s=${s} /></details></li>`)}</ul></section>`}
+  </div>`;
+}
+
+/* ---------- el editor ---------- */
+function SpecEditor({ p, data, onSaved }) {
+  const [text, setText] = useState(data.text), [chk, setChk] = useState({ spec: data.spec, error: data.error, issues: data.issues });
+  const [busy, setBusy] = useState(false), [side, setSide] = useState('issues');
+  const base = useRef(data.modified), ta = useRef(), gutter = useRef();
+  const dirty = text !== data.text;
+  useEffect(() => { const t = setTimeout(() => { void p.api.post('/openapi/check', { text, format: data.format }).then(setChk, () => {}); }, 450); return () => clearTimeout(t); }, [text]);
+  const save = async () => {
+    if (busy) return;
+    setBusy(true);
+    try { const r = await p.api.put('/openapi/spec', { path: data.path, text, base: base.current }); base.current = r.modified; toast('Guardado'); onSaved(r); }
+    catch (e) { toast(e.message, 'error'); }
+    setBusy(false);
+  };
+  useEffect(() => { const k = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); void save(); } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); });
+  useEffect(() => { const b = (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } }; addEventListener('beforeunload', b); return () => removeEventListener('beforeunload', b); }, [dirty]);
+  const lines = text.split('\n').length;
+  const goLine = (n) => { const t = ta.current; if (!t || !n) return; const pos = text.split('\n').slice(0, n - 1).join('\n').length + (n > 1 ? 1 : 0); t.focus(); t.setSelectionRange(pos, pos + (text.split('\n')[n - 1] || '').length); t.scrollTop = Math.max(0, (n - 5) * 20); };
+  const lineOf = (where) => { // «GET /users» → la línea de «/users:»; «info.title» → la de «title:»
+    const route = /^[A-Z]+ (\/\S*)/.exec(where)?.[1], key = route || where.split('.').pop();
+    const i = text.split('\n').findIndex((l) => l.trimStart().replace(/^["']/, '').startsWith(`${key}${route ? '' : ''}`) && /[:"']/.test(l));
+    return i >= 0 ? i + 1 : null;
+  };
+  const all = [...(chk.error ? [{ level: 'error', path: '', message: chk.error.message, line: chk.error.line }] : []), ...chk.issues];
+  return html`<div class="oa-editor">
+    <div class="oa-ed-bar">${dirty ? html`<${Tag} kind="warn">Sin guardar<//>` : html`<small class="muted">Ctrl+S guarda · los avisos se actualizan mientras escribes</small>`}<span class="grow" />
+      ${dirty && html`<${Btn} kind="ghost" size="sm" onClick=${() => setText(data.text)}>Descartar<//>`}
+      <${Btn} kind="primary" size="sm" icon="check" busy=${busy} disabled=${!dirty || !!chk.error} title=${chk.error ? 'Corrige el error para poder guardar' : 'Guardar (Ctrl+S)'} onClick=${save}>Guardar<//></div>
+    <div class="oa-ed-split">
+      <div class="oa-code-wrap">
+        <div ref=${gutter} class="oa-gutter" aria-hidden="true">${Array.from({ length: lines }, (_, i) => html`<span key=${i} class=${cx(chk.error?.line === i + 1 && 'bad')}>${i + 1}</span>`)}</div>
+        <textarea ref=${ta} class="mono oa-code" value=${text} spellcheck="false" aria-label="Especificación" wrap="off"
+          onInput=${(e) => setText(e.target.value)} onScroll=${(e) => { gutter.current.scrollTop = e.target.scrollTop; }}
+          onKeyDown=${(e) => { if (e.key === 'Tab') { e.preventDefault(); const t = e.target, s = t.selectionStart; t.setRangeText('  ', s, t.selectionEnd, 'end'); setText(t.value); } }} />
+      </div>
+      <aside class="oa-side">
+        <div class="seg">${[['issues', `Avisos${all.length ? ` (${all.length})` : ''}`], ['preview', 'Vista previa']].map(([id, n]) => html`<button key=${id} type="button" role="radio" aria-checked=${side === id} onClick=${() => setSide(id)}>${n}</button>`)}</div>
+        ${side === 'preview' ? (chk.spec ? html`<div class="oa-preview"><${Docs} p=${p} path=${data.path} spec=${chk.spec} issues=${chk.issues} /></div>` : html`<p class="muted">Corrige el error para ver la vista previa.</p>`)
+        : all.length === 0 ? html`<${Empty} small icon="check" title="Todo en orden">No hay errores ni avisos.<//>`
+        : html`<ul class="oa-issue-list">${all.map((i, n) => { const ln = i.line || lineOf(i.path); return html`<li key=${n} class=${`lv-${i.level}`}><button type="button" onClick=${() => goLine(ln)} disabled=${!ln}><${Icon} name=${i.level === 'info' ? 'info' : 'alert'} size=${14} /><span class="grow"><b>${i.path || 'Sintaxis'}</b>${i.message}</span>${ln && html`<small class="muted">línea ${ln}</small>`}</button></li>`; })}</ul>`}
+      </aside>
+    </div>
+  </div>`;
+}
+
+/* ---------- la página ---------- */
+function SpecView({ p, rel, mode }) {
+  const st = useLoad(() => p.api.get(`/openapi/spec?path=${encodeURIComponent(rel)}`), [rel]);
+  return html`<${Loaded} from=${st} rows=${4} height=${48}>${(d) => (mode === 'editar' ? html`<${SpecEditor} key=${d.path} p=${p} data=${d} onSaved=${(r) => st.set(r)} />`
+    : d.spec ? html`<${Docs} p=${p} path=${d.path} spec=${d.spec} issues=${d.issues} />`
+    : html`<${Empty} icon="alert" title="No se puede leer" actions=${html`<${Btn} kind="primary" icon="edit" href=${specHref(rel, 'editar')}>Corregirla<//>`}>${d.error?.message}<//>`)}<//>`;
+}
+
+export function openapi({ p, route }) {
+  const st = useLoad(() => p.api.get('/openapi'), [p.id]);
+  const rel = route.sub.join('/');
+  const mode = route.query.get('modo') === 'editar' ? 'editar' : 'docs';
+  useEffect(() => { if (st.data?.length && !rel) navigate(specHref(st.data[0].path), { replace: true }); }, [st.data, rel]);
+  const create = () => form({ title: 'Nueva especificación OpenAPI', icon: 'api', submit: 'Crear', intro: 'Se crea con una ruta de ejemplo (/health) para empezar.',
+    fields: [{ name: 'title', label: 'Nombre de la API', required: true, placeholder: 'API de la tienda' }, { name: 'path', label: 'Fichero', value: 'openapi.yaml', mono: true, required: true, hint: 'Relativo a la raíz del proyecto: apps/api/openapi.yaml, docs/api.json…' }],
+    onSubmit: async (v) => { const r = await p.api.post('/openapi/new', v); await st.reload(); navigate(specHref(r.path, 'editar')); } });
+  return html`<div class="page wide openapi">
+    <${PageHead} title="API" icon="api" desc="Las especificaciones OpenAPI y Swagger del proyecto: documentación, pruebas contra la API y editor con avisos.">
+      ${st.data?.length > 1 && html`<${Menu} label=${rel ? rel.split('/').pop() : 'Especificaciones'} icon="file" items=${() => st.data.map((s) => ({ label: s.title, hint: s.path, checked: s.path === rel, run: () => navigate(specHref(s.path, mode === 'editar' ? 'editar' : '')) }))} />`}
+      <${Btn} icon="plus" onClick=${create}>Nueva<//>
+    <//>
+    <${Loaded} from=${st} rows=${3} height=${60}>${(list) => (list.length === 0
+      ? html`<${Empty} icon="api" title="No hay especificaciones OpenAPI" actions=${html`<${Btn} kind="primary" icon="plus" onClick=${create}>Crear una<//>`}>Se buscan ficheros como <code>openapi.yaml</code>, <code>swagger.json</code> o <code>*.openapi.yaml</code> en el proyecto y en sus apps.<//>`
+      : html`<div class="oa-layout">
+        <div class="oa-head"><${Tabs} value=${mode} href=${(id) => specHref(rel, id === 'editar' ? 'editar' : '')} tabs=${[{ id: 'docs', name: 'Documentación', icon: 'docs' }, { id: 'editar', name: 'Editar', icon: 'edit' }]} />
+          <span class="grow" /><small class="muted oa-file">${rel}</small></div>
+        ${rel ? html`<${SpecView} key=${`${rel}:${mode}`} p=${p} rel=${rel} mode=${mode} />` : html`<${Spinner} />`}
+      </div>`)}<//>
+  </div>`;
+}

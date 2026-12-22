@@ -158,6 +158,10 @@ Actividad de la IA
   activity on | off            Pone o quita los hooks de actividad de los asistentes
   mcp verify [nombre]          Comprueba que los MCP del proyecto conectan
 
+${c.b('API')} ${c.d('(especificaciones OpenAPI y Swagger)')}
+  api [list]                   Las especificaciones del proyecto y de sus apps
+  api check [fichero]          Las valida (sale con error si hay errores: sirve en CI)
+
 ${c.b('Notebook')} ${c.d('(notas del proyecto, en notebook/ con su git)')}
   notebook [list]              Las páginas, anidadas
   notebook search <texto>      Busca en títulos y contenido
@@ -752,6 +756,7 @@ export async function main(argv) {
     case 'memory': case 'mem': return memoryCmd(root, ws, rest, opts, out);
     case 'pocket': return pocketCmd(root, rest, opts, out);
     case 'notebook': case 'nb': return notebookCmd(root, rest, opts, out);
+    case 'api': case 'openapi': return apiCmd(root, rest, opts, out);
     case 'sync': return syncCmd(root, rest, opts, out);
     case 'tools': case 'tool': return toolsCmd(root, ws, rest, opts, out);
     case 'secrets': case 'secret': return secretsCmd(root, rest, opts, out);
@@ -770,6 +775,24 @@ export async function main(argv) {
     default:
       throw new NecoError(`Comando desconocido: ${cmd}. Usa \`neco help\`.`);
   }
+}
+
+async function apiCmd(root, [sub, file], opts, out) {
+  const oa = await import('./openapi.js');
+  const specs = file ? [{ path: file }] : oa.findSpecs(root);
+  if (sub === 'check') {
+    if (!specs.length) throw new NecoError('No hay especificaciones OpenAPI en el proyecto');
+    const res = specs.map((s) => { const r = oa.readSpec(root, s.path); return { path: r.path, error: r.error, issues: r.error ? [{ level: 'error', path: '', message: r.error.message }] : r.issues }; });
+    out(res, (l) => l.forEach((r) => {
+      const errs = r.issues.filter((i) => i.level === 'error'), warns = r.issues.filter((i) => i.level === 'warning');
+      console.log(`${errs.length ? c.r('✖') : c.g('✔')} ${c.b(r.path)}  ${c.d(`${errs.length} ${errs.length === 1 ? 'error' : 'errores'} · ${warns.length} ${warns.length === 1 ? 'aviso' : 'avisos'}`)}`);
+      [...errs, ...warns].forEach((i) => console.log(`    ${i.level === 'error' ? c.r('error') : c.y('aviso')}  ${i.path ? `${i.path}: ` : ''}${i.message}`));
+    }));
+    if (res.some((r) => r.issues.some((i) => i.level === 'error'))) process.exitCode = 1;
+    return;
+  }
+  if (sub && sub !== 'list') throw new NecoError('Uso: neco api [list] | check [fichero]');
+  out(specs, (l) => { if (!l.length) console.log(c.d('No hay especificaciones OpenAPI. Créalas desde el dashboard (API → Nueva) o con un openapi.yaml.')); l.forEach((s) => console.log(`  ${c.b(s.path)}  ${s.title} ${c.d(`· ${s.kind} ${s.version}`)}`)); });
 }
 
 async function notebookCmd(root, [sub, ...args], opts, out) {

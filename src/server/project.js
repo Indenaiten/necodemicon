@@ -41,6 +41,7 @@ import * as profile from '../profile.js';
 import * as media from '../media.js';
 import * as pocket from '../pocket.js';
 import * as notebook from '../notebook.js';
+import * as openapi from '../openapi.js';
 import { settings } from '../home.js';
 import { VERSION } from '../version.js';
 import { KINDS, NecoError, exists, git, listDir, parseFrontmatter, readText, writeText } from '../util.js';
@@ -490,6 +491,12 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('GET', '/api/workspaces/:ws/todos', ({ ws }, _, q) => offload('workspace', 'todos', root, ws, { app: q.get('app') || undefined }));
   // Abre un fichero del proyecto en el VS Code de escritorio, en su línea (code -g).
   /* ----- notebook ----- */
+  route('GET', '/api/openapi', () => openapi.findSpecs(root));
+  route('GET', '/api/openapi/spec', (_, __, q) => openapi.readSpec(root, q.get('path')));
+  route('PUT', '/api/openapi/spec', (_, b) => openapi.saveSpec(root, b.path, b.text, { base: b.base }));
+  route('POST', '/api/openapi/check', (_, b) => openapi.check(b.text, b.format));
+  route('POST', '/api/openapi/new', (_, b) => openapi.newSpec(root, b));
+  route('POST', '/api/openapi/try', (_, b) => openapi.tryRequest(root, b));
   route('GET', '/api/notebook', () => { notebook.ensureNotebook(root); return notebook.tree(root); });
   route('GET', '/api/notebook/page', (_, __, q) => notebook.getPage(root, q.get('id')));
   route('PUT', '/api/notebook/page', (_, b) => notebook.savePage(root, b.id, b));
