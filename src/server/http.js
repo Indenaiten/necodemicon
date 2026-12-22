@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { NecoError } from '../util.js';
 import { followTask, startTask } from '../tasks.js';
+import { recordFailure } from '../health.js';
 
 export const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -18,7 +19,7 @@ export function createRouter() {
     route(method, pattern, fn) {
       const keys = [];
       const re = new RegExp(`^${pattern.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([^/]+)'; })}$`);
-      routes.push({ method, re, keys, fn });
+      routes.push({ method, re, keys, fn, pattern });
     },
     async handle(req, res, pathname, query, { quiet = false } = {}) {
       for (const r of routes) {
@@ -34,7 +35,7 @@ export function createRouter() {
           if (res.headersSent) { res.end(); return true; }
           const yaml = e?.name === 'YAMLParseError', known = e instanceof NecoError || yaml;
           json(res, e?.status || (known ? 400 : 500), { error: yaml ? `YAML inválido en ${e.file || 'el manifiesto'} (¿conflicto de sincronización sin resolver o un error de sintaxis?): ${e.message.split('\n')[0]}` : e.message, code: yaml ? 'yaml' : e.code });
-          if (!known && !quiet) console.error(e);
+          if (!known) { recordFailure(e, `${req.method} ${r.pattern}`); if (!quiet) console.error(e); }
         }
         return true;
       }

@@ -9,7 +9,7 @@ import { Frames, dropOtherFrames } from './frames.js';
 import { openPalette } from './palette.js';
 import { newAppDialog, newDecision, newDoc, newNote, newResource, newSite, newTicket, openFolderAsProject } from './dialogs.js';
 import { appSearch } from './own-apps.js';
-import { get } from './api.js';
+import { get, post } from './api.js';
 import { TasksButton, openTasks } from './tasks-panel.js';
 import { pickContainer } from './containers.js';
 import { MeMenu, meHref } from './people.js';
@@ -17,16 +17,16 @@ import { WsIcon, editWorkspace, newWorkspace, wsName } from './looks.js';
 
 const HUB_NAV = [
   ['projects', 'Proyectos', 'layers', '/'], ['assistants', 'Asistentes', 'bot', '/assistants'], ['services', 'Servicios', 'server', '/services'], ['marketplaces', 'Marketplaces', 'store', '/marketplaces'],
-  ['me', 'Mi perfil', 'user', '/me'], ['settings', 'Ajustes', 'settings', '/settings'], ['changelog', 'Novedades', 'gift', '/changelog'], ['help', 'Ayuda', 'help', '/help'],
+  ['me', 'Mi perfil', 'user', '/me'], ['health', 'Salud', 'heart', '/health'], ['settings', 'Ajustes', 'settings', '/settings'], ['changelog', 'Novedades', 'gift', '/changelog'], ['help', 'Ayuda', 'help', '/help'],
 ];
 const NAV = [
   [null, [['home', 'Inicio', 'home'], ['planner', 'Planner', 'board'], ['notebook', 'Notebook', 'notebook'], ['pocket', 'Pocket', 'pin']]],
   ['IA', [['assistants', 'Asistentes', 'bot'], ['office', 'Oficina', 'office'], ['resources', 'Recursos', 'puzzle'], ['market', 'Marketplace', 'store'], ['memory', 'Memoria', 'memory'], ['mcp', 'MCP', 'plug']]],
   ['Código', [['workspace', 'Workspace', 'repo'], ['git', 'Git', 'git'], ['catalog', 'Catálogo', 'cube'], ['todos', 'TODOs', 'todo'], ['code', 'Editor', 'code'], ['openapi', 'API', 'api']]],
   ['Conocimiento', [['docs', 'Documentación', 'docs'], ['media', 'Medios', 'media']]],
-  ['Operación', [['services', 'Servicios', 'server'], ['scripts', 'Scripts', 'terminal'], ['secrets', 'Secretos', 'key'], ['activity', 'Actividad', 'activity'], ['settings', 'Ajustes', 'settings']]],
+  ['Operación', [['services', 'Servicios', 'server'], ['scripts', 'Scripts', 'terminal'], ['secrets', 'Secretos', 'key'], ['activity', 'Actividad', 'activity'], ['health', 'Salud', 'heart'], ['settings', 'Ajustes', 'settings']]],
 ];
-const HUB_VIEWS = { projects: 'hub', new: 'new', assistants: 'assistants', services: 'services', marketplaces: 'hub-settings', settings: 'hub-settings', changelog: 'hub-settings', help: 'help', me: 'me' };
+const HUB_VIEWS = { projects: 'hub', new: 'new', assistants: 'assistants', services: 'services', marketplaces: 'hub-settings', settings: 'hub-settings', changelog: 'hub-settings', help: 'help', me: 'me', health: 'health' };
 // Páginas del proyecto que no salen en la barra lateral. Ayuda y Novedades son las del panel general, pero sin salir del proyecto.
 const VIEWS = { ...Object.fromEntries(NAV.flatMap(([, items]) => items.map(([id]) => [id, id]))), profile: 'profile', help: 'help', changelog: 'hub-settings', me: 'me', diagram: 'diagram' };
 const NAMES = { me: 'Mi perfil', diagram: 'Diagrama', terminal: 'Terminal', profile: 'Perfil del proyecto', help: 'Ayuda', changelog: 'Novedades' };
@@ -50,7 +50,7 @@ function View({ file, name, ...props }) {
 }
 /** Un fallo en una vista no deja la aplicación en blanco. */
 function Guarded({ children }) {
-  const [error, reset] = useErrorBoundary((e) => console.error(e));
+  const [error, reset] = useErrorBoundary((e) => { console.error(e); void post('/api/hub/health/failure', { message: e?.message || String(e), stack: e?.stack, where: currentRoute()?.view }).catch(() => {}); });
   return error ? html`<div class="page"><${Empty} title="Esta vista ha fallado" actions=${html`<${Btn} icon="refresh" kind="primary" onClick=${reset}>Reintentar<//>`}>${String(error.message || error)}<//></div>` : children;
 }
 
@@ -144,7 +144,8 @@ const CREATE = [
   ['Ticket', 'ticket', () => newTicket()], ['Nota', 'notebook', () => newNote()], ['Sitio en Pocket', 'pin', () => newSite()], null,
   ['Página de documentación', 'docs', () => newDoc()], ['Decisión', 'scroll', () => newDecision()], null,
   ['Agente', 'bot', () => newResource('agents')], ['Skill', 'wand', () => newResource('skills')], ['Regla', 'rule', () => newResource('rules')], ['Prompt', 'prompt', () => newResource('prompts')], ['Servidor MCP', 'plug', () => newResource('mcps')], ['Componente', 'cube', () => newResource('components')], null,
-  ['App', 'repo', () => newAppDialog()], ['Workspace', 'layers', newWorkspace], ['Proyecto', 'plus', () => navigate('/new')],
+  ['App', 'repo', () => newAppDialog()], ['Workspace', 'layers', newWorkspace], ['Proyecto', 'plus', () => navigate('/new')], null,
+  ['Invocar algo ya hecho…', 'wand', () => summon()],
 ];
 
 const summon = (type) => { void import('./summon.js').then((m) => m.summonDialog(type)); };
@@ -219,13 +220,14 @@ function commands(route) {
     { group: 'Acciones', label: 'Cambiar entre tema claro y oscuro', icon: 'sun', run: () => saveSettings({ theme: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark' }) },
     { group: 'Ir a', label: 'Asistentes de este ordenador', icon: 'bot', run: () => navigate('/assistants') }, { group: 'Ir a', label: 'Servicios y programas de este ordenador', icon: 'server', words: 'herramientas git docker java node', run: () => navigate('/services') }, { group: 'Ir a', label: 'Preferencias de Necodemicon', icon: 'settings', run: () => navigate('/settings') }, { group: 'Ir a', label: 'Novedades', icon: 'gift', run: () => navigate('/changelog') },
     ...[['', 'Mi perfil', 'user', 'yo usuario cuenta foto'], ['memory', 'Memoria personal', 'memory', 'ia sabe de mí gustos personalidad'], ['passwords', 'Mis contraseñas', 'lock', 'claves accesos gestor']].map(([tab, label, icon, words]) => ({ group: 'Ir a', label, icon, words, run: () => navigate(meHref(tab)) })),
+    { group: 'Ir a', label: 'Salud de Necodemicon', icon: 'heart', words: 'health doctor diagnóstico problemas estado versión', run: () => navigate(route.scope === 'project' ? projectHref(route.id, route.ws, 'health', 'necodemicon') : '/health') },
     { group: 'Ir a', label: 'Ayuda y guías', icon: 'help', words: 'documentación manual cómo', run: () => navigate(helpHref()) },
   ].filter(Boolean);
   if (route.scope !== 'project') return base.sort((a, b) => a.group.localeCompare(b.group));
   const active = project.get().data?.assistants.filter((a) => a.active) || [];
   return [
     ...NAV.flatMap(([, items]) => items).map(([id, label, icon]) => ({ group: 'Ir a', label, icon, run: go(id) })),
-    { group: 'Ir a', label: 'Diagnóstico', icon: 'heart', words: 'salud doctor problemas', run: go('settings', 'health') }, { group: 'Ir a', label: 'Ubicaciones de los ficheros', icon: 'folder', words: 'rutas donde', run: go('settings', 'locations') },
+    { group: 'Ir a', label: 'Ubicaciones de los ficheros', icon: 'folder', words: 'rutas donde', run: go('settings', 'locations') },
     ...active.map((a) => ({ group: 'Acciones', label: `Abrir ${a.name}`, icon: 'play', run: () => launch(a.id) })),
     ...CREATE.filter(Boolean).map(([label, icon, run]) => ({ group: 'Crear', label: `Nuevo: ${label.toLowerCase()}`, icon, words: `crear ${label}`, run })),
     { group: 'Crear', label: 'Invocar…', icon: 'wand', words: 'summon catálogo plantilla servicio componente documento', run: () => summon() },

@@ -56,8 +56,8 @@ function Health({ p }) {
   const st = useLoad(() => p.api.w.get('/doctor'), [p.id, p.ws]);
   useEffect(() => { if (st.data) void st.reload(); }, [p.version, p.runtime]);
   const bad = (st.data || []).filter((c) => c.level === 'error' || c.level === 'warn');
-  return html`<${Card} icon="heart" title="Salud" actions=${html`<${Btn} size="sm" kind="ghost" href=${href('settings', 'health')}>Detalle<//>`}>
-    ${!st.data ? html`<${Spinner} label="Comprobando…" />` : bad.length ? html`<${Problems} list=${bad.slice(0, 5)} />${bad.length > 5 && html`<a href=${href('settings', 'health')}>Y ${bad.length - 5} más</a>`}` : html`<p class="all-good"><${Icon} name="check" size=${18} />Todo en orden</p>`}
+  return html`<${Card} icon="heart" title="Salud" actions=${html`<${Btn} size="sm" kind="ghost" href=${href('health')}>Detalle<//>`}>
+    ${!st.data ? html`<${Spinner} label="Comprobando…" />` : bad.length ? html`<${Problems} list=${bad.slice(0, 5)} />${bad.length > 5 && html`<a href=${href('health')}>Y ${bad.length - 5} más</a>`}` : html`<p class="all-good"><${Icon} name="check" size=${18} />Todo en orden</p>`}
   <//>`;
 }
 

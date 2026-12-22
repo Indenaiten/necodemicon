@@ -1,5 +1,5 @@
 // Ajustes del proyecto: datos, workspaces, sincronización de la configuración, manifiesto, ficheros generados,
-// dónde se guarda cada cosa y diagnóstico.
+// y dónde se guarda cada cosa.
 import { html, useEffect, useState, plural } from '../lib.js';
 import { enc } from '../api.js';
 import { Icon } from '../icons.js';
@@ -9,10 +9,10 @@ import { navigate, projectHref } from '../router.js';
 import { Editor } from '../editor.js';
 import { Diff } from '../diff.js';
 import { LocationRows } from './hub-settings.js';
-import { Problems, editProject } from './home.js';
+import { editProject } from './home.js';
 import { downloadRepos as download } from '../dialogs.js';
 import { RemotesCard } from '../remotes.js';
-import { BlueprintCard, Missing } from '../blueprint.js';
+import { BlueprintCard } from '../blueprint.js';
 import { WsIcon, editWorkspace, newWorkspace, wsName } from '../looks.js';
 
 /* ---------- proyecto y workspaces ---------- */
@@ -84,21 +84,11 @@ function Files({ p }) {
       <ul class="rows">${f.files.map((x) => { const name = typeof x === 'string' ? x : x.path; return html`<li key=${name}><${Icon} name="file" /><button type="button" class="grow linkish" onClick=${() => open(FileView, { p, path: name })}><b class="mono">${name}</b></button>${f.edited.includes(name) && html`<${Tag} kind="warn">editado<//>`}</li>`; })}</ul><//>`)}<//>`;
 }
 
-/* ---------- ubicaciones y salud ---------- */
+/* ---------- ubicaciones ---------- */
 function Locations({ p }) {
   const st = useLoad(() => p.api.get('/locations'), [p.id]);
   const groups = [['root', 'En la carpeta del proyecto', 'Cada cosa en su carpeta y con su propio git, para compartirla con el equipo.'], ['manifest', 'En el manifiesto', 'La configuración del proyecto: con ella se puede recrear entero.'], ['necodemicon', 'En .necodemicon/', 'Lo tuyo en este proyecto: no se comparte.'], ['pc', 'En este ordenador', 'Lo que no debe salir de él: secretos, cachés y la lista de proyectos.']];
   return html`<${Loaded} from=${st} rows=${3} height=${80}>${(d) => groups.map(([scope, title, desc]) => { const items = d.items.filter((x) => x.scope === scope); return items.length > 0 && html`<${Card} key=${scope} icon=${scope === 'pc' ? 'server' : 'folder'} title=${title} desc=${desc}><${LocationRows} items=${items} /><//>`; })}<//>`;
-}
-function Health({ p }) {
-  const st = useLoad(() => p.api.w.get('/doctor?deep=1'), [p.id, p.ws]);
-  useEffect(() => { if (st.data) void st.reload(); }, [p.version]);
-  const groups = (list) => [...new Set(list.map((c) => c.area))];
-  const AREA = { equipo: 'Este ordenador', proyecto: 'Proyecto', asistentes: 'Asistentes', runtime: 'Configuración generada', recursos: 'Recursos', mcp: 'Conexiones MCP', componentes: 'Componentes', memoria: 'Memoria', planner: 'Planner', repos: 'Repositorios', git: 'Git', secretos: 'Secretos', evals: 'Evaluaciones' };
-  return html`<div class="toolbar"><p class="muted grow">Comprueba la configuración, los asistentes, los repositorios, las conexiones y los secretos.</p><${Btn} icon="refresh" onClick=${st.reload}>Volver a comprobar<//></div>
-    <${Missing} id=${p.id} after=${st.reload} />
-    <${Loaded} from=${st} rows=${4} height=${60}>${(list) => { const bad = list.filter((c) => c.level === 'error' || c.level === 'warn'); return html`${!bad.length && html`<${Note} kind="ok" title="Todo en orden.">No hay nada que arreglar.<//>`}
-      ${groups(list).map((a) => html`<${Card} key=${a} title=${AREA[a] || a.charAt(0).toUpperCase() + a.slice(1)}><${Problems} list=${list.filter((c) => c.area === a)} /><//>`)}`; }}<//>`;
 }
 
 /** El manifiesto no se puede leer: se enseña el error y se puede arreglar aquí mismo. */
@@ -111,10 +101,10 @@ export function BrokenManifest({ error }) {
 }
 
 export function settings({ route, p }) {
-  const tab = ['sync', 'manifest', 'files', 'locations', 'health'].includes(route.sub[0]) ? route.sub[0] : 'general';
+  const tab = ['sync', 'manifest', 'files', 'locations'].includes(route.sub[0]) ? route.sub[0] : 'general';
   return html`<div class="page">
     <${PageHead} title="Ajustes del proyecto" icon="settings" desc="Lo que vale para este proyecto. Las preferencias de este ordenador están en los ajustes generales.">${tab === 'general' && html`<${Btn} icon="settings" href="/settings">Ajustes de este ordenador<//>`}<//>
-    <${Tabs} value=${tab} href=${(id) => href('settings', id === 'general' ? '' : id)} tabs=${[{ id: 'general', name: 'Proyecto', icon: 'edit' }, { id: 'sync', name: 'Compartir', icon: 'sync' }, { id: 'manifest', name: 'Manifiesto', icon: 'file' }, { id: 'files', name: 'Ficheros generados', icon: 'bot' }, { id: 'locations', name: 'Dónde está cada cosa', icon: 'folder' }, { id: 'health', name: 'Diagnóstico', icon: 'heart' }]} />
-    ${tab === 'sync' ? html`<${Sync} p=${p} />` : tab === 'manifest' ? html`<${ManifestEditor} p=${p} />` : tab === 'files' ? html`<${Files} p=${p} />` : tab === 'locations' ? html`<${Locations} p=${p} />` : tab === 'health' ? html`<${Health} p=${p} />` : html`<${General} p=${p} />`}
+    <${Tabs} value=${tab} href=${(id) => href('settings', id === 'general' ? '' : id)} tabs=${[{ id: 'general', name: 'Proyecto', icon: 'edit' }, { id: 'sync', name: 'Compartir', icon: 'sync' }, { id: 'manifest', name: 'Manifiesto', icon: 'file' }, { id: 'files', name: 'Ficheros generados', icon: 'bot' }, { id: 'locations', name: 'Dónde está cada cosa', icon: 'folder' }]} />
+    ${tab === 'sync' ? html`<${Sync} p=${p} />` : tab === 'manifest' ? html`<${ManifestEditor} p=${p} />` : tab === 'files' ? html`<${Files} p=${p} />` : tab === 'locations' ? html`<${Locations} p=${p} />` : html`<${General} p=${p} />`}
   </div>`;
 }

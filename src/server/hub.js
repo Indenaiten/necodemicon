@@ -27,6 +27,7 @@ import * as vault from '../vault.js';
 import { cancelTask, clearTasks, listTasks } from '../tasks.js';
 import { serviceRoutes } from './services.js';
 import { GLOBAL } from '../services.js';
+import { clearFailures, diskUsage, recentFailures, recordFailure } from '../health.js';
 import { offload } from './offload.js';
 import { helpIndex, helpPage, helpSearch } from '../help.js';
 
@@ -199,6 +200,15 @@ export function hubApp({ terms, token, currentId = null, single = null, quit = (
   route('DELETE', '/api/hub/tasks', (_, __, q) => { clearTasks(q.get('id') || undefined); return { ok: true }; });
 
   /* ----- preferencias y equipo ----- */
+  /* ----- salud ----- */
+  route('GET', '/api/hub/health', async (_, __, ___, ____, req) => ({
+    ...(await offload('health', 'health', { terminal: terms.info(), only: single?.id })), uptime: Math.round(process.uptime()), memory: process.memoryUsage().rss, pid: process.pid, port: req.socket.localPort, failures: recentFailures(),
+  }));
+  route('GET', '/api/hub/health/disk', () => diskUsage());
+  route('POST', '/api/hub/health/clear', () => { clearFailures(); return { ok: true }; });
+  // Una vista que falla en el navegador también cuenta como fallo.
+  route('POST', '/api/hub/health/failure', (_, b) => { recordFailure({ message: String(b.message || 'Error').slice(0, 300), stack: `\n${String(b.stack || '').slice(0, 2000)}` }, `Página ${String(b.where || '').slice(0, 80)}`); return { ok: true }; });
+
   route('GET', '/api/hub/settings', () => settings());
   /* ----- temas ----- */
   const skin = () => { const t = themes.getTheme(settings().skin) || themes.BUILTIN[0]; return { id: t.id, css: themes.themeCss(t) }; };

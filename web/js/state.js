@@ -149,10 +149,14 @@ export async function updateLayout() {
   if (r?.ok) await refresh({ info: true });
   return r;
 }
-/** Hace lo que propone un aviso del diagnóstico. */
+/** Actualiza Necodemicon en una terminal aparte, que lo vuelve a abrir al terminar. */
+export const updateNeco = async () => { if (await confirm({ title: 'Actualizar Necodemicon', text: 'Se abrirá una terminal que instala la versión nueva y vuelve a abrir el dashboard. Las terminales que tengas aquí se cerrarán.', yes: 'Actualizar' })) await post('/api/hub/update', {}); };
+/** Hace lo que propone un aviso de Salud. */
 export async function runFix(a) {
   const { data, ws } = project.get();
-  if (a.type === 'assistant-install') return manageAssistant(data.assistants.find((x) => x.id === a.id), 'install');
+  if (a.type === 'href') return navigate(a.href);
+  if (a.type === 'update') return updateNeco();
+  if (a.type === 'assistant-install' || a.type === 'assistant-update') return manageAssistant((hub.get().assistants || data?.assistants || []).find((x) => x.id === a.id) || { id: a.id, name: a.id }, a.type.slice(10));
   if (a.type === 'assistant-default') return change((api) => api.w.post(`/assistants/${a.id}/default`), 'Asistente por defecto cambiado');
   if (a.type === 'apply') return a.repos ? navigate(href('workspace')) : apply();
   if (a.type === 'planner-init') return change((api) => api.post('/planner/init', {}), 'Planner creado');

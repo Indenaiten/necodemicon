@@ -82,8 +82,7 @@ function Missing({ list }) {
 export function UpdateBanner() {
   const { update } = hub.use();
   if (update?.state !== 'outdated') return null;
-  const go = async () => { if (await confirm({ title: 'Actualizar Necodemicon', text: 'Se abrirá una terminal que instala la versión nueva y vuelve a abrir el dashboard. Las terminales que tengas aquí se cerrarán.', yes: 'Actualizar' })) await post('/api/hub/update', {}); };
-  return html`<${Note} kind="info" title="Hay una versión nueva de Necodemicon." actions=${html`<${Btn} href="/changelog" kind="ghost">Novedades<//><${Btn} kind="primary" icon="download" onClick=${go}>Actualizar<//>`}>Tienes la ${update.version}${update.latest?.version && update.latest.version !== update.version ? ` y está publicada la ${update.latest.version}` : ''}.<//>`;
+  return html`<${Note} kind="info" title="Hay una versión nueva de Necodemicon." actions=${html`<${Btn} href="/changelog" kind="ghost">Novedades<//><${Btn} kind="primary" icon="download" onClick=${updateNeco}>Actualizar<//>`}>Tienes la ${update.version}${update.latest?.version && update.latest.version !== update.version ? ` y está publicada la ${update.latest.version}` : ''}.<//>`;
 }
 
 function ProjectRow({ p, g, editor }) {
