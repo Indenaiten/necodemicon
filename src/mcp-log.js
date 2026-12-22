@@ -94,7 +94,9 @@ export function query(root, { q = '', client, tool, status, via, from, to, sort 
     && (!status || (status === 'ok' ? e.ok : !e.ok)) && (!from || e.at >= from) && (!to || e.at <= to)
     && (!needle || `${e.tool}\n${JSON.stringify(e.args)}\n${e.preview}\n${e.error || ''}\n${e.client?.name || ''}`.toLowerCase().includes(needle)));
   const key = SORTS[sort] || SORTS.at, dir = order === 'asc' ? 1 : -1;
-  list.sort((a, b) => { const x = key(a), y = key(b); return x < y ? -dir : x > y ? dir : 0; });
+  // A igualdad (varias llamadas en el mismo milisegundo), manda el orden en que se apuntaron.
+  const seq = new Map(all.map((e, i) => [e, i]));
+  list.sort((a, b) => { const x = key(a), y = key(b); return x < y ? -dir : x > y ? dir : (seq.get(a) - seq.get(b)) * dir; });
   const count = (f) => Object.entries(all.reduce((m, e) => { const k = f(e); m[k] = (m[k] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]).map(([name, n]) => ({ name, n }));
   return {
     total: list.length, errors: list.filter((e) => !e.ok).length,
