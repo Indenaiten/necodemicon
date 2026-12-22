@@ -7074,3 +7074,38 @@ a.mini-main { color: inherit; text-decoration: none; }
 .ref-text b, .ref-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ref-text b { font-weight: 600; } .ref-text small { opacity: 0.65; }
 .ref-none { padding: 18px 8px; }
+
+/* ───────────── En el móvil ───────────── */
+.crumb {
+  white-space: nowrap;
+}
+@media (max-width: 700px) {
+  /* Buscar y filtrar en una sola línea que se desplaza de lado: el tablero empieza antes. */
+  .filterbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-bottom: 12px;
+  }
+  .filterbar > * {
+    flex: none;
+  }
+  .filterbar .search-box {
+    flex: 0 0 min(64vw, 300px);
+  }
+  /* Una columna casi entera, que se queda encajada al pasar a la siguiente. */
+  .board-scroll {
+    scroll-snap-type: x proximity;
+    scroll-padding-left: 24px;
+  }
+  .board {
+    min-width: calc(var(--cols) * 76vw);
+  }
+  .board-head,
+  .lane-cols {
+    grid-template-columns: repeat(var(--cols), minmax(76vw, 1fr));
+  }
+  .col-head {
+    scroll-snap-align: start;
+  }
+}
