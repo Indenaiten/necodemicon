@@ -110,7 +110,7 @@ function Start({ p, folders, list, here, inTab, s }) {
     ${s.state === 'error' && html`<${Note} kind="error" title="VS Code no ha arrancado."><${Log} lines=${s.log.map((line) => ({ line }))} /><//>`}
     ${list.length > 0 && html`<${Note} kind="info" title="Se cerró con esto abierto:" actions=${html`<${Btn} size="sm" kind="ghost" onClick=${() => writeOpen(p.id, [])}>Olvidarlo<//><${Btn} size="sm" kind="primary" icon="undo" onClick=${() => here(null)}>Volver a abrirlo<//>`}>${list.map((x) => nameOf(p, x.f)).join(', ')}<//>`}
     <ul class="lrows">${folders.map((d) => html`<${Row} key=${d.f} icon=${d.icon} title=${d.name} text=${d.hint} actions=${actions(d.f)} />`)}</ul>
-    ${!s.cli && html`<p class="muted small">La primera vez se descarga el servidor oficial de VS Code (unos 10 MB). Solo se puede entrar desde este ordenador.</p>`}
+    ${!s.cli && html`<p class="muted small">La primera vez se descarga el servidor oficial de VS Code (unos 10 MB). Solo se entra a través de Necodemicon.</p>`}
   </div>`;
 }
 

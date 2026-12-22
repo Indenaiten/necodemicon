@@ -56,6 +56,9 @@ test('los textos de VS Code web se generan con las claves de la versión que cor
   assert.equal(webTranslations('../../etc', 'es'), '');
   const page = '<script type="module" src="https://www.vscode-unpkg.net/nls/' + COMMIT + '/1.151.1/es-es/nls.messages.js"></script>';
   assert.equal(localizeWorkbench(page, '/p/x/code'), `<script type="module" src="/p/x/code/__neco/nls/${COMMIT}/es-es.js"></script>`);
+  // Detrás de un proxy, la página usa la dirección del navegador y no la de dentro.
+  const own = localizeWorkbench('<head><script nonce="a-b_c">x</script></head>', '/p/x/code');
+  assert.match(own, /<script nonce="a-b_c">\{const m=.*location\.host.*<\/script><\/head>$/);
 });
 
 test('el dashboard sirve VS Code con sus textos traducidos', async () => {

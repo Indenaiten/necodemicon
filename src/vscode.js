@@ -72,8 +72,13 @@ const NLS_CDN = /https?:\/\/[^"'\s]+?\/nls\/([0-9a-f]{40})\/[^/"'\s]+\/([^/"'\s]
 const nlsCache = new Map();
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 
-/** Cambia en la página de VS Code la dirección de sus textos traducidos por la del dashboard (`basePath`/__neco/nls/…). */
-export const localizeWorkbench = (page, basePath) => page.replace(NLS_CDN, (_, commit, locale) => `${basePath}/__neco/nls/${commit}/${encodeURIComponent(decodeURIComponent(locale))}.js`);
+// VS Code apunta en su página la dirección por la que le llega la petición. Detrás de un proxy (desde el móvil, con https) esa
+// es la de dentro: se cambia por la que tiene el navegador, o sus WebSocket irían a localhost.
+const HERE = "{const m=document.getElementById('vscode-workbench-web-configuration'),s=m?.dataset.settings,a=s&&JSON.parse(s).remoteAuthority;if(a&&a!==location.host)m.dataset.settings=s.split('http://'+a).join(location.origin).split(a).join(location.host)}";
+const rehost = (page) => { const nonce = /<script nonce="([\w+/=-]+)"/.exec(page)?.[1]; return nonce ? page.replace('</head>', () => `<script nonce="${nonce}">${HERE}</script></head>`) : page; };
+
+/** La página de VS Code, con sus textos traducidos servidos por el dashboard (`basePath`/__neco/nls/…) y la dirección del navegador. */
+export const localizeWorkbench = (page, basePath) => rehost(page).replace(NLS_CDN, (_, commit, locale) => `${basePath}/__neco/nls/${commit}/${encodeURIComponent(decodeURIComponent(locale))}.js`);
 
 /** Los textos de VS Code web en `locale`, para la versión `commit` (un script que los deja en globalThis). */
 export function webTranslations(commit, locale) {
