@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { DIR } from './manifest.js';
+import { isFlat } from './repos.js';
 import { ASSISTANTS, launchSpec } from './assistants.js';
 import { agentArgs, agentTyped, textArgs, typedText, prepare } from './launch.js';
 import { assistantAvailable } from './ops.js';
@@ -102,7 +103,8 @@ export async function startSession(root, ws, { issue, assistant, agent, task, dr
 
 /** Commits hechos desde `since` en el proyecto y en los repos del runtime (sin los del propio planner). */
 function commitsSince(root, cwd, since, extra = []) {
-  const dirs = [...new Set([root, ...listDir(path.join(cwd, 'repos')).filter((e) => e.isDirectory()).map((e) => path.join(cwd, 'repos', e.name)), ...extra])];
+  const base = isFlat(cwd) ? cwd : path.join(cwd, 'repos');
+  const dirs = [...new Set([root, ...listDir(base).filter((e) => e.isDirectory() && exists(path.join(base, e.name, '.git'))).map((e) => path.join(base, e.name)), ...extra])];
   const out = [];
   for (const d of dirs) {
     const r = git(d, ['log', `--since=${since}`, '--format=%h%x09%s', '--invert-grep', '--grep=^Neco-By:']);

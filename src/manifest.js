@@ -2,14 +2,55 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { KINDS, readYaml, writeYaml, exists, listDir, NecoError, uniqBy, writeText, readText } from './util.js';
 
+/** Lo privado de cada persona en su ordenador (sesiones, registros, caché y contenido privado). No se versiona. */
 export const DIR = '.necodemicon';
+/** Lo que comparte el equipo y con lo que se recrea el proyecto (`neco summon .`): va en su propio repositorio. */
+export const CONFIG = 'manifest';
 export const ROOT_WS = 'root';
+/** Cómo se llama en el disco y en pantalla el workspace que siempre existe. */
+export const MAIN_WS = 'main';
+export const wsLabel = (ws) => (ws === ROOT_WS ? MAIN_WS : ws);
+/** «main» es el nombre que ve la gente; dentro sigue siendo root. */
+export const wsId = (name) => (name === MAIN_WS ? ROOT_WS : name);
 export const ASSISTANT_IDS = ['claude', 'opencode', 'codex', 'gemini', 'qwen', 'copilot', 'grok', 'kilo', 'kiro', 'kimi', 'vibe', 'muse', 'openharness'];
+
+// manifest/manifest.yaml es un nombre corriente: solo cuenta si lo ha escrito Necodemicon.
+const known = new Map();
+function isManifest(file) {
+  const at = fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs;
+  if (!at) return false;
+  const hit = known.get(file);
+  if (hit?.at === at) return hit.ok;
+  // Un manifiesto con marcas de conflicto sigue siendo el del proyecto.
+  const ok = /^(assistants|marketplace|link_mode|runtime):/m.test(readText(file, ''));
+  known.set(file, { at, ok });
+  return ok;
+}
+
+/**
+ * Carpeta de la configuración del equipo, relativa a la raíz: manifest/. Los proyectos de versiones anteriores la tienen
+ * en .necodemicon/ hasta que se actualizan (layout.js), y también los que ya usan manifest/ para otra cosa.
+ */
+export function configName(root) {
+  if (isManifest(path.join(root, CONFIG, 'manifest.yaml'))) return CONFIG;
+  if (exists(path.join(root, DIR, 'manifest.yaml'))) return DIR;
+  return listDir(path.join(root, CONFIG)).length ? DIR : CONFIG;
+}
+export const configDir = (root, ...rest) => path.join(root, configName(root), ...rest);
+/** El planner: planner/, con su git. En los proyectos anteriores (o si planner/ ya es otra cosa), .necodemicon/planner. */
+export function plannerDir(root) {
+  const at = path.join(root, 'planner'), old = path.join(root, DIR, 'planner'), board = (d) => exists(path.join(d, 'necodemicon.yaml'));
+  return board(at) || (!board(old) && configName(root) === CONFIG && !listDir(at).length) ? at : old;
+}
+/** Lo que cada persona marca como privado en el notebook, Pocket y el planner: fuera de sus carpetas y de git. */
+export const privateDir = (root, what) => path.join(root, DIR, 'private', what);
+/** ¿Hay un proyecto de Necodemicon en esta carpeta? */
+export const isProject = (dir) => exists(path.join(dir, DIR, 'manifest.yaml')) || isManifest(path.join(dir, CONFIG, 'manifest.yaml'));
 
 export function findProjectRoot(start = process.cwd()) {
   let dir = path.resolve(start);
   for (;;) {
-    if (exists(path.join(dir, DIR, 'manifest.yaml'))) return dir;
+    if (isProject(dir)) return dir;
     const parent = path.dirname(dir);
     if (parent === dir) return null;
     dir = parent;
@@ -23,16 +64,12 @@ export function requireProjectRoot(start) {
 }
 
 export function manifestPath(root, ws = ROOT_WS) {
-  return ws === ROOT_WS
-    ? path.join(root, DIR, 'manifest.yaml')
-    : path.join(root, DIR, 'workspaces', ws, 'manifest.yaml');
+  return ws === ROOT_WS ? configDir(root, 'manifest.yaml') : configDir(root, 'workspaces', ws, 'manifest.yaml');
 }
 
 export function listWorkspaces(root) {
-  const ws = [ROOT_WS];
-  for (const e of listDir(path.join(root, DIR, 'workspaces'))) {
-    if (e.isDirectory() && exists(path.join(root, DIR, 'workspaces', e.name, 'manifest.yaml'))) ws.push(e.name);
-  }
+  const ws = [ROOT_WS], dir = configDir(root, 'workspaces');
+  for (const e of listDir(dir)) if (e.isDirectory() && exists(path.join(dir, e.name, 'manifest.yaml'))) ws.push(e.name);
   return ws;
 }
 
@@ -42,7 +79,7 @@ export function defaultManifest(name) {
     version: '1.0.0',
     description: `Contexto de IA de ${name}`,
     assistants: ['claude', 'opencode'],
-    runtime: 'runtimes/{workspace}',
+    runtime: 'workspace/{workspace}',
     link_mode: 'copy',
     gitignore: 'auto',
     marketplace: ['builtin'],
@@ -65,8 +102,8 @@ export function initProject(root, { name, assistants, force } = {}) {
   m.default = m.assistants[0];
   m.rules = [...DEFAULT_RULES];
   writeYaml(mp, { name: m.name, version: m.version, description: m.description, assistants: m.assistants, default: m.default, ...m });
-  for (const k of KINDS) fs.mkdirSync(path.join(root, DIR, 'resources', k), { recursive: true });
-  writeText(path.join(root, DIR, 'resources', 'README.md'),
+  for (const k of KINDS) fs.mkdirSync(configDir(root, 'resources', k), { recursive: true });
+  writeText(configDir(root, 'resources', 'README.md'),
     '# Recursos locales\n\nRecursos propios del proyecto. Tienen prioridad sobre el marketplace.\n\n' +
     '- `agents/<nombre>.md`, `rules/<nombre>.md`, `prompts/<nombre>.md` (markdown con frontmatter `description`)\n' +
     '- `skills/<nombre>/SKILL.md`\n- `hooks/<nombre>.yaml`, `mcps/<nombre>.yaml`\n' +
@@ -80,7 +117,7 @@ export function ensureGitignore(root, m) {
   const gi = path.join(root, '.gitignore');
   const cur = readText(gi, '');
   // Además de lo generado, los ficheros de secretos más habituales (los secretos van en neco secrets).
-  const lines = ['runtimes/', '.necodemicon/cache/', '.necodemicon/logs/', '.necodemicon/planner/.neco/', '.necodemicon/sessions/', '.necodemicon/memory/', '.env', '.env.*', '!.env.example', '!.env.sample', '!.env.template', '*.pem'];
+  const lines = [...(configName(root) === CONFIG ? [`${DIR}/`, `/${CONFIG}/`, '/workspace/'] : ['runtimes/', '.necodemicon/cache/', '.necodemicon/logs/', '.necodemicon/private/', '.necodemicon/planner/.neco/', '.necodemicon/sessions/', '.necodemicon/memory/']), '.env', '.env.*', '!.env.example', '!.env.sample', '!.env.template', '*.pem'];
   const missing = lines.filter((l) => !cur.split(/\r?\n/).includes(l));
   if (missing.length) writeText(gi, cur + (cur && !cur.endsWith('\n') ? '\n' : '') + '# necodemicon\n' + missing.join('\n') + '\n');
 }
@@ -130,7 +167,8 @@ export function loadManifest(root, ws = ROOT_WS) {
 }
 
 function normalize(m, ws) {
-  const out = { ...defaultManifest(m.name || 'project'), ...m };
+  // Un manifiesto anterior que no decía dónde arrancan los asistentes: en runtimes/, como entonces.
+  const out = { ...defaultManifest(m.name || 'project'), runtime: 'runtimes/{workspace}', ...m };
   for (const k of KINDS) out[k] = toList(out[k]).map(entry);
   out.assistants = (out.assistants || []).filter((a) => ASSISTANT_IDS.includes(a));
   if (out.default && !out.assistants.includes(out.default)) out.default = null;
@@ -140,11 +178,11 @@ function normalize(m, ws) {
 
 export function runtimeDir(root, m) {
   const tpl = m.runtime || 'runtimes/{workspace}';
-  return path.resolve(root, tpl.replace('{workspace}', m.workspace));
+  return path.resolve(root, tpl.replace('{workspace}', tpl.startsWith('workspace/') ? wsLabel(m.workspace) : m.workspace));
 }
 
 export function createWorkspace(root, ws, { description } = {}) {
-  if (!/^[a-z0-9][a-z0-9_-]*$/i.test(ws) || ws === ROOT_WS) throw new NecoError(`Nombre de workspace inválido: ${ws}`);
+  if (!/^[a-z0-9][a-z0-9_-]*$/i.test(ws) || ws === ROOT_WS || ws === MAIN_WS) throw new NecoError(`Nombre de workspace inválido: ${ws}`);
   const p = manifestPath(root, ws);
   if (exists(p)) throw new NecoError(`El workspace "${ws}" ya existe`);
   writeYaml(p, { extends: ROOT_WS, description: description || `Workspace ${ws}`, repos: [], skills: [], rules: [] });
@@ -152,11 +190,11 @@ export function createWorkspace(root, ws, { description } = {}) {
 
 /** Quita un workspace. Su manifiesto queda en .necodemicon/cache/papelera y su runtime no se toca: puede tener repositorios con cambios. */
 export function removeWorkspace(root, ws) {
-  if (ws === ROOT_WS) throw new NecoError('El workspace root es el proyecto: no se puede quitar');
+  if (ws === ROOT_WS) throw new NecoError('El workspace main es el proyecto: no se puede quitar');
   readRaw(root, ws);
   const to = path.join(root, DIR, 'cache', 'papelera', `${Date.now()}-workspace-${ws}`);
   fs.mkdirSync(path.dirname(to), { recursive: true });
-  fs.renameSync(path.join(root, DIR, 'workspaces', ws), to);
+  fs.renameSync(configDir(root, 'workspaces', ws), to);
   return to;
 }
 

@@ -1,19 +1,22 @@
-// Config sync: .necodemicon/ es un repositorio git propio cuyo remoto es el repo de la
-// aplicación, en una rama dedicada (por defecto "necodemicon"). Modos:
+// El repositorio del manifiesto: manifest/ tiene su propio git, y con él se recrea el proyecto entero (ver recreate.js).
+// En los proyectos anteriores es .necodemicon/, que se publica en una rama dedicada («necodemicon») del repositorio de la
+// aplicación. Modos:
 //   push          -> los cambios se publican directamente en la rama
 //   pull-request  -> se publican en una rama necodemicon-update/<fecha> y se abre un PR
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { git as rawGit, exists, readText, writeText, NecoError } from './util.js';
-import { DIR, readRaw, updateRaw, listWorkspaces, loadManifest, runtimeDir, ROOT_WS } from './manifest.js';
+import { CONFIG, DIR, configDir, configName, readRaw, updateRaw, listWorkspaces, loadManifest, runtimeDir, ROOT_WS } from './manifest.js';
 import { repoFolder, repoState } from './repos.js';
+import { ownRepo } from './memory/git.js';
 
-export const DEFAULT_BRANCH = 'necodemicon';
+export const defaultBranch = (root) => (configName(root) === CONFIG ? 'main' : 'necodemicon');
 const MODES = ['push', 'pull-request'];
 
-const cfgDir = (root) => path.join(root, DIR);
+const cfgDir = (root) => configDir(root);
 const isRepo = (root) => exists(path.join(cfgDir(root), '.git'));
+const hasRemote = (root) => isRepo(root) && /\[remote "origin"\]/.test(readText(path.join(cfgDir(root), '.git', 'config'), ''));
 
 function g(root, args, opts) { return rawGit(cfgDir(root), args, opts); }
 function must(root, args, what) {
@@ -30,7 +33,7 @@ function identity(root) {
 }
 
 /**
- * Rama y modo se guardan en .necodemicon/.git/config (necodemicon.branch / necodemicon.mode) para
+ * Rama y modo se guardan en <carpeta>/.git/config (necodemicon.branch / necodemicon.mode) para
  * poder operar aunque el manifiesto tenga marcas de conflicto; el manifiesto
  * (sync:) es la referencia compartida con el equipo.
  */
@@ -42,7 +45,7 @@ export function syncConfig(root) {
     const gm = g(root, ['config', 'necodemicon.mode']).out;
     s = { ...s, remote: g(root, ['remote', 'get-url', 'origin']).out || s.remote, branch: gb || s.branch, mode: gm || s.mode };
   }
-  return { remote: s.remote || null, branch: s.branch || DEFAULT_BRANCH, mode: MODES.includes(s.mode) ? s.mode : 'push' };
+  return { remote: s.remote || null, branch: s.branch || defaultBranch(root), mode: MODES.includes(s.mode) ? s.mode : 'push' };
 }
 
 function saveSyncToManifest(root, sync) {
@@ -62,12 +65,13 @@ function ensureIgnores(root) {
   // Lo local, lo que tiene su propio git y lo que se regenera no viaja con la configuración del equipo.
   const need = ['cache/', 'sessions/', 'memory/', 'planner/.neco/', 'docs/node_modules/', 'docs/.docusaurus/', 'docs/build/'].filter((l) => !cur.split(/\r?\n/).includes(l));
   if (need.length) writeText(gi, cur + (cur && !cur.endsWith('\n') ? '\n' : '') + need.join('\n') + '\n');
-  // Si la raíz del proyecto es a su vez un repo git, .necodemicon/ no debe versionarse ahí
+  // Si la raíz del proyecto es a su vez un repo git, esta carpeta no debe versionarse ahí
   const top = rawGit(root, ['rev-parse', '--show-toplevel']);
   if (top.ok && path.resolve(top.out) === path.resolve(root)) {
     const rgi = path.join(root, '.gitignore');
     const rc = readText(rgi, '');
-    if (!rc.split(/\r?\n/).includes(`${DIR}/`)) writeText(rgi, rc + (rc && !rc.endsWith('\n') ? '\n' : '') + `${DIR}/\n`);
+    const line = configName(root) === CONFIG ? `/${CONFIG}/` : `${DIR}/`;
+    if (!rc.split(/\r?\n/).includes(line)) writeText(rgi, rc + (rc && !rc.endsWith('\n') ? '\n' : '') + `${line}\n`);
   }
 }
 
@@ -75,11 +79,13 @@ function ensureIgnores(root) {
  * Primera configuración. Si la rama no existe en el remoto -> PUBLISH;
  * si existe -> PULL (la configuración del equipo sustituye a la local; se guarda copia).
  */
-export function setup(root, { remote, branch = DEFAULT_BRANCH, mode = 'push' } = {}) {
+export function setup(root, { remote, branch, mode = 'push' } = {}) {
+  branch = branch || defaultBranch(root);
+  if (/^[\w.-]+\/[\w.-]+$/.test(remote || '')) remote = `https://github.com/${remote}.git`;
   if (!remote) throw new NecoError('Indica el repositorio remoto (URL o ruta) de la aplicación');
   if (!MODES.includes(mode)) throw new NecoError(`Modo inválido: ${mode} (push | pull-request)`);
   if (!/^[\w./-]+$/.test(branch)) throw new NecoError('Nombre de rama inválido');
-  if (!isRepo(root)) must(root, ['init', '-q'], 'git init');
+  if (!isRepo(root)) must(root, ['init', '-q', '-b', branch], 'git init');
   // ficheros generados con LF: evita cambios fantasma por conversión de finales de línea
   g(root, ['config', 'core.autocrlf', 'false']);
   g(root, ['config', 'necodemicon.branch', branch]);
@@ -90,7 +96,9 @@ export function setup(root, { remote, branch = DEFAULT_BRANCH, mode = 'push' } =
 
   if (remoteBranchExists(root, branch)) {
     must(root, ['fetch', '-q', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`], 'fetch');
-    const backup = path.join(cfgDir(root), 'cache', `pre-sync-${Date.now()}`);
+    if (!g(root, ['cat-file', '-e', `origin/${branch}:manifest.yaml`]).ok) { g(root, ['remote', 'remove', 'origin']); throw new NecoError('Ese repositorio ya tiene otras cosas y no es un manifiesto. Usa uno vacío'); }
+    if (g(root, ['rev-parse', '--verify', '-q', 'HEAD']).ok) commitAll(root, 'Antes de traer la configuración del equipo');
+    const backup = path.join(root, DIR, 'cache', `pre-sync-${Date.now()}`);
     fs.mkdirSync(backup, { recursive: true });
     fs.copyFileSync(path.join(cfgDir(root), 'manifest.yaml'), path.join(backup, 'manifest.yaml'));
     must(root, ['checkout', '-q', '-f', '-B', branch, `origin/${branch}`], 'checkout');
@@ -103,7 +111,7 @@ export function setup(root, { remote, branch = DEFAULT_BRANCH, mode = 'push' } =
     return { action: 'pull', backup: path.relative(root, backup), status: status(root) };
   }
   saveSyncToManifest(root, { remote, branch, mode });
-  g(root, ['symbolic-ref', 'HEAD', `refs/heads/${branch}`]);
+  if (g(root, ['rev-parse', '--verify', '-q', 'HEAD']).ok) must(root, ['checkout', '-q', '-B', branch], 'checkout'); else g(root, ['symbolic-ref', 'HEAD', `refs/heads/${branch}`]);
   commitAll(root, 'necodemicon: publicar configuración inicial');
   must(root, ['push', '-q', '-u', 'origin', branch], 'push');
   return { action: 'publish', status: status(root) };
@@ -122,18 +130,27 @@ export function fetch(root) {
   return g(root, ['fetch', '-q', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`]).ok;
 }
 
+const changesOf = (root) => g(root, ['status', '--porcelain']).raw.split(/\r?\n/).filter(Boolean).map((l) => ({ status: l.slice(0, 2).trim(), file: l.slice(3) }));
+
+/** Guarda en el git del manifiesto lo que haya cambiado, sin publicarlo. Lo crea si falta. */
+export function saveManifest(root, message = 'Actualiza la configuración') {
+  if (configName(root) !== CONFIG) return false;
+  if (!isRepo(root)) { if (!ownRepo(root, CONFIG, message)) return false; g(root, ['config', 'core.autocrlf', 'false']); ensureIgnores(root); }
+  return commitAll(root, message);
+}
+
 /** Estado: not-configured | unpublished | conflict | local-changes | diverged | ahead | behind | in-sync */
 export function status(root, { doFetch = false } = {}) {
   const cfg = syncConfig(root);
-  const base = { path: DIR, ...cfg, ahead: 0, behind: 0, changes: [], conflicts: [] };
+  const base = { path: configName(root), ...cfg, ahead: 0, behind: 0, changes: [], conflicts: [] };
   if (!isRepo(root)) return { ...base, status: 'not-configured' };
+  if (!hasRemote(root)) return { ...base, remote: null, status: 'not-configured', changes: changesOf(root), lastCommit: g(root, ['log', '-1', '--format=%h %s (%cr)']).out || null };
   let fetchOk = null;
   if (doFetch) fetchOk = fetch(root);
   const head = g(root, ['rev-parse', '--abbrev-ref', 'HEAD']).out;
   const hasCommit = g(root, ['rev-parse', '--verify', '-q', 'HEAD']).ok;
   const remoteRef = g(root, ['rev-parse', '--verify', '-q', `refs/remotes/origin/${cfg.branch}`]).ok;
-  const porcelain = g(root, ['status', '--porcelain']).raw.split(/\r?\n/).filter(Boolean);
-  const changes = porcelain.map((l) => ({ status: l.slice(0, 2).trim(), file: l.slice(3) }));
+  const changes = changesOf(root);
   const conflicts = g(root, ['diff', '--name-only', '--diff-filter=U']).out.split('\n').filter(Boolean);
   const merging = exists(path.join(cfgDir(root), '.git', 'MERGE_HEAD'));
   let ahead = 0, behind = 0;
@@ -154,7 +171,7 @@ export function status(root, { doFetch = false } = {}) {
 }
 
 function requireRepo(root) {
-  if (!isRepo(root)) throw new NecoError('Config sync no está configurado. Usa `neco sync setup <remoto>`.');
+  if (!hasRemote(root)) throw new NecoError('El manifiesto no está conectado a ningún repositorio. Usa `neco sync setup <remoto>`.');
 }
 
 /** FETCH AND FAST-FORWARD */

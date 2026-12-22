@@ -23,14 +23,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { DIR } from './manifest.js';
+import { configDir } from './manifest.js';
 import { prepare } from './launch.js';
 import { resolveResources, BUILTIN_MARKETPLACE } from './resources.js';
 import { installedFiles } from './install.js';
 import { runHeadless } from './headless.js';
 import { NecoError, copyDir, exists, readText, readYaml, sha1, writeText, rmrf } from './util.js';
 
-const evalsDir = (root) => path.join(root, DIR, 'evals');
+const evalsDir = (root) => configDir(root, 'evals');
 const resultsDir = (root, name) => path.join(evalsDir(root), 'results', name);
 
 export function listEvals(root) {

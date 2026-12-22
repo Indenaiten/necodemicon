@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { ASSISTANT_IDS, DIR, ROOT_WS, defaultAssistant, initProject, listWorkspaces, loadManifest, runtimeDir, updateRaw } from './manifest.js';
+import { ASSISTANT_IDS, ROOT_WS, configName, isProject, defaultAssistant, initProject, listWorkspaces, loadManifest, runtimeDir, updateRaw } from './manifest.js';
 import { readHomeJson, saveSettings, writeHomeJson } from './home.js';
 import { hasPlanner, importPlanner, initPlanner, isBuilt, plannerSummary } from './planner.js';
 import { hasDocs, initDocs } from './docs.js';
@@ -14,6 +14,7 @@ import { createApp, getApp } from './apps.js';
 import { install } from './install.js';
 import { normalizeSource, parseSource } from './repos.js';
 import * as ops from './ops.js';
+import { saveManifest } from './sync.js';
 import { NecoError, exists, git, gitInit, isDir, listDir, readText, sha1, slug } from './util.js';
 import { avatarFile } from './profile.js';
 import { track } from './tasks.js';
@@ -29,7 +30,7 @@ export const projectId = (root) => `${slug(path.basename(root)).replace(/[^a-z0-
 
 /** Qué hay en una carpeta: un proyecto, un tablero suelto de Necodemicon 1.x o ninguna de las dos cosas. */
 export function kindOf(dir) {
-  if (exists(path.join(dir, DIR, 'manifest.yaml'))) return 'project';
+  if (isProject(dir)) return 'project';
   if (exists(path.join(dir, 'necodemicon.yaml'))) return 'board';
   return null;
 }
@@ -37,7 +38,7 @@ export function kindOf(dir) {
 /* ---------- lista ---------- */
 
 // El planner registraba su propia carpeta (<proyecto>/.necodemicon/planner): se traduce a la del proyecto.
-const rootOf = (p) => (/[\\/]\.necodemicon[\\/]planner[\\/]?$/.test(p) ? path.resolve(p, '..', '..') : path.resolve(p));
+const rootOf = (p) => (/[\\/]\.necodemicon[\\/]planner[\\/]?$/.test(p) ? path.resolve(p, '..', '..') : path.basename(p) === 'planner' && isProject(path.dirname(path.resolve(p))) ? path.dirname(path.resolve(p)) : path.resolve(p));
 
 export function listEntries() {
   let raw = readHomeJson(FILE, null);
@@ -260,7 +261,7 @@ export async function createProject({ dir, name, description, assistants, templa
   }
   // Un repositorio clonado puede traer ya su configuración de Necodemicon.
   if (kindOf(root) !== 'project') {
-    step('Creando .necodemicon/…');
+    step(`Creando ${configName(root)}/…`);
     initProject(root, { name: name || path.basename(root), assistants: list });
     if (description) updateRaw(root, ROOT_WS, (raw) => { raw.description = String(description); });
   }
@@ -295,6 +296,7 @@ export async function createProject({ dir, name, description, assistants, templa
   if (permissions && permissions !== 'standard') await attempt(() => { ops.setPermissions(root, ROOT_WS, { profile: permissions }); step(`Permisos: perfil ${permissions}`); });
   step('Generando la configuración de los asistentes…');
   await attempt(() => install(root, ROOT_WS, { onLog: (level, msg) => { if (level === 'warn' || level === 'error') warn(msg); }, skipRepos: true }));
+  if (saveManifest(root, 'Proyecto creado con Necodemicon')) step('Manifiesto creado: publícalo en un repositorio para recrear el proyecto en otro ordenador');
   if (ownRepo) {
     // El primer commit hace falta para crear ramas y worktrees. En una carpeta que ya tenía ficheros lo decide su dueño.
     if (!used) {

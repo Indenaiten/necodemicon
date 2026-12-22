@@ -20,7 +20,7 @@ function tmpProject(assistants) {
   initProject(root, { name: 'demo', assistants });
   return root;
 }
-const rt = (root, rel = '') => path.join(root, 'runtimes', 'root', rel);
+const rt = (root, rel = '') => path.join(root, 'workspace', 'main', rel);
 const read = (root, rel) => fs.readFileSync(rt(root, rel), 'utf8');
 
 test('Copilot: agentes, prompts, skills y MCP en sus rutas', () => {
@@ -165,7 +165,7 @@ test('planner integrado en .necodemicon/planner', { skip: !isBuilt() && 'planner
   assert.equal(hasPlanner(root), false);
   assert.equal(await initPlanner(root, 'demo'), true);
   assert.equal(await initPlanner(root, 'demo'), false);
-  assert.ok(fs.existsSync(path.join(root, '.necodemicon', 'planner', 'necodemicon.yaml')));
+  assert.ok(fs.existsSync(path.join(root, 'planner', 'necodemicon.yaml')));
   const s = plannerSummary(root);
   assert.deepEqual([s.available, s.initialized, s.total, s.todo, s.doing, s.done], [true, true, 0, 0, 0, 0]);
   assert.ok(s.statuses.length >= 3 && s.statuses.every((x) => x.name && x.category && x.count === 0));

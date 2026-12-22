@@ -1,22 +1,23 @@
 // Planner: el antiguo Necodemicon (tablero sobre Markdown), integrado como módulo.
-// Sus datos viven en <proyecto>/.necodemicon/planner/.
+// Sus datos viven en <proyecto>/planner/, con su propio git (en los proyectos anteriores, en .necodemicon/planner/).
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { DIR, loadManifest } from './manifest.js';
+import { loadManifest, plannerDir } from './manifest.js';
 import { ASSISTANTS } from './assistants.js';
 import { assistantAvailable } from './ops.js';
 import { resolveResources } from './resources.js';
 import { openNecoTerminal } from './external.js';
-import { NecoError, exists, listDir, readText, readYaml, parseFrontmatter } from './util.js';
+import { NecoError, exists, listDir, readText, readYaml, parseFrontmatter, writeText } from './util.js';
+import { ownRepo } from './memory/git.js';
 
 export const DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'planner', 'dist');
 const CONFIG = 'necodemicon.yaml';
 // update/install reinstalarían el Necodemicon 1.x publicado y pisarían este comando.
 const BLOCKED = ['update', 'upgrade', 'install', 'uninstall', 'summon', 'init', 'demo'];
 
-export const plannerDir = (root) => path.join(root, DIR, 'planner');
+export { plannerDir };
 export const isBuilt = () => exists(path.join(DIST, 'cli.js'));
 export const hasPlanner = (root) => exists(path.join(plannerDir(root), CONFIG));
 
@@ -29,7 +30,9 @@ export async function initPlanner(root, name) {
   requireBuilt();
   if (hasPlanner(root)) return false;
   const { initProject } = await load('store.js');
-  initProject(plannerDir(root), { name });
+  const dir = plannerDir(root);
+  initProject(dir, { name });
+  if (path.dirname(dir) === path.resolve(root)) { writeText(path.join(dir, '.gitignore'), '.neco/\n'); ownRepo(root, 'planner', 'Planner creado'); }
   return true;
 }
 
@@ -43,6 +46,9 @@ export async function openPlanner(root, agent) {
   if (agent) p.asAgent(agent);
   return { p, flush: () => flushCommits(p.root) };
 }
+
+/** Espera a que se guarden en git los cambios del tablero que estén en cola. */
+export async function flushPlanner(root) { if (isBuilt() && hasPlanner(root)) await (await load('commits.js')).flushCommits(plannerDir(root)); }
 
 /** Tickets abiertos, los más recientes primero. */
 export async function openTickets(root, limit = 100) {

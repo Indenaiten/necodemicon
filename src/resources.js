@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homePath } from './home.js';
 import { KINDS, KIND_SINGULAR, readText, readYaml, writeYaml, exists, listDir, isDir, parseFrontmatter, git, slug, NecoError } from './util.js';
-import { DIR, entry, toList } from './manifest.js';
+import { configDir, entry, toList } from './manifest.js';
 
 export const PKG_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const BUILTIN_MARKETPLACE = path.join(PKG_ROOT, 'marketplace');
@@ -96,7 +96,7 @@ export function listNames(base, kind) {
   return listDir(d).filter((e) => e.isFile() && exts.test(e.name) && e.name !== 'README.md').map((e) => e.name.replace(exts, ''));
 }
 
-export function localBase(root) { return path.join(root, DIR, 'resources'); }
+export function localBase(root) { return configDir(root, 'resources'); }
 
 export function listTemplates(base) {
   const d = path.join(base, 'templates');

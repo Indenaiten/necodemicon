@@ -14,8 +14,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { NecoError, exists, git, isInside, readText, readYaml, slug as slugify, writeText } from './util.js';
 import { BUILTIN_MARKETPLACE, CATALOG_DIR, globalMarketplaces, marketplaceDir } from './resources.js';
-import { findProjectRoot, loadManifest, ROOT_WS } from './manifest.js';
-import { addRepo } from './repos.js';
+import { findProjectRoot, loadManifest, runtimeDir, wsLabel, ROOT_WS } from './manifest.js';
+import { addRepo, isFlat } from './repos.js';
 
 /** Orígenes donde buscar plantillas: --from, el proyecto actual, los globales y el integrado. */
 export function appSources({ from, cwd = process.cwd() } = {}) {
@@ -150,14 +150,14 @@ export function createApp(app, dest, given = {}, { force = false, dryRun = false
 
 /**
  * Una app nueva dentro del proyecto, con su propio git: vacía (un README) o desde una plantilla. Queda en `folder`
- * (por defecto workspace/<nombre>), fuera del git del proyecto, y en sus repositorios como `local`: el dashboard y los
+ * (por defecto workspace/main/<nombre>), fuera del git del proyecto, y en sus repositorios como `local`: el dashboard y los
  * asistentes la tratan como a los demás, pero no se descarga de ningún sitio.
  * @returns {{ name: string, path: string, files: number, after: string[], notes: string }}
  */
 export function newApp(root, ws, { name, folder, template, vars = {}, from } = {}) {
   const n = slugify(name || '');
   if (!n) throw new NecoError('Ponle un nombre a la app');
-  const rel = String(folder || `workspace/${n}`).trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  const rel = String(folder || `workspace/${isFlat(runtimeDir(root, loadManifest(root, ws))) ? `${wsLabel(ws)}/` : ''}${n}`).trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
   const dest = path.resolve(root, rel);
   if (!isInside(root, dest) || rel.split('/').some((s) => !s || s === '..' || s.startsWith('.'))) throw new NecoError('La carpeta de la app tiene que estar dentro del proyecto (y no ser oculta)');
   if (exists(dest) && fs.readdirSync(dest).length) throw new NecoError(`${rel} ya existe y no está vacía`);
@@ -178,7 +178,7 @@ export function newApp(root, ws, { name, folder, template, vars = {}, from } = {
   // El git del proyecto no la incluye: tiene el suyo.
   if (exists(path.join(root, '.git'))) {
     const gi = path.join(root, '.gitignore'), cur = readText(gi, ''), line = `/${rel}/`;
-    if (!cur.split(/\r?\n/).includes(line)) writeText(gi, `${cur}${cur && !cur.endsWith('\n') ? '\n' : ''}# app del proyecto con su propio git\n${line}\n`);
+    if (!cur.split(/\r?\n/).some((l) => l === line || (l === '/workspace/' && rel.startsWith('workspace/')))) writeText(gi, `${cur}${cur && !cur.endsWith('\n') ? '\n' : ''}# app del proyecto con su propio git\n${line}\n`);
   }
   addRepo(root, ws, { name: n, source: rel, mode: 'local' });
   return { name: n, path: rel, files, after: app?.after || [], notes: app?.notes || '' };

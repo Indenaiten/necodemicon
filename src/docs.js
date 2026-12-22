@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { DIR, ROOT_WS, listWorkspaces, loadManifest, runtimeDir } from './manifest.js';
+import { ROOT_WS, configDir, plannerDir, listWorkspaces, loadManifest, runtimeDir } from './manifest.js';
 import { repoFolder } from './repos.js';
 import { NecoError, exists, isInside, listDir, parseFrontmatter, readText, slug, walk, writeText } from './util.js';
 import { track as trackTask } from './tasks.js';
@@ -17,7 +17,7 @@ import { track as trackTask } from './tasks.js';
 const CONFIG = 'docusaurus.config.js';
 const CONTENT = 'docs';
 /** Carpeta de Docusaurus. */
-export const docsDir = (root) => path.join(root, DIR, 'docs');
+export const docsDir = (root) => configDir(root, 'docs');
 export const hasDocs = (root) => exists(path.join(docsDir(root), CONFIG));
 const isLegacy = (root) => exists(path.join(docsDir(root), 'docs')) && !readText(path.join(docsDir(root), CONFIG), '').includes(`../../${CONTENT}`);
 /** Carpeta con los Markdown. */
@@ -139,7 +139,7 @@ function mdFiles(dir, depth = 6) {
  */
 export function docSets(root) {
   const main = contentDir(root);
-  const taken = new Set([path.resolve(main)]);
+  const taken = new Set([main, configDir(root), plannerDir(root)].map((d) => path.resolve(d)));
   /** Los Markdown de una carpeta y los de sus carpetas de documentación. */
   const own = (dir) => {
     const pages = [];
@@ -153,7 +153,7 @@ export function docSets(root) {
   const sets = [{ id: '', name: 'Proyecto', dir: posix(path.relative(root, main)), main: true, pages: exists(main) ? mdFiles(main).sort(byName) : [] }];
   const rootPages = own(root);
   if (rootPages.length) sets.push({ id: '.', name: 'Raíz', dir: '.', pages: rootPages });
-  // Los repositorios y apps del proyecto, de todos los workspaces: también los descargados en runtimes/.
+  // Los repositorios y apps del proyecto, de todos los workspaces: también los descargados.
   let workspaces = [];
   try { workspaces = listWorkspaces(root); } catch { /* sin manifiesto */ }
   for (const ws of workspaces) {

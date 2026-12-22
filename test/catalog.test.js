@@ -49,7 +49,7 @@ test('catálogo: guardar código de una app como pieza lo deja enlazado a ella',
   write(root, { 'apps/web/.npmrc': '//r/:_authToken=x', 'apps/web/id_rsa': 'x' });
   for (const f of ['.env', 'apps/web/.npmrc', 'apps/web/id_rsa']) assert.throws(() => cat.harvest(root, { name: 'x', files: [f] }), /contraseñas/);
   assert.throws(() => cat.harvest(root, { name: 'x', files: ['../fuera.js'] }), /no está en el código/);
-  assert.throws(() => cat.harvest(root, { name: 'x', files: ['.necodemicon/manifest.yaml'] }), /no está en el código/);
+  assert.throws(() => cat.harvest(root, { name: 'x', files: ['manifest/manifest.yaml'] }), /no está en el código/);
   assert.throws(() => cat.harvest(root, { name: 'x', files: [] }), /al menos un fichero/);
 });
 

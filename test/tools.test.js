@@ -14,7 +14,7 @@ process.env.NECO_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'necodemicon-home-
 function project() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'necodemicon-tools-'));
   initProject(root, { name: 'p', assistants: ['claude'] });
-  const dir = path.join(root, '.necodemicon', 'resources', 'tools', 'demo');
+  const dir = path.join(root, 'manifest', 'resources', 'tools', 'demo');
   writeYaml(path.join(dir, 'tool.yaml'), {
     description: 'Herramienta de prueba', version: '1.2.3', scope: 'workspace',
     config: { color: 'azul' },
@@ -34,7 +34,7 @@ function project() {
 
 test('ciclo de vida: missing -> install -> healthy -> uninstall', async () => {
   const root = project();
-  fs.mkdirSync(path.join(root, 'runtimes', 'root'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'workspace', 'main'), { recursive: true });
   const t = tools.getTool(root, 'root', 'demo');
   assert.equal(t.scope, 'workspace');
   assert.equal((await tools.status(t)).status, 'missing');
@@ -43,7 +43,7 @@ test('ciclo de vida: missing -> install -> healthy -> uninstall', async () => {
   const r = await tools.runAction(t, 'install', { onOutput: (s, l) => out.push([s, l]) });
   assert.equal(r.ok, true);
   assert.match(out[0][1], /^\$ node/);
-  assert.ok(fs.existsSync(path.join(root, 'runtimes', 'root', 'demo-installed.txt')), 'se ejecuta en el runtime');
+  assert.ok(fs.existsSync(path.join(root, 'workspace', 'main', 'demo-installed.txt')), 'se ejecuta en el runtime');
   assert.equal((await tools.status(t)).status, 'installed');
   assert.equal((await tools.health(t)).health, 'healthy');
   await tools.runAction(t, 'uninstall');
@@ -89,14 +89,14 @@ test('configuración desde el manifiesto (formato mapa) y plantillas', () => {
 test('install documenta las herramientas y sus goals en AGENTS.md', () => {
   const root = project();
   install(root, 'root');
-  const agents = fs.readFileSync(path.join(root, 'runtimes', 'root', 'AGENTS.md'), 'utf8');
+  const agents = fs.readFileSync(path.join(root, 'workspace', 'main', 'AGENTS.md'), 'utf8');
   assert.match(agents, /## Herramientas del proyecto/);
   assert.match(agents, /neco tools run demo eco texto=… veces=2/);
 });
 
 test('las herramientas globales usan el registro de usuario', async () => {
   const root = project();
-  const dir = path.join(root, '.necodemicon', 'resources', 'tools', 'global-demo');
+  const dir = path.join(root, 'manifest', 'resources', 'tools', 'global-demo');
   writeYaml(path.join(dir, 'tool.yaml'), { description: 'g', scope: 'global', install: 'node -e "0"' });
   ops.addResource(root, 'root', 'tool', 'global-demo');
   const t = tools.getTool(root, 'root', 'global-demo');

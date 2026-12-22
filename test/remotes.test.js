@@ -80,7 +80,7 @@ test('sincronizar: errores que se entienden, y nada cambia si no se puede conect
   await assert.rejects(() => R.connect(a, 'notebook', { url: 'https://yo:clave@example.com/x.git' }), /No pongas la contraseña/);
   await assert.rejects(() => R.connect(a, 'notebook', { url: path.join(tmp('nada'), 'no-existe.git') }), /no existe/);
   await assert.rejects(() => R.connect(a, 'notebook', { url: '--upload-pack=calc' }), /dirección/);
-  await assert.rejects(async () => R.connect(a, 'planner', { url: bare }), /no se puede sincronizar/);
+  await assert.rejects(async () => R.connect(a, 'workspace', { url: bare }), /no se puede sincronizar/);
   assert.equal((await R.getRemote(a, 'notebook')).remote, null);
   await R.connect(a, 'notebook', { url: bare });
   assert.equal((await R.setAuto(a, 'notebook', false)).auto, false);

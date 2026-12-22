@@ -112,7 +112,7 @@ test('skills compartidas en .agents/skills, roles en AGENTS.md y primer mensaje 
     for (const [kind, name] of [['agent', 'architect'], ['prompt', 'review-pr'], ['skill', 'write-tests'], ['mcp', 'context7']]) ops.addResource(root, 'root', kind, name);
     updateRaw(root, 'root', (m) => { m.permissions = { profile: 'open' }; });
     install(root, 'root', { skipRepos: true });
-    const rt = path.join(root, 'runtimes', 'root');
+    const rt = path.join(root, 'workspace', 'main');
     const has = (rel) => fs.existsSync(path.join(rt, rel));
     // Una sola copia, en .agents/skills, para todos los que la leen (también OpenCode).
     assert.ok(has('.agents/skills/write-tests/SKILL.md'));

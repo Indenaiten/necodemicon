@@ -24,7 +24,7 @@ const g = (cwd, ...args) => { const r = spawnSync('git', args, { cwd, encoding: 
 
 test('neco-hook apunta lo que hace el asistente, sin escribir nada ni fallar nunca', () => {
   const root = tmpProject();
-  const sub = path.join(root, 'runtimes', 'root');
+  const sub = path.join(root, 'workspace', 'main');
   fs.mkdirSync(sub, { recursive: true });
   let r = hook(sub, 'claude', 'session-start', { session_id: 'abc', source: 'startup', cwd: sub });
   assert.equal(r.status, 0);
@@ -84,7 +84,7 @@ test('oficina: cada sesión con su estado según su último evento', () => {
 test('los hooks de actividad se generan para cada asistente y se pueden quitar', () => {
   const root = tmpProject();
   install(root, ROOT_WS);
-  const rt = (rel) => fs.readFileSync(path.join(root, 'runtimes', 'root', rel), 'utf8');
+  const rt = (rel) => fs.readFileSync(path.join(root, 'workspace', 'main', rel), 'utf8');
   const claude = JSON.parse(rt('.claude/settings.json')).hooks;
   assert.equal(claude.PreToolUse[0].hooks[0].command, 'neco-hook claude pre-tool');
   assert.ok(claude.SessionStart && claude.UserPromptSubmit && claude.Notification && claude.Stop && claude.SessionEnd);
@@ -94,13 +94,13 @@ test('los hooks de actividad se generan para cada asistente y se pueden quitar',
   assert.match(plugin, /activity\('tool'/);
   assert.match(plugin, /appendFileSync/, 'OpenCode escribe desde dentro, sin lanzar procesos');
   // El plugin generado es JavaScript válido.
-  const check = spawnSync(process.execPath, ['--check', path.join(root, 'runtimes', 'root', '.opencode', 'plugins', 'neco-hooks.js')], { encoding: 'utf8' });
+  const check = spawnSync(process.execPath, ['--check', path.join(root, 'workspace', 'main', '.opencode', 'plugins', 'neco-hooks.js')], { encoding: 'utf8' });
   assert.equal(check.status, 0, check.stderr);
 
   updateRaw(root, ROOT_WS, (m) => { m.activity = false; });
   install(root, ROOT_WS);
   assert.ok(!JSON.parse(rt('.claude/settings.json')).hooks?.PreToolUse, 'activity: false los quita');
-  assert.ok(!fs.existsSync(path.join(root, 'runtimes', 'root', '.opencode', 'plugins', 'neco-hooks.js')));
+  assert.ok(!fs.existsSync(path.join(root, 'workspace', 'main', '.opencode', 'plugins', 'neco-hooks.js')));
 });
 
 test('notas de Git AI: rangos, sesiones y modelos', () => {

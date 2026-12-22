@@ -86,7 +86,7 @@ test('servicios: solo se editan compose, Dockerfile y .env.example del proyecto'
   assert.equal(f.exists, true);
   assert.throws(() => services.saveFile(root, 'service/x/compose.yaml', 'services: [', { base: f.modified }), /YAML no válido/);
   assert.throws(() => services.saveFile(root, 'service/x/compose.yaml', 'a: 1\n', { base: '2000-01-01T00:00:00.000Z' }), /ha cambiado fuera/);
-  for (const bad of ['package.json', '../fuera/compose.yaml', '.necodemicon/services/compose.yaml', 'service/x/.env']) assert.throws(() => services.readFile(root, bad), /Solo se editan/, bad);
+  for (const bad of ['package.json', '../fuera/compose.yaml', 'manifest/services/compose.yaml', 'service/x/.env']) assert.throws(() => services.readFile(root, bad), /Solo se editan/, bad);
   assert.equal(services.readFile(root, 'apps/web/Dockerfile').exists, false, 'uno nuevo se puede crear');
 });
 

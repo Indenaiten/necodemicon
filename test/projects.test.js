@@ -33,15 +33,18 @@ test('crear un proyecto lo deja listo y cada cosa en su sitio', async () => {
   assert.deepEqual(r.warnings, [], 'la plantilla ya trae memoria: no es un error pedirla');
   const m = loadManifest(r.root);
   assert.deepEqual([m.name, m.description, m.assistants], ['Mi tienda', 'Vende cosas', ['opencode']]);
-  // En la raíz, lo que se lee sin Necodemicon; en .necodemicon/, su configuración; en runtimes/, lo generado.
+  // En la raíz, lo que se lee sin Necodemicon; en manifest/, la configuración del equipo; en .necodemicon/, lo privado; en workspace/, las apps y lo generado.
   assert.ok(fs.existsSync(at('tienda', 'docs', 'index.md')));
   assert.ok(fs.existsSync(at('tienda', '.necodemicon', 'memory', 'hechos', '.git')), 'la memoria tiene su git');
-  assert.ok(fs.existsSync(at('tienda', 'runtimes', 'root', 'AGENTS.md')));
+  assert.ok(fs.existsSync(at('tienda', 'workspace', 'main', 'AGENTS.md')));
   // Los tickets llegan a los asistentes por el MCP de Necodemicon (herramientas planner_*).
-  assert.match(fs.readFileSync(at('tienda', 'runtimes', 'root', 'opencode.json'), 'utf8'), /"necodemicon"/, 'los asistentes ven los tickets');
+  assert.match(fs.readFileSync(at('tienda', 'workspace', 'main', 'opencode.json'), 'utf8'), /"necodemicon"/, 'los asistentes ven los tickets');
   const files = g(r.root, 'ls-files').split('\n');
-  assert.ok(files.includes('docs/index.md') && files.includes('.necodemicon/manifest.yaml'));
-  assert.ok(!files.some((f) => f.startsWith('runtimes/') || f.startsWith('.necodemicon/memory/')), 'lo generado y la memoria no van en el git del proyecto');
+  assert.ok(files.includes('docs/index.md'));
+  const manifest = (...a) => g(at('tienda', 'manifest'), ...a);
+  assert.ok(manifest('ls-files').split('\n').includes('manifest.yaml'), 'el manifiesto tiene su propio git');
+  assert.equal(manifest('status', '--porcelain'), '');
+  assert.ok(!files.some((f) => /^(workspace|manifest|planner|\.necodemicon)\//.test(f)), 'lo generado, lo privado y lo que tiene su git no van en el git del proyecto');
   assert.equal(g(r.root, 'status', '--porcelain'), '', 'queda todo en el primer commit');
   assert.ok(fs.existsSync(at('tienda', '.git', 'hooks', 'pre-commit')));
   assert.equal(settings().projectsDir, base, 'la próxima vez se propone la misma carpeta');
@@ -104,10 +107,10 @@ test('la lista: fijar, olvidar, buscar y limpiar', async () => {
   projects.pin(at('codigo'), true);
   assert.equal(projects.listProjects()[0].name, 'codigo', 'los fijados van primero');
   projects.forget(at('codigo'));
-  assert.ok(fs.existsSync(at('codigo', '.necodemicon')), 'olvidar no toca la carpeta');
+  assert.ok(fs.existsSync(at('codigo', 'manifest')), 'olvidar no toca la carpeta');
   assert.deepEqual((await projects.scan(base)).added, [at('codigo')]);
   // El planner antiguo se registraba con su propia carpeta.
-  projects.register(at('tienda', '.necodemicon', 'planner'));
+  projects.register(at('tienda', 'planner'));
   assert.equal(names().length, 3);
   fs.rmSync(at('clonado'), { recursive: true, force: true });
   assert.ok(projects.listProjects().find((p) => p.name === 'clonado').missing);

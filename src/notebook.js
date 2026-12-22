@@ -15,7 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { pipeline } from 'node:stream/promises';
 import YAML from 'yaml';
 import { NecoError, exists, isInside, parseFrontmatter, readText, writeText } from './util.js';
-import { commit, hasRepo, initRepo } from './memory/git.js';
+import { commit, hasRepo, ownRepo } from './memory/git.js';
 
 export const NOTEBOOK_DIR = 'notebook';
 export const ATTACH_DIR = 'adjuntos';
@@ -46,10 +46,7 @@ export function ensureNotebook(root) {
     fs.mkdirSync(dir, { recursive: true });
     writeText(path.join(dir, 'Bienvenida.md'), WELCOME.replace('---\n', `---\ncreated: ${new Date().toISOString()}\n`));
   }
-  if (!hasRepo(dir) && initRepo(dir, 'Notebook creado') && exists(path.join(root, '.git'))) {
-    const gi = path.join(root, '.gitignore'), cur = readText(gi, '') || '', line = `/${NOTEBOOK_DIR}/`;
-    if (!cur.split(/\r?\n/).includes(line)) writeText(gi, `${cur}${cur && !cur.endsWith('\n') ? '\n' : ''}# notebook del proyecto, con su propio git\n${line}\n`);
-  }
+  if (!hasRepo(dir)) ownRepo(root, NOTEBOOK_DIR, 'Notebook creado');
   return dir;
 }
 

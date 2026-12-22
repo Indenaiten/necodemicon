@@ -7,7 +7,7 @@
 // Traduce a los comandos de siempre, así que todo lo que hace summon también se puede hacer a mano.
 import fs from 'node:fs';
 import path from 'node:path';
-import { findProjectRoot } from './manifest.js';
+import { configDir, findProjectRoot, isProject } from './manifest.js';
 
 // Opciones reales de los comandos de destino: cualquier otra --x se toma como el nombre (--journey).
 const OPTIONS = new Set(['from', 'force', 'yes', 'dry-run', 'git', 'neco', 'install', 'json', 'var', 'workspace', 'name', 'assistants',
@@ -68,7 +68,7 @@ export async function summon(argv, { run, log = console.log, help, fallback }) {
       const prev = process.cwd();
       process.chdir(dir);
       try {
-        if (!fs.existsSync(path.join(dir, '.necodemicon', 'manifest.yaml'))) await run(['init', ...flags]);
+        if (!isProject(dir)) await run(['init', ...flags]);
         else await run(['planner', 'status']);
       } finally { process.chdir(prev); }
       log(`  Abre el planner con: cd ${path.relative(prev, dir) || '.'} && neco planner`);
@@ -109,7 +109,7 @@ export async function summon(argv, { run, log = console.log, help, fallback }) {
     }
     case 'memory': { const n = take(); return run(n ? ['memory', 'add', n, ...positional, ...flags] : ['memory', 'systems']); }
     case 'assistant': case 'harness': case 'ai': { const n = take(); return run(n ? ['run', n, ...flags] : ['assistants']); }
-    case 'docs': return run(['docs', fs.existsSync(path.join(process.cwd(), '.necodemicon', 'docs')) ? 'start' : 'init']);
+    case 'docs': return run(['docs', fs.existsSync(configDir(process.cwd(), 'docs')) ? 'start' : 'init']);
     case 'code': case 'vscode': return run(['code', ...positional, ...flags]);
     case 'dashboard': case 'web': return run(['dashboard', ...flags]);
     case 'secret': { const n = take(); return run(['secrets', 'set', n, ...positional, ...flags]); }

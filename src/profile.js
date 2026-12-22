@@ -3,11 +3,11 @@
 // Vive en .necodemicon/profile.yaml y la imagen en .necodemicon/profile/avatar.<ext>: se versiona con el proyecto.
 import fs from 'node:fs';
 import path from 'node:path';
-import { DIR, ROOT_WS, readRaw, updateRaw } from './manifest.js';
+import { ROOT_WS, configDir, readRaw, updateRaw } from './manifest.js';
 import { NecoError, exists, git, readYaml, writeYaml } from './util.js';
 
-const file = (root) => path.join(root, DIR, 'profile.yaml');
-const imgDir = (root) => path.join(root, DIR, 'profile');
+const file = (root) => configDir(root, 'profile.yaml');
+const imgDir = (root) => configDir(root, 'profile');
 const IMAGES = { png: 'png', jpeg: 'jpg', jpg: 'jpg', webp: 'webp', gif: 'gif', 'svg+xml': 'svg' };
 const MAX_IMAGE = 2 * 1024 * 1024;
 

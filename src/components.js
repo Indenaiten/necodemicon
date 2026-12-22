@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { NecoError, exists, walk } from './util.js';
-import { loadManifest } from './manifest.js';
+import { configDir, loadManifest } from './manifest.js';
 import { allMarketplaces, loadResource, localBase, marketplaceDir, resolveResources } from './resources.js';
 import { track } from './tasks.js';
 
@@ -116,7 +116,7 @@ export function agentsSection(components) {
  */
 export function newComponent(root, { name, description = '', type = 'component', stack = ['web-component'], design = '', base } = {}) {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(name || '')) throw new NecoError('Nombre inválido: usa minúsculas, números y guiones (p. ej. date-picker)');
-  const dir = path.join(base || path.join(root, '.necodemicon', 'resources', 'components'), name);
+  const dir = path.join(base || configDir(root, 'resources', 'components'), name);
   if (exists(dir)) throw new NecoError(`Ya existe el componente ${name}`);
   const stacks = [].concat(stack).flatMap((s) => String(s).split(',')).map((s) => s.trim()).filter(Boolean);
   const snippet = type === 'snippet';

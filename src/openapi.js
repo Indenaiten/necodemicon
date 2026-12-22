@@ -6,7 +6,7 @@ import path from 'node:path';
 import YAML from 'yaml';
 import { NecoError, exists, isInside } from './util.js';
 
-const SKIP = new Set(['node_modules', '.git', 'dist', 'build', 'out', '.next', '.nuxt', '.svelte-kit', 'coverage', 'vendor', 'target', '.venv', 'venv', '__pycache__', 'runtimes', '.necodemicon', 'notebook', 'pocket', 'media', '.docusaurus']);
+const SKIP = new Set(['worktrees', 'node_modules', '.git', 'dist', 'build', 'out', '.next', '.nuxt', '.svelte-kit', 'coverage', 'vendor', 'target', '.venv', 'venv', '__pycache__', 'runtimes', '.necodemicon', 'notebook', 'pocket', 'media', '.docusaurus']);
 const NAME = /^(openapi|swagger|api|spec|.+\.(openapi|swagger))\.(ya?ml|json)$/i;
 const MAX = 5 * 1024 * 1024;
 const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];

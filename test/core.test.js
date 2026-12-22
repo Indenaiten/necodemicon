@@ -14,8 +14,8 @@ function tmpProject(assistants = ['claude', 'opencode', 'codex', 'gemini']) {
   initProject(root, { name: 'demo', assistants });
   return root;
 }
-const read = (root, rel) => fs.readFileSync(path.join(root, 'runtimes', 'root', rel), 'utf8');
-const has = (root, rel) => fs.existsSync(path.join(root, 'runtimes', 'root', rel));
+const read = (root, rel) => fs.readFileSync(path.join(root, 'workspace', 'main', rel), 'utf8');
+const has = (root, rel) => fs.existsSync(path.join(root, 'workspace', 'main', rel));
 
 test('install genera los ficheros de los cuatro asistentes', () => {
   const root = tmpProject();
@@ -81,7 +81,7 @@ test('los workspaces heredan del root', () => {
   assert.deepEqual(m.rules.map((r) => r.name), [...DEFAULT_RULES, 'security-basics', 'language-es'], 'las convenciones por defecto, las del root y las del workspace');
   assert.deepEqual(loadManifest(root, 'root').rules.map((r) => r.name), [...DEFAULT_RULES, 'security-basics']);
   const res = install(root, 'pagos');
-  assert.ok(res.runtime.endsWith(path.join('runtimes', 'pagos')));
+  assert.ok(res.runtime.endsWith(path.join('workspace', 'pagos')));
 });
 
 test('recursos locales tienen prioridad y se crean con newResource', () => {
@@ -141,7 +141,7 @@ test('memoria: repositorio git propio, commits y fields declarados', async () =>
   assert.equal(commitMemory(st, 'sin cambios'), false);
   assert.deepEqual(git.log(st.dir).map((e) => e.subject), ['Nota: pnpm', 'Memoria creada']);
   assert.ok(Object.values(SYSTEMS).every((s) => Array.isArray(s.fields || [])));
-  assert.match(fs.readFileSync(path.join(root, '.gitignore'), 'utf8'), /\.necodemicon\/memory\//);
+  assert.match(fs.readFileSync(path.join(root, '.gitignore'), 'utf8'), /^\.necodemicon\/$/m);
 });
 
 test('neco decide funciona aunque la memoria no sea de decisiones', async () => {

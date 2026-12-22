@@ -15,13 +15,19 @@ export function normalizeSource(base, source) {
 /** Nombre de carpeta para un origen: «git@github.com:org/web.git» y «github:org/web@dev» → web. */
 export const repoName = (source) => path.basename(source.replace(/^github:/, '').replace(/^git@[^:]+:/, '').replace(/^\w+:\/\/(?:[^/@]+@)?/, '').replace(/@[\w./-]+$/, '').replace(/[\\/]+$/, '').replace(/\.git$/, ''));
 
+/** ¿Las apps van en workspace/<ws>/<app>? En los proyectos anteriores se traían a runtimes/<ws>/repos/<app>. */
+export const isFlat = (rt) => path.basename(path.dirname(rt)) === 'workspace';
+export const repoHome = (rt, name) => (isFlat(rt) && !exists(path.join(rt, 'repos', name)) ? path.join(rt, name) : path.join(rt, 'repos', name));
+// Lo que Necodemicon genera junto a las apps.
+const TAKEN = new Set(['repos', 'worktrees', 'components', 'agents', 'prompts', 'skills']);
+
 /**
- * Carpeta de un repositorio. Los que se traen (clone o worktree) van a runtimes/<ws>/repos/<nombre>; las apps del
- * proyecto (mode local, ver newApp) están en su carpeta, dentro del proyecto, con su propio git.
+ * Carpeta de un repositorio. Los que se traen (clone o worktree) van a workspace/<ws>/<nombre>; las apps del proyecto
+ * (mode local, ver newApp) están en su carpeta, dentro del proyecto, con su propio git.
  */
 export function repoFolder(root, rt, r) {
   if (r.mode === 'local') { const d = path.resolve(root, String(r.source)); if (isInside(root, d)) return d; }
-  return path.join(rt, 'repos', r.name);
+  return repoHome(rt, r.name);
 }
 
 /** "github:org/repo@ref" | url | ruta local  ->  { url, ref, local } */
@@ -35,7 +41,7 @@ export function parseSource(root, source, ref) {
   return { url: local, ref, local };
 }
 
-/** `mode`: clone o worktree (se trae a runtimes/), o local (una carpeta del proyecto con su propio git). */
+/** `mode`: clone o worktree (se trae al workspace), o local (una carpeta del proyecto con su propio git). */
 export function addRepo(root, ws, { name, source, ref, mode = 'clone', depth }) {
   if (!source) throw new NecoError('Falta el origen del repositorio');
   if (!['clone', 'worktree', 'local'].includes(mode)) throw new NecoError('mode debe ser clone, worktree o local');
@@ -47,6 +53,7 @@ export function addRepo(root, ws, { name, source, ref, mode = 'clone', depth }) 
   } else source = normalizeSource(root, source);
   const n = slug(name || (mode === 'local' ? path.basename(source) : repoName(source)));
   if (!n) throw new NecoError('Indica un nombre para el repositorio');
+  if (TAKEN.has(n) && mode !== 'local') throw new NecoError(`«${n}» lo usa Necodemicon en el workspace: ponle otro nombre`);
   updateRaw(root, ws, (m) => {
     m.repos = m.repos || [];
     if (m.repos.some((r) => r.name === n)) throw new NecoError(`Ya existe el repositorio ${n}`);
@@ -63,7 +70,7 @@ export function removeRepo(root, ws, name) {
   });
 }
 
-/** Descarga (clone/worktree) los repos que falten en runtime/repos. */
+/** Descarga (clone/worktree) los repos que falten en el workspace. */
 export function syncRepos(root, m, rt, { log = () => {}, dryRun = false } = {}) {
   for (const r of m.repos || []) {
     const dest = repoFolder(root, rt, r);

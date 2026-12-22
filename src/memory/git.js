@@ -3,9 +3,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { gitInit } from '../util.js';
+import { gitInit, readText, writeText } from '../util.js';
 
-const git = (dir, args) => spawnSync('git', ['-c', 'user.name=Necodemicon', '-c', 'user.email=necodemicon@localhost', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8' });
+// Los commits los firma quien trabaja en este ordenador; si git no sabe quién es, Necodemicon.
+const ids = new Map();
+function identity(dir) {
+  if (!ids.has(dir)) ids.set(dir, spawnSync('git', ['config', 'user.email'], { cwd: dir, encoding: 'utf8' }).stdout?.trim() ? [] : ['-c', 'user.name=Necodemicon', '-c', 'user.email=necodemicon@localhost']);
+  return ids.get(dir);
+}
+const git = (dir, args) => spawnSync('git', [...(args[0] === 'commit' ? identity(dir) : []), '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8' });
 
 export const hasRepo = (dir) => fs.existsSync(path.join(dir, '.git'));
 
@@ -15,6 +21,16 @@ export function initRepo(dir, message = 'Memoria creada') {
   if (!gitInit(dir)) return false;
   commit(dir, message);
   return true;
+}
+
+/** Una carpeta de la raíz con su propio git: lo crea si falta y la deja fuera del git del proyecto. */
+export function ownRepo(root, name, message) {
+  const ok = initRepo(path.join(root, name), message);
+  if (ok && hasRepo(root)) {
+    const gi = path.join(root, '.gitignore'), cur = readText(gi, '') || '', line = `/${name}/`;
+    if (!cur.split(/\r?\n/).includes(line)) writeText(gi, `${cur}${cur && !cur.endsWith('\n') ? '\n' : ''}${line}\n`);
+  }
+  return ok;
 }
 
 /** Guarda en un commit lo que haya cambiado. → true si hubo cambios. */

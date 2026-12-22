@@ -6,12 +6,12 @@ import http from 'node:http';
 import net from 'node:net';
 import { spawn } from 'node:child_process';
 import YAML from 'yaml';
-import { DIR, ROOT_WS, createWorkspace, defaultAssistant, entry, ensureGitignore, listWorkspaces, loadManifest, manifestPath, readRaw, removeWorkspace, runtimeDir, toList, updateRaw } from '../manifest.js';
+import { DIR, ROOT_WS, configDir, createWorkspace, defaultAssistant, entry, ensureGitignore, listWorkspaces, loadManifest, manifestPath, readRaw, removeWorkspace, runtimeDir, toList, updateRaw } from '../manifest.js';
 import { PKG_ROOT, allMarketplaces, catalog, previewItem, resolveResources } from '../resources.js';
 import { install, installedFiles } from '../install.js';
 import { ASSISTANTS, launchSpec } from '../assistants.js';
 import * as ops from '../ops.js';
-import { addRepo, removeRepo, repoChanges, reposState } from '../repos.js';
+import { addRepo, removeRepo, repoChanges, repoHome, reposState } from '../repos.js';
 import { verifyMcp } from '../mcp.js';
 import * as memGit from '../memory/git.js';
 import { describeEngine, engineAction, engineStatus } from '../memory/engines.js';
@@ -37,6 +37,7 @@ import { serviceRoutes } from './services.js';
 import { requiredPrograms, setRequiredProgram } from '../machine.js';
 import { avatarStamp, gitState } from '../projects.js';
 import { locations } from '../locations.js';
+import { layoutInfo, migrateLayout } from '../layout.js';
 import { listApps, newApp } from '../apps.js';
 import * as wsp from '../workspace.js';
 import * as profile from '../profile.js';
@@ -72,6 +73,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   const ocweb = new OpencodeWeb();
   const docsWeb = new DocsServer(root);
   let plannerServer = null;
+  const closePlanner = () => { plannerServer?.then((p) => { p.server.closeAllConnections(); p.server.close(); }).catch(() => {}); plannerServer = null; };
 
   const rel = (p) => path.relative(root, p).split(path.sep).join('/') || '.';
   const rtOf = (ws) => runtimeDir(root, loadManifest(root, ws));
@@ -111,6 +113,13 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
     return { ok: true };
   });
   route('GET', '/api/locations', () => locations(root));
+  /* ----- estructura de carpetas (proyectos de versiones anteriores) ----- */
+  route('GET', '/api/layout', () => layoutInfo(root));
+  route('POST', '/api/layout', (_, __, ___, res) => {
+    // Lo que tenga esas carpetas abiertas, fuera: Windows no deja moverlas.
+    code.stop(); docsWeb.stop(); closePlanner();
+    return streamRun(res, async (onOutput) => { const r = migrateLayout(root, { onLog: (_level, msg) => onOutput(`${msg}\n`) }); applyConfig(ROOT_WS); return { ok: true, ...r }; }, { title: 'Actualizar la estructura', icon: 'folder' });
+  });
   route('POST', '/api/open', (_, b) => { const p = !b.path || b.path === '.' ? root : safeJoin(root, b.path); if (!exists(p)) throw new NecoError(`No existe ${b.path}`); ops.openUrl(fs.statSync(p).isDirectory() ? p : path.dirname(p)); return { ok: true }; });
 
   route('POST', '/api/workspaces', (_, b) => { createWorkspace(root, String(b.name || '').trim(), { description: b.description }); return { ok: true }; });
@@ -136,7 +145,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
     };
   });
 
-  /** ¿Lo que ven los asistentes está al día con .necodemicon/? */
+  /** ¿Lo que ven los asistentes está al día con el manifiesto? */
   route('GET', '/api/workspaces/:ws/runtime', ({ ws }) => {
     const inst = installedFiles(root, ws);
     if (!inst.installed) return { installed: false, stale: true, pending: 0, edited: [], path: rel(inst.runtime) };
@@ -386,9 +395,9 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('GET', '/api/workspaces/:ws/prs', ({ ws }, _, q) => (q.get('refresh') === '1' ? offload('sessions', 'syncTicketPrs', root, ws) : listRecords(root).map((r) => ({ issue: r.issue, title: r.title, branch: r.branch, prs: r.prs, updated: r.updated }))));
   route('POST', '/api/workspaces/:ws/prs/:key', ({ ws, key }, b) => offload('sessions', 'openTicketPr', root, ws, key, { draft: !!b.draft }));
 
-  const reviewsDir = path.join(root, DIR, 'reviews');
-  route('GET', '/api/reviews', () => listDir(reviewsDir).filter((e) => e.name.endsWith('.md')).map((e) => ({ file: e.name, date: e.name.slice(0, 10), title: e.name.slice(11, -3).replace(/-[a-z0-9]+$/, '') })).sort((a, b) => b.file.localeCompare(a.file)));
-  route('GET', '/api/reviews/:file', ({ file }) => ({ file, content: readText(safeJoin(reviewsDir, file), '') }));
+  const reviewsDir = () => configDir(root, 'reviews');
+  route('GET', '/api/reviews', () => listDir(reviewsDir()).filter((e) => e.name.endsWith('.md')).map((e) => ({ file: e.name, date: e.name.slice(0, 10), title: e.name.slice(11, -3).replace(/-[a-z0-9]+$/, '') })).sort((a, b) => b.file.localeCompare(a.file)));
+  route('GET', '/api/reviews/:file', ({ file }) => ({ file, content: readText(safeJoin(reviewsDir(), file), '') }));
   route('POST', '/api/workspaces/:ws/review', async ({ ws }, b, _, res) => {
     const aid = b.assistant || defaultAssistant(loadManifest(root, ws));
     await requireAssistant(aid);
@@ -400,8 +409,8 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   });
   route('GET', '/api/evals', () => ({ items: evals.listEvals(root), examples: evals.exampleEvals() }));
   route('POST', '/api/evals', (_, b) => ({ path: rel(evals.newEval(root, b.name, { target: b.target, example: b.example || undefined })) }));
-  route('GET', '/api/evals/:name', ({ name }) => ({ ...evals.compareEval(root, name), yaml: readText(safeJoin(path.join(root, DIR, 'evals'), `${name}.yaml`), '') }));
-  route('PUT', '/api/evals/:name', ({ name }, b) => { try { YAML.parse(b.yaml); } catch (e) { throw new NecoError(`YAML inválido: ${e.message.split('\n')[0]}`); } writeText(safeJoin(path.join(root, DIR, 'evals'), `${name}.yaml`), b.yaml); return { ok: true }; });
+  route('GET', '/api/evals/:name', ({ name }) => ({ ...evals.compareEval(root, name), yaml: readText(safeJoin(configDir(root, 'evals'), `${name}.yaml`), '') }));
+  route('PUT', '/api/evals/:name', ({ name }, b) => { try { YAML.parse(b.yaml); } catch (e) { throw new NecoError(`YAML inválido: ${e.message.split('\n')[0]}`); } writeText(safeJoin(configDir(root, 'evals'), `${name}.yaml`), b.yaml); return { ok: true }; });
   route('POST', '/api/workspaces/:ws/evals/:name/run', async ({ ws, name }, b, _, res) => {
     await requireAssistant(b.assistant || defaultAssistant(loadManifest(root, ws)));
     ready(ws);
@@ -478,7 +487,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('DELETE', '/api/workspaces/:ws/marketplaces', ({ ws }, _, q) => { ops.removeMarketplace(root, ws, q.get('ref')); return { ok: true }; });
 
   /* ----- repositorios ----- */
-  route('GET', '/api/workspaces/:ws/repos', ({ ws }) => { const rt = rel(rtOf(ws)); return reposState(root, ws).map((r) => ({ ...r, path: r.mode === 'local' ? r.source : `${rt}/repos/${r.name}` })); });
+  route('GET', '/api/workspaces/:ws/repos', ({ ws }) => { const rt = rel(rtOf(ws)); return reposState(root, ws).map((r) => ({ ...r, path: r.mode === 'local' ? r.source : rel(repoHome(rtOf(ws), r.name)) })); });
   route('POST', '/api/workspaces/:ws/repos', ({ ws }, b) => ({ name: addRepo(root, ws, b) }));
   // Apps nuevas dentro del proyecto, con su propio git (vacías o desde una plantilla de app de los marketplaces).
   route('GET', '/api/apps', () => { const apps = listApps({ cwd: root }); return { apps: apps.map(({ name, description, source, stack, variables, after, notes }) => ({ name, description, source, stack, variables, after, notes })), warnings: apps.warnings || [] }; });
@@ -917,8 +926,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
     },
     close() {
       code.stop(); ocweb.stopAll(); docsWeb.stop();
-      plannerServer?.then((p) => { p.server.closeAllConnections(); p.server.close(); }).catch(() => {});
-      plannerServer = null;
+      closePlanner();
     },
   };
 }

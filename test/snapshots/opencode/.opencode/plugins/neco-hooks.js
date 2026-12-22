@@ -4,12 +4,12 @@ import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-// El proyecto se busca desde el propio fichero del plugin (está dentro de él, en runtimes/<ws>/.opencode/plugins):
+// El proyecto se busca desde el propio fichero del plugin (está dentro de él, en workspace/<ws>/.opencode/plugins):
 // OpenCode 2 carga los plugins en un servicio de fondo cuyo directorio de trabajo no es el del proyecto.
 const NECO = (() => {
   const up = (d) => {
     for (let i = 0; d && i < 40; i++) {
-      if (fs.existsSync(path.join(d, '.necodemicon', 'manifest.yaml'))) return d;
+      if (['manifest', '.necodemicon'].some((c) => fs.existsSync(path.join(d, c, 'manifest.yaml')))) return d;
       const p = path.dirname(d); if (p === d) return null; d = p;
     }
     return null;

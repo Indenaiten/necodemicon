@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import YAML from 'yaml';
 import { KINDS, KIND_SINGULAR, NecoError, listDir, readText, exists } from './util.js';
-import { findProjectRoot, requireProjectRoot, initProject, loadManifest, listWorkspaces, createWorkspace, runtimeDir, ASSISTANT_IDS, ROOT_WS, defaultAssistant } from './manifest.js';
+import { layoutInfo, migrateLayout } from './layout.js';
+import { findProjectRoot, requireProjectRoot, wsId, wsLabel, initProject, loadManifest, listWorkspaces, createWorkspace, runtimeDir, ASSISTANT_IDS, ROOT_WS, defaultAssistant } from './manifest.js';
 import { resolveResources, catalog, previewItem, addGlobalMarketplace, removeGlobalMarketplace, globalMarketplaces } from './resources.js';
 import { install } from './install.js';
 import { ASSISTANTS } from './assistants.js';
@@ -315,7 +316,7 @@ export async function main(argv) {
 
   const json = !!opts.json;
   const out = (data, human) => { if (json) console.log(JSON.stringify(data, null, 2)); else human(data); };
-  const ws = opts.workspace || ROOT_WS;
+  const ws = wsId(opts.workspace || ROOT_WS);
 
   if (cmd === 'init' && opts.interactive) return initInteractive(rest, opts);
   if (cmd === 'init') {
@@ -640,6 +641,15 @@ export async function main(argv) {
         if (!l.length) console.log(c.d('Sin sesiones. Empieza una con `neco work <TICKET>`.'));
         for (const s of l) console.log(`  ${c.d(new Date(s.started).toLocaleString('sv').slice(0, 16))} ${c.b(s.issue.padEnd(10))} ${(ASSISTANTS[s.assistant]?.name || s.assistant).padEnd(14)} ${s.ended ? `${s.minutes} min · ${s.commits.length} commits` : c.y('abierta')}  ${c.d(s.title)}${s.resume ? c.c(`  ${s.resume}`) : ''}`);
       });
+      return;
+    }
+    case 'migrate': {
+      const info = layoutInfo(root);
+      if (!info.needed) { console.log(`${c.g('✔')} La estructura del proyecto ya está al día`); info.blocked.forEach((b) => console.log(`  ${c.y('!')} ${b}`)); return; }
+      for (const [from, to] of info.moves) console.log(`  ${from} ${c.d('→')} ${c.b(to)}`);
+      info.blocked.forEach((b) => console.log(`  ${c.y('!')} ${b}`));
+      if (opts['dry-run']) return;
+      migrateLayout(root, { onLog: (level, msg) => console.log(`${{ warn: c.y('!'), success: c.g('✔') }[level] || c.d('·')} ${msg}`) });
       return;
     }
     case 'doctor': {
@@ -1182,7 +1192,7 @@ function syncCmd(root, [sub = 'status', a1], opts, out) {
       return;
     }
     case 'setup': {
-      const r = sync.setup(root, { remote: a1 || opts.remote, branch: opts.branch || sync.DEFAULT_BRANCH, mode: opts.mode || 'push' });
+      const r = sync.setup(root, { remote: a1 || opts.remote, branch: opts.branch, mode: opts.mode || 'push' });
       out(r, () => {
         console.log(r.action === 'publish' ? `${c.g('✔')} PUBLISH: configuración publicada en la branch ${r.status.branch}` : `${c.g('✔')} PULL: configuración del equipo descargada (copia de la local en ${r.backup})`);
         printSync(r.status);

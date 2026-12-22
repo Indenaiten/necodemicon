@@ -1,16 +1,16 @@
 // Ciclo ticket → rama → PR.
 // `neco work TIEN-1` crea (o reutiliza) la rama del ticket en los repos afectados; con --worktree, en una carpeta
-// aparte dentro del runtime (runtimes/<ws>/worktrees/TIEN-1/<repo>), así varias IAs pueden trabajar a la vez.
+// aparte dentro del runtime (workspace/<ws>/worktrees/TIEN-1/<repo>), así varias IAs pueden trabajar a la vez.
 // `neco pr TIEN-1` sube la rama, abre el PR y pasa el ticket a «En revisión»; `neco pr status` lo pasa a «Hecho»
 // cuando el PR se fusiona. El registro de cada ticket (rama y PRs) está en .necodemicon/work/<TICKET>.json y se versiona.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { DIR, loadManifest, runtimeDir } from './manifest.js';
+import { configDir, loadManifest, runtimeDir } from './manifest.js';
 import { NecoError, exists, git, readText, slug, writeText } from './util.js';
-import { repoFolder } from './repos.js';
+import { repoFolder, repoHome } from './repos.js';
 
-const workDir = (root) => path.join(root, DIR, 'work');
+const workDir = (root) => configDir(root, 'work');
 const recordPath = (root, key) => path.join(workDir(root), `${key}.json`);
 
 export function getRecord(root, key) {
@@ -57,7 +57,7 @@ export function ticketRepos(root, ws, issue, plannerRepos = []) {
 }
 
 /**
- * Prepara la rama del ticket en cada repo. Con worktree, crea runtimes/<ws>/worktrees/<KEY>/<repo>.
+ * Prepara la rama del ticket en cada repo. Con worktree, crea workspace/<ws>/worktrees/<KEY>/<repo>.
  * Devuelve [{ repo, dir (donde trabajar), source (repo original), branch, worktree, created }].
  */
 export function prepareBranches(root, ws, { key, title, type, repos, worktree = false }) {
@@ -104,7 +104,7 @@ export function workDirFor(root, ws, key, repoName) {
   const rt = runtimeDir(root, m);
   const wt = path.join(rt, 'worktrees', key, repoName === '.' ? path.basename(root) : repoName);
   if (exists(wt)) return wt;
-  return repoName === '.' ? root : path.join(rt, 'repos', repoName);
+  return repoName === '.' ? root : repoHome(rt, repoName);
 }
 
 const gh = (cwd, args) => spawnSync('gh', args, { cwd, encoding: 'utf8', windowsHide: true });

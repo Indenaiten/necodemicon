@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { DIR } from './manifest.js';
+import { configDir } from './manifest.js';
 import { prepare } from './launch.js';
 import { resolveResources, loadResource, BUILTIN_MARKETPLACE } from './resources.js';
 import { runHeadless } from './headless.js';
@@ -77,7 +77,7 @@ export async function review(root, ws, { key, base, staged = false, assistant, c
   if (r.code !== 0 && !r.text) throw new NecoError(`El asistente terminó con código ${r.code}: ${r.stderr.trim().split('\n').slice(-3).join(' ')}`);
 
   const report = `# Revisión${key ? ` de ${key}` : ''}\n\n${today()} · ${id}${agent ? ' · agente code-reviewer' : ''} · ${diffs.map((d) => `${d.repo} (${d.label})`).join(', ')}\n\n${r.text.trim()}\n`;
-  const file = path.join(root, DIR, 'reviews', `${today()}-${key || (staged ? 'stage' : 'head')}-${Date.now().toString(36)}.md`);
+  const file = configDir(root, 'reviews', `${today()}-${key || (staged ? 'stage' : 'head')}-${Date.now().toString(36)}.md`);
   writeText(file, report);
 
   if (pl) {

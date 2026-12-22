@@ -14,11 +14,11 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import YAML from 'yaml';
 import { NecoError, PROTECTED, exists, git, isDir, isInside, listDir, parseFrontmatter, readText, readYaml, rmrf, slug, today, writeText, writeYaml } from './util.js';
-import { DIR, ROOT_WS } from './manifest.js';
+import { CONFIG, DIR, ROOT_WS, configDir, configName } from './manifest.js';
 import { BUILTIN_MARKETPLACE, CATALOG_DIR } from './resources.js';
 import { fill, listApps, resolveVars } from './apps.js';
 import { getComponent, listComponents, newComponent } from './components.js';
-import { commit, hasRepo, initRepo } from './memory/git.js';
+import { commit, hasRepo, ownRepo } from './memory/git.js';
 import { appList, parseChangelog } from './workspace.js';
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,59}$/;
@@ -27,7 +27,7 @@ const FIRST = '1.0.0';
 const FOLDER = { component: 'components', app: 'apps', document: 'documents' };
 const posix = (p) => p.split(path.sep).join('/');
 export const catalogDir = (root) => path.join(root, CATALOG_DIR);
-const usesDir = (root) => path.join(root, DIR, 'uses');
+const usesDir = (root) => configDir(root, 'uses');
 
 const README = `# Catálogo
 
@@ -45,10 +45,7 @@ Cada pieza lleva su versión y su CHANGELOG. Los publica Necodemicon (Catálogo 
 export function ensureCatalog(root) {
   const dir = catalogDir(root);
   if (!exists(dir)) writeText(path.join(dir, 'README.md'), README);
-  if (!hasRepo(dir) && initRepo(dir, 'Catálogo creado') && exists(path.join(root, '.git'))) {
-    const gi = path.join(root, '.gitignore'), cur = readText(gi, '') || '', line = `/${CATALOG_DIR}/`;
-    if (!cur.split(/\r?\n/).includes(line)) writeText(gi, `${cur}${cur && !cur.endsWith('\n') ? '\n' : ''}# catálogo del proyecto, con su propio git\n${line}\n`);
-  }
+  if (!hasRepo(dir)) ownRepo(root, CATALOG_DIR, 'Catálogo creado');
   return dir;
 }
 
@@ -172,7 +169,7 @@ export function harvest(root, { name, description = '', type = 'component', stac
   if (!list.length) throw new NecoError('Elige al menos un fichero');
   const abs = list.map((f) => {
     const p = path.resolve(root, f);
-    if (!isInside(root, p) || posix(path.relative(root, p)).split('/').some((s) => s === '.git' || s === DIR)) throw new NecoError(`${f} no está en el código del proyecto`);
+    if (!isInside(root, p) || posix(path.relative(root, p)).split('/').some((s) => s === '.git' || s === DIR) || posix(path.relative(root, p)).startsWith(`${CONFIG}/`) && configName(root) === CONFIG) throw new NecoError(`${f} no está en el código del proyecto`);
     if (!exists(p) || isDir(p)) throw new NecoError(`No existe el fichero ${f}`);
     // Lo mismo que protege el MCP: si no, una IA de fuera podría leerlo pasando por el catálogo.
     if (PROTECTED.some((re) => re.test(posix(path.relative(root, p))))) throw new NecoError(`${f} puede llevar contraseñas: no se guarda en el catálogo`);
@@ -234,7 +231,7 @@ export function places(root, ws = ROOT_WS) {
     }
   };
   for (const a of appList(root, ws)) if (!a.project && exists(a.dir) && isInside(root, a.dir)) { const r = posix(path.relative(root, a.dir)); dirs.push(r); visit(a.dir, r, 0); }
-  if (!dirs.length) for (const e of listDir(root)) if (e.isDirectory() && !SKIP.test(e.name) && !['docs', 'notebook', 'pocket', 'media', 'diagrams', 'runtimes', CATALOG_DIR].includes(e.name)) { dirs.push(e.name); visit(path.join(root, e.name), e.name, 1); }
+  if (!dirs.length) for (const e of listDir(root)) if (e.isDirectory() && !SKIP.test(e.name) && !['docs', 'notebook', 'pocket', 'media', 'diagrams', 'runtimes', 'workspace', 'manifest', 'planner', CATALOG_DIR].includes(e.name)) { dirs.push(e.name); visit(path.join(root, e.name), e.name, 1); }
   return { dirs, files };
 }
 
@@ -379,7 +376,7 @@ export function fillDocument(root, name, { title, vars = {}, dest, write = true 
   if (missing.length) throw new NecoError(`Falta: ${missing.map((v) => v.description || v.name).join(', ')}`);
   const all = { ...values, titulo: String(title).trim() };
   const rel = posix(path.normalize(fill(dest || d.dest, all, 'el destino'))), file = path.resolve(root, rel), text = fill(d.body, all, name).replace(/^\s+/, '');
-  if (!isInside(root, file) || !/\.mdx?$/i.test(rel) || rel.split('/').some((s) => s === '.git' || s === DIR)) throw new NecoError('El documento tiene que ser un .md dentro del proyecto');
+  if (!isInside(root, file) || !/\.mdx?$/i.test(rel) || rel.split('/').some((s) => s === '.git' || s === DIR) || rel.startsWith(`${CONFIG}/`) && configName(root) === CONFIG) throw new NecoError('El documento tiene que ser un .md dentro del proyecto');
   if (write) { if (exists(file)) throw new NecoError(`Ya existe ${rel}`); writeText(file, text); }
   return { path: rel, title: all.titulo, text };
 }

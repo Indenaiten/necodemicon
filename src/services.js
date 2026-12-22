@@ -26,12 +26,11 @@ import YAML from 'yaml';
 import { NecoError, exists, isInside, readYaml, writeText, slug } from './util.js';
 import { BUILTIN_MARKETPLACE, globalMarketplaces, marketplaceDir } from './resources.js';
 import { homePath, necoHome, readHomeJson, writeHomeJson } from './home.js';
-import { listWorkspaces, loadManifest, readRaw, runtimeDir, updateRaw, ROOT_WS } from './manifest.js';
+import { DIR, configDir, configName, listWorkspaces, loadManifest, readRaw, runtimeDir, updateRaw, ROOT_WS } from './manifest.js';
 import { repoFolder } from './repos.js';
 import { listSecrets, placeholders, secretValues, PLACEHOLDER } from './secrets.js';
 import { track } from './tasks.js';
 
-const DIR = '.necodemicon';
 export const OWN_DIR = 'service';
 /** El «proyecto» de los servicios compartidos de este ordenador. */
 export const GLOBAL = 'global';
@@ -39,14 +38,14 @@ const GLOBAL_LIST = path.join('services', 'services.json');
 /** «global:redis» → los de este ordenador; si no, los del proyecto. */
 const scopeOf = (root, id) => (String(id).startsWith('global:') ? [GLOBAL, String(id).slice(7)] : [root, String(id)]);
 const cwdOf = (root) => (root === GLOBAL ? necoHome() : root);
-export const composeFile = (root) => (root === GLOBAL ? homePath('services', 'compose.yaml') : path.join(root, DIR, 'services', 'compose.yaml'));
+export const composeFile = (root) => (root === GLOBAL ? homePath('services', 'compose.yaml') : configDir(root, 'services', 'compose.yaml'));
 const COMPOSE_NAMES = ['compose.yaml', 'compose.yml', 'docker-compose.yaml', 'docker-compose.yml'];
 const posix = (p) => p.split(path.sep).join('/');
 
 function sources(root) {
   if (root === GLOBAL) return [...globalMarketplaces().flatMap((ref) => { try { return [marketplaceDir(necoHome(), ref)]; } catch { return []; } }), BUILTIN_MARKETPLACE];
   const m = loadManifest(root, ROOT_WS);
-  const dirs = [path.join(root, DIR, 'resources')];
+  const dirs = [configDir(root, 'resources')];
   for (const ref of m.marketplace || []) { try { dirs.push(marketplaceDir(root, ref)); } catch { /* marketplace no disponible */ } }
   if (!dirs.includes(BUILTIN_MARKETPLACE)) dirs.push(BUILTIN_MARKETPLACE);
   return dirs;
@@ -224,7 +223,7 @@ const EDITABLE = /(^|\/)((docker-)?compose(\.[\w-]+)?\.ya?ml|Dockerfile(\.[\w-]+
 function editablePath(root, rel) {
   const abs = path.resolve(root, String(rel || ''));
   const r = posix(path.relative(root, abs));
-  if (!isInside(root, abs) || !EDITABLE.test(r) || r.startsWith(`${DIR}/`)) throw new NecoError('Solo se editan aquí los compose.yaml, Dockerfile y .env.example del proyecto');
+  if (!isInside(root, abs) || !EDITABLE.test(r) || [DIR, configName(root)].some((d) => r.startsWith(`${d}/`))) throw new NecoError('Solo se editan aquí los compose.yaml, Dockerfile y .env.example del proyecto');
   return abs;
 }
 export function readFile(root, rel) {

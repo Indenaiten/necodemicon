@@ -67,7 +67,7 @@ test('workspace: apps, resumen, CHANGELOG nuevo, docs relacionadas y TODOs', asy
   g(root, 'init', '-q');
   initProject(root, { name: 'tienda', assistants: ['opencode'] });
   newApp(root, ROOT_WS, { name: 'web' });
-  const dir = path.join(root, 'workspace', 'web');
+  const dir = path.join(root, 'workspace', 'main', 'web');
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'src', 'app.js'), [
     '// TODO: validar el código postal',
@@ -82,13 +82,13 @@ test('workspace: apps, resumen, CHANGELOG nuevo, docs relacionadas y TODOs', asy
   const apps = appList(root, ROOT_WS);
   assert.deepEqual(apps.map((a) => a.id), ['project', 'web'], 'el proyecto va primero');
   const web = await appSummary(root, apps[1]);
-  assert.equal(web.path, 'workspace/web');
+  assert.equal(web.path, 'workspace/main/web');
   assert.equal(web.git, true);
   assert.equal(web.changes, 2, 'cuenta los ficheros nuevos uno a uno (también dentro de carpetas nuevas)');
   assert.equal(web.changelog, null);
 
   const file = createChangelog(root, ROOT_WS, 'web');
-  assert.equal(file, 'workspace/web/CHANGELOG.md');
+  assert.equal(file, 'workspace/main/web/CHANGELOG.md');
   assert.throws(() => createChangelog(root, ROOT_WS, 'web'), /ya tiene CHANGELOG/);
   assert.equal((await appSummary(root, apps[1])).changelog, 'CHANGELOG.md');
 
@@ -100,7 +100,7 @@ test('workspace: apps, resumen, CHANGELOG nuevo, docs relacionadas y TODOs', asy
   const t = todos(root, ROOT_WS, { app: 'web' });
   assert.deepEqual(t.items.map((x) => [x.kind, x.line]), [['TODO', 1], ['FIXME', 3], ['HACK', 4], ['NOTE', 5]]);
   assert.equal(t.items[1].author, 'ana');
-  assert.equal(t.items[0].path, 'workspace/web/src/app.js');
+  assert.equal(t.items[0].path, 'workspace/main/web/src/app.js');
   assert.equal(t.items[0].text, 'validar el código postal');
   assert.ok(!t.items.some((x) => x.path.includes('node_modules')), 'se salta las dependencias');
   assert.equal(t.kinds.TODO, 1);

@@ -12,11 +12,11 @@ const EVENTS = { 'session-start': 'session-start', 'prompt-submit': 'prompt', 'p
 const MAX = 200;
 const cut = (s) => (typeof s === 'string' && s ? (s.length > MAX ? `${s.slice(0, MAX)}…` : s) : undefined);
 
-/** La carpeta del proyecto: la primera, subiendo, que tenga .necodemicon/manifest.yaml. */
+/** La carpeta del proyecto: la primera, subiendo, que tenga manifest/manifest.yaml (o .necodemicon/, en los anteriores). */
 function findRoot(start) {
   let d = path.resolve(start);
   for (let i = 0; i < 40; i++) {
-    if (fs.existsSync(path.join(d, '.necodemicon', 'manifest.yaml'))) return d;
+    if (['manifest', '.necodemicon'].some((c) => fs.existsSync(path.join(d, c, 'manifest.yaml')))) return d;
     const up = path.dirname(d);
     if (up === d) return null;
     d = up;

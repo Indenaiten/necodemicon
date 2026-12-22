@@ -56,7 +56,7 @@ test('install incremental: la segunda vez no escribe nada; detecta y respeta lo 
   const second = install(root, 'root', { skipRepos: true });
   assert.equal(second.changes.added.length + second.changes.updated.length, 0);
   assert.match(second.summary, /0 nuevos · 0 actualizados/);
-  const f = path.join(root, 'runtimes', 'root', 'AGENTS.md');
+  const f = path.join(root, 'workspace', 'main', 'AGENTS.md');
   fs.appendFileSync(f, '\nMARCA-EDITADO-XYZ\n');
   const plan = install(root, 'root', { plan: true });
   assert.ok(plan.stale, 'el plan detecta que el runtime ha cambiado');
@@ -220,9 +220,9 @@ test('evals: esqueleto, ejemplo del marketplace y comparación de ejecuciones', 
   const spec = loadEval(root, 'rev');
   assert.equal(spec.kind, 'agent');
   assert.equal(spec.targetName, 'code-reviewer');
-  assert.ok(fs.existsSync(path.join(root, '.necodemicon', 'evals', 'fixtures', 'rev')));
+  assert.ok(fs.existsSync(path.join(root, 'manifest', 'evals', 'fixtures', 'rev')));
 
-  const res = path.join(root, '.necodemicon', 'evals', 'results', 'rev');
+  const res = path.join(root, 'manifest', 'evals', 'results', 'rev');
   fs.mkdirSync(res, { recursive: true });
   const run = (ts, hash, a, b) => fs.writeFileSync(path.join(res, `${ts}.json`), JSON.stringify({ started: ts, hash, assistant: 'claude', passed: [a, b].filter(Boolean).length, total: 2, cases: [{ name: 'a', ok: a }, { name: 'b', ok: b }] }));
   run('2026-12-01T10-00-00', 'h1', true, false);

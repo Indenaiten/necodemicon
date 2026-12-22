@@ -61,9 +61,9 @@ test('divergencia: resolve con conflicto manual, continue y publish', () => {
   const r = sync.resolve(b);
   assert.deepEqual(r.conflicts, ['manifest.yaml']);
   assert.equal(sync.status(b).status, 'conflict');
-  assert.equal(sync.syncConfig(b).branch, 'necodemicon', 'opera aunque el manifiesto no sea YAML válido');
+  assert.equal(sync.syncConfig(b).branch, 'main', 'opera aunque el manifiesto no sea YAML válido');
   assert.throws(() => sync.resolve(b, { op: 'continue' }), /marcas de conflicto/);
-  const f = path.join(b, '.necodemicon', 'manifest.yaml');
+  const f = path.join(b, 'manifest', 'manifest.yaml');
   fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/<<<<<<< .*\n[\s\S]*?=======\n/, '').replace(/>>>>>>> .*\n/, ''));
   sync.resolve(b, { op: 'continue' });
   assert.equal(readRaw(b).description, 'Desde A');
@@ -102,7 +102,7 @@ test('update saved branches guarda la rama actual de cada repo', () => {
   const root = path.join(base, 'p'); fs.mkdirSync(root);
   initProject(root, { name: 'p', assistants: ['claude'] });
   updateRaw(root, 'root', (m) => { m.repos = [{ name: 'app', source: src, ref: 'main', mode: 'clone' }]; });
-  const rt = path.join(root, 'runtimes', 'root', 'repos', 'app');
+  const rt = path.join(root, 'workspace', 'main', 'app');
   g(base, 'clone', '-q', '--branch', 'main', src, rt);
   g(rt, 'checkout', '-q', '-b', 'feature/x');
   const bb = sync.branchBackup(root);

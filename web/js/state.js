@@ -1,4 +1,5 @@
 // Estado de la aplicación: este ordenador (proyectos, asistentes, preferencias) y el proyecto abierto.
+import { html } from '/vendor/htm/preact/standalone.module.js';
 import { store } from './lib.js';
 import { get, post, put, stream, projectApi } from './api.js';
 import { attempt, confirm, fail, runDialog, toast } from './ui.js';
@@ -134,6 +135,18 @@ export async function launch(aid, mode = settings().launchMode) {
   const r = await withAssistant(aid, () => api.w.post(`/assistants/${aid}/launch`, { mode, ...termSize() }));
   if (r && !r.id) toast(`${a.name} se ha abierto en otra ventana`, 'info');
 }
+/** Lleva un proyecto de versiones anteriores a la estructura de carpetas actual, enseñando antes qué se mueve. */
+export async function updateLayout() {
+  const { api } = project.get(), info = await attempt(() => api.get('/layout'));
+  if (!info?.needed) return info && toast('La estructura ya está al día', 'info');
+  const ok = await confirm({ title: 'Actualizar la estructura del proyecto', yes: 'Actualizar', text: html`<p>La configuración del equipo, el planner y las apps pasan a la raíz del proyecto, cada una con su propio git. En <code>.necodemicon/</code> se queda solo lo privado de este ordenador. No se borra nada.</p>
+    <ul class="plain">${info.moves.map(([from, to]) => html`<li key=${from}><code>${from}</code> → <code>${to}</code></li>`)}</ul>
+    ${info.blocked.map((b) => html`<p class="muted small" key=${b}>${b}</p>`)}` });
+  if (!ok) return undefined;
+  const r = await runDialog({ title: 'Actualizar la estructura', icon: 'folder', okText: 'Estructura actualizada', run: (line) => api.stream('/layout', {}, line) });
+  if (r?.ok) await refresh({ info: true });
+  return r;
+}
 /** Hace lo que propone un aviso del diagnóstico. */
 export async function runFix(a) {
   const { data, ws } = project.get();
@@ -143,6 +156,7 @@ export async function runFix(a) {
   if (a.type === 'planner-init') return change((api) => api.post('/planner/init', {}), 'Planner creado');
   if (a.type === 'docs-init') return change((api) => api.post('/docs/init'), 'Documentación creada');
   if (a.type === 'add') return change((api) => api.w.post(`/resources/${a.kind}/${a.name}`), `${a.name} añadido`);
+  if (a.type === 'layout') return updateLayout();
   if (a.type === 'secrets-protect') return change((api) => api.post('/secrets/protect'), 'Los commits se revisan para que no lleven secretos');
   if (a.type === 'terminal') return newTerminal({ cwd: 'root', workspace: ws, command: a.command });
   return navigate(href(a.view));

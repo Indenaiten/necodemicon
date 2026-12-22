@@ -1,4 +1,4 @@
-// Las carpetas del proyecto con su propio git (notebook, pocket, catálogo y memoria), sincronizadas con un repositorio
+// Las carpetas del proyecto con su propio git (planner, notebook, pocket, catálogo y memoria), sincronizadas con un repositorio
 // remoto para tenerlas en varios equipos o compartirlas. Sincronizar es: guardar lo pendiente, traer, juntar y subir.
 //
 // Si dos equipos han cambiado el mismo fichero y git no sabe juntarlo, no se dejan marcas ni se pierde nada: se queda la
@@ -8,7 +8,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { NecoError, exists, git as gitSync, listDir, readText, which, writeText } from './util.js';
-import { loadManifest } from './manifest.js';
+import { loadManifest, plannerDir } from './manifest.js';
+import { flushPlanner, initPlanner } from './planner.js';
 import { readHomeJson, writeHomeJson } from './home.js';
 import { resolvedMemory, store as memoryStore } from './memory/index.js';
 import { initRepo } from './memory/git.js';
@@ -23,6 +24,7 @@ const key = (dir) => path.resolve(dir).toLowerCase();
 /** Las carpetas: su nombre, dónde están y cómo se crean si faltan. */
 function folder(root, id) {
   if (id === 'notebook') return { id, name: 'Notebook', dir: path.join(root, 'notebook'), ensure: () => ensureNotebook(root), flush: () => flushNotebook(root) };
+  if (id === 'planner') { const dir = plannerDir(root); return path.dirname(dir) === path.resolve(root) ? { id, name: 'Planner', dir, ensure: async () => { await initPlanner(root, loadManifest(root).name); return dir; }, flush: () => flushPlanner(root) } : null; }
   if (id === 'pocket') return { id, name: 'Pocket', dir: path.join(root, 'pocket'), ensure: () => ensurePocket(root) };
   if (id === 'catalog') return { id, name: 'Catálogo', dir: path.join(root, 'catalog'), ensure: () => ensureCatalog(root) };
   if (id === 'memory') { const cfg = resolvedMemory(root, loadManifest(root))[0], dir = cfg && memoryStore(root, cfg).dir; return dir ? { id, name: 'Memoria', dir, ensure: () => { fs.mkdirSync(dir, { recursive: true }); initRepo(dir); return dir; } } : null; }
@@ -56,7 +58,7 @@ async function state(f) {
 }
 /** Las carpetas que hay (o pueden haber) en el proyecto, con su estado. */
 export async function listRemotes(root) {
-  const all = ['notebook', 'pocket', 'catalog', 'memory'].map((id) => { try { return folder(root, id); } catch { return null; } }).filter(Boolean);
+  const all = ['planner', 'notebook', 'pocket', 'catalog', 'memory'].map((id) => { try { return folder(root, id); } catch { return null; } }).filter(Boolean);
   return Promise.all(all.map((f) => state({ ...f, rel: posix(path.relative(root, f.dir)) })));
 }
 export const getRemote = (root, id) => { const f = need(root, id); return state({ ...f, rel: posix(path.relative(root, f.dir)) }); };
@@ -85,14 +87,20 @@ async function commitAll(dir, message) {
 }
 
 /** Resuelve los choques de una fusión guardando las dos versiones. Devuelve las copias creadas. */
-async function keepBoth(dir) {
+async function keepBoth(dir, id) {
   const files = (await git(dir, ['diff', '--name-only', '--diff-filter=U', '-z'])).out.split('\0').filter(Boolean), copies = [];
   const host = os.hostname().replace(/[^\w-]+/g, '-').slice(0, 30), day = new Date().toISOString().slice(0, 10);
   for (const f of files) {
     const [mine, theirs] = await Promise.all(['2', '3'].map((n) => git(dir, ['checkout-index', `--stage=${n}`, '--temp', '--', f]).then((r) => (r.ok && r.out ? path.join(dir, r.out.split('\t')[0]) : null))));
     const at = path.join(dir, f);
     fs.mkdirSync(path.dirname(at), { recursive: true });
-    if (mine && theirs) {
+    const ticket = id === 'planner' && /^issues\/([A-Z][A-Z0-9]*)-(\d+)\.md$/.exec(f);
+    if (mine && theirs && ticket) {
+      // Dos personas con el mismo número de ticket (o el mismo ticket cambiado a la vez): el de aquí toma el siguiente.
+      const last = Math.max(...listDir(path.join(dir, 'issues')).map((e) => Number(new RegExp(`^${ticket[1]}-(\\d+)`).exec(e.name)?.[1] || 0))), next = `${ticket[1]}-${last + 1}`;
+      writeText(path.join(dir, 'issues', `${next}.md`), readText(mine, '').replace(/^id: .*$/m, `id: ${next}`));
+      copies.push(`issues/${next}.md`);
+    } else if (mine && theirs) {
       const ext = path.extname(f);
       let copy = `${f.slice(0, f.length - ext.length)} (conflicto ${day} en ${host})${ext}`;
       for (let n = 2; exists(path.join(dir, copy)); n++) copy = `${f.slice(0, f.length - ext.length)} (conflicto ${day} en ${host} ${n})${ext}`;
@@ -108,7 +116,7 @@ async function keepBoth(dir) {
 
 async function run(f) {
   const { dir } = f, was = (await git(dir, ['rev-parse', 'HEAD'])).out;
-  f.flush?.();
+  await f.flush?.();
   await commitAll(dir, `Cambios en ${os.hostname()}`);
   const fetched = await git(dir, ['fetch', '--prune', 'origin']);
   if (!fetched.ok) throw new NecoError(explain(fetched.err));
@@ -121,7 +129,7 @@ async function run(f) {
       const m = await git(dir, [...who, 'merge', '--no-edit', '--allow-unrelated-histories', theirs]);
       if (!m.ok) {
         if (!(await git(dir, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'])).ok) throw new NecoError(`No se ha podido juntar: ${explain(m.err)}`);
-        copies = await keepBoth(dir);
+        copies = await keepBoth(dir, f.id);
         const c = await git(dir, [...who, 'commit', '-q', '--no-edit']);
         if (!c.ok) { await git(dir, ['merge', '--abort']); throw new NecoError(`No se ha podido juntar: ${explain(c.err)}`); }
       }
@@ -171,12 +179,12 @@ export async function connect(root, id, { url, create } = {}) {
   if (fresh && probe.out) {
     const r = await git(root, ['clone', to, f.dir]);
     if (!r.ok) throw new NecoError(explain(r.err));
-    f.ensure(); // Deja la carpeta fuera del git del proyecto, como si se hubiera creado aquí.
+    await f.ensure(); // Deja la carpeta fuera del git del proyecto, como si se hubiera creado aquí.
     ignore(root, f);
     remember(f.dir, { at: new Date().toISOString(), error: null });
     return { cloned: true, ...(await getRemote(root, id)) };
   }
-  f.ensure();
+  await f.ensure();
   const had = await git(f.dir, ['remote', 'get-url', 'origin']);
   await git(f.dir, had.ok ? ['remote', 'set-url', 'origin', to] : ['remote', 'add', 'origin', to]);
   // La rama del remoto manda: puede llamarse de otra forma.

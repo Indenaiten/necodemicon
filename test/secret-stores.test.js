@@ -13,7 +13,7 @@ delete process.env.SOPS_AGE_KEY;
 const s = await import('../src/secrets.js');
 const hasSops = ['sops', 'age-keygen'].every((c) => spawnSync(c, ['--version'], { windowsHide: true }).status === 0);
 const project = () => { const root = fs.mkdtempSync(path.join(os.tmpdir(), 'neco-sec-')); initProject(root, { name: 'demo', assistants: ['opencode'] }); return root; };
-const pointTo = (root, cfg) => { const f = path.join(root, '.necodemicon', 'manifest.yaml'); fs.appendFileSync(f, `\nsecrets: ${JSON.stringify(cfg)}\n`); };
+const pointTo = (root, cfg) => { const f = path.join(root, 'manifest', 'manifest.yaml'); fs.appendFileSync(f, `\nsecrets: ${JSON.stringify(cfg)}\n`); };
 
 test('secretos: por defecto en este equipo, y el proyecto no apunta nada', () => {
   const root = project();

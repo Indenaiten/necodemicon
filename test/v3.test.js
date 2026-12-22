@@ -117,11 +117,11 @@ test('MCP con secretos: se lanzan con neco secrets exec y el fichero no lleva el
   const root = tmpProject(['claude']);
   ops.addResource(root, 'root', 'mcp', 'grafana');
   install(root, 'root');
-  const mcp = fs.readFileSync(path.join(root, 'runtimes', 'root', '.mcp.json'), 'utf8');
+  const mcp = fs.readFileSync(path.join(root, 'workspace', 'main', '.mcp.json'), 'utf8');
   assert.match(mcp, /"secrets",\s*"exec",\s*"--only",\s*"GRAFANA_SERVICE_ACCOUNT_TOKEN"/);
-  const settings = JSON.parse(fs.readFileSync(path.join(root, 'runtimes', 'root', '.claude', 'settings.json'), 'utf8'));
+  const settings = JSON.parse(fs.readFileSync(path.join(root, 'workspace', 'main', '.claude', 'settings.json'), 'utf8'));
   assert.ok(settings.permissions.deny.includes('Read(**/.env)'));
-  assert.match(fs.readFileSync(path.join(root, 'runtimes', 'root', 'AGENTS.md'), 'utf8'), /## Secretos/);
+  assert.match(fs.readFileSync(path.join(root, 'workspace', 'main', 'AGENTS.md'), 'utf8'), /## Secretos/);
 });
 
 test('servicios: compose sin contraseñas, puertos locales y volúmenes con nombre', () => {
@@ -177,7 +177,7 @@ test('hooks: crear y editar desde el formulario', () => {
   const root = tmpProject();
   assert.equal(ops.saveHook(root, 'root', 'Formatear', { event: 'post-tool', matcher: 'edit', command: 'npx prettier --write .' }).created, true);
   assert.equal(ops.saveHook(root, 'root', 'formatear', { event: 'stop', command: 'git status' }).created, false);
-  const y = fs.readFileSync(path.join(root, '.necodemicon', 'resources', 'hooks', 'formatear.yaml'), 'utf8');
+  const y = fs.readFileSync(path.join(root, 'manifest', 'resources', 'hooks', 'formatear.yaml'), 'utf8');
   assert.match(y, /event: stop/);
   assert.doesNotMatch(y, /matcher/);
   assert.throws(() => ops.saveHook(root, 'root', 'x', { event: 'nunca', command: 'a' }), /Evento no válido/);

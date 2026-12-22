@@ -21,7 +21,7 @@ test('perfil: guarda, valida y deja el nombre y la descripción en el manifiesto
   assert.deepEqual(p.links, [{ label: 'https://x.example', url: 'https://x.example' }]);
   assert.deepEqual(p.team, [{ name: 'Ana', role: 'Frontend', github: 'ana-r' }]);
   assert.equal(readRaw(root, ROOT_WS).description, 'Recambios online');
-  assert.ok(fs.existsSync(path.join(root, '.necodemicon', 'profile.yaml')));
+  assert.ok(fs.existsSync(path.join(root, 'manifest', 'profile.yaml')));
 
   // Lo que no llega se queda como estaba; lo vacío desaparece del fichero.
   saveProfile(root, { license: 'MIT', tagline: '' });
@@ -29,7 +29,7 @@ test('perfil: guarda, valida y deja el nombre y la descripción en el manifiesto
   assert.equal(again.license, 'MIT');
   assert.equal(again.tagline, '');
   assert.equal(again.website, 'https://tienda.example');
-  assert.doesNotMatch(fs.readFileSync(path.join(root, '.necodemicon', 'profile.yaml'), 'utf8'), /tagline/);
+  assert.doesNotMatch(fs.readFileSync(path.join(root, 'manifest', 'profile.yaml'), 'utf8'), /tagline/);
 
   assert.throws(() => saveProfile(root, { website: 'tienda.example' }), /no es una dirección web/);
   assert.throws(() => saveProfile(root, { name: '  ' }), /necesita un nombre/);
@@ -43,7 +43,7 @@ test('perfil: la imagen se sustituye, se quita y solo admite imágenes pequeñas
   assert.equal(setAvatar(root, PNG).file, 'avatar.png');
   setAvatar(root, `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>').toString('base64')}`);
   assert.equal(path.basename(avatarFile(root)), 'avatar.svg');
-  assert.equal(fs.readdirSync(path.join(root, '.necodemicon', 'profile')).length, 1, 'la imagen anterior se borra');
+  assert.equal(fs.readdirSync(path.join(root, 'manifest', 'profile')).length, 1, 'la imagen anterior se borra');
   assert.throws(() => setAvatar(root, 'data:text/html;base64,PGgxPg=='), /PNG, JPG/);
   assert.throws(() => setAvatar(root, `data:image/png;base64,${Buffer.alloc(2.1 * 1024 * 1024).toString('base64')}`), /2 MB/);
   removeAvatar(root);

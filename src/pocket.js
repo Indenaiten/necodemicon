@@ -23,7 +23,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import YAML from 'yaml';
 import { NecoError, exists, isInside, parseFrontmatter, readText, slug, writeText } from './util.js';
-import { commit, hasRepo, initRepo } from './memory/git.js';
+import { commit, hasRepo, ownRepo } from './memory/git.js';
 
 export const POCKET_DIR = 'pocket';
 export const STATUSES = { pending: 'Por ver', exploring: 'Explorando', seen: 'Visto', reference: 'De referencia' };
@@ -47,11 +47,7 @@ export function ensurePocket(root) {
   const fresh = !exists(dir);
   fs.mkdirSync(dir, { recursive: true });
   if (!exists(path.join(dir, 'README.md'))) writeText(path.join(dir, 'README.md'), README);
-  if (!hasRepo(dir) && initRepo(dir, 'Pocket creado') && exists(path.join(root, '.git'))) {
-    // El git del proyecto no la incluye: tiene el suyo.
-    const gi = path.join(root, '.gitignore'), cur = readText(gi, '') || '', line = `/${POCKET_DIR}/`;
-    if (!cur.split(/\r?\n/).includes(line)) writeText(gi, `${cur}${cur && !cur.endsWith('\n') ? '\n' : ''}# pocket del proyecto, con su propio git\n${line}\n`);
-  }
+  if (!hasRepo(dir)) ownRepo(root, POCKET_DIR, 'Pocket creado');
   return { dir, fresh };
 }
 

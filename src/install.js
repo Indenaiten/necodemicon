@@ -2,12 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { writeText, readText, exists, isInside, walk, git, sha1 } from './util.js';
 import { describe as describeComponent, agentsSection as componentsSection } from './components.js';
-import { loadManifest, runtimeDir, ensureGitignore } from './manifest.js';
+import { configName, ensureGitignore, loadManifest, plannerDir, runtimeDir, wsLabel } from './manifest.js';
 import { resolveResources } from './resources.js';
 import { ASSISTANTS } from './assistants.js';
 import { agentsSection as servicesSection } from './services.js';
 import { getSystem, store as memStore, decisionStore, prepareMemory } from './memory/index.js';
-import { syncRepos } from './repos.js';
+import { isFlat, repoHome, syncRepos } from './repos.js';
 import { resolvePermissions } from './permissions.js';
 
 const TRACK = '.neco-generated.json';
@@ -151,17 +151,17 @@ function buildAgentsMd(ctx) {
   const { m, resources } = ctx;
   const out = [`# ${m.name}`, ''];
   if (m.description) out.push(m.description, '');
-  out.push(`> Generado por **necodemicon** (workspace \`${m.workspace}\`). No lo edites a mano: cambia \`.necodemicon/\` y ejecuta \`neco install\`.`, '');
+  out.push(`> Generado por **necodemicon** (workspace \`${wsLabel(m.workspace)}\`). No lo edites a mano: cambia \`${configName(ctx.root)}/\` y ejecuta \`neco install\`.`, '');
 
   // El asistente arranca en el runtime, que solo tiene su configuración: hay que decirle dónde está el código.
   if (ctx.up) {
-    out.push('## Carpeta del proyecto', '', `Arrancas en una carpeta generada que solo contiene tu configuración. **El proyecto está en \`${ctx.up}/\`**: lee, busca, edita y ejecuta sus comandos allí, y no dejes ficheros del proyecto en esta carpeta.${m.repos?.some((r) => r.mode !== 'local') ? ' Los repositorios clonados están en `repos/`.' : ''}`, '');
+    out.push('## Carpeta del proyecto', '', `Arrancas en una carpeta generada que solo contiene tu configuración. **El proyecto está en \`${ctx.up}/\`**: lee, busca, edita y ejecuta sus comandos allí, y no dejes ficheros del proyecto en esta carpeta.${m.repos?.some((r) => r.mode !== 'local') ? (isFlat(ctx.rt) ? ' Las apps del proyecto están aquí mismo, cada una en su carpeta.' : ' Los repositorios clonados están en `repos/`.') : ''}`, '');
   }
 
   if (m.repos?.length) {
     out.push('## Repositorios', '');
     // Las apps del proyecto (mode local) están en su carpeta, dentro del proyecto, con su propio git.
-    for (const r of m.repos) out.push(r.mode === 'local' ? `- \`${ctx.up ? `${ctx.up}/` : ''}${r.source}\` — app del proyecto, con su propio git${r.description ? ` · ${r.description}` : ''}` : `- \`repos/${r.name}\` — ${r.source}${r.ref ? ` (${r.ref})` : ''}${r.description ? ` · ${r.description}` : ''}`);
+    for (const r of m.repos) out.push(r.mode === 'local' ? `- \`${posixRel(ctx.rt, path.resolve(ctx.root, r.source))}\` — app del proyecto, con su propio git${r.description ? ` · ${r.description}` : ''}` : `- \`${posixRel(ctx.rt, repoHome(ctx.rt, r.name))}\` — ${r.source}${r.ref ? ` (${r.ref})` : ''}${r.description ? ` · ${r.description}` : ''}`);
     out.push('');
   }
 
@@ -210,7 +210,7 @@ function buildAgentsMd(ctx) {
   }
 
   // Tickets: el planner del proyecto, accesible por MCP o por la CLI.
-  if (exists(path.join(ctx.root, '.necodemicon', 'planner', 'necodemicon.yaml'))) {
+  if (exists(path.join(plannerDir(ctx.root), 'necodemicon.yaml'))) {
     const viaPlanner = resources.mcps.some((r) => r.name === 'planner' && !r.missing);
     const viaNeco = !viaPlanner && resources.mcps.some((r) => r.name === 'necodemicon' && !r.missing);
     const how = viaPlanner ? 'Usa la herramienta MCP \`planner\`' : viaNeco ? 'Usa las herramientas \`planner_*\` del MCP \`necodemicon\`' : 'Usa \`neco planner\` (\`ls\`, \`show <ID>\`, \`check <ID>\`, \`comment <ID> "texto"\`, \`move <ID> <estado>\`)';

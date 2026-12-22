@@ -16,7 +16,7 @@ function tmpProject(assistants = ['claude', 'opencode', 'codex', 'gemini']) {
   initProject(root, { name: 'demo', assistants });
   return root;
 }
-const read = (root, rel) => fs.readFileSync(path.join(root, 'runtimes', 'root', rel), 'utf8');
+const read = (root, rel) => fs.readFileSync(path.join(root, 'workspace', 'main', rel), 'utf8');
 
 test('motores de memoria del PC: Hindsight, Engram y Beads', async () => {
   const ids = listSystems().filter((s) => s.engine).map((s) => `${s.id}:${s.engine.kind}`);
@@ -74,8 +74,8 @@ test('motores de memoria del PC: Hindsight, Engram y Beads', async () => {
   assert.equal(bd.engine.setup.done(root), true);
   install(root, 'root');
   assert.match(read(root, 'AGENTS.md'), /bd prime[\s\S]*bd remember/);
-  assert.ok(fs.existsSync(path.join(root, 'runtimes', 'root', '.claude', 'commands', 'beads-remember.md')));
-  const mcps = JSON.parse(fs.readFileSync(path.join(root, 'runtimes', 'root', '.mcp.json'), 'utf8')).mcpServers;
+  assert.ok(fs.existsSync(path.join(root, 'workspace', 'main', '.claude', 'commands', 'beads-remember.md')));
+  const mcps = JSON.parse(fs.readFileSync(path.join(root, 'workspace', 'main', '.mcp.json'), 'utf8')).mcpServers;
   assert.deepEqual(Object.keys(mcps), ['necodemicon'], 'Beads no añade MCP: la IA usa bd');
 });
 

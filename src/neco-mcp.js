@@ -32,8 +32,8 @@ const READ_MAX = 256 * 1024;
 
 /* ---------- rutas: dentro del proyecto y sin secretos ---------- */
 
-// Lo que se cambia desde el dashboard, no escribiendo ficheros: la configuración de Necodemicon y los runtimes.
-const NO_WRITE = [/(^|\/)\.necodemicon(\/|$)/, /(^|\/)runtimes(\/|$)/];
+// Lo que se cambia desde el dashboard, no escribiendo ficheros: la configuración de Necodemicon y lo que genera para los asistentes.
+const NO_WRITE = [/(^|\/)\.necodemicon(\/|$)/, /(^|\/)runtimes(\/|$)/, /^(manifest|planner)\//, /^workspace\/[^/]+\/(\.|[^/]+$)/];
 const HEAVY = new Set(['node_modules', '.git', '.venv', 'venv', '__pycache__', '.next', '.turbo', '.cache', 'target', 'dist', 'build', 'coverage']);
 
 const relOf = (root, p) => path.relative(root, p).split(path.sep).join('/') || '.';

@@ -2,7 +2,7 @@
 
 Contexto de IA de snap
 
-> Generado por **necodemicon** (workspace `root`). No lo edites a mano: cambia `.necodemicon/` y ejecuta `neco install`.
+> Generado por **necodemicon** (workspace `main`). No lo edites a mano: cambia `manifest/` y ejecuta `neco install`.
 
 ## Carpeta del proyecto
 
