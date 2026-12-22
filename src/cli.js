@@ -85,7 +85,7 @@ ${c.b('Apps nuevas')}  (plantillas de app de los marketplaces; funciona fuera de
 
 ${c.b('Proyecto')}
   init [nombre] [--folder carpeta] [--assistants claude,opencode,codex,gemini,qwen,copilot] [--template basic,fullstack…]
-       [--memory facts|karpathy|notes|journal|lessons|graph|decisions|hindsight|engram|beads] [--docs] [--no-planner] [--no-git]
+       [--memory facts|karpathy|notes|journal|lessons|graph|decisions|hindsight|engram|beads | --no-memory] [--docs] [--no-planner] [--no-git]
                                Crea el proyecto en su carpeta (o en la actual, sin nombre) y lo deja listo
   update [--check] [--yes]     Comprueba si hay una versión nueva (rama release) y la instala; --check solo consulta
   status                       Resumen del workspace
@@ -158,7 +158,7 @@ ${c.b('Memoria')}
 `;
 
 // opciones booleanas que nunca consumen el siguiente argumento
-const FLAGS = new Set(['staged', 'all', 'no-planner', 'verbose', 'json', 'dry-run', 'skip-repos', 'refresh', 'here', 'force', 'help', 'open', 'version', 'continue', 'abort', 'fetch', 'global', 'git', 'neco', 'install', 'yes', 'local', 'worktree', 'pr', 'draft', 'keep-edited', 'deep', 'comment-pr', 'all-cases', 'snippet', 'changelog', 'check', 'docs', 'reopen']);
+const FLAGS = new Set(['staged', 'all', 'no-planner', 'no-memory', 'verbose', 'json', 'dry-run', 'skip-repos', 'refresh', 'here', 'force', 'help', 'open', 'version', 'continue', 'abort', 'fetch', 'global', 'git', 'neco', 'install', 'yes', 'local', 'worktree', 'pr', 'draft', 'keep-edited', 'deep', 'comment-pr', 'all-cases', 'snippet', 'changelog', 'check', 'docs', 'reopen']);
 
 function parseArgs(argv) {
   const args = [], opts = {};
@@ -273,7 +273,7 @@ export async function main(argv) {
     const empty = !listDir(root).length;
     const r = await projects.createProject({
       dir: root, name, assistants: list(opts.assistants), templates: list(opts.template), planner: opts.planner !== false,
-      memory: typeof opts.memory === 'string' ? opts.memory : undefined, docs: !!opts.docs, git: opts.git ?? empty,
+      memory: opts.memory === false ? undefined : typeof opts.memory === 'string' ? opts.memory : 'facts', docs: !!opts.docs, git: opts.git ?? empty,
     }, { onLog: (level, msg) => console.log(`${{ warn: c.y('!'), error: c.r('✖'), success: c.g('✔') }[level] || c.d('·')} ${msg}`) });
     const rel = path.relative(process.cwd(), r.root);
     console.log(`  ${rel ? `${c.c(`cd ${/\s/.test(rel) ? `"${rel}"` : rel}`)} y ` : ''}${c.c('neco')} para abrir el dashboard`);

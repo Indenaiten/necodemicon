@@ -5,6 +5,7 @@
 //   <slug>.md  -> el hecho, con frontmatter: name, description, type (usuario | feedback | proyecto | referencia)
 import path from 'node:path';
 import { NecoError, readText, writeText, exists, listDir, parseFrontmatter, withFrontmatter, slug } from '../util.js';
+import { pageGraph } from './links.js';
 
 const INDEX = 'MEMORY.md';
 export const TYPES = {
@@ -14,6 +15,8 @@ export const TYPES = {
   referencia: ['Referencias', 'Dónde está algo fuera del repositorio: paneles, tickets, documentos'],
 };
 const header = (name) => `# Memoria "${name}"\n\n> Índice de la memoria: una línea por hecho, \`- [Título](fichero.md) — de qué trata\`. Cada hecho está en su fichero.\n\n${Object.values(TYPES).map(([t]) => `## ${t}\n`).join('\n')}`;
+/** Título de cada hecho, el de su línea en el índice: `- [Título](fichero.md) — …`. */
+const indexTitles = (dir) => Object.fromEntries(readText(path.join(dir, INDEX), '').split(/\r?\n/).map((l) => /^\s*-\s*\[([^\]]+)\]\(([^)#\s]+\.md)\)/.exec(l)).filter(Boolean).map(([, t, f]) => [f, t]));
 const files = (dir) => listDir(dir).filter((e) => e.isFile() && /\.md$/.test(e.name) && e.name !== INDEX).map((e) => e.name).sort();
 const read = (dir, f) => parseFrontmatter(readText(path.join(dir, f), ''));
 const oneLine = (s, n = 140) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); const first = /^(.+?[.!?])(\s|$)/.exec(t)?.[1] || t; return first.length > n ? `${first.slice(0, n - 1)}…` : first; };
@@ -54,6 +57,16 @@ export default {
   },
 
   pages(store) { return [INDEX, ...files(store.dir)]; },
+  /** Vista de grafo: cada hecho con su tipo y los [[enlaces]] entre ellos; el índice, como nodo central. */
+  graph(store) {
+    const NAMES = { usuario: 'Usuario', feedback: 'Feedback', proyecto: 'Proyecto', referencia: 'Referencias' };
+    const t = indexTitles(store.dir);
+    return pageGraph(store.dir, this.pages(store), { hub: [INDEX], title: (f) => t[f], group: (f, data) => (f === INDEX ? 'Índice' : NAMES[data.type] || 'Sin tipo') });
+  },
+  /** Títulos para el dashboard: los del índice (el fichero solo tiene el nombre corto). */
+  titles(store) {
+    return indexTitles(store.dir);
+  },
   raw() { return []; },
 
   status(store) {

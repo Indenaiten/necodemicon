@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { readText, writeText, exists, walk, parseFrontmatter, today, slug } from '../util.js';
+import { pageGraph } from './links.js';
 
 const SCHEMA = (name) => `# Esquema de la memoria "${name}" (LLM Wiki)
 
@@ -111,6 +112,12 @@ export default {
 
   pages(store) {
     return walk(path.join(store.dir, 'wiki')).filter((f) => f.endsWith('.md')).map((f) => `wiki/${f}`);
+  },
+
+  /** Vista de grafo: las páginas de la wiki y sus enlaces, con el índice como nodo central. */
+  graph(store) {
+    const GROUPS = [['wiki/concepts/', 'Conceptos'], ['wiki/entities/', 'Piezas del sistema'], ['wiki/sources/', 'Resúmenes de fuentes']];
+    return pageGraph(store.dir, ['index.md', ...this.pages(store)], { hub: ['index.md'], group: (f) => (f === 'index.md' ? 'Índice' : GROUPS.find(([p]) => f.startsWith(p))?.[1] || 'Páginas') });
   },
 
   raw(store) {

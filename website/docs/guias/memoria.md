@@ -239,6 +239,22 @@ neco memory add hindsight --provider ollama --model qwen3:8b
 
 La sección **Memoria** del dashboard tiene pestañas de páginas (con editor, enlaces entre páginas y búsqueda; cada tipo añade lo suyo con su propio formulario: una nota, un hecho, una entrada del diario, una lección o una observación), fuentes por incorporar (arrastrar ficheros y pedir a la IA que las incorpore), decisiones (con «Sustituir») e **historial**: cambios pendientes, versiones con su diff y «Volver a esta versión». Desde su menú se revisa (lint, con «Arreglar con IA»), se pregunta a la memoria o se quita.
 
+### Grafo de la memoria
+
+Las memorias que se enlazan por dentro tienen una pestaña **Grafo**, al estilo de Obsidian:
+
+| Memoria | Nodos | Enlaces |
+|---|---|---|
+| `facts` | Cada hecho, con el color de su tipo | `[[Nombre]]` y enlaces a otros `.md` |
+| `karpathy` | Cada página de la wiki, por carpeta (conceptos, piezas, fuentes) | `[[página]]` y enlaces relativos |
+| `graph` | Cada entidad, por su tipo | Las relaciones, con su nombre |
+| `decisions` | Cada decisión, por estado | A cuál sustituye y sus enlaces |
+
+- Arrastra el fondo para moverte, la rueda acerca y aleja, y un clic abre la página (en el grafo de entidades, sus observaciones y relaciones). Pasar por encima de un nodo resalta sus vecinos.
+- Los nodos más enlazados son más grandes; los punteados son enlaces a páginas que todavía no existen (en la memoria de agente, un clic propone crearlas).
+- La leyenda oculta o muestra cada grupo; el índice empieza oculto porque enlaza con todo. **Sueltas** quita las páginas sin enlaces y **Sin crear**, los enlaces rotos.
+- Debajo de cada página: **Enlazan aquí** (qué páginas la mencionan) y su **grafo local** (ella y sus vecinas a dos saltos).
+
 ## Memoria en plantillas
 
 Las plantillas pueden declarar la memoria (`basic` y `react-spa` traen la memoria de agente, `hechos`; `docs`, la wiki). Se crea al instalar, con su git.
@@ -263,6 +279,8 @@ export default {
   search(store, q) {},       // puede ser async
   mcps(store) {},            // opcional: servidores MCP que se añaden a los asistentes
   engine: {},                // opcional: servicio de Docker o herramienta del PC que hay que arrancar o instalar
+  graph(store) {},           // opcional: { nodes, links, groups } para la pestaña Grafo (src/memory/links.js ayuda)
+  titles(store) {},          // opcional: títulos de las páginas si no están en el propio fichero
   fields: [],                // opcional: opciones al crearla ({ name, label, placeholder, hint })
   entry: {},                 // opcional: formulario para añadir desde el dashboard ({ title, intro, fields… })
 };

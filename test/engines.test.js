@@ -77,3 +77,50 @@ test('motores de memoria del PC: Hindsight, Engram y Beads', async () => {
   assert.ok(fs.existsSync(path.join(root, 'runtimes', 'root', '.claude', 'commands', 'beads-remember.md')));
   assert.ok(!fs.existsSync(path.join(root, 'runtimes', 'root', '.mcp.json')), 'sin MCP: la IA usa bd');
 });
+
+test('grafo de la memoria: páginas enlazadas, hechos por tipo, decisiones y entidades', async () => {
+  const { pageGraph, entityGraph, resolveLink, linksIn } = await import('../src/memory/links.js');
+  // Enlaces: [[nombre]] (sin acentos ni mayúsculas), rutas relativas a .md y nada dentro de código.
+  assert.deepEqual(linksIn('Ver [[Pagos]] y [[Café con leche|café]], [otra](../b/c.md#x), [web](https://x.dev/a.md) `[[no]]`\n```\n[[tampoco]]\n```').map((l) => l.to), ['Pagos', 'Café con leche', '../b/c.md#x']);
+  assert.equal(resolveLink(['wiki/a.md', 'wiki/cafe-con-leche.md'], 'wiki/a.md', 'Café con Leche'), 'wiki/cafe-con-leche.md');
+  assert.equal(resolveLink(['wiki/a.md', 'wiki/b/c.md'], 'wiki/x/y.md', '../b/c.md'), 'wiki/b/c.md');
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'necodemicon-'));
+  initProject(root, { name: 'demo', assistants: ['claude'] });
+  const st = addMemory(root, 'root', { system: 'facts' });
+  const facts = getSystem('facts');
+  facts.addSource(st, { type: 'proyecto', title: 'Pagos', text: 'Reintenta. Ver [[Stripe]] y [[Colas]].' });
+  facts.addSource(st, { type: 'referencia', title: 'Stripe', text: 'Modo test. Ver [[Pagos]].' });
+  facts.addSource(st, { type: 'usuario', title: 'Ana', text: 'Lleva frontend.' });
+  const g = facts.graph(st);
+  const node = (id) => g.nodes.find((n) => n.id === id);
+  assert.deepEqual([node('pagos.md').label, node('pagos.md').group, node('stripe.md').group], ['Pagos', 'Proyecto', 'Referencias'], 'título del índice y grupo por tipo');
+  assert.ok(node('MEMORY.md').hub);
+  assert.deepEqual([node('?colas').missing, node('?colas').label], [true, 'Colas'], 'enlace a un hecho que no existe');
+  const pagosStripe = g.links.filter((l) => [l.source, l.target].sort().join() === 'pagos.md,stripe.md');
+  assert.equal(pagosStripe.length, 1, 'ida y vuelta: un solo enlace');
+  assert.ok(pagosStripe[0].both);
+  assert.equal(node('pagos.md').degree, 3, 'índice, Stripe y Colas');
+  assert.deepEqual(facts.titles(st)['ana.md'], 'Ana');
+
+  // Wiki: grupo por carpeta.
+  const wiki = pageGraph(path.join(st.dir), ['MEMORY.md'], { group: () => 'Índice' });
+  assert.equal(wiki.nodes[0].group, 'Índice');
+
+  // Grafo de entidades: relaciones con su nombre; las que apuntan a entidades que no existen, apagadas.
+  const eg = entityGraph({ entities: [{ name: 'api', entityType: 'servicio', observations: ['a', 'b'] }], relations: [{ from: 'api', to: 'postgres', relationType: 'usa' }] });
+  assert.deepEqual(eg.links, [{ source: 'api', target: 'postgres', label: 'usa' }]);
+  assert.deepEqual(eg.nodes.map((n) => [n.id, n.group, !!n.missing]), [['api', 'servicio', false], ['postgres', 'Sin crear', true]]);
+
+  // Decisiones: «sustituye a» enlaza la nueva con la antigua.
+  const r2 = fs.mkdtempSync(path.join(os.tmpdir(), 'necodemicon-'));
+  initProject(r2, { name: 'demo', assistants: ['claude'] });
+  const ds = addMemory(r2, 'root', { system: 'decisions' });
+  const dec = getSystem('decisions');
+  dec.addSource(ds, { title: 'Usar MySQL', text: 'MySQL' });
+  dec.addSource(ds, { title: 'Usar PostgreSQL', text: 'PostgreSQL', supersedes: '1' });
+  const dg = dec.graph(ds);
+  assert.deepEqual(dg.links.map((l) => l.label), ['sustituye a']);
+  assert.deepEqual(dg.groups.map((x) => x.name).sort(), ['Sustituidas', 'Vigentes']);
+  assert.ok(listSystems().find((s) => s.id === 'karpathy').graph && !listSystems().find((s) => s.id === 'notes').graph);
+});

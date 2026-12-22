@@ -47,7 +47,7 @@ neco <comando> [opciones]
 
 | Comando | Descripción |
 |---|---|
-| `init [nombre] [--folder carpeta] [--assistants a,b] [--template t] [--no-planner]` | Crea la carpeta (con el nombre del proyecto o la de `--folder`) y el proyecto dentro; sin nombre, en la carpeta actual |
+| `init [nombre] [--folder carpeta] [--assistants a,b] [--template t] [--memory sistema \| --no-memory] [--no-planner]` | Crea la carpeta (con el nombre del proyecto o la de `--folder`) y el proyecto dentro; sin nombre, en la carpeta actual. Trae la memoria de agente salvo que elijas otra o `--no-memory` |
 | `update [--check] [--yes]` | Instala la última versión publicada; `--check` solo consulta |
 | `status` | Resumen del workspace |
 | `config` | Manifiesto resuelto (YAML) |

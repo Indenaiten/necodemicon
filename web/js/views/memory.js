@@ -10,6 +10,7 @@ import { MEMORY, newDecision, runPrompt } from '../dialogs.js';
 import { Editor } from '../editor.js';
 import { Markdown, splitFront } from '../md.js';
 import { Diff } from '../diff.js';
+import { GraphView } from '../graph.js';
 
 const NAMES = { 'index.md': ['Índice', 'layers'], 'log.md': ['Registro', 'history'], 'SCHEMA.md': ['Cómo se organiza', 'info'], 'wiki/overview.md': ['Visión general', 'star'], 'MEMORY.md': ['Índice', 'memory'], 'NOW.md': ['Ahora', 'play'], 'LESSONS.md': ['Lecciones', 'star'], 'GRAFO.md': ['Grafo', 'layers'] };
 const GROUPS = [['wiki/concepts/', 'Conceptos'], ['wiki/entities/', 'Piezas del sistema'], ['wiki/sources/', 'Resúmenes de fuentes'], ['journal/', 'Diario'], ['', 'Más páginas']];
@@ -103,7 +104,7 @@ async function sourceFile(p, m, file) {
 const ingest = (m, files = []) => runPrompt(`${m.name}-ingest`, { title: 'Incorporar a la wiki', intro: 'El asistente lee las fuentes nuevas, escribe su resumen y actualiza las páginas relacionadas.', label: 'Qué fuentes', args: files.join('\n'), placeholder: 'Vacío: todas las que falten' });
 
 /* ---------- páginas ---------- */
-function Page({ p, m, d, file }) {
+function Page({ p, m, d, file, graph }) {
   const st = useLoad(() => p.api.w.get(`${base(m)}/file?path=${enc(file)}`), [m.name, file, d.history[0]?.hash]), [edit, setEdit] = useState(false);
   useEffect(() => setEdit(false), [file]);
   const go = (to) => { const f = resolveRef([...d.files, ...d.raw], file, to); if (f) void navigate(href('memory', [f.startsWith('raw/') ? 'sources' : 'pages', f])); else toast(`No existe la página «${to}»`, 'info'); };
@@ -114,17 +115,50 @@ function Page({ p, m, d, file }) {
       <div class="grow"><h2>${titleOf(d, file)}</h2><div class="facts"><span class="muted small mono">${file}</span>${meta.updated && html`<span class="muted small">actualizada el ${meta.updated}</span>`}${meta.confidence === 'low' && html`<${Tag} kind="warn">por confirmar<//>`}</div></div>
       <div class="actions">${!edit && html`<${Btn} icon="edit" onClick=${() => setEdit(true)}>Editar<//>`}<${Menu} title="Más opciones" items=${[{ label: 'Abrir la carpeta', icon: 'folderOpen', run: () => openFolder(`${m.path}/${file}`) }, !d.fixed.includes(file) && { label: 'Eliminar', icon: 'trash', danger: true, run: drop }]} /></div></header>
     <${Loaded} from=${st} rows=${1} height=${260}>${(f) => (edit ? html`<${Editor} value=${f.content} preview=${{}} label=${titleOf(d, file)} onClose=${() => setEdit(false)} onSave=${async (content) => { await p.api.w.put(`${base(m)}/file?path=${enc(file)}`, { content }); await st.reload(); await change(() => null, 'Guardado'); }} />`
-      : html`<div class="paper"><${Markdown} text=${body.replace(/^\s*#\s+.*\r?\n/, '')} onRef=${go} /></div>`)}<//>`;
+      : html`<div class="paper"><${Markdown} text=${body.replace(/^\s*#\s+.*\r?\n/, '')} onRef=${go} /></div>`)}<//>
+    ${!edit && graph && html`<${Related} d=${d} graph=${graph} file=${file} />`}`;
+}
+/** Qué páginas enlazan con esta y su grafo local (la página y sus vecinas a dos saltos). */
+function Related({ d, graph, file }) {
+  const back = graph.links.filter((l) => !l.source.startsWith('?') && (l.target === file || (l.both && l.source === file))).map((l) => (l.target === file ? l.source : l.target));
+  const near = graph.links.some((l) => l.source === file || l.target === file);
+  if (!near) return null;
+  return html`<section class="related">
+    ${back.length > 0 && html`<div><h3>Enlazan aquí <span class="muted">${back.length}</span></h3><ul class="links">${[...new Set(back)].map((f) => html`<li key=${f}><a href=${href('memory', ['pages', f])}><${Icon} name="link" size=${14} />${titleOf(d, f)}</a></li>`)}</ul></div>`}
+    <div><h3>Grafo local</h3><${GraphView} data=${graph} focus=${file} depth=${2} compact height=${240} label="Grafo local" onOpen=${(n) => { if (!n.missing && n.id !== file) void navigate(href('memory', ['pages', n.id])); }} /></div>
+  </section>`;
+}
+
+/* ---------- grafo ---------- */
+function EntityDialog({ n, graph, close }) {
+  const rel = graph.links.filter((l) => l.source === n.id || l.target === n.id);
+  return html`<${Dialog} title=${n.label} icon="graph" onClose=${close} width=${560}>
+    <p class="muted small">${n.missing ? 'Aparece en una relación, pero no hay ninguna entidad con este nombre.' : n.group}</p>
+    ${n.detail?.length > 0 && html`<h3>Observaciones</h3><ul>${n.detail.map((o, i) => html`<li key=${i}>${o}</li>`)}</ul>`}
+    ${rel.length > 0 && html`<h3>Relaciones</h3><ul>${rel.map((l, i) => html`<li key=${i}>${l.source} <span class="muted">${l.label || '→'}</span> ${l.target}</li>`)}</ul>`}
+  <//>`;
+}
+function MemoryGraph({ p, m, d }) {
+  const st = useLoad(() => p.api.w.get(`${base(m)}/graph`), [m.name, d.history[0]?.hash, d.status?.entities]);
+  const openNode = (n, graph) => {
+    if (m.system === 'graph') { void open(EntityDialog, { n, graph }); return; }
+    if (n.missing) { toast(`«${n.label}» está enlazada pero todavía no existe`, 'info', m.system === 'facts' ? { label: 'Crearla', run: () => addSource(p, m, { title: n.label }) } : undefined); return; }
+    void navigate(href('memory', ['pages', n.id]));
+  };
+  return html`<${Loaded} from=${st} rows=${1} height=${520}>${(graph) => html`
+    <${GraphView} data=${graph} height=${Math.max(460, Math.min(760, window.innerHeight - 260))} label=${`Grafo de la memoria ${m.name}`} onOpen=${(n) => openNode(n, graph)} />
+    <p class="muted small graph-help">Arrastra para moverte, la rueda acerca y aleja, y un clic abre ${m.system === 'graph' ? 'la entidad' : 'la página'}. Los nodos más grandes son los más enlazados${graph.nodes.some((n) => n.missing) ? '; los punteados, enlaces a páginas que no existen' : ''}.</p>`}<//>`;
 }
 function Pages({ p, m, d, sub }) {
   const [q, setQ] = useState(''), [hits, setHits] = useState(null);
+  const graph = useLoad(() => (d.graph && m.system !== 'graph' ? p.api.w.get(`${base(m)}/graph`) : Promise.resolve(null)), [m.name, d.history[0]?.hash]).data;
   const wanted = sub.join('/'), file = d.files.includes(wanted) ? wanted : d.files.includes('wiki/overview.md') ? 'wiki/overview.md' : d.files[0];
   useEffect(() => {
     if (q.trim().length < 2) { setHits(null); return undefined; }
     const t = setTimeout(() => p.api.w.get(`${base(m)}/search?q=${enc(q.trim())}`).then(setHits, () => setHits([])), 200);
     return () => clearTimeout(t);
   }, [q]);
-  if (d.files.length === 1) return html`<section class="detail"><${Page} p=${p} m=${m} d=${d} file=${file} /></section>`;
+  if (d.files.length === 1) return html`<section class="detail"><${Page} p=${p} m=${m} d=${d} file=${file} graph=${graph} /></section>`;
   const item = (f, hint) => html`<a key=${f + hint} class="item" href=${href('memory', ['pages', f])} aria-current=${f === file ? 'true' : undefined}><${Icon} name=${NAMES[f]?.[1] || 'file'} size=${17} /><div class="grow"><b>${titleOf(d, f)}</b>${hint && html`<small>${hint}</small>`}</div></a>`;
   const named = d.files.filter((f) => NAMES[f]), rest = d.files.filter((f) => !NAMES[f]), seen = new Set();
   const found = hits && hits.filter((h) => !seen.has(h.file) && seen.add(h.file)), byName = q ? rest.filter((f) => !seen.has(f) && matches(q, titleOf(d, f), f)) : [];
@@ -134,7 +168,7 @@ function Pages({ p, m, d, sub }) {
       ${q ? html`${(found || []).map((h) => item(h.file, h.text.replace(/^[#>\-*\s]+/, '')))}${byName.map((f) => item(f))}${hits && !found.length && !byName.length && html`<p class="muted small pad">Nada sobre «${q}».</p>`}`
         : html`${named.map((f) => item(f))}${GROUPS.map(([dir, name], i) => { const list = rest.filter((f) => GROUPS.findIndex(([x]) => f.startsWith(x)) === i); return list.length > 0 && html`<div class="item-group" key=${name}>${name}</div>${list.map((f) => item(f))}`; })}`}
     </nav>
-    <section class="detail"><${Page} key=${file} p=${p} m=${m} d=${d} file=${file} /></section>
+    <section class="detail"><${Page} key=${file} p=${p} m=${m} d=${d} file=${file} graph=${graph} /></section>
   </div>`;
 }
 
@@ -212,6 +246,7 @@ export function memory({ route, p }) {
   const only = m?.system === 'decisions', d = st.data, asked = route.sub[0];
   const tabs = [
     !only && { id: 'pages', name: { notes: 'Notas', facts: 'Hechos', journal: 'Diario', lessons: 'Lecciones', graph: 'Grafo', hindsight: 'Servicio', engram: 'Herramienta', beads: 'Herramienta' }[m?.system] || 'Páginas', icon: 'memory', count: !d ? null : m.system === 'graph' ? d.status.entities : m.system === 'journal' ? d.status.days : ['notes', 'lessons', 'facts'].includes(m.system) ? d.status.facts : d.status.pages },
+    d?.graph && { id: 'graph', name: 'Grafo', icon: 'graph' },
     m?.system === 'karpathy' && { id: 'sources', name: 'Fuentes', icon: 'file', count: d ? d.raw.length : null },
     { id: 'decisions', name: 'Decisiones', icon: 'scroll', count: dec.data ? dec.data.items.length : null },
     m && { id: 'history', name: 'Historial', icon: 'history' },
@@ -235,6 +270,6 @@ export function memory({ route, p }) {
     ${broken ? html`<${Note} kind="error" title="No se puede leer la memoria.">${broken}<//>` : ''}
     ${tab === 'decisions' ? html`<${Loaded} from=${dec} rows=${2} height=${90}>${(x) => html`<${Decisions} p=${p} d=${x} id=${route.sub[1]} />`}<//>`
       : !m ? html`<${Choose} p=${p} />`
-      : !broken && html`<${Loaded} from=${st} rows=${2} height=${140}>${(x) => x && (tab === 'pages' ? html`<${Pages} p=${p} m=${m} d=${x} sub=${route.sub.slice(1)} />` : tab === 'sources' ? html`<${Sources} p=${p} m=${m} d=${x} sub=${route.sub.slice(1)} />` : html`<${History} p=${p} m=${m} d=${x} />`)}<//>`}
+      : !broken && html`<${Loaded} from=${st} rows=${2} height=${140}>${(x) => x && (tab === 'pages' ? html`<${Pages} p=${p} m=${m} d=${x} sub=${route.sub.slice(1)} />` : tab === 'graph' ? html`<${MemoryGraph} p=${p} m=${m} d=${x} />` : tab === 'sources' ? html`<${Sources} p=${p} m=${m} d=${x} sub=${route.sub.slice(1)} />` : html`<${History} p=${p} m=${m} d=${x} />`)}<//>`}
   </div>`;
 }

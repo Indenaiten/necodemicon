@@ -35,7 +35,7 @@ export function getSystem(id) {
 }
 
 export function listSystems() {
-  return Object.values(SYSTEMS).map(({ id, name, description, fields, entry, engine }) => ({ id, name, description, fields: fields || [], entry: entry || null, engine: engine ? { kind: engine.kind, name: engine.name, notes: engine.notes } : null }));
+  return Object.values(SYSTEMS).map(({ id, name, description, fields, entry, engine, graph }) => ({ id, name, description, fields: fields || [], entry: entry || null, graph: !!graph, engine: engine ? { kind: engine.kind, name: engine.name, notes: engine.notes } : null }));
 }
 
 /** Build a store descriptor from a manifest memory entry. */

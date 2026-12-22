@@ -5,6 +5,7 @@
 //   GRAFO.md    -> vista legible que se regenera desde graph.jsonl (no se edita)
 import path from 'node:path';
 import { NecoError, readText, writeText, exists } from '../util.js';
+import { entityGraph } from './links.js';
 
 const DATA = 'graph.jsonl', VIEW = 'GRAFO.md';
 export const MCP_PACKAGE = '@modelcontextprotocol/server-memory';
@@ -77,6 +78,8 @@ export default {
 
   pages() { return [VIEW]; },
   raw() { return []; },
+  /** Vista de grafo: las entidades por tipo y sus relaciones. */
+  graph(store) { return entityGraph(readGraph(store.dir)); },
 
   status(store) {
     refresh(store);

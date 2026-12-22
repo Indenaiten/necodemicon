@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { readText, writeText, listDir, parseFrontmatter, withFrontmatter, today, slug } from '../util.js';
+import { pageGraph } from './links.js';
 
 export const STATUSES = ['propuesta', 'vigente', 'sustituida', 'descartada'];
 // Dentro de una memoria las decisiones van en decisions/; en docs/decisions (`flat`), directamente en la carpeta.
@@ -50,6 +51,15 @@ export default {
   },
 
   pages(store) { return ['INDEX.md', ...read(store).map((d) => d.file)]; },
+  /** Vista de grafo: las decisiones, por estado, con a cuál sustituye cada una y sus enlaces. */
+  graph(store) {
+    const all = read(store), fileOf = new Map(all.map((d) => [d.id, d.file]));
+    const STATUS = { vigente: 'Vigentes', propuesta: 'Propuestas', sustituida: 'Sustituidas', descartada: 'Descartadas' };
+    return pageGraph(store.dir, all.map((d) => d.file), {
+      group: (f, data) => STATUS[data.status || 'vigente'] || String(data.status),
+      extra: (f, data) => (data.supersedes && fileOf.has(String(data.supersedes).padStart(4, '0')) ? [{ to: fileOf.get(String(data.supersedes).padStart(4, '0')), label: 'sustituye a' }] : []),
+    });
+  },
   /** Las decisiones con sus datos, de la más reciente a la más antigua. */
   list(store) { return read(store).reverse().map((d) => ({ id: d.id, file: d.file, title: d.data.title || d.file, status: d.data.status || 'vigente', date: d.data.date ? String(d.data.date).slice(0, 10) : '', repos: [].concat(d.data.repos || []), supersedes: d.data.supersedes, superseded_by: d.data.superseded_by })); },
   raw() { return []; },

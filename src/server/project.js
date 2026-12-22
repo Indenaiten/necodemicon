@@ -338,7 +338,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
     const { st, sys } = mem(ws, name);
     const index = st.system === 'karpathy' ? ['index.md', 'log.md', 'SCHEMA.md'] : [];
     const engine = sys.engine ? { ...describeEngine(sys.engine), ...engineStatus(sys.engine, { root, options: st.options }) } : null;
-    return { name: st.name, system: sys.id, systemName: sys.name, entry: sys.entry || null, engine, mcp: sys.mcps ? sys.mcps(st).map(({ name, url, command, args }) => ({ name, url, command: command && [command, ...(args || [])].join(' ') })) : [], path: st.path, status: sys.status(st), files: [...index, ...sys.pages(st)], raw: sys.raw(st), titles: Object.fromEntries([...index, ...sys.pages(st)].map((f) => [f, pageTitle(f, readText(path.join(st.dir, f), ''))])), history: memGit.log(st.dir, 100), versioned: memGit.hasRepo(st.dir), pendingCommit: memGit.pendingChanges(st.dir), fixed: st.system === 'karpathy' ? [...index, 'wiki/overview.md'] : { notes: ['MEMORY.md'], facts: ['MEMORY.md'], journal: ['NOW.md'], lessons: ['LESSONS.md'], graph: ['GRAFO.md'] }[st.system] || ['INDEX.md'] };
+    return { name: st.name, system: sys.id, systemName: sys.name, entry: sys.entry || null, engine, graph: !!sys.graph, mcp: sys.mcps ? sys.mcps(st).map(({ name, url, command, args }) => ({ name, url, command: command && [command, ...(args || [])].join(' ') })) : [], path: st.path, status: sys.status(st), files: [...index, ...sys.pages(st)], raw: sys.raw(st), titles: { ...Object.fromEntries([...index, ...sys.pages(st)].map((f) => [f, pageTitle(f, readText(path.join(st.dir, f), ''))])), ...(sys.titles ? sys.titles(st) : {}) }, history: memGit.log(st.dir, 100), versioned: memGit.hasRepo(st.dir), pendingCommit: memGit.pendingChanges(st.dir), fixed: st.system === 'karpathy' ? [...index, 'wiki/overview.md'] : { notes: ['MEMORY.md'], facts: ['MEMORY.md'], journal: ['NOW.md'], lessons: ['LESSONS.md'], graph: ['GRAFO.md'] }[st.system] || ['INDEX.md'] };
   });
   route('GET', '/api/workspaces/:ws/memory/:name/file', ({ ws, name }, _, q) => ({ path: q.get('path'), content: readText(safeJoin(mem(ws, name).st.dir, q.get('path')), '') }));
   route('PUT', '/api/workspaces/:ws/memory/:name/file', ({ ws, name }, b, q) => {
@@ -367,6 +367,12 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
     const p = await sys.addSource(st, { ...b, supersedes: b.supersedes || undefined });
     commitMemory(st, `${{ decisions: 'Decisión', facts: 'Hecho', journal: 'Diario', lessons: 'Lección', graph: 'Grafo' }[st.system] || 'Nota'}: ${b.title || p}`);
     return { path: p };
+  });
+  // Vista de grafo (estilo Obsidian) de las memorias que la tienen.
+  route('GET', '/api/workspaces/:ws/memory/:name/graph', ({ ws, name }) => {
+    const { st, sys } = mem(ws, name);
+    if (!sys.graph) throw new NecoError(`La memoria ${sys.name} no tiene vista de grafo`);
+    return sys.graph(st);
   });
   // Motor de la memoria (Hindsight, Engram, Beads): arrancar, parar, recrear, instalar o preparar el proyecto.
   route('POST', '/api/workspaces/:ws/memory/:name/engine/:action', ({ ws, name, action }, _b, _q, res) => {
