@@ -7,7 +7,7 @@ import { byDate, byName, Row, useList } from '../list.js';
 import { Markdown } from '../md.js';
 import { href, hub, saveSettings } from '../state.js';
 import { Annotator, captureScreen, loadImage } from '../annotate.js';
-import { DRAWIO_ONLINE, DrawioEditor } from '../drawio.js';
+import { DRAWIO_ONLINE, DrawioEditor, diagramHref } from '../drawio.js';
 import { ImageEditor, SIZES } from '../image-editor.js';
 
 const copy = async (text, msg = 'Copiado') => { await copyText(text); toast(msg); };
@@ -262,11 +262,12 @@ function Diagrams({ p, st, items, menu, openDiagram, server, setServer, see }) {
     { label: 'En este ordenador…', hint: 'docker run -p 8080:8080 jgraph/drawio', checked: local, run: () => form({ title: 'draw.io en este ordenador', icon: 'server', intro: 'Para no depender de internet, arranca draw.io con Docker (docker run -d -p 8080:8080 jgraph/drawio) y pon aquí su dirección.', fields: [{ name: 'url', label: 'Dirección', value: local ? server : 'http://localhost:8080', mono: true, required: true }], onSubmit: (v) => setServer(v.url.trim().replace(/\/+$/, '')) }) },
   ]} /><${Btn} icon="plus" onClick=${create}>Nuevo diagrama<//>`;
   const l = useList(`diagrams-${p.id}`, items, { text: (x) => [x.name, x.folder, x.origin], placeholder: 'Buscar diagramas', noun: ['diagrama', 'diagramas'], views: true, sorts: SORTS, filters: PLACES, extra: where });
-  const acts = (it) => [{ label: 'Abrir en draw.io', icon: 'edit', run: () => openDiagram(it) }, ...menu(it)];
+  const acts = (it) => [{ label: 'Abrir aquí', icon: 'edit', run: () => openDiagram(it) }, { label: 'Abrir en una pestaña nueva', icon: 'external', href: diagramHref(p, it.path), target: '_blank' }, ...menu(it)];
   if (!items.length) return html`<${Empty} icon="diagram" title="Sin diagramas" actions=${where}>Arquitectura, flujos, modelos de datos… con draw.io. Se guardan como <code>.drawio.svg</code>: una imagen que se ve en un README y que se vuelve a abrir aquí. La IA también puede dibujarlos con el MCP de draw.io del Marketplace.<//>`;
   return html`${l.bar}${l.empty ? l.none : l.view === 'rows' ? html`<ul class="lrows">${l.list.map((it) => html`<${Row} key=${it.path} mark=${html`<span class="md-mini"><${Thumb} p=${p} it=${it} /></span>`} title=${stem(it.name)} text=${it.path} onClick=${() => openDiagram(it)} meta=${html`<${Tag}>${it.origin}<//><small>${when(it)}</small>`} actions=${html`<${Menu} size="sm" title=${`Más opciones de ${it.name}`} items=${() => acts(it)} />`} />`)}</ul>`
     : html`<ul class="md-grid diagrams">${l.list.map((it) => html`<li key=${it.path} class="md-item k-diagram">
-        <button type="button" class="md-thumb" title=${`Abrir ${it.name} en draw.io`} onClick=${() => openDiagram(it)}><${Thumb} p=${p} it=${it} /></button>
+        <button type="button" class="md-thumb" title=${`Abrir ${it.name} en draw.io`} onClick=${() => { void openDiagram(it); }}><${Thumb} p=${p} it=${it} /></button>
+        <a class="icon-btn sm md-tab" href=${diagramHref(p, it.path)} target="_blank" rel="noopener" title="Abrir en una pestaña nueva" aria-label=${`Abrir ${stem(it.name)} en una pestaña nueva`}><${Icon} name="external" size=${15} /></a>
         <div class="md-meta"><b>${stem(it.name)}</b><small>${it.name.endsWith('.svg') ? it.origin : 'Sin guardar todavía'} · ${when(it)}</small></div>
         <${Menu} size="sm" kind="ghost" class="md-menu" title=${`Más opciones de ${it.name}`} items=${() => acts(it)} /></li>`)}</ul>`}`;
 }

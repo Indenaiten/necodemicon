@@ -45,9 +45,9 @@ export const projectHref = (id, ws, view = 'home', sub = '', query = '') => {
 /** El planner se abre en su propia pestaña: esta dirección lo arranca y lleva a `path` (por ejemplo, /issue/WEB-12). */
 export const plannerUrl = (id, ws, path = '/') => `/p/${id}/api/planner/go?${new URLSearchParams({ ws, path: path || '/', theme: document.documentElement.dataset.theme || 'dark' })}`;
 const PLANNER = /^\/p\/([^/]+)\/([^/]+)\/planner(\/.*)?$/;
-/** Notebook, Pocket y la terminal pueden ir en su propia pestaña, sin el menú del proyecto: cuál se ve en una dirección, o null. */
+/** Notebook, Pocket, un diagrama y la terminal pueden ir en su propia pestaña, sin el menú del proyecto: cuál se ve en una dirección, o null. */
 export const OWN_APPS = ['notebook', 'pocket'];
-export const appOf = (pathname = location.pathname) => { const [p, , , view] = pathname.split('/').filter(Boolean); return p === 'terminal' ? p : p === 'p' && (OWN_APPS.includes(view) || view === 'terminal') ? view : null; };
+export const appOf = (pathname = location.pathname) => { const [p, , , view] = pathname.split('/').filter(Boolean); return p === 'terminal' ? p : p === 'p' && (OWN_APPS.includes(view) || view === 'terminal' || view === 'diagram') ? view : null; };
 
 // Los enlaces internos no recargan la página; los que llevan a otra aplicación (planner, Notebook, Pocket) abren su
 // pestaña, y desde una de ellas también los del dashboard. El planner se puede ver dentro, con ?aqui=1.

@@ -28,8 +28,8 @@ const NAV = [
 ];
 const HUB_VIEWS = { projects: 'hub', new: 'new', assistants: 'assistants', services: 'services', marketplaces: 'hub-settings', settings: 'hub-settings', changelog: 'hub-settings', help: 'help', me: 'me' };
 // Páginas del proyecto que no salen en la barra lateral. Ayuda y Novedades son las del panel general, pero sin salir del proyecto.
-const VIEWS = { ...Object.fromEntries(NAV.flatMap(([, items]) => items.map(([id]) => [id, id]))), profile: 'profile', help: 'help', changelog: 'hub-settings', me: 'me' };
-const NAMES = { me: 'Mi perfil', terminal: 'Terminal', profile: 'Perfil del proyecto', help: 'Ayuda', changelog: 'Novedades' };
+const VIEWS = { ...Object.fromEntries(NAV.flatMap(([, items]) => items.map(([id]) => [id, id]))), profile: 'profile', help: 'help', changelog: 'hub-settings', me: 'me', diagram: 'diagram' };
+const NAMES = { me: 'Mi perfil', diagram: 'Diagrama', terminal: 'Terminal', profile: 'Perfil del proyecto', help: 'Ayuda', changelog: 'Novedades' };
 const viewName = (id) => NAV.flatMap(([, i]) => i).find(([x]) => x === id)?.[1] || NAMES[id];
 // Páginas que han cambiado de sitio: Repositorios está ahora dentro de Workspace.
 const MOVED = {
@@ -257,7 +257,7 @@ function App() {
   const setMini = (v) => { setMiniState(v); store$.set('neco-mini', v ? '1' : null); };
   const inProject = route.scope === 'project';
   const own = appOf(), t = term.use();
-  const search = () => (own === 'terminal' ? null : own ? appSearch.get().open?.() : openPalette(commands(currentRoute())));
+  const search = () => (['terminal', 'diagram'].includes(own) ? null : own ? appSearch.get().open?.() : openPalette(commands(currentRoute())));
 
   useEffect(() => { void loadHub().then((d) => { if (d) { window.necoTheme.set(d.settings.theme); window.necoTheme.skin(d.skin?.css || ''); } }); void loadAssistants().catch(() => {}); void checkUpdate(); }, []);
   // En la pantalla de proyectos, el git de todos; dentro de uno se pide el suyo al cargarlo.
@@ -282,6 +282,7 @@ function App() {
   useEffect(() => { if (inProject && p.id === route.id && p.ws === route.ws && p.data) void loadApps(); }, [p.id, p.ws, !!p.data, p.version]);
   useEffect(() => { const to = (inProject ? MOVED : HUB_MOVED)[route.view]; if (to) void navigate(to(route), { replace: true }); }, [inProject, route.view, route.id, route.ws]);
   useEffect(() => {
+    if (route.view === 'diagram') return; // lleva el nombre del diagrama
     const name = inProject ? viewName(route.view) : route.view === 'new' ? 'Nuevo proyecto' : HUB_NAV.find(([id]) => id === route.view)?.[1];
     document.title = [name, inProject && p.info?.name, 'Necodemicon'].filter(Boolean).join(' · ');
   }, [route.view, inProject, p.info]);
@@ -304,6 +305,7 @@ function App() {
   else if (!ready || !p.data) body = html`<div class="page"><${Skeleton} rows=${4} height=${110} /></div>`;
   else body = html`<${View} key=${`${route.id}/${route.ws}`} file=${VIEWS[route.view] || 'home'} name=${VIEWS[route.view] ? route.view : 'home'} route=${route} p=${p} />`;
 
+  if (own === 'diagram') return html`<div class="own-app">${body}<${Dialogs} /><${Toasts} /></div>`;
   if (own) return html`<${OwnApp} route=${route} p=${p} down=${down} name=${own} search=${search}>${body}<//>`;
   return html`<div class=${cx('app', mini && !small && 'mini')}>
     <${Sidebar} route=${route} mini=${mini && !small} setMini=${setMini} drawer=${drawer} close=${() => setDrawer(false)} />
