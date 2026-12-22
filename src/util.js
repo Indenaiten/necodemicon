@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
 import crypto from 'node:crypto';
@@ -21,10 +21,21 @@ export function writeText(p, content) {
   fs.writeFileSync(p, content);
 }
 
+// Interpretar YAML es lo más caro de leer una configuración, y las mismas fichas se leen en cada petición. Se recuerda
+// por su texto (así nunca se queda viejo) y se entrega una copia, porque quien la recibe la puede cambiar.
+const parsed = new Map();
+export function parseYaml(text) {
+  let hit = parsed.get(text);
+  if (hit === undefined) {
+    hit = YAML.parse(text) ?? null;
+    if (text.length < 64 * 1024) { parsed.set(text, hit); if (parsed.size > 600) parsed.delete(parsed.keys().next().value); }
+  }
+  return hit && typeof hit === 'object' ? structuredClone(hit) : hit;
+}
 export function readYaml(p, fallback = null) {
   const txt = readText(p);
   if (txt == null) return fallback;
-  try { return YAML.parse(txt) ?? fallback; }
+  try { return parseYaml(txt) ?? fallback; }
   catch (e) { e.file = p; throw e; } // el mensaje de error dirá qué archivo falla
 }
 
@@ -107,7 +118,7 @@ export function parseFrontmatter(text) {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text || '');
   if (!m) return { data: {}, body: text || '' };
   let data = {};
-  try { data = YAML.parse(m[1]) || {}; } catch { data = {}; }
+  try { data = parseYaml(m[1]) || {}; } catch { data = {}; }
   return { data, body: m[2] };
 }
 
@@ -120,6 +131,13 @@ export function withFrontmatter(data, body) {
 export function git(cwd, args, opts = {}) {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, ...opts });
   return { ok: r.status === 0, out: (r.stdout || '').trim(), raw: r.stdout || '', err: (r.stderr || '').trim() };
+}
+
+/** Como `git`, sin parar al resto del servidor mientras tanto. */
+export function gitAsync(cwd, args, opts = {}) {
+  return new Promise((resolve) => {
+    execFile('git', args, { cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 32 * 1024 * 1024, ...opts }, (e, out, err) => resolve({ ok: !e, out: String(out || '').trim(), raw: String(out || ''), err: String(err || e?.message || '').trim() }));
+  });
 }
 
 /** Crea un repositorio con la rama main (git < 2.28 no admite -b). */

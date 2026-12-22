@@ -32,10 +32,11 @@ const MOVED = {
 
 /* ---------- carga de vistas ---------- */
 const loaded = new Map();
+const loadView = async (file) => { if (!loaded.has(file)) loaded.set(file, await import(`./views/${file}.js`)); };
 function View({ file, name, ...props }) {
   const [, tick] = useState(0);
   const Comp = loaded.get(file);
-  useEffect(() => { if (!Comp) void attempt(async () => { loaded.set(file, await import(`./views/${file}.js`)); tick((n) => n + 1); }); }, [file]);
+  useEffect(() => { if (!Comp) void attempt(async () => { await loadView(file); tick((n) => n + 1); }); }, [file]);
   if (!Comp) return html`<div class="page"><${Skeleton} rows=${3} height=${90} /></div>`;
   const C = Comp[name] || Comp.default;
   return html`<${Guarded} key=${name}><${C} ...${props} /><//>`;
@@ -217,12 +218,16 @@ function App() {
   const inProject = route.scope === 'project';
   const search = () => openPalette(commands(currentRoute()));
 
-  useEffect(() => { void loadHub().then((d) => { if (d) { window.necoTheme.set(d.settings.theme); window.necoTheme.skin(d.skin?.css || ''); } }); void loadAssistants().catch(() => {}); void loadGit(); void checkUpdate(); }, []);
+  useEffect(() => { void loadHub().then((d) => { if (d) { window.necoTheme.set(d.settings.theme); window.necoTheme.skin(d.skin?.css || ''); } }); void loadAssistants().catch(() => {}); void checkUpdate(); }, []);
+  // En la pantalla de proyectos, el git de todos; dentro de uno se pide el suyo al cargarlo.
+  useEffect(() => { if (!inProject) void loadGit(); }, [inProject]);
   useEffect(() => {
     if (inProject) { dropOtherFrames(route.id); void openProject(route.id, route.ws); } else { closeProject(); dropOtherFrames(null); if (h.data) void setScope({ scope: 'hub', base: '/api/hub', ...h.data.terminal }); }
   }, [route.scope, route.id, route.ws, !!h.data]);
   useEffect(() => { closeDialogs(); setDrawer(false); document.querySelector('.view')?.scrollTo(0, 0); }, [route.scope, route.id, route.ws, route.view]);
   // Con un solo proyecto (neco start), la pantalla de proyectos, la de crear uno y los demás proyectos llevan a él.
+  // La vista se pide a la vez que los datos del proyecto, no después.
+  useEffect(() => { if (inProject) loadView(VIEWS[route.view] || 'home').catch(() => {}); }, [inProject, route.view]);
   const single = h.data?.single;
   useEffect(() => {
     if (single && ((route.scope === 'hub' && ['projects', 'new'].includes(route.view)) || (route.scope === 'project' && route.id !== single))) void navigate(projectHref(single, 'root'), { replace: true });

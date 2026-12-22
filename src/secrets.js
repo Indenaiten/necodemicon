@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
-import { NecoError, exists, readText } from './util.js';
+import { NecoError, exists, gitAsync, readText } from './util.js';
 import { homePath } from './home.js';
 import { BACKENDS, agePublicKey, backendConfig, backendOf, ensureAgeKey, setBackendConfig, sopsRecipients as recipientsOf } from './secret-backends.js';
 
@@ -311,8 +311,7 @@ export function installGitHook(repoDir) {
 export const GITIGNORE_LINES = ['.env', '.env.*', '!.env.example', '!.env.sample', '!.env.template'];
 
 /** ¿Tiene el repositorio el pre-commit de secretos de Necodemicon? (null si no es un repo git) */
-export function hasGitHook(repoDir) {
-  const r = spawnSync('git', ['rev-parse', '--git-path', 'hooks'], { cwd: repoDir, encoding: 'utf8' });
-  if (r.status !== 0) return null;
-  return readText(path.join(path.resolve(repoDir, r.stdout.trim()), 'pre-commit'), '').includes(HOOK_MARK);
+export async function hasGitHook(repoDir) {
+  const r = await gitAsync(repoDir, ['rev-parse', '--git-path', 'hooks']);
+  return r.ok ? readText(path.join(path.resolve(repoDir, r.out), 'pre-commit'), '').includes(HOOK_MARK) : null;
 }

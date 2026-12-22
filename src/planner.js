@@ -115,8 +115,19 @@ function aiBridge(root, ws, onWork) {
   };
 }
 
+// Contar es leer todos los tickets, y la lista de proyectos lo pide de cada uno: vale mientras la carpeta no cambie
+// (el planner escribe cada ticket con un renombrado, que cambia su fecha) y, por si alguien edita a mano, medio minuto.
+const counted = new Map();
+const stamp = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
 /** Recuento de issues por estado, leyendo los Markdown. `statuses` sigue el orden del tablero. */
 export function plannerSummary(root) {
+  const dir = plannerDir(root), key = `${stamp(path.join(dir, 'issues'))}|${stamp(path.join(dir, CONFIG))}|${isBuilt()}`, hit = counted.get(dir);
+  if (hit?.key === key && Date.now() - hit.at < 30e3) return hit.value;
+  const value = countIssues(root);
+  counted.set(dir, { key, at: Date.now(), value });
+  return value;
+}
+function countIssues(root) {
   if (!hasPlanner(root)) return { available: isBuilt(), initialized: false, total: 0, byStatus: {}, statuses: [] };
   const byStatus = {};
   let total = 0;

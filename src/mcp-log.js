@@ -10,10 +10,20 @@ import crypto from 'node:crypto';
 import { DIR } from './manifest.js';
 
 const PREVIEW = 4000;
+const MAX_CACHED = 16 * 1024 * 1024;
 const SECRET_KEY = /pass(word)?|secret|token|api[_-]?key|authorization|cookie|credential|private[_-]?key/i;
 const MONTH = /^\d{4}-\d{2}\.jsonl$/;
 
 export const logDir = (root) => path.join(root, DIR, 'logs', 'mcp');
+
+/** Borra los meses anteriores a los últimos `keepMonths`. */
+export function pruneLog(root, { keepMonths = 6 } = {}) {
+  const d = new Date();
+  const first = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - keepMonths + 1, 1)).toISOString().slice(0, 7);
+  const old = files(root).filter((f) => f.slice(0, 7) < first);
+  for (const f of old) fs.rmSync(path.join(logDir(root), f), { force: true });
+  return old.length;
+}
 
 /** Copia de `value` con los secretos tapados: por nombre de clave y por valor conocido. */
 export function redact(value, known = []) {
@@ -56,7 +66,9 @@ function readMonth(file) {
   }
   months.delete(file);
   months.set(file, c);
-  while (months.size > 8) months.delete(months.keys().next().value);
+  // Con mucho uso un mes son decenas de MB: se guardan pocos y se relee lo demás cuando haga falta.
+  const total = () => [...months.values()].reduce((n, m) => n + m.size, 0);
+  while (months.size > 8 || (months.size > 1 && total() > MAX_CACHED)) months.delete(months.keys().next().value);
   return c.items;
 }
 function readAll(root) {

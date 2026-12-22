@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { loadManifest, runtimeDir, updateRaw } from './manifest.js';
 import { repoFolder } from './repos.js';
-import { NecoError, exists, git, readText, writeText } from './util.js';
+import { NecoError, exists, git, gitAsync, readText, writeText } from './util.js';
 
 export const PROJECT = 'project';
 const posix = (p) => p.split(path.sep).join('/');
@@ -37,13 +37,13 @@ export const readmeFile = (dir) => pick(dir, /^readme(\.(md|markdown|mdx|txt))?$
 export const changelogFile = (dir) => pick(dir, /^(changelog|changes|history)(\.(md|markdown))?$/i);
 
 /** Resumen de una app para la lista: ficheros que tiene y su git. */
-export function appSummary(root, a) {
+export async function appSummary(root, a) {
   const there = exists(a.dir);
   const readme = there && readmeFile(a.dir), changelog = there && changelogFile(a.dir);
   const isGit = there && exists(path.join(a.dir, '.git'));
   let branch = null, changes = 0;
   if (isGit) {
-    const st = git(a.dir, ['status', '--porcelain=v1', '--branch', '--untracked-files=all']);
+    const st = await gitAsync(a.dir, ['status', '--porcelain=v1', '--branch', '--untracked-files=all']);
     const lines = st.ok ? st.raw.split(/\r?\n/).filter(Boolean) : [];
     branch = (lines[0] || '').replace(/^## /, '').replace(/\.\.\..*$/, '').replace(/^No commits yet on /, '') || null;
     changes = Math.max(0, lines.length - 1);

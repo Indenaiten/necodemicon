@@ -44,3 +44,19 @@ Ejecuta `neco mcp verify <nombre>` para ver el detalle. En servidores stdio suel
 ### La memoria no aparece en el runtime
 
 Ejecuta `neco install`: es quien crea el enlace `.memory/<nombre>`. En Windows se usa una junction, que no requiere permisos de administrador.
+
+## Cuánto consume
+
+El dashboard abierto y sin usar gasta unos 60 MB de memoria y nada de procesador: no hay tareas en segundo plano, y las
+páginas que se refrescan solas (Servicios, Docker, Oficina) lo hacen mientras las estás viendo.
+
+En disco solo crecen los registros del proyecto, y se recortan solos al abrirlo:
+
+| Qué | Dónde | Cuánto se guarda |
+|---|---|---|
+| Actividad de los asistentes | `.necodemicon/logs/activity/` | 60 días |
+| Llamadas al MCP | `.necodemicon/logs/mcp/` | 6 meses |
+| Papelera (recursos, páginas y workspaces eliminados) | `.necodemicon/cache/papelera/` | 90 días |
+
+El espacio de Docker (imágenes, volúmenes y caché de construcción) se ve y se limpia en **Servicios → Docker**. `neco paths`
+enseña dónde está todo lo demás.

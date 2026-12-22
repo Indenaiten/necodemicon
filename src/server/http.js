@@ -79,7 +79,27 @@ export function safeJoin(base, rel) {
   return p;
 }
 
+/**
+ * Envía un fichero. Si el navegador ya tiene esa versión, solo se lo dice (304); y puede pedir un trozo, que es lo que
+ * hacen los vídeos al saltar a otro punto.
+ */
 export function sendFile(res, file, headers = {}) {
-  res.writeHead(200, { 'content-type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'x-content-type-options': 'nosniff', ...headers });
-  fs.createReadStream(file).on('error', () => res.end()).pipe(res);
+  let st;
+  try { st = fs.statSync(file); } catch { res.writeHead(404); res.end(); return; }
+  const etag = `"${st.size.toString(36)}-${Math.round(st.mtimeMs).toString(36)}"`, req = res.req?.headers || {};
+  const head = { 'content-type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'x-content-type-options': 'nosniff', etag, 'accept-ranges': 'bytes', ...headers };
+  if (req['if-none-match'] === etag) { res.writeHead(304, head); res.end(); return; }
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.range || '');
+  let start = 0, end = st.size - 1, status = 200;
+  if (m && (m[1] || m[2]) && st.size) {
+    if (m[1]) { start = Number(m[1]); if (m[2]) end = Math.min(end, Number(m[2])); } else start = Math.max(0, st.size - Number(m[2]));
+    if (start > end) { res.writeHead(416, { 'content-range': `bytes */${st.size}` }); res.end(); return; }
+    status = 206; head['content-range'] = `bytes ${start}-${end}/${st.size}`;
+  }
+  res.writeHead(status, { ...head, 'content-length': Math.max(0, end - start + 1) });
+  if (!st.size) { res.end(); return; }
+  const stream = fs.createReadStream(file, { start, end });
+  stream.on('error', () => res.destroy()).pipe(res);
+  // Si se cierra a medias (otro salto en el vídeo), el fichero no se queda abierto.
+  res.on('close', () => stream.destroy());
 }

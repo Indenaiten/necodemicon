@@ -159,8 +159,8 @@ export async function gitState(root) {
 }
 
 /** Estado de git de todos los proyectos a la vez: { [id]: estado }. */
-export async function gitStates() {
-  const all = await Promise.all(listEntries().map(async (e) => [projectId(e.path), await gitState(e.path)]));
+export async function gitStates(only) {
+  const all = await Promise.all(listEntries().filter((e) => !only || projectId(e.path) === only).map(async (e) => [projectId(e.path), await gitState(e.path)]));
   return Object.fromEntries(all.filter(([, st]) => st));
 }
 

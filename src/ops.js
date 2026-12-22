@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import YAML from 'yaml';
-import { KINDS, KIND_SINGULAR, NecoError, copyDir, isInside, necoEnv, readText, writeText, writeYaml, exists, slug, withFrontmatter } from './util.js';
+import { KINDS, KIND_SINGULAR, NecoError, copyDir, isInside, listDir, necoEnv, readText, rmrf, writeText, writeYaml, exists, slug, withFrontmatter } from './util.js';
 import { DIR, loadManifest, listWorkspaces, updateRaw, entry, toList, ASSISTANT_IDS, ROOT_WS } from './manifest.js';
 import { PROFILES, parseRule } from './permissions.js';
 import { resolveResources, catalog, localBase, loadResource } from './resources.js';
@@ -207,6 +207,18 @@ export function customizeResource(root, ws, kind, name) {
   if (r.dir) copyDir(r.dir, path.join(base, name)); else { fs.mkdirSync(base, { recursive: true }); fs.copyFileSync(r.file, path.join(base, path.basename(r.file))); }
   addResource(root, ws, kind, name, 'local');
   return loadResource(localBase(root), kind, name).file;
+}
+
+/** Vacía de la papelera del proyecto lo que lleva más de `days` días. */
+export function emptyOldTrash(root, { days = 90 } = {}) {
+  const dir = path.join(root, DIR, 'cache', 'papelera'), before = Date.now() - days * 864e5;
+  let n = 0;
+  for (const e of listDir(dir)) {
+    // Cada cosa se guarda como «<cuándo>-<qué>».
+    const at = Number(/^(\d{13})-/.exec(e.name)?.[1]);
+    if (at && at < before) { rmrf(path.join(dir, e.name)); n++; }
+  }
+  return n;
 }
 
 /** Quita un recurso propio de todos los workspaces y guarda sus ficheros en .necodemicon/cache/papelera. */

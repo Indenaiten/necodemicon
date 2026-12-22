@@ -391,9 +391,16 @@ export async function overview(root) {
 }
 
 /* ---------- panel de Docker ---------- */
+// Docker tarda un par de segundos en contar lo que ocupa cada cosa, y el panel se refresca solo: vale para un minuto.
+let usage = null;
+const forgetUsage = () => { usage = null; };
 export async function dockerPanel() {
   if (!(await dockerState())) return { docker: false };
-  const [list, df, info] = await Promise.all([containers(), run(['system', 'df', '--format', '{{json .}}']), run(['info', '--format', '{{json .}}'], { timeout: 10000 })]);
+  if (!usage || Date.now() - usage.at > 60e3) {
+    const at = Date.now();
+    usage = { at, job: Promise.all([run(['system', 'df', '--format', '{{json .}}']), run(['info', '--format', '{{json .}}'], { timeout: 10000 })]) };
+  }
+  const [list, [df, info]] = await Promise.all([containers(), usage.job]);
   let i = {};
   try { i = JSON.parse(info.out); } catch { /* sin info */ }
   return {
@@ -405,6 +412,7 @@ export async function dockerPanel() {
 }
 const ID = /^[a-f0-9]{12,64}$/;
 export function containerAction(id, action, onOutput = () => {}) {
+  forgetUsage();
   if (!ID.test(String(id))) throw new NecoError('Contenedor no válido');
   const args = { start: ['start'], stop: ['stop'], restart: ['restart'], remove: ['rm', '-f'] }[action];
   if (!args) throw new NecoError(`Acción no válida: ${action}`);
@@ -417,6 +425,7 @@ export async function containerLogs(id, tail = 300) {
 }
 /** Libera espacio sin tocar nada en uso: imágenes sin etiqueta, la caché de construcción o los contenedores parados. */
 export function prune(what, onOutput = () => {}) {
+  forgetUsage();
   const args = { images: ['image', 'prune', '-f'], build: ['builder', 'prune', '-f'], containers: ['container', 'prune', '-f'] }[what];
   if (!args) throw new NecoError('Qué limpiar: images, build o containers');
   return streamDocker(args, {}, onOutput);

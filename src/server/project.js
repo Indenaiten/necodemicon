@@ -42,6 +42,7 @@ import * as scripts from '../scripts.js';
 import * as pieces from '../catalog.js';
 import { changeRefs, ticketsFor } from '../refs.js';
 import * as remotes from '../remotes.js';
+import { pruneLog } from '../mcp-log.js';
 import * as media from '../media.js';
 import * as pocket from '../pocket.js';
 import * as notebook from '../notebook.js';
@@ -320,7 +321,8 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   });
 
   /* ----- actividad de la IA: lo que apuntan los hooks de los asistentes (ver src/activity.js) ----- */
-  try { pruneActivity(root); } catch { /* nada que limpiar */ }
+  // Al abrir el proyecto se recorta lo que solo crece: la actividad (60 días), el registro del MCP (6 meses) y la papelera (90 días).
+  for (const clean of [pruneActivity, pruneLog, ops.emptyOldTrash]) { try { clean(root); } catch { /* nada que limpiar */ } }
   // La oficina: las sesiones vivas, las de tickets lanzadas desde aquí (también las de asistentes sin hooks)
   // y las IA de fuera que han usado el MCP en los últimos 10 minutos.
   route('GET', '/api/activity/live', async () => {
@@ -484,7 +486,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('GET', '/api/workspaces/:ws/repos/:name/changes', ({ ws, name }) => repoChanges(root, ws, name));
 
   /* ----- workspace: las apps con su README, CHANGELOG, documentación y TODO ----- */
-  route('GET', '/api/workspaces/:ws/apps', ({ ws }) => wsp.appList(root, ws).map((a) => wsp.appSummary(root, a)));
+  route('GET', '/api/workspaces/:ws/apps', ({ ws }) => Promise.all(wsp.appList(root, ws).map((a) => wsp.appSummary(root, a))));
   /* ----- scripts: los de cada app y los propios del proyecto (se lanzan en una terminal integrada) ----- */
   route('GET', '/api/workspaces/:ws/scripts', ({ ws }) => scripts.listScripts(root, ws));
   route('POST', '/api/scripts/custom', (_, b) => scripts.saveCustom(root, b));
@@ -748,7 +750,8 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
     const need = resolveResources(root, loadManifest(root)).resources.mcps.filter((r) => !r.missing).flatMap((r) => [...(r.data.secrets || []), ...secrets.placeholders([r.data.url, r.data.args, r.data.env, r.data.headers])].map((name) => ({ name, usedBy: r.name })));
     for (const s of services.projectServices(root)) { try { for (const name of new Set([...(services.getService(root, s).secrets || [])])) need.push({ name, usedBy: s }); } catch { /* servicio retirado del catálogo */ } }
     const list = secrets.listSecrets(root), have = new Set(list.map((s) => s.name));
-    return { items: list, missing: need.filter((n) => !have.has(n.name)), unprotected: dirs.filter((d) => secrets.hasGitHook(d) === false).map(rel) };
+    const hooks = await Promise.all(dirs.map((d) => secrets.hasGitHook(d)));
+    return { items: list, missing: need.filter((n) => !have.has(n.name)), unprotected: dirs.filter((_, i) => hooks[i] === false).map(rel) };
   });
   // Dónde se guardan los del proyecto: Necodemicon, SOPS + age, pass, Infisical u OpenBao.
   route('GET', '/api/secret-store', async () => ({

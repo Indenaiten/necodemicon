@@ -100,9 +100,10 @@ export async function doctor(root, ws, { deep = false } = {}) {
   }
   // Seguridad: pre-commit de secretos en el proyecto y en los repos
   const repoDirs = [root, ...(m.repos || []).map((r) => repoFolder(root, rt, r)).filter(exists)];
-  const unprotected = repoDirs.filter((d) => hasGitHook(d) === false).map((d) => (d === root ? '.' : path.basename(d)));
+  const hooks = new Map(await Promise.all(repoDirs.map(async (d) => [d, await hasGitHook(d)])));
+  const unprotected = repoDirs.filter((d) => hooks.get(d) === false).map((d) => (d === root ? '.' : path.basename(d)));
   if (unprotected.length) add('warn', 'secretos', `Sin pre-commit de secretos: ${unprotected.join(', ')}`, 'neco secrets protect', { type: 'secrets-protect', label: 'Proteger' });
-  else if (repoDirs.some((d) => hasGitHook(d))) add('ok', 'secretos', 'Pre-commit de secretos instalado');
+  else if (repoDirs.some((d) => hooks.get(d))) add('ok', 'secretos', 'Pre-commit de secretos instalado');
   // Servicios
   const svcs = projectServices(root);
   if (svcs.length) add(dockerAvailable() ? 'ok' : 'error', 'servicios', dockerAvailable() ? `Docker disponible para ${svcs.join(', ')}` : `Hay servicios (${svcs.join(', ')}) pero Docker no responde`, 'Arranca Docker Desktop o instala Docker');

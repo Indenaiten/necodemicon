@@ -11,7 +11,8 @@ export const hub = store({ data: null, error: null, git: {}, mcpPending: {}, ass
 export async function loadHub() {
   try { const data = await get('/api/hub'); hub.set({ data, error: null }); return data; } catch (error) { hub.set({ error }); return null; }
 }
-export const loadGit = () => get('/api/hub/git').then((git) => hub.set({ git }), () => {});
+/** Rama y cambios de cada proyecto; dentro de uno, solo los suyos. */
+export const loadGit = () => { const { id } = project.get(); return get(`/api/hub/git${id ? `?id=${encodeURIComponent(id)}` : ''}`).then((git) => hub.set((s) => ({ git: id ? { ...s.git, ...git } : git })), () => {}); };
 /** Solicitudes de acceso remoto al MCP pendientes de aprobar, por proyecto. */
 /** Las apps del proyecto abierto, para la barra lateral (las de la página Workspace se cargan aparte). */
 export const apps = store({ key: null, list: null });
@@ -53,9 +54,12 @@ export const connectAccount = (a) => attempt(async () => showTerminal(await post
 /* ---------- el proyecto abierto ---------- */
 export const project = store({ id: null, ws: null, api: null, info: null, data: null, error: null, runtime: null, applying: false, version: 0 });
 
+let opening = null;
 export async function openProject(id, ws) {
   const prev = project.get();
-  if (prev.id === id && prev.ws === ws && (prev.data || prev.error)) return;
+  // Ya abierto, o abriéndose.
+  if (prev.id === id && prev.ws === ws && (prev.data || prev.error || opening === `${id}/${ws}`)) return;
+  opening = `${id}/${ws}`;
   const api = projectApi(id, ws), same = prev.id === id && prev.info;
   project.set({ id, ws, api, data: null, error: null, runtime: null, info: same ? prev.info : null });
   try {
@@ -64,7 +68,7 @@ export async function openProject(id, ws) {
     void setScope({ scope: id, base: `${info.base}/api`, ...info.terminal });
     project.set({ info });
     await refresh();
-  } catch (error) { if (project.get().api === api) project.set({ error }); }
+  } catch (error) { if (project.get().api === api) project.set({ error }); } finally { if (project.get().api === api) opening = null; }
 }
 export const closeProject = () => { if (project.get().id) project.set({ id: null, ws: null, api: null, info: null, data: null, error: null, runtime: null }); };
 

@@ -17,10 +17,12 @@ function run(cwd, args, { allowFail = false, input, env = {} } = {}) {
 }
 const out = (cwd, args) => run(cwd, args).out;
 
+/** ¿Está en un repositorio? Mirando las carpetas, sin lanzar git: se pregunta en cada página. */
+const insideGit = (dir) => { for (let d = path.resolve(dir); ; d = path.dirname(d)) { if (exists(path.join(d, '.git'))) return true; if (path.dirname(d) === d) return false; } };
 /** Repositorios gestionables: el del proyecto y los de los workspaces. */
 export function gitRepos(root, ws) {
   const list = [];
-  if (run(root, ['rev-parse', '--show-toplevel'], { allowFail: true }).ok) list.push({ id: 'project', name: 'Proyecto', dir: root });
+  if (insideGit(root)) list.push({ id: 'project', name: 'Proyecto', dir: root });
   const m = loadManifest(root, ws);
   for (const r of m.repos || []) {
     const dir = repoFolder(root, runtimeDir(root, m), r);

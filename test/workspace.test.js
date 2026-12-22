@@ -62,7 +62,7 @@ test('changelog: versiones, tipos en inglés y español, retiradas, saltos y avi
   assert.deepEqual(empty.warnings, [], 'la plantilla sigue el formato');
 });
 
-test('workspace: apps, resumen, CHANGELOG nuevo, docs relacionadas y TODOs', () => {
+test('workspace: apps, resumen, CHANGELOG nuevo, docs relacionadas y TODOs', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'neco-ws-'));
   g(root, 'init', '-q');
   initProject(root, { name: 'tienda', assistants: ['opencode'] });
@@ -81,7 +81,7 @@ test('workspace: apps, resumen, CHANGELOG nuevo, docs relacionadas y TODOs', () 
 
   const apps = appList(root, ROOT_WS);
   assert.deepEqual(apps.map((a) => a.id), ['project', 'web'], 'el proyecto va primero');
-  const web = appSummary(root, apps[1]);
+  const web = await appSummary(root, apps[1]);
   assert.equal(web.path, 'workspace/web');
   assert.equal(web.git, true);
   assert.equal(web.changes, 2, 'cuenta los ficheros nuevos uno a uno (también dentro de carpetas nuevas)');
@@ -90,7 +90,7 @@ test('workspace: apps, resumen, CHANGELOG nuevo, docs relacionadas y TODOs', () 
   const file = createChangelog(root, ROOT_WS, 'web');
   assert.equal(file, 'workspace/web/CHANGELOG.md');
   assert.throws(() => createChangelog(root, ROOT_WS, 'web'), /ya tiene CHANGELOG/);
-  assert.equal(appSummary(root, apps[1]).changelog, 'CHANGELOG.md');
+  assert.equal((await appSummary(root, apps[1])).changelog, 'CHANGELOG.md');
 
   linkDocs(root, ROOT_WS, 'web', 'docs/web');
   assert.equal(loadManifest(root).repos.find((r) => r.name === 'web').docs, 'docs/web');
