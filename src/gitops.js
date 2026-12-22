@@ -244,8 +244,22 @@ function rebaseAutosquash(d, full) {
   return 'Mensaje cambiado';
 }
 
+const STOPS = new Set(['pull', 'merge', 'rebase', 'continue', 'skip', 'cherry-pick', 'revert', 'reword', 'squash', 'stash-apply', 'stash-pop']);
+/** Lo que dice git al fallar, en claro: qué ha pasado y qué hacer. Lo que no se reconoce, tal cual. */
+function explain(dir, action, text) {
+  const files = STOPS.has(action) ? parseStatus(run(dir, ['status', '--porcelain=v2', '-z'], { allowFail: true }).out).files.filter((f) => f.conflict).map((f) => f.path) : [];
+  if (files.length) return `Hay conflictos en ${files.slice(0, 3).join(', ')}${files.length > 3 ? ` y ${files.length - 3} más` : ''}. En Cambios, elige con qué te quedas en cada uno${opInProgress(dir) ? ' y continúa' : ''}.`;
+  if (/stale info/.test(text)) return 'El remoto ha cambiado desde tu último fetch. Haz fetch y mira qué hay antes de repetir el force push.';
+  if (/\[rejected\]|fetch first|non-fast-forward/.test(text)) return 'El remoto tiene commits que aquí no están. Haz pull y vuelve a hacer push.';
+  if (/would be overwritten by|local changes to the following files/.test(text)) { const own = text.split('\n').filter((l) => /^\t/.test(l)).map((l) => l.trim()); return `Tienes cambios sin commit que se perderían${own.length ? ` en ${own.slice(0, 3).join(', ')}${own.length > 3 ? ` y ${own.length - 3} más` : ''}` : ''}. Haz commit o stash antes.`; }
+  if (/Authentication failed|could not read (Username|Password)|Permission denied \(|terminal prompts disabled/.test(text)) return `El remoto no te deja entrar. Comprueba que tienes acceso y que git tiene tus credenciales (con GitHub, «gh auth login»). ${text.split('\n').pop()}`;
+  if (/Could not resolve host|Connection (timed out|refused)|Failed to connect/.test(text)) return `No se puede conectar con el remoto. Comprueba la conexión. ${text.split('\n').pop()}`;
+  return text;
+}
+
 export function act(dir, action, body = {}) {
   const fn = actions[action];
   if (!fn) throw new NecoError(`Acción git desconocida: ${action}`);
-  return { ok: true, output: fn(dir, body) || '' };
+  try { return { ok: true, output: fn(dir, body) || '' }; }
+  catch (e) { throw new NecoError(explain(dir, action, e.message)); }
 }

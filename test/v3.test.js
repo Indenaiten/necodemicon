@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { initProject, readRaw } from '../src/manifest.js';
 import { install } from '../src/install.js';
 import * as ops from '../src/ops.js';
@@ -140,6 +140,23 @@ test('servicios: compose sin contraseñas, puertos locales y volúmenes con nomb
   assert.throws(() => services.addServices(root, ['no-existe']), /No hay ningún servicio/);
 });
 
+test('git: un push o un pull que no puede ser se explica en claro', () => {
+  const d = tmpRepo(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'neco-git-')), bare = path.join(dir, 'r.git'), other = path.join(dir, 'otro');
+  const g = (cwd, ...a) => execFileSync('git', a, { cwd, stdio: 'pipe' });
+  g(dir, 'init', '-q', '--bare', '-b', 'main', bare); g(d, 'remote', 'add', 'origin', bare); gitops.act(d, 'push');
+  g(dir, 'clone', '-q', bare, other); fs.writeFileSync(path.join(other, 'f1'), 'suyo\n'); g(other, '-c', 'user.name=o', '-c', 'user.email=o@t', 'commit', '-qam', 'suyo'); g(other, 'push', '-q');
+  fs.writeFileSync(path.join(d, 'f1'), 'mío\n');
+  assert.throws(() => gitops.act(d, 'pull'), /sin commit que se perderían en f1\. Haz commit o stash/);
+  gitops.act(d, 'commit', { message: 'mío', all: true });
+  assert.throws(() => gitops.act(d, 'push'), /El remoto tiene commits que aquí no están\. Haz pull/);
+  assert.throws(() => gitops.act(d, 'pull'), /Hay conflictos en f1/);
+  gitops.act(d, 'resolve', { path: 'f1', side: 'ours' }); gitops.act(d, 'continue'); gitops.act(d, 'push');
+  assert.equal(gitops.status(d).ahead, 0);
+  g(d, 'remote', 'set-url', 'origin', path.join(dir, 'no-existe.git'));
+  assert.throws(() => gitops.act(d, 'push'), /no-existe/, 'lo que no se reconoce, tal cual');
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+});
+
 test('git: reword de un commit antiguo, squash, ramas y conflictos', () => {
   const d = tmpRepo();
   const subjects = () => gitops.log(d).map((c) => c.subject);
@@ -156,7 +173,7 @@ test('git: reword de un commit antiguo, squash, ramas y conflictos', () => {
   fs.writeFileSync(path.join(d, 'f1'), 'feature\n'); gitops.act(d, 'commit', { message: 'f', all: true });
   gitops.act(d, 'checkout', { name: 'main' });
   fs.writeFileSync(path.join(d, 'f1'), 'main\n'); gitops.act(d, 'commit', { message: 'm', all: true });
-  assert.throws(() => gitops.act(d, 'merge', { name: 'feature' }));
+  assert.throws(() => gitops.act(d, 'merge', { name: 'feature' }), /Hay conflictos en f1\. .*y continúa/);
   const st = gitops.status(d);
   assert.equal(st.operation, 'merge');
   assert.deepEqual(st.files.filter((f) => f.conflict).map((f) => f.path), ['f1']);

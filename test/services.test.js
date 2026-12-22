@@ -107,6 +107,7 @@ test('servicios globales: su lista y su compose están en la carpeta de Necodemi
   assert.deepEqual(services.projectServices(root), []);
   const t = services.target(root, 'global:redis');
   assert.equal(t.scope, 'global');
+  assert.equal(services.lastOne(t), true);
   assert.ok(t.args.includes(r.file));
   assert.ok(services.allServicesStatus(root).some((s) => s.name === 'redis' && s.scope === 'global'));
   services.removeService(services.GLOBAL, 'redis');
@@ -145,6 +146,8 @@ test('servicios comunes, privados y globales: los privados no salen del ordenado
   assert.doesNotMatch(services.agentsSection(root), /penpot/);
   assert.equal(services.target(root, 'penpot').scope, 'private');
   assert.equal(services.target(root, 'penpot').args.filter((x) => x === '-f').length, 2);
+  // Al quitar uno se quitan solo sus contenedores; al quitar el último, también la red.
+  assert.equal(services.lastOne(services.target(root, 'penpot')), false);
   // De privado a común y de vuelta.
   services.shareService(root, 'penpot', true);
   assert.deepEqual([services.projectServices(root), services.privateServices(root)], [['postgres', 'penpot'], []]);

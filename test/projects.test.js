@@ -228,6 +228,21 @@ test('neco start: un dashboard solo para un proyecto', async () => {
   assert.match(cli.stderr, /no es un proyecto de Necodemicon/);
 });
 
+test('descargar una app trabaja en su proyecto aunque el dashboard se arrancara con NECO_PROJECT de otro', async () => {
+  const src = at('app-origen');
+  fs.mkdirSync(src); fs.writeFileSync(path.join(src, 'README.md'), '# App');
+  g(src, 'init', '-q', '-b', 'main'); g(src, 'add', '.'); g(src, 'commit', '-qm', 'feat: primera');
+  const { id, root } = await projects.createProject({ dir: at('con-app'), planner: false, assistants: ['claude'] });
+  process.env.NECO_PROJECT = at('tienda');
+  const s = await startServer({ port: 0, open: false, quiet: true });
+  servers.push(s);
+  assert.equal(process.env.NECO_PROJECT, undefined);
+  const post = (u, b) => fetch(`${s.url.replace(/\/$/, '')}/p/${id}/api/workspaces/root${u}`, { method: 'POST', headers: { 'X-Neco': '1', 'content-type': 'application/json' }, body: JSON.stringify(b) }).then((r) => r.text());
+  assert.match(await post('/repos', { source: src, name: 'app' }), /"name":"app"/);
+  assert.match(await post('/install', {}), /"ok":true/);
+  assert.ok(fs.existsSync(path.join(root, 'workspace', 'main', 'app', 'README.md')));
+});
+
 test('documentación: la de docs/ y la del resto del proyecto, por conjuntos', async () => {
   const put = (f, text) => { fs.mkdirSync(path.dirname(at('tienda', f)), { recursive: true }); fs.writeFileSync(at('tienda', f), text); };
   put('README.md', '# La tienda\n');

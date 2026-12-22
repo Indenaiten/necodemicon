@@ -340,15 +340,19 @@ export function composeStream(root, args, onOutput = () => {}) {
   return streamDocker(['compose', '--ansi', 'never', '--progress', 'plain', ...fileArgs(root), ...args], { cwd: cwdOf(root), env: names.length ? secretValues(secretRoot(root), names) : {} }, onOutput);
 }
 
+/** ¿No hay en sus compose más contenedores que los de este servicio? */
+export const lastOne = (t) => t.args.filter((_, i) => t.args[i - 1] === '-f').flatMap((f) => Object.keys(readYaml(f)?.services || {})).every((n) => t.names.includes(n));
 const ACTIONS = { up: ['up', '-d', '--remove-orphans'], stop: ['stop'], restart: ['restart'], pull: ['pull'], build: ['build', '--pull'], down: ['down'] };
 /** up | stop | restart | pull | build | down de un servicio, uno propio o el compose de una app. */
 export function act(root, id, action, onOutput = () => {}) {
   const base = ACTIONS[action];
   if (!base) throw new NecoError(`Acción no válida: ${action}`);
   const t = target(root, id);
-  // En el compose generado, «down» quitaría todos los servicios: para uno solo es «rm -sf» de sus contenedores.
-  const verb = t.kind === 'catalog' && action === 'down' ? ['rm', '-sf'] : t.kind === 'catalog' && action === 'up' ? ['up', '-d'] : base;
-  return streamDocker(['compose', '--ansi', 'never', '--progress', 'plain', ...t.args, ...verb, ...t.names], { cwd: t.cwd, env: t.env() }, onOutput);
+  // En el compose generado, «down» quitaría todos los servicios: para uno solo es «rm -sf» de sus contenedores. Si no hay
+  // más, sí es «down», que se lleva también la red (los volúmenes se quedan).
+  const catalog = t.kind === 'catalog', last = catalog && action === 'down' && lastOne(t);
+  const verb = last ? base : catalog && action === 'down' ? ['rm', '-sf'] : catalog && action === 'up' ? ['up', '-d'] : base;
+  return streamDocker(['compose', '--ansi', 'never', '--progress', 'plain', ...t.args, ...verb, ...(last ? [] : t.names)], { cwd: t.cwd, env: t.env() }, onOutput);
 }
 export async function logs(root, id, { tail = 300 } = {}) {
   const t = target(root, id);

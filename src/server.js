@@ -53,6 +53,10 @@ export async function ping(port, host = '127.0.0.1') {
  * `port`: si está ocupado y `fallback` es true, se prueban los diez siguientes y después uno libre cualquiera.
  */
 export function startServer({ root = null, workspace = 'root', single = false, port = 0, fallback = false, host = '127.0.0.1', open = true, allowedOrigin, quiet = false, terminals: termOpts = {} } = {}) {
+  // Lo que se lanza desde aquí (terminales, sesiones, descargas) trabaja en el proyecto de su carpeta, no en el que dijera
+  // la variable con la que se arrancó; y sin color forzado, que en los registros sale como basura.
+  delete process.env.NECO_PROJECT;
+  delete process.env.FORCE_COLOR;
   const terms = new TerminalManager(termOpts);
   const token = crypto.randomBytes(24).toString('hex');
   const homeId = root ? projects.projectId(root) : null;
