@@ -1,8 +1,8 @@
 // El repositorio del manifiesto: manifest/ tiene su propio git, y con él se recrea el proyecto entero (ver recreate.js).
-// En los proyectos anteriores es .necodemicon/, que se publica en una rama dedicada («necodemicon») del repositorio de la
+// En los proyectos anteriores es .necodemicon/, que se publica en una branch dedicada («necodemicon») del repositorio de la
 // aplicación. Modos:
-//   push          -> los cambios se publican directamente en la rama
-//   pull-request  -> se publican en una rama necodemicon-update/<fecha> y se abre un PR
+//   push          -> los cambios se publican directamente en la branch
+//   pull-request  -> se publican en una branch necodemicon-update/<fecha> y se abre un PR
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -77,7 +77,7 @@ function ensureIgnores(root) {
 }
 
 /**
- * Primera configuración. Si la rama no existe en el remoto -> PUBLISH;
+ * Primera configuración. Si la branch no existe en el remoto -> PUBLISH;
  * si existe -> PULL (la configuración del equipo sustituye a la local; se guarda copia).
  */
 export function setup(root, { remote, branch, mode = 'push' } = {}) {
@@ -85,7 +85,7 @@ export function setup(root, { remote, branch, mode = 'push' } = {}) {
   if (/^[\w.-]+\/[\w.-]+$/.test(remote || '')) remote = `https://github.com/${remote}.git`;
   if (!remote) throw new NecoError('Indica el repositorio remoto (URL o ruta) de la aplicación');
   if (!MODES.includes(mode)) throw new NecoError(`Modo inválido: ${mode} (push | pull-request)`);
-  if (!/^[\w./-]+$/.test(branch)) throw new NecoError('Nombre de rama inválido');
+  if (!/^[\w./-]+$/.test(branch)) throw new NecoError('Nombre de branch inválido');
   if (!isRepo(root)) must(root, ['init', '-q', '-b', branch], 'git init');
   // ficheros generados con LF: evita cambios fantasma por conversión de finales de línea
   g(root, ['config', 'core.autocrlf', 'false']);
@@ -98,13 +98,13 @@ export function setup(root, { remote, branch, mode = 'push' } = {}) {
   if (remoteBranchExists(root, branch)) {
     must(root, ['fetch', '-q', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`], 'fetch');
     if (!g(root, ['cat-file', '-e', `origin/${branch}:manifest.yaml`]).ok) { g(root, ['remote', 'remove', 'origin']); throw new NecoError('Ese repositorio ya tiene otras cosas y no es un manifiesto. Usa uno vacío'); }
-    if (g(root, ['rev-parse', '--verify', '-q', 'HEAD']).ok) commitAll(root, 'Antes de traer la configuración del equipo');
+    if (g(root, ['rev-parse', '--verify', '-q', 'HEAD']).ok) commitAll(root, 'Antes del pull de la configuración');
     const backup = path.join(root, DIR, 'cache', `pre-sync-${Date.now()}`);
     fs.mkdirSync(backup, { recursive: true });
     fs.copyFileSync(path.join(cfgDir(root), 'manifest.yaml'), path.join(backup, 'manifest.yaml'));
     must(root, ['checkout', '-q', '-f', '-B', branch, `origin/${branch}`], 'checkout');
     must(root, ['branch', '-q', `--set-upstream-to=origin/${branch}`], 'upstream');
-    // el modo del equipo (si la rama remota lo define) prevalece
+    // el modo del equipo (si la branch remota lo define) prevalece
     const teamMode = readRaw(root).sync?.mode;
     if (MODES.includes(teamMode)) g(root, ['config', 'necodemicon.mode', teamMode]);
     const remoteSync = readRaw(root).sync;
@@ -207,9 +207,9 @@ export function publish(root, { message } = {}) {
     must(root, ['push', '-q', '-u', 'origin', cfg.branch], 'push');
     return { published: true, mode: 'push', status: status(root) };
   }
-  // pull-request: rama temporal + PR (gh) o enlace de comparación
+  // pull-request: branch temporal + PR (gh) o enlace de comparación
   const prBranch = `necodemicon-update/${new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16)}`;
-  must(root, ['push', '-q', 'origin', `HEAD:refs/heads/${prBranch}`], 'push de la rama del PR');
+  must(root, ['push', '-q', 'origin', `HEAD:refs/heads/${prBranch}`], 'push de la branch del PR');
   let prUrl = null, note = null;
   const gh = spawnSync('gh', ['pr', 'create', '--base', cfg.branch, '--head', prBranch, '--title', 'necodemicon: actualizar configuración de IA', '--body', 'Cambios de configuración publicados con `neco sync publish`.'],
     { cwd: cfgDir(root), encoding: 'utf8', windowsHide: true, shell: false });
@@ -219,7 +219,7 @@ export function publish(root, { message } = {}) {
     if (web) prUrl = `${web}/compare/${cfg.branch}...${prBranch}?expand=1`;
     note = 'No se pudo crear el PR con gh; ábrelo desde el enlace o en tu forja.';
   }
-  // la rama local vuelve a seguir al remoto; los cambios quedan en el PR
+  // la branch local vuelve a seguir al remoto; los cambios quedan en el PR
   return { published: true, mode: 'pull-request', branch: prBranch, prUrl, note, status: status(root) };
 }
 
@@ -275,7 +275,7 @@ export function diff(root) {
 
 /* ---------- Repository branch backup ---------- */
 
-/** Compara, para cada workspace, la rama guardada de cada repo con la actual del runtime. */
+/** Compara, para cada workspace, la branch guardada de cada repo con la actual del runtime. */
 export function branchBackup(root) {
   const out = [];
   for (const ws of listWorkspaces(root)) {
@@ -294,7 +294,7 @@ export function branchBackup(root) {
   return out;
 }
 
-/** UPDATE SAVED BRANCHES: guarda en cada manifiesto la rama actual de sus repos. */
+/** UPDATE SAVED BRANCHES: guarda en cada manifiesto la branch actual de sus repos. */
 export function updateSavedBranches(root) {
   const changed = [];
   for (const b of branchBackup(root)) {

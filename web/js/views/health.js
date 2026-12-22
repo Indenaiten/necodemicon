@@ -11,7 +11,7 @@ const LEVEL = { error: ['alert', 'err', 'Errores'], warn: ['alert', 'warn', 'Avi
 const ORDER = Object.keys(LEVEL);
 const AREA = {
   neco: ['Necodemicon', 'star'], programs: ['Lo que necesita', 'tool'], data: ['Tus datos', 'lock'], projects: ['Proyectos', 'layers'], assistants: ['Asistentes', 'bot'],
-  equipo: ['Este ordenador', 'server'], proyecto: ['Proyecto', 'home'], asistentes: ['Asistentes', 'bot'], runtime: ['Configuración generada', 'refresh'], recursos: ['Recursos', 'puzzle'], mcp: ['Conexiones MCP', 'plug'], componentes: ['Componentes', 'cube'], memoria: ['Memoria', 'memory'],
+  ordenador: ['Este ordenador', 'server'], proyecto: ['Proyecto', 'home'], asistentes: ['Asistentes', 'bot'], runtime: ['Configuración generada', 'refresh'], recursos: ['Recursos', 'puzzle'], mcp: ['Conexiones MCP', 'plug'], componentes: ['Componentes', 'cube'], memoria: ['Memoria', 'memory'],
   planner: ['Planner', 'board'], repos: ['Repositorios', 'repo'], git: ['Git', 'git'], secretos: ['Secretos', 'key'], programas: ['Programas', 'tool'], servicios: ['Servicios', 'server'], evals: ['Evaluaciones', 'flask'], docs: ['Documentación', 'docs'],
 };
 const nameOf = (a) => AREA[a]?.[0] || a.replace(/^./, (c) => c.toUpperCase());

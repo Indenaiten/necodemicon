@@ -1,7 +1,7 @@
 // Las carpetas del proyecto con su propio git (planner, notebook, pocket, catálogo y memoria), sincronizadas con un repositorio
-// remoto para tenerlas en varios equipos o compartirlas. Sincronizar es: guardar lo pendiente, traer, juntar y subir.
+// remoto para tenerlas en varios ordenadores o compartirlas. Sincronizar es: commit de lo pendiente, pull (merge) y push.
 //
-// Si dos equipos han cambiado el mismo fichero y git no sabe juntarlo, no se dejan marcas ni se pierde nada: se queda la
+// Si dos ordenadores han cambiado el mismo fichero y git no sabe hacer el merge, no se dejan marcas ni se pierde nada: se queda la
 // versión del remoto y la de aquí se guarda al lado, como «Nota (conflicto 2026-12-22 en PORTATIL).md».
 import fs from 'node:fs';
 import os from 'node:os';
@@ -166,7 +166,7 @@ export async function createRepo(root, create, description) {
 }
 
 /**
- * Conecta una carpeta con un repositorio. Si la carpeta no existe aquí, se clona (es el segundo equipo); si las dos
+ * Conecta una carpeta con un repositorio. Si la carpeta no existe aquí, se clona (es el segundo ordenador); si las dos
  * partes tienen contenido, se juntan. `create`: crea antes el repositorio en GitHub con gh.
  */
 export async function connect(root, id, { url, create } = {}) {
@@ -192,7 +192,7 @@ export async function connect(root, id, { url, create } = {}) {
   await f.ensure();
   const had = await git(f.dir, ['remote', 'get-url', 'origin']);
   await git(f.dir, had.ok ? ['remote', 'set-url', 'origin', to] : ['remote', 'add', 'origin', to]);
-  // La rama del remoto manda: puede llamarse de otra forma.
+  // La branch del remoto manda: puede llamarse de otra forma.
   const heads = probe.out.split('\n').map((l) => l.split('refs/heads/')[1]).filter(Boolean), mine = await branchOf(f.dir);
   if (heads.length && !heads.includes(mine)) await git(f.dir, ['branch', '-m', heads.includes('main') ? 'main' : heads.includes('master') ? 'master' : heads[0]]);
   try { await syncFolder(root, id); } catch (e) {

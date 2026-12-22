@@ -69,7 +69,7 @@ export async function startSession(root, ws, { issue, assistant, agent, task, dr
   }
   const rel = (d) => path.relative(cwd, d).split(path.sep).join('/') || '.';
   const where = branches.length
-    ? `Trabaja en la rama ${branches[0].branch} (ya preparada) en: ${branches.map((b) => rel(b.dir)).join(', ')}. No cambies de rama. `
+    ? `Trabaja en la branch ${branches[0].branch} (ya preparada) en: ${branches.map((b) => rel(b.dir)).join(', ')}. No cambies de branch. `
     : '';
   const text = `Trabaja en el ticket ${key} «${ticket.title}» del planner. Léelo entero con la herramienta planner (MCP) o con neco planner show ${key}. ${refsForPrompt(root, ws, ticket.refs)}${where}`
     + `Haz commits pequeños con la clave del ticket. Al terminar, deja en el ticket un comentario breve con lo hecho y marca su checklist.${task ? ` Indicación: ${task}` : ''}`;
@@ -163,7 +163,7 @@ function prComment(p, key, prs) {
   if (rev && prs.some((x) => x.url) && p.issue(key).status !== rev.id) p.update(key, { status: rev.id });
 }
 
-/** `neco pr TIEN-1`: sube la rama, abre los PRs, los comenta en el ticket y lo pasa a «En revisión». */
+/** `neco pr TIEN-1`: push de la branch, abre los PRs, los comenta en el ticket y lo pasa a «En revisión». */
 export async function openTicketPr(root, ws, key, { draft = false } = {}) {
   key = String(key || '').toUpperCase();
   const { p, flush } = await planner(root);
@@ -191,7 +191,7 @@ export async function syncTicketPrs(root, ws, { key } = {}) {
     let kept = [];
     if (merged && p.exists(rec.issue) && done && p.issue(rec.issue).status !== done.id) {
       p.update(rec.issue, { status: done.id });
-      p.addComment(rec.issue, `**PR fusionado**: ${rec.prs.map((x) => x.url).join(', ')}`);
+      p.addComment(rec.issue, `**Merge del PR**: ${rec.prs.map((x) => x.url).join(', ')}`);
       touched = true;
     }
     if (merged) kept = removeWorktrees(root, ws, rec.issue);

@@ -1,4 +1,4 @@
-// `neco doctor`: comprueba que el equipo y el proyecto están listos.
+// `neco doctor`: comprueba que este ordenador y el proyecto están listos.
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { ASSISTANTS } from './assistants.js';
@@ -51,12 +51,12 @@ export async function doctor(root, ws, { deep = false } = {}) {
   const add = (level, area, message, fix, action) => out.push({ level, area, message, ...(fix ? { fix } : {}), ...(action && level !== 'ok' ? { action } : {}) });
 
   const major = Number(process.versions.node.split('.')[0]);
-  add(major >= 20 ? 'ok' : 'error', 'equipo', `Node ${process.versions.node}`, major >= 20 ? null : 'Instala Node 20 o posterior');
-  add(which('git') ? 'ok' : 'error', 'equipo', which('git') ? 'git disponible' : 'git no está en el PATH', 'Instala git');
-  add(isBuilt() ? 'ok' : 'error', 'equipo', isBuilt() ? 'Planner compilado' : 'Planner sin compilar', 'npm run setup en la carpeta de Necodemicon');
+  add(major >= 20 ? 'ok' : 'error', 'ordenador', `Node ${process.versions.node}`, major >= 20 ? null : 'Instala Node 20 o posterior');
+  add(which('git') ? 'ok' : 'error', 'ordenador', which('git') ? 'git disponible' : 'git no está en el PATH', 'Instala git');
+  add(isBuilt() ? 'ok' : 'error', 'ordenador', isBuilt() ? 'Planner compilado' : 'Planner sin compilar', 'npm run setup en la carpeta de Necodemicon');
 
   // Los asistentes lanzan el MCP con el primer `neco` del PATH: si es otra versión, puede no conocer lo que se le pide.
-  for (const w of otherNecos()) add('warn', 'equipo', w.message, w.fix);
+  for (const w of otherNecos()) add('warn', 'ordenador', w.message, w.fix);
 
   if (!root) { add('warn', 'proyecto', 'No estás en un proyecto de Necodemicon', 'neco init'); return out; }
   const m = loadManifest(root, ws);
@@ -120,7 +120,7 @@ export async function doctor(root, ws, { deep = false } = {}) {
   }
   const rt = runtimeDir(root, m);
   for (const r of recs) {
-    if (r.prs.length && r.prs.every((p) => p.state === 'MERGED') && exists(path.join(rt, 'worktrees', r.issue))) add('warn', 'git', `${r.issue}: PR fusionado pero su worktree sigue en el runtime`, `neco pr status ${r.issue}`);
+    if (r.prs.length && r.prs.every((p) => p.state === 'MERGED') && exists(path.join(rt, 'worktrees', r.issue))) add('warn', 'git', `${r.issue}: el PR ya tiene el merge pero su worktree sigue en el workspace`, `neco pr status ${r.issue}`);
   }
   // Seguridad: pre-commit de secretos en el proyecto y en los repos
   const repoDirs = [root, ...(m.repos || []).map((r) => repoFolder(root, rt, r)).filter(exists)];
