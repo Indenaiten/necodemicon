@@ -71,7 +71,7 @@ function Files({ p }) {
 /* ---------- ubicaciones y salud ---------- */
 function Locations({ p }) {
   const st = useLoad(() => p.api.get('/locations'), [p.id]);
-  const groups = [['root', 'En la carpeta del proyecto', 'Lo ve todo el equipo y se versiona con el código.'], ['necodemicon', 'En .necodemicon/', 'La configuración de la IA: se comparte con la sincronización o con git.'], ['pc', 'En este ordenador', 'Lo que no debe salir de él: secretos, cachés y la lista de proyectos.']];
+  const groups = [['root', 'En la carpeta del proyecto', 'Cada cosa en su carpeta y con su propio git, para compartirla con el equipo.'], ['manifest', 'En el manifiesto', 'La configuración del proyecto: con ella se puede recrear entero.'], ['necodemicon', 'En .necodemicon/', 'Lo tuyo en este proyecto: no se comparte.'], ['pc', 'En este ordenador', 'Lo que no debe salir de él: secretos, cachés y la lista de proyectos.']];
   return html`<${Loaded} from=${st} rows=${3} height=${80}>${(d) => groups.map(([scope, title, desc]) => { const items = d.items.filter((x) => x.scope === scope); return items.length > 0 && html`<${Card} key=${scope} icon=${scope === 'pc' ? 'server' : 'folder'} title=${title} desc=${desc}><${LocationRows} items=${items} /><//>`; })}<//>`;
 }
 function Health({ p }) {

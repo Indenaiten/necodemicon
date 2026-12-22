@@ -568,11 +568,16 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('POST', '/api/pocket/meta', (_, b) => pocket.fetchMeta(b.url));
 
   /* ----- medios y diagramas ----- */
-  route('GET', '/api/media', () => media.listMedia(root));
+  // Medios reúne lo de todo el proyecto, también lo de las apps de cada workspace.
+  const mediaApps = () => { const seen = new Map(); for (const ws of listWorkspaces(root)) for (const a of wsp.appList(root, ws)) { const dir = path.relative(root, a.dir).split(path.sep).join('/'); if (!a.project && dir && !dir.startsWith('..') && !path.isAbsolute(dir)) seen.set(dir, { name: a.name, dir }); } return [...seen.values()]; };
+  route('GET', '/api/media', () => media.listMedia(root, { apps: mediaApps() }));
+  route('GET', '/api/media/text', (_, __, q) => media.readText(root, q.get('path')));
+  route('POST', '/api/media/move', (_, b) => media.moveMedia(root, b.path, b.folder));
+  route('POST', '/api/media/open', (_, b) => { const f = media.mediaPath(root, b.path); if (!exists(f)) throw new NecoError(`No existe ${b.path}`); ops.openUrl(b.folder ? path.dirname(f) : f); return { ok: true }; });
   route('POST', '/api/media/image', (_, b) => media.saveDataUrl(root, b));
   route('POST', '/api/media/rename', (_, b) => media.renameMedia(root, b.path, b.name));
   route('DELETE', '/api/media', (_, __, q) => { media.removeMedia(root, q.get('path')); return { ok: true }; });
-  route('POST', '/api/diagrams', (_, b) => media.newDiagram(root, b.name));
+  route('POST', '/api/diagrams', (_, b) => media.newDiagram(root, b.name, b.folder));
   route('GET', '/api/diagrams/read', (_, __, q) => media.readDiagram(root, q.get('path')));
   route('PUT', '/api/diagrams', (_, b) => media.saveDiagram(root, b.path, b));
   route('POST', '/api/open-in-editor', (_, b) => {
@@ -873,7 +878,9 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
           let f;
           try { f = media.mediaPath(root, query.get('path')); } catch { f = null; }
           if (!f || !exists(f) || !fs.statSync(f).isFile()) { res.writeHead(404); res.end(); return undefined; }
-          return sendFile(res, f, { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; media-src 'self'; sandbox", 'cache-control': 'no-cache' });
+          // Un PDF lo pinta el visor del navegador, que no funciona dentro de un sandbox (y no ejecuta nada de esta página).
+          const csp = /\.pdf$/i.test(f) ? "default-src 'none'; object-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'" : "default-src 'none'; style-src 'unsafe-inline'; img-src data:; media-src 'self'; sandbox";
+          return sendFile(res, f, { 'content-security-policy': csp, 'cache-control': 'no-cache' });
         }
         if (pathname === '/api/profile/avatar') {
           const f = profile.avatarFile(root);
@@ -888,7 +895,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
         return undefined;
       }
       if (req.method === 'PUT' && pathname === '/api/media/upload') {
-        try { json(res, 200, await media.upload(root, req, { folder: query.get('folder') || '', name: query.get('name') })); }
+        try { json(res, 200, await media.upload(root, req, { folder: query.get('folder') || '', name: query.get('name'), path: query.get('path') })); }
         catch (e) { json(res, e instanceof NecoError ? 400 : 500, { error: e.message }); }
         return undefined;
       }

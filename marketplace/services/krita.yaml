@@ -1,0 +1,17 @@
+description: Krita — pintura digital con pinceles, capas y tableta gráfica dentro del navegador
+category: Diseño
+url: http://localhost:8090
+login: "Sin cuenta: solo se abre desde este ordenador"
+download: ~2 GB
+compose:
+  services:
+    krita:
+      image: lscr.io/linuxserver/krita:latest
+      environment:
+        PUID: "1000"
+        PGID: "1000"
+      ports: ["8090:3000"]
+      volumes: ["krita-data:/config"]
+      shm_size: 1gb
+  volumes:
+    krita-data: {}

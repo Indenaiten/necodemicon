@@ -1,0 +1,7 @@
+description: draw.io — el editor de diagramas en este ordenador, sin depender de internet. Para que Medios lo use, elígelo en Diagramas → diagrams.net → «En este ordenador»
+category: Diseño
+url: http://localhost:8086
+login: "Sin cuenta"
+download: ~250 MB
+image: jgraph/drawio:latest
+ports: ["8086:8080"]

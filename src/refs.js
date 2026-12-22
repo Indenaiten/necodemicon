@@ -7,7 +7,7 @@
 //   url:https://design.penpot.app/…
 import fs from 'node:fs';
 import path from 'node:path';
-import { NecoError, exists, listDir, parseFrontmatter, readText, walk } from './util.js';
+import { NecoError, exists, listDir, parseFrontmatter, readText } from './util.js';
 import { ROOT_WS, loadManifest } from './manifest.js';
 import { resolveResources } from './resources.js';
 import { contentDir, docSets, listPages } from './docs.js';
@@ -16,6 +16,7 @@ import { listPocket } from './pocket.js';
 import { appList } from './workspace.js';
 import { ownServices, projectServices, serviceCatalog } from './services.js';
 import { findSpecs } from './openapi.js';
+import { listMedia } from './media.js';
 import { overview as catalogOverview } from './catalog.js';
 import { hasPlanner, openPlanner, plannerDir } from './planner.js';
 
@@ -49,7 +50,8 @@ const SOURCES = {
   skill: (root, ws) => resources(root, ws, 'skills').map((r) => ({ id: r.name, title: r.name, detail: r.description, view: `resources/skills/${encodeURIComponent(r.name)}`, read: `aplica la skill ${r.name}` })),
   agent: (root, ws) => resources(root, ws, 'agents').map((r) => ({ id: r.name, title: r.name, detail: r.description, view: `resources/agents/${encodeURIComponent(r.name)}`, read: `apóyate en el agente ${r.name}` })),
   site: (root) => (exists(path.join(root, 'pocket')) ? listPocket(root).sites.filter((s) => !s.trashed) : []).map((s) => ({ id: s.id, title: s.title, detail: s.url, view: `pocket?q=${encodeURIComponent(s.title)}`, read: `${s.url} (con notas en pocket/${s.id}.md)` })),
-  media: (root) => (exists(path.join(root, 'media')) ? walk(path.join(root, 'media')) : []).filter((f) => !/(^|\/)\./.test(f)).map((f) => ({ id: `media/${f}`, title: path.basename(f), detail: `media/${f}`, view: 'media', read: `mira media/${f}` })),
+  // El Markdown ya sale como documentación.
+  media: (root) => listMedia(root).items.filter((f) => f.type !== 'markdown' && !f.locked).map((f) => ({ id: f.path, title: f.name, detail: f.path, view: `media${f.kind === 'doc' ? '/documentos' : f.kind === 'diagram' ? '/diagramas' : ''}?ver=${encodeURIComponent(f.path)}`, read: `mira ${f.path}` })),
 };
 const resources = (root, ws, kind) => resolveResources(root, loadManifest(root, ws)).resources[kind].filter((r) => !r.missing);
 

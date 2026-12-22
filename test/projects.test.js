@@ -117,15 +117,15 @@ test('la lista: fijar, olvidar, buscar y limpiar', async () => {
   assert.equal(projects.forgetMissing(), 1);
 });
 
-test('ubicaciones: qué hay en el proyecto y qué en el equipo', () => {
+test('ubicaciones: qué hay en el proyecto y qué en el ordenador', () => {
   const { items, scopes } = locations(at('tienda'));
-  assert.deepEqual(Object.keys(scopes), ['root', 'necodemicon', 'pc']);
+  assert.deepEqual(Object.keys(scopes), ['root', 'manifest', 'necodemicon', 'pc']);
   const by = (re) => items.find((i) => re.test(i.path));
   assert.deepEqual([by(/^docs$/).scope, by(/^docs$/).git], ['root', true]);
   assert.equal(by(/memory/).git, 'own');
   assert.ok(items.filter((i) => i.scope === 'pc').some((i) => i.path.includes('secrets')));
   assert.ok(items.every((i) => i.why && i.name));
-  assert.ok(locations(null).items.every((i) => i.scope === 'pc'), 'sin proyecto solo está lo del equipo');
+  assert.ok(locations(null).items.every((i) => i.scope === 'pc'), 'sin proyecto solo está lo del ordenador');
 });
 
 test('personalizar un recurso del marketplace crea una copia en el proyecto', async () => {
