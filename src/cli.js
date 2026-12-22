@@ -430,6 +430,7 @@ export async function main(argv) {
   // --dir (o NECO_PROJECT): el proyecto, cuando el comando se lanza desde otra carpeta (una app de escritorio que
   // arranca `neco mcp serve`, por ejemplo).
   const at = opts.dir || process.env.NECO_PROJECT;
+  if (['service', 'services'].includes(cmd) && opts.global) return serviceCmd(null, rest, opts, out);
   const root = requireProjectRoot(at ? path.resolve(String(at)) : undefined);
 
   switch (cmd) {
@@ -1889,7 +1890,7 @@ async function serviceCmd(project, [sub = 'list', ...names], opts, out) {
   switch (sub) {
     case 'catalog': {
       const l = services.serviceCatalog(root);
-      out(l, () => { for (const s of l) console.log(`  ${c.b(s.name.padEnd(16))} ${c.d(String(s.image).padEnd(34))} ${s.description || ''}`); console.log(c.d('\n  neco summon service <nombre…>')); });
+      out(l, () => { for (const s of l) console.log(`  ${c.b(s.name.padEnd(16))} ${c.d(String(s.image || `${Object.keys(s.compose?.services || {}).length} contenedores`).padEnd(34))} ${s.description || ''}`); console.log(c.d('\n  neco summon service <nombre…>')); });
       return;
     }
     case 'list': case 'status': case 'ls': {

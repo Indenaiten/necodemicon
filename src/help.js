@@ -45,7 +45,7 @@ export async function helpPage(id) {
 }
 const fold = (s) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 /** El ancla de un título: la misma que pone el visor (web/js/md.js). */
-const anchor = (s) => fold(s).replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-');
+const anchor = (s) => fold(s).replace(/[^\w\s-]/g, '').trim().replace(/[\s-]+/g, '-');
 /** Una guía partida por sus títulos, para llevar al sitio exacto. */
 const sections = (p) => (p.sections ||= p.body.split(/^(?=#{2,4} )/m).map((text) => {
   const title = /^#{2,4} +(.+?)\s*$/m.exec(text.split('\n')[0])?.[1] || '';
@@ -63,7 +63,7 @@ export async function helpSearch(q) {
       const head = fold(x.title), own = words.filter((w) => x.find.includes(w)).length;
       if (x.title && !own) continue; // solo coincide el título de la guía: basta con su principio
       const line = x.text.split('\n').find((l) => l.trim() && !/^(#|`|<|:|\|? ?-{3})/.test(l) && words.some((w) => fold(l).includes(w))) || (x.title ? x.text.split('\n').slice(1).find((l) => /^[\wÁÉÍÓÚáéíóúñ¿¡«*]/.test(l)) : p.description) || p.description;
-      found.push({ id: p.id, title: p.title, section: x.title, anchor: x.anchor, text: line.replace(/[*`[\]|]|\((?:\.|https?:)[^)]*\)/g, '').replace(/\s+/g, ' ').trim().slice(0, 200),
+      found.push({ id: p.id, title: p.title, section: x.title, anchor: x.anchor, text: line.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/^\s*(?:[-*]|\d+\.)\s|[*`|]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200),
         score: words.reduce((n, w) => n + (page.includes(w) ? (x.title ? 10 : 60) : 0) + (head.includes(w) ? 40 : 0) + Math.min(10, x.find.split(w).length), 0) });
     }
     hits.push(...found.sort((a, b) => b.score - a.score).slice(0, 4));

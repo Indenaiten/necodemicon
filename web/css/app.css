@@ -263,6 +263,7 @@ img.project-icon { object-fit: cover; background: var(--surface-3); }
 .note { display: flex; gap: 10px; padding: 10px 13px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface-2); font-size: 13.5px; align-items: flex-start; min-width: 0; }
 .note > .icon { margin-top: 1px; color: var(--accent-text); }
 .note strong { margin-right: 5px; }
+.md .note strong { margin-right: 0; }
 .note > .actions { margin: -2px 0; }
 .note ul { margin: 4px 0 0; padding-left: 18px; }
 .note-warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
@@ -2631,6 +2632,7 @@ textarea.code-text { flex: 1; border: 0 !important; box-shadow: none !important;
   .gd-side { position: fixed; inset: 54px auto 0 0; width: min(300px, 86vw); z-index: 41; background: var(--sidebar); transform: translateX(-102%); visibility: hidden; transition: transform .18s; } .gd-side.open { transform: none; visibility: visible; box-shadow: var(--shadow-lg); }
   .gd-page { padding: 24px 18px 60px; } .gd-article > h1 { font-size: 28px; }
   .gd-home { padding: 18px 18px 48px; gap: 40px; } .gd-hero { grid-template-columns: minmax(0, 1fr); min-height: 0; } .gd-seal { grid-row: 1; width: min(74vw, 300px); } .gd-seal .mage { width: 40%; }
+  .gd-bar .searchbox { flex: none; width: 40px; min-width: 0; padding: 0; justify-content: center; } .gd-bar .searchbox > :not(.icon) { display: none; }
   .gd-steps { grid-template-columns: minmax(0, 1fr); } .gd-tag { display: none; } .gd-next { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { .gd-spin, .gd-seal .mage { animation: none; } }

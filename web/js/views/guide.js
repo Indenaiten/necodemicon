@@ -1,7 +1,7 @@
 // La documentación de Necodemicon, en su propia pestaña (/docs): la portada, las guías con su índice y un buscador que lleva
 // al apartado exacto. Son los Markdown de website/docs, que van dentro del paquete: funciona sin internet. Desde el
 // dashboard, el «?» de cada página abre su guía al lado, sin salir de donde se está.
-import { html, cx, useEffect, useRef, useState } from '../lib.js';
+import { html, cx, fold, useEffect, useRef, useState } from '../lib.js';
 import { get, enc } from '../api.js';
 import { Emblem, Icon, Mage } from '../icons.js';
 import { Btn, Dialog, Empty, Kbd, Loaded, Menu, open, useLoad } from '../ui.js';
@@ -11,9 +11,11 @@ import { hub, saveSettings } from '../state.js';
 import { openPalette } from '../palette.js';
 import { appSearch } from '../own-apps.js';
 
-/** Enlace relativo entre guías → [id, ancla]. */
+const plain = (h) => fold(decodeURIComponent(h)).replace(/-+/g, '-');
+/** Enlace relativo entre guías → [id, ancla]. Las anclas van sin acentos, como los títulos que las llevan (md.js). */
 const resolve = (from, to) => {
-  const [file, hash] = to.split('#'), parts = from.split('/').slice(0, -1);
+  const [file, h] = to.split('#'), hash = h && plain(h), parts = from.split('/').slice(0, -1);
+  if (!file) return [from, hash];
   for (const s of file.split('/')) if (s === '..') parts.pop(); else if (s && s !== '.') parts.push(s);
   return [parts.join('/').replace(/\.mdx?$/, ''), hash];
 };
@@ -27,10 +29,10 @@ const search = (repo) => openPalette([], {
 
 /* ---------- al lado de una página del dashboard ---------- */
 function Beside({ id, close }) {
-  const [cur, setCur] = useState(id), st = useLoad(() => get(`/api/hub/help/page?id=${enc(cur)}`), [cur]), box = useRef();
-  useEffect(() => { box.current?.closest('.dialog-body')?.scrollTo(0, 0); }, [cur]);
-  return html`<${Dialog} title=${st.data?.title || 'Guía'} icon="help" side width=${620} onClose=${() => close()} foot=${html`${cur !== id && html`<${Btn} kind="ghost" icon="left" onClick=${() => setCur(id)}>Volver<//>`}<span class="grow" /><${Btn} icon="external" href=${helpHref(cur)} target="_blank">Abrir la documentación<//>`}>
-    <div ref=${box}><${Loaded} from=${st} rows=${1} height=${360}>${(g) => html`${g.description && html`<p class="gd-lead">${g.description}</p>`}<${Markdown} class="gd-md" text=${g.body.replace(/^\s*# .*\n/, '')} image=${image} onRef=${(to) => { const [page] = resolve(cur, to); setCur(page); }} />`}<//></div>
+  const [[cur, hash], setCur] = useState(id.split('#')), st = useLoad(() => get(`/api/hub/help/page?id=${enc(cur)}`), [cur]), box = useRef();
+  useEffect(() => { const el = hash && box.current?.querySelector(`[id="${CSS.escape(hash)}"]`); if (el) el.scrollIntoView({ block: 'start' }); else box.current?.closest('.dialog-body')?.scrollTo(0, 0); }, [cur, hash, st.data]);
+  return html`<${Dialog} title=${st.data?.title || 'Guía'} icon="help" side width=${620} onClose=${() => close()} foot=${html`${cur !== id.split('#')[0] && html`<${Btn} kind="ghost" icon="left" onClick=${() => setCur(id.split('#'))}>Volver<//>`}<span class="grow" /><${Btn} icon="external" href=${helpHref(cur)} target="_blank">Abrir la documentación<//>`}>
+    <div ref=${box}><${Loaded} from=${st} rows=${1} height=${360}>${(g) => html`${g.description && html`<p class="gd-lead">${g.description}</p>`}<${Markdown} class="gd-md" text=${g.body.replace(/^\s*# .*\n/, '')} image=${image} onRef=${(to) => setCur(resolve(cur, to))} />`}<//></div>
   <//>`;
 }
 export const openGuide = (id) => open(Beside, { id });
@@ -83,7 +85,7 @@ function Guide({ id, group, route }) {
     view.addEventListener('scroll', spy, { passive: true });
     return () => view.removeEventListener('scroll', spy);
   }, [g]);
-  useEffect(() => { if (!g) return; const h = decodeURIComponent(location.hash.slice(1)), el = h && document.getElementById(h); if (el) el.scrollIntoView({ block: 'start' }); else body.current?.closest('.view')?.scrollTo(0, 0); }, [g, route]);
+  useEffect(() => { if (!g) return; const h = plain(location.hash.slice(1)), el = h && document.getElementById(h); if (el) el.scrollIntoView({ block: 'start' }); else body.current?.closest('.view')?.scrollTo(0, 0); }, [g, route]);
   useEffect(() => { if (g) document.title = `${g.title} · Documentación de Necodemicon`; }, [g]);
   const go = (to) => { const [page, hash] = resolve(id, to); void navigate(at(page, hash)); };
   return html`<${Loaded} from=${st} rows=${1} height=${500}>${(p) => html`<div class="gd-page">

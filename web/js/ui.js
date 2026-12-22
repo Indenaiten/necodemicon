@@ -68,8 +68,8 @@ export const Tabs = ({ value, tabs, href, onChange }) => html`
 /* ---------- estructura ---------- */
 // La guía de cada página (website/docs), a un clic de su título: se abre al lado, sin salir de la página.
 const GUIDE = {
-  hub: { assistants: 'asistentes', services: 'servicios', marketplaces: 'plantillas-marketplace', settings: 'consola-web' },
-  project: { planner: 'planner', assistants: 'asistentes', office: 'actividad', resources: 'recursos', market: 'recursos', memory: 'memoria', mcp: 'mcp-necodemicon', workspace: 'workspace', git: 'workspace', profile: 'perfil', me: 'perfil', catalog: 'catalogo', todos: 'workspace', code: 'terminal', openapi: 'api', docs: 'documentacion', pocket: 'pocket', media: 'medios', services: 'servicios', scripts: 'scripts', secrets: 'secretos', activity: 'actividad', settings: 'config-sync' },
+  hub: { projects: 'consola-web', new: 'invocar', assistants: 'asistentes', services: 'servicios', runtimes: 'tecnologias', marketplaces: 'plantillas-marketplace', me: 'perfil', health: 'salud', settings: 'consola-web' },
+  project: { planner: 'planner', assistants: 'asistentes', office: 'actividad', resources: 'recursos', market: 'plantillas-marketplace', memory: 'memoria', mcp: 'mcp-necodemicon', workspace: 'workspace', git: 'git', profile: 'perfil', me: 'perfil', catalog: 'catalogo', todos: 'workspace#todos', code: 'terminal#vs-code', openapi: 'api', docs: 'documentacion', pocket: 'pocket', media: 'medios', services: 'servicios', runtimes: 'tecnologias', scripts: 'scripts', secrets: 'secretos', activity: 'actividad', settings: 'config-sync' },
 };
 function Guide() {
   const r = currentRoute(), id = GUIDE[r.scope]?.[r.view];

@@ -3,7 +3,7 @@
 import { html, cx, copy } from './lib.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const slug = (s) => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-');
+const slug = (s) => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w\s-]/g, '').trim().replace(/[\s-]+/g, '-');
 
 // Colores del código: comentarios, textos, palabras clave, opciones y números. Lo justo para leerlo mejor.
 const LANGS = { bash: 'sh', sh: 'sh', shell: 'sh', console: 'sh', zsh: 'sh', powershell: 'sh', ps1: 'sh', dockerfile: 'sh', yaml: 'yaml', yml: 'yaml', toml: 'yaml', ini: 'yaml', env: 'yaml', json: 'json', jsonc: 'json', js: 'js', mjs: 'js', jsx: 'js', ts: 'js', tsx: 'js', javascript: 'js', typescript: 'js' };
