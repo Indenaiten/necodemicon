@@ -12,6 +12,7 @@ import { listApps } from '../apps.js';
 import { listSystems } from '../memory/index.js';
 import { ASSISTANTS } from '../assistants.js';
 import { necoHome, saveSettings, settings } from '../home.js';
+import * as themes from '../themes.js';
 import { locations } from '../locations.js';
 import { getChangelog } from '../changelog.js';
 import { checkUpdate, installCommand as updateCommand } from '../update.js';
@@ -44,7 +45,7 @@ export function hubApp({ terms, token, currentId = null, single = null, quit = (
   route('GET', '/api/hub', () => {
     const list = projects.listProjects();
     editor ??= hasEditor();
-    return { version: VERSION, platform: process.platform, home: necoHome(), sep: path.sep, current: currentId, single: single?.id || null, settings: settings(), projectsDir: newProjectsDir(list), editor, projects: single ? list.filter((p) => p.id === single.id) : list, terminal: { ...terms.info(), token } };
+    return { version: VERSION, platform: process.platform, home: necoHome(), sep: path.sep, current: currentId, single: single?.id || null, settings: settings(), skin: skin(), projectsDir: newProjectsDir(list), editor, projects: single ? list.filter((p) => p.id === single.id) : list, terminal: { ...terms.info(), token } };
   });
   route('GET', '/api/hub/git', async () => { const all = await projects.gitStates(); return single ? Object.fromEntries(Object.entries(all).filter(([id]) => id === single.id)) : all; });
   // Solicitudes de acceso remoto al MCP sin aprobar, por proyecto: el menú lateral las cuenta.
@@ -148,6 +149,12 @@ export function hubApp({ terms, token, currentId = null, single = null, quit = (
 
   /* ----- preferencias y equipo ----- */
   route('GET', '/api/hub/settings', () => settings());
+  /* ----- temas ----- */
+  const skin = () => { const t = themes.getTheme(settings().skin) || themes.BUILTIN[0]; return { id: t.id, css: themes.themeCss(t) }; };
+  route('GET', '/api/hub/themes', () => ({ current: settings().skin, vars: themes.VARS, themes: themes.listThemes() }));
+  route('POST', '/api/hub/themes', (_, b) => { const t = themes.saveTheme(b.theme, b.id); if (b.use) saveSettings({ skin: t.id }); return { theme: t, skin: skin() }; });
+  route('DELETE', '/api/hub/themes/:id', ({ id }) => { themes.removeTheme(id); if (settings().skin === id) saveSettings({ skin: 'arcano' }); return { skin: skin() }; });
+  route('PUT', '/api/hub/theme', (_, b) => { if (!themes.getTheme(b.id)) throw new NecoError('Ese tema no existe'); saveSettings({ skin: b.id }); return { skin: skin() }; });
   route('PUT', '/api/hub/settings', (_, b) => saveSettings(b));
   route('GET', '/api/hub/locations', () => locations(null));
   route('POST', '/api/hub/home/open', () => { fs.mkdirSync(necoHome(), { recursive: true }); openUrl(necoHome()); return { ok: true }; });

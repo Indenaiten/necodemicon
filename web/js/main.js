@@ -216,7 +216,7 @@ function App() {
   const inProject = route.scope === 'project';
   const search = () => openPalette(commands(currentRoute()));
 
-  useEffect(() => { void loadHub().then((d) => { if (d) window.necoTheme.set(d.settings.theme); }); void loadAssistants().catch(() => {}); void loadGit(); void checkUpdate(); }, []);
+  useEffect(() => { void loadHub().then((d) => { if (d) { window.necoTheme.set(d.settings.theme); window.necoTheme.skin(d.skin?.css || ''); } }); void loadAssistants().catch(() => {}); void loadGit(); void checkUpdate(); }, []);
   useEffect(() => {
     if (inProject) { dropOtherFrames(route.id); void openProject(route.id, route.ws); } else { closeProject(); dropOtherFrames(null); if (h.data) void setScope({ scope: 'hub', base: '/api/hub', ...h.data.terminal }); }
   }, [route.scope, route.id, route.ws, !!h.data]);

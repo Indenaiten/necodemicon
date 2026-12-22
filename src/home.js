@@ -21,9 +21,10 @@ export function writeHomeJson(file, data) {
 }
 
 /** Preferencias del dashboard (settings.json). El planner guarda ahí también `appearance`: se respeta. */
-const DEFAULTS = { theme: 'dark', autoApply: true, launchMode: 'integrated', projectsDir: '' };
+const DEFAULTS = { theme: 'dark', skin: 'arcano', autoApply: true, launchMode: 'integrated', projectsDir: '' };
 const VALID = {
   theme: (v) => ['dark', 'light', 'auto'].includes(v),
+  skin: (v) => typeof v === 'string' && /^[a-z0-9-]{1,40}$/.test(v),
   autoApply: (v) => typeof v === 'boolean',
   launchMode: (v) => ['integrated', 'external'].includes(v),
   projectsDir: (v) => typeof v === 'string',

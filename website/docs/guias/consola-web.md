@@ -90,6 +90,38 @@ hasta 2 MB) se elige con el botón de la imagen o soltándola encima, y se guard
 sale en la lista de proyectos, en el selector y en el Inicio. Las IA la leen con la herramienta `project_overview`
 del [MCP de Necodemicon](mcp-necodemicon.md) (el correo del equipo no se le pasa).
 
+## Temas
+
+En **Ajustes → Aspecto** (los del equipo, en la pantalla de proyectos) se elige el modo (oscuro, claro o el del
+sistema) y el tema de colores. Vienen seis: **Arcano** (la piel del cultista, la de siempre), **Bosque**, **Océano**,
+**Ámbar**, **Sakura** y **Grafito**. Cada miniatura enseña el tema en claro y en oscuro.
+
+- **Crear tema** abre un editor con los colores principales (y todos con «Todos los colores»). Los cambios se ven en
+  toda la página mientras editas, en el modo que elijas arriba; al cancelar, vuelve el tema que tenías.
+- **Duplicar y cambiar**, en el menú de un tema incluido, parte de sus colores.
+- **Subir tema** admite un `.json` con este formato; **Descargar** da el de cualquier tema:
+
+```json
+{
+  "name": "Noche azul",
+  "description": "Para programar de noche",
+  "author": "Ana",
+  "light": { "accent": "#0b7285", "bg": "#f3f8f9" },
+  "dark":  { "accent": "#3bc9db", "bg": "#0b1416", "surface": "#111d20", "text": "#e3f1f3" }
+}
+```
+
+Lo que un tema no dice sale de la piel arcana, y los tonos suaves del acento, el brillo, el foco y la portada del
+Inicio se calculan a partir de `accent`. Las variables que se pueden cambiar son `accent`, `accent-text`,
+`on-accent`, `bg`, `field`, `surface`, `surface-2`, `surface-3`, `sidebar`, `border`, `border-strong`, `text`,
+`text-2`, `text-3`, `ok`, `warn`, `danger`, `brand`, `logo-bg`, `logo-fg`, `accent-soft`, `accent-strong`, `hover`,
+`active`, `glow`, `lane-0` a `lane-5` (los colores de las gráficas) y `radius`, `radius-sm` y `radius-lg`. Solo se
+admiten colores (`#7c3aed`, `rgb(…)`, `hsl(…)`, `color-mix(…)`) y medidas: nada de `url()` ni CSS suelto, así que un
+tema que te pasen no puede cambiar otra cosa que los colores.
+
+Los temas propios se guardan en `~/.necodemicon/themes/<id>.json` y el elegido en `~/.necodemicon/settings.json`
+(`skin`). Son de este equipo, no del proyecto. El planner tiene su propio aspecto, en su menú de apariencia.
+
 ## Seguridad
 
 El dashboard puede modificar ficheros y ejecutar comandos, así que está protegida para que ninguna web externa pueda usarla:

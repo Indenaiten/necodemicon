@@ -6,6 +6,7 @@ import { Btn, Card, Command, Empty, Loaded, Note, PageHead, Seg, Switch, Tag, at
 import { checkUpdate, hub, saveSettings } from '../state.js';
 import { pickFolder } from '../dialogs.js';
 import { UpdateBanner } from './hub.js';
+import { Appearance } from '../themes.js';
 
 /* ---------- marketplaces ---------- */
 export function marketplaces() {
@@ -33,7 +34,7 @@ export function settings() {
   const places = useLoad(() => get('/api/hub/locations'), []);
   return html`<div class="page">
     <${PageHead} title="Ajustes" desc="Preferencias de este equipo. Las de cada proyecto están dentro del proyecto." />
-    <${Card} icon="sun" title="Aspecto"><div class="setting"><div class="grow"><b>Tema</b><small>La piel arcana, de noche o de día.</small></div><${Seg} label="Tema" value=${s.theme} options=${[{ id: 'dark', name: 'Oscuro', icon: 'moon' }, { id: 'light', name: 'Claro', icon: 'sun' }, { id: 'auto', name: 'Sistema', icon: 'settings' }]} onChange=${(theme) => attempt(() => saveSettings({ theme }))} /></div><//>
+    <${Appearance} s=${s} />
     <${Card} icon="bot" title="Trabajo">
       <div class="setting"><div class="grow"><b>Dónde se abren los asistentes</b><small>En la terminal del dashboard o en una ventana de tu sistema.</small></div><${Seg} label="Dónde se abren los asistentes" value=${s.launchMode} options=${[{ id: 'integrated', name: 'Aquí', icon: 'terminal' }, { id: 'external', name: 'Otra ventana', icon: 'external' }]} onChange=${(launchMode) => attempt(() => saveSettings({ launchMode }))} /></div>
       <div class="setting"><div class="grow"><b>Aplicar los cambios al momento</b><small>Al tocar recursos o ajustes, los asistentes los ven sin pulsar nada. Si lo apagas, aparece un botón arriba.</small></div><${Switch} label="Aplicar los cambios al momento" checked=${s.autoApply} onChange=${(autoApply) => attempt(() => saveSettings({ autoApply }))} /></div>
