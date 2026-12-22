@@ -10,17 +10,48 @@ const VIEWS = [{ id: 'cards', name: '', icon: 'grid', title: 'En tarjetas' }, { 
 const listOf = (v) => (v == null || v === '' ? [] : Array.isArray(v) ? v : [v]);
 
 /**
+ * La barra en sí: buscar y filtrar a la izquierda; cuántos hay, orden y vista a la derecha. useList la pinta sola; las
+ * listas que se piden por partes al servidor (registros) la usan directamente.
+ *   filters: [{ id, name, all, seg, value, options: [{ v, label, icon, c }], pick }]
+ */
+export function ListBar({ q, onSearch, placeholder, filters = [], extra, end, count, onClear, sorts = [], sort, onSort, view, onView }) {
+  const by = sorts.find((x) => x.id === sort) || sorts[0];
+  return html`<div class="lbar" role="search">
+    <div class="lbar-main">
+      <${Search} value=${q} onChange=${onSearch} placeholder=${placeholder} />
+      ${filters.map((f) => {
+        if (f.options.length < 2 && !f.value) return null;
+        if (f.seg) return html`<${Seg} key=${f.id} label=${f.name} value=${f.value} onChange=${f.pick} options=${[...(f.all === false ? [] : [{ id: '', name: f.all || 'Todo' }]), ...f.options.map((o) => ({ id: o.v, name: html`${o.label}${o.c != null && html`<small class="n">${o.c}</small>`}` }))]} />`;
+        const on = f.options.find((o) => o.v === f.value);
+        return html`<${Menu} key=${f.id} align="start" icon=${on?.icon || 'filter'} class=${cx('lfilter', f.value && 'on')} label=${f.value ? on?.label || f.label?.(f.value) || f.value : f.name} title=${f.name} items=${() => [
+          { label: f.all || 'Todo', checked: !f.value, run: () => f.pick('') }, '-',
+          ...f.options.map((o) => ({ label: o.label, icon: o.icon, hint: o.c == null ? undefined : `${o.c}`, checked: o.v === f.value, run: () => f.pick(o.v) }))]} />`;
+      })}
+      ${onClear && html`<${Btn} size="sm" kind="ghost" icon="x" onClick=${onClear}>Limpiar<//>`}
+      ${extra}
+    </div>
+    <div class="lbar-end">
+      ${count && html`<small class="muted lcount" aria-live="polite">${count}</small>`}
+      ${sorts.length > 1 && html`<${Menu} icon="sort" class="lfilter" label=${by.name} title="Ordenar por" items=${() => [{ title: 'Ordenar por' }, ...sorts.map((x) => ({ label: x.name, checked: x.id === by.id, run: () => onSort(x.id) }))]} />`}
+      ${view && html`<${Seg} label="Cómo se ve" value=${view} options=${VIEWS} onChange=${onView} />`}
+      ${end}
+    </div>
+  </div>`;
+}
+
+/**
  * const l = useList('servicios', items, {
  *   text: (it) => [it.name, it.description],                      // en qué se busca
  *   filters: [{ id: 'tipo', name: 'Tipo', of: (it) => it.type, label: (v) => NOMBRES[v], seg: true }],
  *   sorts: [{ id: 'name', name: 'Nombre', cmp: byName() }],       // el primero es el de por defecto
  *   views: true,                                                  // tarjetas o lista
+ *   end: (list) => html`…`,                                       // botones al final de la barra
  * });
  * `start` son los filtros de entrada y `q0` lo que ya viene buscado (de un enlace).
  * l.bar es la barra, l.list lo que queda, l.view 'cards' | 'rows' y l.none lo que se enseña si nada coincide.
  * Un filtro con `seg` se ve entero (pocas opciones); los demás son un desplegable. `of` puede devolver varias opciones.
  */
-export function useList(key, items, { text = (it) => [it.name], filters = [], sorts = [], views = false, placeholder = 'Buscar…', noun = ['resultado', 'resultados'], extra, view0 = 'cards', start = {}, q0 = '' } = {}) {
+export function useList(key, items, { text = (it) => [it.name], filters = [], sorts = [], views = false, placeholder = 'Buscar…', noun = ['resultado', 'resultados'], extra, end, view0 = 'cards', start = {}, q0 = '' } = {}) {
   const [s, setS] = useState(() => (!q0 && kept.get(key)) || { q: q0, f: start, sort: store$.get(`neco-list-${key}-sort`), view: store$.get(`neco-list-${key}-view`) });
   const set = (patch) => setS((x) => { const n = { ...x, ...patch }; kept.set(key, n); return n; });
   const sort = sorts.find((x) => x.id === s.sort) || sorts[0], view = s.view || view0;
@@ -28,8 +59,8 @@ export function useList(key, items, { text = (it) => [it.name], filters = [], so
   const pass = (it, skip) => filters.every((f) => f.id === skip || !s.f[f.id] || listOf(f.of(it)).includes(s.f[f.id]));
   const found = useMemo(() => all.filter((it) => !s.q || matches(s.q, ...text(it).filter(Boolean))), [items, s.q]);
   const list = useMemo(() => { const l = found.filter((it) => pass(it)); return sort?.cmp ? [...l].sort(sort.cmp) : l; }, [found, s.f, sort?.id]);
-  const active = Object.values(s.f).filter(Boolean).length;
-  const clear = () => set({ q: '', f: {} });
+  const active = Object.values(s.f).filter(Boolean).length, touched = filters.some((f) => (s.f[f.id] || '') !== (start[f.id] || ''));
+  const clear = () => set({ q: '', f: {} }), back = () => set({ q: '', f: start }); // quitarlo todo, o dejarlo como al entrar
   const pick = (id, v) => set({ f: { ...s.f, [id]: v } });
   // Las opciones de cada filtro salen de lo que hay, con cuántos quedarían al elegirlas.
   const optionsOf = (f) => {
@@ -40,24 +71,9 @@ export function useList(key, items, { text = (it) => [it.name], filters = [], so
     const l = [...n].map(([v, c]) => ({ v, c, label: label(v), icon: f.icon?.(v) }));
     return f.order ? l.sort((a, b) => f.order.indexOf(a.v) - f.order.indexOf(b.v)) : l.sort((a, b) => a.label.localeCompare(b.label, 'es'));
   };
-  const bar = html`<div class="lbar" role="search">
-    <${Search} value=${s.q} onChange=${(q) => set({ q })} placeholder=${placeholder} />
-    ${filters.map((f) => {
-      const opts = optionsOf(f), cur = s.f[f.id] || '';
-      if (opts.length < 2 && !cur) return null;
-      if (f.seg) return html`<${Seg} key=${f.id} label=${f.name} value=${cur} onChange=${(v) => pick(f.id, v)} options=${[{ id: '', name: f.all || 'Todo' }, ...opts.map((o) => ({ id: o.v, name: html`${o.label}<small class="n">${o.c}</small>` }))]} />`;
-      const on = opts.find((o) => o.v === cur);
-      return html`<${Menu} key=${f.id} align="start" icon=${on?.icon || 'filter'} class=${cx('lfilter', cur && 'on')} label=${cur ? on?.label || f.label?.(cur) || cur : f.name} title=${f.name} items=${() => [
-        { label: f.all || 'Todo', checked: !cur, run: () => pick(f.id, '') }, '-',
-        ...opts.map((o) => ({ label: o.label, icon: o.icon, hint: `${o.c}`, checked: o.v === cur, run: () => pick(f.id, o.v) }))]} />`;
-    })}
-    ${extra}
-    <span class="grow" />
-    <small class="muted lcount" aria-live="polite">${list.length === all.length ? `${all.length} ${noun[all.length === 1 ? 0 : 1]}` : `${list.length} de ${all.length}`}</small>
-    ${(active > 0 || s.q) && html`<${Btn} size="sm" kind="ghost" icon="x" onClick=${clear}>Limpiar<//>`}
-    ${sorts.length > 1 && html`<${Menu} icon="sort" class="lfilter" label=${sort.name} title="Ordenar por" items=${() => [{ title: 'Ordenar por' }, ...sorts.map((x) => ({ label: x.name, checked: x.id === sort.id, run: () => { store$.set(`neco-list-${key}-sort`, x.id); set({ sort: x.id }); } }))]} />`}
-    ${views && html`<${Seg} label="Cómo se ve" value=${view} options=${VIEWS} onChange=${(v) => { store$.set(`neco-list-${key}-view`, v); set({ view: v }); }} />`}
-  </div>`;
+  const bar = html`<${ListBar} q=${s.q} onSearch=${(q) => set({ q })} placeholder=${placeholder} extra=${extra} end=${end?.(list)} sorts=${sorts} sort=${sort?.id} onSort=${(id) => { store$.set(`neco-list-${key}-sort`, id); set({ sort: id }); }}
+    filters=${filters.map((f) => ({ ...f, value: s.f[f.id] || '', options: optionsOf(f), pick: (v) => pick(f.id, v) }))} onClear=${(touched || s.q) && back}
+    count=${list.length === all.length ? `${all.length} ${noun[all.length === 1 ? 0 : 1]}` : `${list.length} de ${all.length}`} view=${views && view} onView=${(v) => { store$.set(`neco-list-${key}-view`, v); set({ view: v }); }} />`;
   const none = html`<${Empty} small icon="search" title="Nada coincide" actions=${html`<${Btn} icon="x" onClick=${clear}>Quitar la búsqueda y los filtros<//>`}>${s.q ? html`No hay nada con «${s.q}»${active ? ' y esos filtros' : ''}.` : 'No hay nada con esos filtros.'}<//>`;
   return { list, bar, none, view, q: s.q, filters: s.f, pick, clear, sort: sort?.id, empty: all.length > 0 && !list.length };
 }

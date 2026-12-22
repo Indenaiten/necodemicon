@@ -1,7 +1,7 @@
 // Workspace: las apps del proyecto (y el propio proyecto) en un solo sitio. Cada app tiene su ficha con el README,
 // el CHANGELOG (Keep a Changelog), su git (cambios, historial, ramas), sus TODOs y la documentación que le toca.
 // Sustituye a las antiguas páginas Repositorios y Git: sus direcciones llevan aquí.
-import { html, useEffect, useMemo, plural } from '../lib.js';
+import { html, useEffect, useMemo, ago, dateTime, plural } from '../lib.js';
 import { Icon } from '../icons.js';
 import { Btn, Card, Dialog, Empty, Loaded, Menu, Note, PageHead, Tabs, Tag, attempt, confirm, open, toast, useLoad } from '../ui.js';
 import { change, href, loadApps, loadGit, openFolder, project } from '../state.js';
@@ -15,6 +15,7 @@ import { TodoList } from './todos.js';
 import { Repo } from './git.js';
 import { Tickets } from '../tickets.js';
 import { openFolderHere, openFolderTab } from './code.js';
+import { runScript, scriptList } from './scripts.js';
 import { enc, post } from '../api.js';
 import { Row, byDate, byName, useList } from '../list.js';
 
@@ -140,13 +141,35 @@ function joinPath(base, rel) {
   return out.join('/');
 }
 
+// Lo primero que se lanza, delante; lo que publica no sale aquí: está en Scripts, con su aviso.
+const RUN_ORDER = ['dev', 'test', 'build', 'lint', 'db', 'other'];
+/** De un vistazo: cómo está la app y lo que se lanza a diario, sin salir de su resumen. */
+function Glance({ p, a }) {
+  const st = useLoad(() => (a.exists ? p.api.w.get('/scripts') : { custom: [], places: [] }), [a.id, p.ws]);
+  const all = st.data ? scriptList(st.data).filter((s) => (s.dir || '') === (a.project ? '' : a.path) && s.kind !== 'deploy') : [];
+  const runs = [...all].sort((x, y) => RUN_ORDER.indexOf(x.kind) - RUN_ORDER.indexOf(y.kind)).slice(0, 6);
+  const facts = [
+    a.version && ['Versión', html`<a href=${appHref(a.id, 'changelog')}>${a.version}</a>`],
+    a.branch && ['Branch', html`<a class="mono" href=${appHref(a.id, 'git', 'branches')} title=${a.branch}>${a.branch}</a>`],
+    a.git && ['Cambios', html`<a href=${appHref(a.id, 'git')}>${a.changes > 0 ? `${a.changes} sin commit` : 'Ninguno'}</a>`],
+    a.repo?.ahead > 0 && ['Sin push', plural(a.repo.ahead, 'commit')], a.repo?.behind > 0 && ['Para pull', plural(a.repo.behind, 'commit')],
+    a.lastCommit && ['Último commit', html`<a href=${appHref(a.id, 'git', 'log')} title=${dateTime(a.lastCommit)}>${ago(a.lastCommit)}</a>`],
+    a.docs && ['Documentación', html`<a href=${appHref(a.id, 'docs')}>${a.docs}</a>`],
+  ].filter(Boolean);
+  if (!facts.length && !runs.length) return null;
+  return html`<aside class="card app-side" aria-label="De un vistazo">
+    ${facts.length > 0 && html`<dl>${facts.map(([k, v]) => html`<dt key=${`t${k}`}>${k}</dt><dd key=${`d${k}`}>${v}</dd>`)}</dl>`}
+    ${runs.length > 0 && html`<section><h3>Lanzar<a href=${href('scripts')}>Todos los scripts</a></h3><ul class="app-runs">${runs.map((s) => html`<li key=${`${s.source}${s.name}`}><button type="button" title=${`Lanzar en una terminal: ${s.command}`} onClick=${() => { void runScript(p, s); }}><${Icon} name="play" size=${13} /><b class="mono">${s.name}</b><small>${s.description || s.detail || s.command}</small></button></li>`)}</ul></section>`}
+  </aside>`;
+}
+
 function ReadmeTab({ p, a }) {
   const st = useLoad(() => p.api.w.get(`/apps/${enc(a.id)}/readme`), [a.id]);
   const image = (src) => (/^(https?:|data:)/.test(src) ? null : p.api.w.url(`/apps/${enc(a.id)}/asset/${joinPath('', src.split('#')[0]).split('/').map(enc).join('/')}`));
   const ref = (to) => { if (/^https?:/.test(to)) window.open(to, '_blank', 'noopener'); else openInEditor(joinPath(a.path === '.' ? '' : `${a.path}/`, to.split('#')[0])); };
   return html`<${Loaded} from=${st} rows=${2} height=${200}>${(d) => (d.content.trim()
-    ? html`<${ReadmeView} text=${d.content} image=${image} onRef=${ref} />`
-    : html`<${Empty} icon="docs" title="Esta app no tiene README" actions=${a.exists && html`<${Btn} icon="code" onClick=${() => openInEditor(a.path === '.' ? 'README.md' : `${a.path}/README.md`)}>Escribirlo en el editor<//>`}>El README cuenta qué es la app, cómo se arranca y cómo se trabaja en ella. Es lo primero que leen las personas y la IA.<//>`)}<//>`;
+    ? html`<${ReadmeView} text=${d.content} image=${image} onRef=${ref} aside=${html`<${Glance} p=${p} a=${a} />`} />`
+    : html`<div class="readme-body with-toc with-aside"><div class="readme-side"><${Glance} p=${p} a=${a} /></div><div class="readme-md"><${Empty} icon="docs" title="Esta app no tiene README" actions=${a.exists && html`<${Btn} icon="code" onClick=${() => openInEditor(a.path === '.' ? 'README.md' : `${a.path}/README.md`)}>Escribirlo en el editor<//>`}>El README cuenta qué es la app, cómo se arranca y cómo se trabaja en ella. Es lo primero que leen las personas y la IA.<//></div></div>`)}<//>`;
 }
 
 function ChangelogTab({ p, a }) {

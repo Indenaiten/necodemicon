@@ -11,7 +11,7 @@ import { Editor } from '../editor.js';
 import { Markdown, splitFront } from '../md.js';
 import { Diff } from '../diff.js';
 import { GraphView } from '../graph.js';
-import { byName, useList } from '../list.js';
+import { Row, byName, useList } from '../list.js';
 
 const NAMES = { 'index.md': ['Índice', 'layers'], 'log.md': ['Registro', 'history'], 'SCHEMA.md': ['Cómo se organiza', 'info'], 'wiki/overview.md': ['Visión general', 'star'], 'MEMORY.md': ['Índice', 'memory'], 'NOW.md': ['Ahora', 'play'], 'LESSONS.md': ['Lecciones', 'star'], 'GRAFO.md': ['Grafo', 'layers'] };
 const GROUPS = [['wiki/concepts/', 'Conceptos'], ['wiki/entities/', 'Piezas del sistema'], ['wiki/sources/', 'Resúmenes de fuentes'], ['journal/', 'Diario'], ['', 'Más páginas']];
@@ -150,6 +150,22 @@ function MemoryGraph({ p, m, d }) {
     <${GraphView} data=${graph} height=${Math.max(460, Math.min(760, window.innerHeight - 260))} label=${`Grafo de la memoria ${m.name}`} onOpen=${(n) => openNode(n, graph)} />
     <p class="muted small graph-help">Arrastra para moverte, la rueda acerca y aleja, y un clic abre ${m.system === 'graph' ? 'la entidad' : 'la página'}. Los nodos más grandes son los más enlazados${graph.nodes.some((n) => n.missing) ? '; los punteados, enlaces a páginas que no existen' : ''}.</p>`}<//>`;
 }
+/** La memoria de grafo, en lista: cada entidad con lo que se sabe de ella y con quién se relaciona. */
+const ENTITIES = {
+  noun: ['entidad', 'entidades'], placeholder: 'Buscar en las entidades y lo que se sabe de ellas', views: true, text: (n) => [n.label, n.group, ...(n.detail || [])],
+  filters: [{ id: 'group', name: 'Tipo', of: (n) => n.group, label: (v) => v[0].toUpperCase() + v.slice(1), all: 'Todos los tipos' }],
+  sorts: [{ id: 'links', name: 'Más relacionadas', cmp: (a, b) => b.degree - a.degree || byName((n) => n.label)(a, b) }, { id: 'name', name: 'Nombre', cmp: byName((n) => n.label) }, { id: 'known', name: 'Con más datos', cmp: (a, b) => (b.detail?.length || 0) - (a.detail?.length || 0) }],
+};
+function Entities({ graph, m, add }) {
+  const l = useList(`entities-${m.name}`, graph.nodes, ENTITIES), show = (n) => { void open(EntityDialog, { n, graph }); };
+  if (!graph.nodes.length) return html`<${Empty} icon="graph" title="La memoria está vacía" actions=${html`<${Btn} kind="primary" icon="plus" onClick=${add}>Nueva observación<//>`}>La IA irá apuntando aquí personas, apps, servicios y conceptos, y cómo se relacionan.<//>`;
+  const near = (n) => [...new Set(graph.links.filter((x) => x.source === n.id || x.target === n.id).map((x) => (x.source === n.id ? x.target : x.source)))];
+  return html`${l.bar}${l.empty ? l.none : l.view === 'rows'
+    ? html`<ul class="lrows">${l.list.map((n) => html`<${Row} key=${n.id} icon="graph" title=${n.label} text=${n.detail?.join(' · ') || (n.missing ? 'Se nombra en una relación, pero no está creada' : 'Sin observaciones')} onClick=${() => show(n)} meta=${html`<${Tag}>${n.group}<//>${n.degree > 0 && html`<small>${plural(n.degree, 'relación', 'relaciones')}</small>`}`} />`)}</ul>`
+    : html`<ul class="ents">${l.list.map((n) => { const to = near(n); return html`<li key=${n.id} class=${cx('card ent', n.missing && 'faded')}><header><h3><button type="button" onClick=${() => show(n)}>${n.label}</button></h3><${Tag}>${n.group}<//></header>
+      ${n.detail?.length ? html`<ul>${n.detail.slice(0, 3).map((o, i) => html`<li key=${i}>${o}</li>`)}${n.detail.length > 3 && html`<li class="muted">y ${n.detail.length - 3} más</li>`}</ul>` : html`<p class="muted small">${n.missing ? 'Se nombra en una relación, pero no está creada.' : 'Sin observaciones.'}</p>`}
+      ${to.length > 0 && html`<footer><${Icon} name="link" size=${13} />${to.slice(0, 4).join(', ')}${to.length > 4 && ` y ${to.length - 4} más`}</footer>`}</li>`; })}</ul>`}`;
+}
 function Pages({ p, m, d, sub }) {
   const [q, setQ] = useState(''), [hits, setHits] = useState(null);
   const graph = useLoad(() => (d.graph && m.system !== 'graph' ? p.api.w.get(`${base(m)}/graph`) : Promise.resolve(null)), [m.name, d.history[0]?.hash]).data;
@@ -159,6 +175,8 @@ function Pages({ p, m, d, sub }) {
     const t = setTimeout(() => p.api.w.get(`${base(m)}/search?q=${enc(q.trim())}`).then(setHits, () => setHits([])), 200);
     return () => clearTimeout(t);
   }, [q]);
+  const ents = useLoad(() => (m.system === 'graph' ? p.api.w.get(`${base(m)}/graph`) : Promise.resolve(null)), [m.name, d.history[0]?.hash, p.version]);
+  if (m.system === 'graph') return html`<${Loaded} from=${ents} rows=${2} height=${120}>${(g) => g && html`<${Entities} graph=${g} m=${m} add=${() => addSource(p, m)} />`}<//>`;
   if (d.files.length === 1) return html`<section class="detail"><${Page} p=${p} m=${m} d=${d} file=${file} graph=${graph} /></section>`;
   const item = (f, hint) => html`<a key=${f + hint} class="item" href=${href('memory', ['pages', f])} aria-current=${f === file ? 'true' : undefined}><${Icon} name=${NAMES[f]?.[1] || 'file'} size=${17} /><div class="grow"><b>${titleOf(d, f)}</b>${hint && html`<small>${hint}</small>`}</div></a>`;
   const named = d.files.filter((f) => NAMES[f]), rest = d.files.filter((f) => !NAMES[f]), seen = new Set();
@@ -251,7 +269,7 @@ export function memory({ route, p }) {
   useEffect(() => { const f = () => { if (!document.hidden) again(); }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, [p.id, p.ws, m?.name]);
   const only = m?.system === 'decisions', d = st.data, asked = route.sub[0];
   const tabs = [
-    !only && { id: 'pages', name: { notes: 'Notas', facts: 'Hechos', journal: 'Diario', lessons: 'Lecciones', graph: 'Grafo', hindsight: 'Servicio', engram: 'Herramienta', beads: 'Herramienta' }[m?.system] || 'Páginas', icon: 'memory', count: !d ? null : m.system === 'graph' ? d.status.entities : m.system === 'journal' ? d.status.days : ['notes', 'lessons', 'facts'].includes(m.system) ? d.status.facts : d.status.pages },
+    !only && { id: 'pages', name: { notes: 'Notas', facts: 'Hechos', journal: 'Diario', lessons: 'Lecciones', graph: 'Entidades', hindsight: 'Servicio', engram: 'Herramienta', beads: 'Herramienta' }[m?.system] || 'Páginas', icon: 'memory', count: !d ? null : m.system === 'graph' ? d.status.entities : m.system === 'journal' ? d.status.days : ['notes', 'lessons', 'facts'].includes(m.system) ? d.status.facts : d.status.pages },
     d?.graph && { id: 'graph', name: 'Grafo', icon: 'graph' },
     m?.system === 'karpathy' && { id: 'sources', name: 'Fuentes', icon: 'file', count: d ? d.raw.length : null },
     { id: 'decisions', name: 'Decisiones', icon: 'scroll', count: dec.data ? dec.data.items.length : null },

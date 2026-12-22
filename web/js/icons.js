@@ -180,10 +180,10 @@ export const AssistantMark = ({ id, size = 36 }) => {
   return html`<span class="mark" style=${`--c:${color};width:${size}px;height:${size}px`}><svg width=${size * 0.56} height=${size * 0.56} viewBox="0 0 24 24" fill=${id === 'gemini' ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${d} /></svg></span>`;
 };
 
-const CLIENT_MARKS = { claude: 'claude', 'claude code': 'claude', opencode: 'opencode', codex: 'codex', gemini: 'gemini', 'gemini cli': 'gemini', 'qwen code': 'qwen', copilot: 'copilot', grok: 'grok', kimi: 'kimi', kilo: 'kilo', kiro: 'kiro' };
+const CLIENT_MARKS = [['claude|anthropic', 'claude'], ['opencode', 'opencode'], ['codex', 'codex'], ['gemini', 'gemini'], ['qwen', 'qwen'], ['copilot', 'copilot'], ['grok', 'grok'], ['kimi', 'kimi'], ['kilo', 'kilo'], ['kiro', 'kiro'], ['vibe|mistral', 'vibe']].map(([re, id]) => [new RegExp(re, 'i'), id]);
 /** La marca de un cliente MCP (ChatGPT, Claude…): la del asistente si se conoce; si no, sus iniciales. */
 export function ClientMark({ name = '', size = 26 }) {
-  const id = CLIENT_MARKS[String(name).toLowerCase()];
+  const id = CLIENT_MARKS.find(([re]) => re.test(name))?.[1];
   if (id) return html`<${AssistantMark} id=${id} size=${size} />`;
   const initials = String(name).split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || '?';
   return html`<span class="mark mark-text" style=${`--c:#8e83a5;width:${size}px;height:${size}px;font-size:${Math.round(size * 0.38)}px`}>${initials}</span>`;

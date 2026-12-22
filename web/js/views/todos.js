@@ -3,9 +3,10 @@
 import { html, useMemo, useState, cx, copy, plural, store$ } from '../lib.js';
 import { enc } from '../api.js';
 import { Icon } from '../icons.js';
-import { Btn, Empty, Loaded, Menu, Note, PageHead, Search, Seg, Tag, attempt, toast, useLoad } from '../ui.js';
+import { Btn, Empty, Loaded, Menu, Note, PageHead, Tag, attempt, toast, useLoad } from '../ui.js';
 import { href } from '../state.js';
 import { navigate } from '../router.js';
+import { useList } from '../list.js';
 
 export const KINDS = {
   FIXME: { name: 'FIXME', kind: 'danger', hint: 'Algo que falla y hay que arreglar' },
@@ -28,15 +29,29 @@ export function openAt(p, path, line, where = store$.get(WHERE, 'web')) {
   return Promise.resolve();
 }
 
+// Los TODO suelen llevar entre paréntesis quién los dejó o el ticket del que salen.
+const TICKET = /^[A-Z][A-Z\d]*-\d+$/;
+const SORTS = [
+  { id: 'file', name: 'Por fichero', cmp: (a, b) => a.path.localeCompare(b.path) || a.line - b.line },
+  { id: 'kind', name: 'Lo más urgente', cmp: (a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || a.path.localeCompare(b.path) || a.line - b.line },
+  { id: 'author', name: 'Por autor o ticket', cmp: (a, b) => (a.author || '~').localeCompare(b.author || '~') || a.path.localeCompare(b.path) },
+];
 export function TodoList({ p, data, app: fixedApp }) {
-  const [q, setQ] = useState(''), [kinds, setKinds] = useState(() => new Set()), [app, setApp] = useState(''), [sort, setSort] = useState('file'), [where, setWhere] = useState(() => store$.get(WHERE, 'web'));
+  const [kinds, setKinds] = useState(() => new Set()), [where, setWhere] = useState(() => store$.get(WHERE, 'web'));
   const pickWhere = (w) => { store$.set(WHERE, w); setWhere(w); };
-  const list = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    const out = data.items.filter((t) => (!kinds.size || kinds.has(t.kind)) && (!app || t.app === app) && (!needle || `${t.text} ${t.path} ${t.author || ''}`.toLowerCase().includes(needle)));
-    const by = { file: (a, b) => a.path.localeCompare(b.path) || a.line - b.line, kind: (a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || a.path.localeCompare(b.path) || a.line - b.line, author: (a, b) => (a.author || '~').localeCompare(b.author || '~') || a.path.localeCompare(b.path) };
-    return out.sort(by[sort]);
-  }, [data, q, kinds, app, sort]);
+  const names = useMemo(() => Object.fromEntries(data.apps.map((a) => [a.id, a.name])), [data]);
+  const items = useMemo(() => (kinds.size ? data.items.filter((t) => kinds.has(t.kind)) : data.items), [data, kinds]);
+  const copyAll = async () => { await copy(list.map(reference).join('\n')); toast(`${plural(list.length, 'referencia copiada', 'referencias copiadas')}: pégalas en el chat de la IA`); };
+  const l = useList(`todos-${fixedApp || p.id}`, items, {
+    text: (t) => [t.text, t.path, t.author, t.kind], placeholder: 'Buscar en los TODO, ficheros o autores', noun: ['pendiente', 'pendientes'], sorts: SORTS,
+    filters: [!fixedApp && { id: 'app', name: 'App', all: 'Todas las apps', of: (t) => t.app, label: (v) => names[v] || v }, { id: 'author', name: 'Autor o ticket', all: 'De cualquiera', of: (t) => t.author }].filter(Boolean),
+    extra: html`<${Menu} align="start" icon=${where === 'desktop' ? 'external' : 'code'} class="lfilter" label=${where === 'desktop' ? 'Abrir en VS Code de escritorio' : 'Abrir en VS Code web'} title="Dónde se abren" items=${[
+      { label: 'VS Code web (en el dashboard)', icon: 'code', checked: where === 'web', run: () => pickWhere('web') },
+      { label: 'VS Code de escritorio', icon: 'external', checked: where === 'desktop', run: () => pickWhere('desktop') },
+    ]} />`,
+    end: (x) => html`<${Btn} icon="copy" disabled=${!x.length} onClick=${copyAll} title="Copia todas las referencias de la lista, para pedirle a la IA que las resuelva">Copiar ${x.length === data.items.length ? 'todas' : `estas ${x.length}`}<//>`,
+  });
+  const list = l.list, sort = l.sort;
   // Agrupados por fichero, en el orden de la lista.
   const groups = useMemo(() => {
     if (sort !== 'file') return [{ file: null, items: list }];
@@ -45,15 +60,14 @@ export function TodoList({ p, data, app: fixedApp }) {
     return [...m.values()];
   }, [list, sort]);
   const toggle = (k) => setKinds((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
-  const copyAll = async () => { await copy(list.map(reference).join('\n')); toast(`${plural(list.length, 'referencia copiada', 'referencias copiadas')}: pégalas en el chat de la IA`); };
-
   if (!data.items.length) return html`<${Empty} icon="check" title="Ningún TODO en el código">Cuando dejes un comentario <code>// TODO: …</code>, <code>FIXME</code>, <code>HACK</code>, <code>XXX</code>, <code>BUG</code> o <code>NOTE</code> en cualquier app, aparecerá aquí.<//>`;
   const row = (t) => html`<li key=${`${t.path}:${t.line}`} class="todo">
     <${Tag} kind=${KINDS[t.kind]?.kind} title=${KINDS[t.kind]?.hint}>${t.kind}<//>
     <button type="button" class="todo-text" title=${`Abrir ${t.path} en la línea ${t.line}`} onClick=${() => openAt(p, t.path, t.line, where)}>
       <span>${t.text}</span>
-      <small class="mono">${sort === 'file' ? `línea ${t.line}` : `${t.path}:${t.line}`}${t.author ? html` · <${Icon} name="user" size=${11} /> ${t.author}` : ''}</small>
+      <small class="mono">${sort === 'file' ? `línea ${t.line}` : `${t.path}:${t.line}`}${t.author && !TICKET.test(t.author) ? html` · <${Icon} name="user" size=${11} /> ${t.author}` : ''}</small>
     </button>
+    ${t.author && TICKET.test(t.author) && html`<a class="tag" href=${href('planner', `issue/${t.author}`)} title=${`Abrir ${t.author} en el planner`}><${Icon} name="ticket" size=${12} />${t.author}</a>`}
     <${Btn} size="sm" kind="ghost" icon="copy" title="Copiar la referencia para la IA" aria-label="Copiar la referencia para la IA" onClick=${async () => { await copy(reference(t)); toast('Referencia copiada'); }} />
     <${Menu} size="sm" title=${`Más opciones de ${t.path}:${t.line}`} items=${[
       { label: 'Abrir en VS Code web', icon: 'code', run: () => openAt(p, t.path, t.line, 'web') },
@@ -66,23 +80,11 @@ export function TodoList({ p, data, app: fixedApp }) {
     <div class="kind-tiles" role="group" aria-label="Filtrar por tipo">
       ${ORDER.filter((k) => data.kinds[k]).map((k) => html`<button key=${k} type="button" class=${cx('kind-tile', `k-${KINDS[k].kind || 'plain'}`, kinds.has(k) && 'on')} aria-pressed=${kinds.has(k)} title=${KINDS[k].hint} onClick=${() => toggle(k)}><b>${data.kinds[k]}</b><span>${k}</span></button>`)}
     </div>
-    <div class="todo-tools">
-      <${Search} value=${q} onChange=${setQ} placeholder="Buscar en los TODO, ficheros o autores" />
-      ${!fixedApp && data.apps.length > 1 && html`<select value=${app} aria-label="App" onChange=${(e) => setApp(e.currentTarget.value)}>
-        <option value="">Todas las apps</option>${data.apps.filter((a) => a.n).map((a) => html`<option key=${a.id} value=${a.id}>${a.name} (${a.n})</option>`)}
-      </select>`}
-      <${Seg} value=${sort} onChange=${setSort} label="Ordenar" options=${[{ id: 'file', name: 'Por fichero' }, { id: 'kind', name: 'Por tipo' }, { id: 'author', name: 'Por autor' }]} />
-      <span class="grow" />
-      <${Menu} icon="settings" label=${where === 'desktop' ? 'VS Code de escritorio' : 'VS Code web'} title="Dónde se abren" items=${[
-        { label: 'VS Code web (en el dashboard)', icon: 'code', checked: where === 'web', run: () => pickWhere('web') },
-        { label: 'VS Code de escritorio', icon: 'external', checked: where === 'desktop', run: () => pickWhere('desktop') },
-      ]} />
-      <${Btn} icon="copy" disabled=${!list.length} onClick=${copyAll} title="Copia todas las referencias de la lista, para pedirle a la IA que las resuelva">Copiar ${list.length === data.items.length ? 'todas' : `estas ${list.length}`}<//>
-    </div>
+    ${l.bar}
     ${data.truncated && html`<${Note} kind="warn">Hay tantos que solo se enseñan los primeros 3000 de cada app.<//>`}
-    ${!list.length ? html`<${Empty} icon="search" title="Nada coincide">Prueba con otras palabras o quita algún filtro.<//>` : html`<div class="todo-groups">
+    ${!list.length ? (l.empty ? l.none : html`<${Empty} small icon="search" title="Nada de ese tipo" />`) : html`<div class=${cx('todo-groups', groups.length > 1 && 'cols')}>
       ${groups.map((g) => html`<section key=${g.file || 'all'} class="todo-group card">
-        ${g.file && html`<header><${Icon} name="file" size=${15} /><code title=${g.file}>${g.file}</code>${!fixedApp && html`<span class="muted small">${g.app}</span>`}<span class="grow" /><span class="muted small">${g.items.length}</span></header>`}
+        ${g.file && html`<header><${Icon} name="file" size=${15} /><code title=${g.file}>${g.file.replace(/^workspace\/[^/]+\//, '')}</code>${!fixedApp && html`<span class="muted small">${g.app}</span>`}<span class="grow" /><span class="muted small">${g.items.length}</span></header>`}
         <ul>${g.items.map(row)}</ul>
       </section>`)}
     </div>`}

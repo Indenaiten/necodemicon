@@ -2,14 +2,15 @@
 import { html, useEffect, useState, ago, cx, plural } from '../lib.js';
 import { enc } from '../api.js';
 import { AssistantMark, Icon } from '../icons.js';
-import { Btn, Card, Dialog, Empty, Loaded, Note, PageHead, Search, Seg, Tabs, Tag, attempt, form, open, runDialog, useLoad } from '../ui.js';
+import { Btn, Card, Dialog, Empty, Loaded, Note, PageHead, Seg, Tabs, Tag, attempt, form, open, runDialog, useLoad } from '../ui.js';
 import { ASSISTANT_NAMES } from './office.js';
 import { href, withAssistant } from '../state.js';
 import { showTerminal, termSize } from '../terminal.js';
 import { assistantField } from '../dialogs.js';
 import { Markdown } from '../md.js';
 import { Editor } from '../editor.js';
-import { byDate, byName, useList } from '../list.js';
+import { ListBar, byDate, byName, useList } from '../list.js';
+import { DayBars } from '../bars.js';
 import { Photo } from '../people.js';
 
 /** Una lista en filas con su barra de buscar, filtrar y ordenar. */
@@ -47,10 +48,10 @@ function Sessions({ p }) {
 function Usage({ p }) {
   const [days, setDays] = useState('30'), st = useLoad(() => p.api.get(`/usage?days=${days === 'all' ? 0 : days}`), [p.id, days]);
   return html`<div class="toolbar"><span class="grow" /><${Seg} label="Periodo" value=${days} onChange=${setDays} options=${[{ id: '7', name: '7 días' }, { id: '30', name: '30 días' }, { id: 'all', name: 'Todo' }]} /></div>
-    <${Loaded} from=${st} rows=${2} height=${90}>${(u) => { const t = u.total, daysList = Object.entries(u.byDay).sort(), max = Math.max(1, ...daysList.map(([, v]) => v.minutes)); return html`
+    <${Loaded} from=${st} rows=${2} height=${90}>${(u) => { const t = u.total; return html`
       <div class="tiles">${[['Sesiones', t.sessions], ['Horas', (t.minutes / 60).toFixed(1)], ['Tokens', tokens(t.input + t.output)], ['Coste', money(t)]].map(([k, v]) => html`<div key=${k} class="tile"><small>${k}</small><b>${v}</b></div>`)}</div>
-      ${daysList.length > 0 && html`<${Card} icon="chart" title="Minutos de trabajo por día"><div class="bars">${daysList.map(([d, v]) => html`<i key=${d} style=${`height:${Math.max(4, (v.minutes / max) * 100)}%`} title=${`${d}: ${v.minutes} min · ${plural(v.sessions, 'sesión', 'sesiones')}`} />`)}</div><//>`}
-      <div class="halves">${[['Por asistente', u.byAssistant, (k) => html`<${AssistantMark} id=${k} size=${22} />`], ['Por ticket', u.byIssue, () => html`<${Icon} name="ticket" />`]].map(([title, map, mark]) => html`<${Card} key=${title} title=${title}>${Object.keys(map).length ? html`<ul class="rows">${Object.entries(map).sort((a, b) => b[1].minutes - a[1].minutes).slice(0, 12).map(([k, v]) => html`<li key=${k}>${mark(k)}<div class="grow"><b>${k}</b><small>${plural(v.sessions, 'sesión', 'sesiones')} · ${v.minutes} min · ${tokens(v.input + v.output)} tokens</small></div><span class="muted small">${money(v)}</span></li>`)}</ul>` : html`<p class="muted">Sin datos en este periodo.</p>`}<//>`)}</div>
+      ${t.sessions > 0 && html`<${Card} icon="chart" title="Minutos de trabajo por día"><${DayBars} byDay=${u.byDay} days=${days === 'all' ? 0 : +days} label="Minutos de trabajo con IA por día" value=${(v) => v.minutes} say=${(v) => `${v.minutes} min en ${plural(v.sessions, 'sesión', 'sesiones')}`} /><//>`}
+      <div class="halves">${[['Por asistente', u.byAssistant, (k) => html`<${AssistantMark} id=${k} size=${22} />`, (k) => who(k)], ['Por ticket', u.byIssue, () => html`<${Icon} name="ticket" />`, (k) => (/-\d+$/.test(k) ? html`<a href=${href('planner', `issue/${k}`)}>${k}${u.titles?.[k] ? ` · ${u.titles[k]}` : ''}</a>` : k)]].map(([title, map, mark, name]) => html`<${Card} key=${title} title=${title}>${Object.keys(map).length ? html`<ul class="rows">${Object.entries(map).sort((a, b) => b[1].minutes - a[1].minutes).slice(0, 12).map(([k, v]) => html`<li key=${k}>${mark(k)}<div class="grow"><b>${name(k)}</b><small>${plural(v.sessions, 'sesión', 'sesiones')} · ${v.minutes} min · ${tokens(v.input + v.output)} tokens</small></div><span class="muted small">${money(v)}</span></li>`)}</ul>` : html`<p class="muted">Sin datos en este periodo.</p>`}<//>`)}</div>
       <p class="muted small">El coste se calcula con los tokens que informa cada asistente y los precios públicos de sus modelos. Es orientativo.</p>`; }}<//>`;
 }
 
@@ -84,19 +85,17 @@ function Log({ p }) {
   const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
   const st = useLoad(() => p.api.get(`/activity/log?${qs}`), [p.id, qs]);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
-  const filtered = f.q || f.by || f.assistant || f.event;
+  const filtered = f.q || f.by || f.assistant || f.event, reset = () => { setQ(''); setF((x) => ({ q: '', by: '', assistant: '', event: '', days: x.days })); };
+  const used = new Set(p.data.assistants.filter((a) => a.active || a.installed).map((a) => a.id));
   const groups = (items) => items.reduce((acc, e) => { const k = new Date(e.at).toDateString(); const g = acc.find((x) => x[0] === k); if (g) g[1].push(e); else acc.push([k, [e]]); return acc; }, []);
   return html`
-    <div class="toolbar log-search">
-      <${Search} value=${q} onChange=${setQ} placeholder="Buscar en ficheros, órdenes, mensajes y commits…" />
-      <${Seg} label="Periodo" value=${f.days} onChange=${(v) => set('days', v)} options=${[{ id: '1', name: 'Hoy' }, { id: '7', name: '7 días' }, { id: '30', name: '30 días' }]} />
-    </div>
-    <div class="toolbar log-filters">
-      <${Seg} label="Quién" value=${f.by} onChange=${(v) => set('by', v)} options=${[{ id: '', name: 'Todos' }, { id: 'ai', name: 'IA' }, { id: 'human', name: 'Personas' }]} />
-      <select aria-label="Asistente" value=${f.assistant} onChange=${(e) => set('assistant', e.target.value)}><option value="">Todos los asistentes</option>${Object.entries(ASSISTANT_NAMES).map(([id, n]) => html`<option key=${id} value=${id}>${n}</option>`)}</select>
-      <select aria-label="Tipo" value=${f.event} onChange=${(e) => set('event', e.target.value)}><option value="">Todo</option>${Object.entries(EVENTS).map(([id, [, n]]) => html`<option key=${id} value=${id}>${n}</option>`)}</select>
-    </div>
-    <${Loaded} from=${st} rows=${6} height=${46}>${(d) => (!d.items.length ? html`<${Empty} small icon="history" title=${filtered ? 'Nada con estos filtros' : 'Sin actividad en este periodo'} actions=${filtered && html`<${Btn} onClick=${() => { setQ(''); setF({ q: '', by: '', assistant: '', event: '', days: f.days }); }}>Quitar los filtros<//>`}>${filtered ? 'Prueba con otro texto u otro periodo.' : 'Aquí aparece lo que hacen los asistentes (cada herramienta, mensaje y espera) y los commits de la IA y de las personas.'}<//>`
+    <${ListBar} q=${q} onSearch=${setQ} placeholder="Buscar en ficheros, órdenes, mensajes y commits" count=${st.data && plural(st.data.total, 'evento')} onClear=${filtered && reset}
+      filters=${[
+        { id: 'by', name: 'Quién', all: 'Todos', seg: true, value: f.by, options: [{ v: 'ai', label: 'IA' }, { v: 'human', label: 'Personas' }], pick: (v) => setF((x) => ({ ...x, by: v, assistant: v === 'human' ? '' : x.assistant })) },
+        f.by !== 'human' && { id: 'assistant', name: 'Asistente', all: 'Todos los asistentes', value: f.assistant, options: Object.entries(ASSISTANT_NAMES).filter(([id]) => used.has(id) || id === f.assistant).map(([id, n]) => ({ v: id, label: n })), pick: (v) => set('assistant', v) },
+        { id: 'event', name: 'Tipo', value: f.event, options: Object.entries(EVENTS).map(([id, [icon, n]]) => ({ v: id, label: n, icon })), pick: (v) => set('event', v) }].filter(Boolean)}
+      end=${html`<${Seg} label="Periodo" value=${f.days} onChange=${(v) => set('days', v)} options=${[{ id: '1', name: 'Hoy' }, { id: '7', name: '7 días' }, { id: '30', name: '30 días' }]} />`} />
+    <${Loaded} from=${st} rows=${6} height=${46}>${(d) => (!d.items.length ? html`<${Empty} small icon="history" title=${filtered ? 'Nada con estos filtros' : 'Sin actividad en este periodo'} actions=${filtered && html`<${Btn} onClick=${reset}>Quitar los filtros<//>`}>${filtered ? 'Prueba con otro texto u otro periodo.' : 'Aquí aparece lo que hacen los asistentes (cada herramienta, mensaje y espera) y los commits de la IA y de las personas.'}<//>`
       : html`<div class="timeline">${groups(d.items).map(([k, items]) => html`<section key=${k}><h3>${dayLabel(items[0].at)} <span class="muted">· ${plural(items.length, 'evento')}</span></h3>
         <ul class="rows boxed">${items.map((e, i) => html`<li key=${i} class=${cx('event', `ev-${e.event}`)}>
           <time class="ev-time" datetime=${e.at}>${hour(e.at)}</time>

@@ -105,6 +105,8 @@ test('cada llamada queda registrada con quién, qué, cuánto tardó y si falló
   assert.equal(log.query(root, { q: 'PINGÜINO' }).total, 2, 'busca en argumentos y respuestas');
   assert.deepEqual(log.query(root).tools.map((t) => t.name), ['read_file', 'search_code']);
   assert.equal(log.query(root, { sort: 'tool', order: 'asc' }).items[0].tool, 'read_file');
+  assert.deepEqual(log.query(root).vias, [{ name: 'remote', n: 3 }]);
+  assert.deepEqual([log.query(root, { via: 'remote' }).total, log.query(root, { via: 'stdio' }).total], [3, 0]);
 
   const full = log.getEntry(root, all.items.find((e) => e.args.path === 'README.md').id);
   assert.match(full.preview, /pingüino/, 'la entrada completa trae la respuesta');

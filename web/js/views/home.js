@@ -5,6 +5,7 @@ import { Btn, Card, Empty, Loaded, Spinner, Tag, attempt, form, useLoad } from '
 import { change, href, hub, launch, manageAssistant, openFolder, project, runFix } from '../state.js';
 import { showTerminal, termSize } from '../terminal.js';
 import { newDecision, newTicket, workOn } from '../dialogs.js';
+import { Photo } from '../people.js';
 
 export const editProject = () => {
   const { data } = project.get();
@@ -35,7 +36,7 @@ function Work({ d }) {
   const total = pl.total || 1;
   return html`<${Card} icon="board" title="Trabajo" actions=${html`<${Btn} size="sm" icon="plus" onClick=${() => newTicket()}>Ticket<//>${pl.initialized && html`<${Btn} size="sm" href=${href('planner')}>Abrir el planner<//>`}`}>
     ${pl.total > 0 && html`<div class="flow"><div class="flow-bar">${pl.statuses.filter((s) => s.count).map((s) => html`<i key=${s.id} style=${`flex:${s.count / total};background:${s.color}`} title=${`${s.name}: ${s.count}`} />`)}</div><div class="flow-legend">${pl.statuses.map((s) => html`<span key=${s.id} class=${s.count ? '' : 'faded'}><i class="dot" style=${`--c:${s.color}`} />${s.name} <b>${s.count}</b></span>`)}</div></div>`}
-    ${d.tickets.length ? html`<ul class="tickets">${d.tickets.map((t) => html`<li key=${t.id}><i class="dot" style=${`--c:${t.color}`} title=${t.status} /><a class="grow" href=${href('planner', `issue/${t.id}`)}><code>${t.id}</code> ${t.title}</a><small>${t.status}</small><${Btn} size="sm" kind="ghost" icon="bot" onClick=${() => workOn(t)}>Trabajar<//></li>`)}</ul>`
+    ${d.tickets.length ? html`<ul class="tickets">${d.tickets.map((t) => html`<li key=${t.id}><i class="dot" style=${`--c:${t.color}`} title=${t.status} /><a class="grow" href=${href('planner', `issue/${t.id}`)}><code>${t.id}</code> ${t.title}</a>${t.who && html`<span class="t-who" title=${t.mine ? 'Es tuyo' : `Lo lleva ${t.who}`}><${Photo} name=${t.who} size=${20} /></span>`}<small>${t.status}</small><${Btn} size="sm" kind="ghost" icon="bot" onClick=${() => workOn(t)}>Trabajar<//></li>`)}</ul>`
       : html`<${Empty} small icon="ticket" title=${pl.total ? 'Nada pendiente' : 'Aún no hay tickets'} actions=${html`<${Btn} kind="primary" icon="plus" onClick=${() => newTicket()}>Crear un ticket<//>`}>${pl.total ? 'Todos los tickets están hechos.' : 'Apunta lo que quieres hacer y deja que la IA lo lea, lo trabaje y lo actualice.'}<//>`}
   <//>`;
 }
@@ -74,6 +75,7 @@ export function home({ p }) {
         <div class="cover" />
         <a class="banner-avatar" href=${href('profile')} title="Perfil del proyecto"><${ProjectIcon} name=${d.name} size=${68} src=${p.info?.avatar ? p.api.url(`/profile/avatar?v=${p.info.avatar}`) : null} /></a>
         <div class="grow"><h1>${d.name}${p.ws !== 'root' && html` <${Tag} kind="accent" icon="layers">${p.ws}<//>`}</h1>
+          ${d.tagline && html`<p class="tagline">${d.tagline}</p>`}
           <p class="desc">${d.description || html`<button type="button" class="linkish" onClick=${editProject}>Añade una descripción</button>`}</p>
           <div class="facts"><button type="button" class="fact" title="Abrir la carpeta" onClick=${() => openFolder()}><${Icon} name="folderOpen" size=${14} /><span>${d.root}</span></button>
             ${g ? html`<a class="fact" href=${href('workspace', 'project/git')}><${Icon} name="branch" size=${14} />${g.branch || 'sin branch'}${g.changes > 0 && html` · <b class="warn">${plural(g.changes, 'cambio')}</b>`}${g.ahead > 0 && ` · ${g.ahead} sin push`}${g.behind > 0 && ` · ${g.behind} para pull`}</a>` : html`<a class="fact" href=${href('workspace', 'project/git')}><${Icon} name="branch" size=${14} />sin repositorio git</a>`}</div></div>
@@ -90,7 +92,7 @@ export function home({ p }) {
           <${Card} icon="memory" title="Conocimiento">
             <ul class="links">
               <li><a href=${href('docs')}><${Icon} name="docs" size=${17} /><span class="grow">Documentación</span><small>${d.docs.created ? plural(d.docs.pages, 'página') : 'sin crear'}</small></a></li>
-              <li><a href=${href('memory')}><${Icon} name="memory" size=${17} /><span class="grow">Memoria</span><small>${mem ? (mem.status?.pending?.length ? html`<b class="warn">${plural(mem.status.pending.length, 'nota')} por incorporar</b>` : mem.status ? plural(mem.status.pages, 'página') : 'lista') : 'sin memoria'}</small></a></li>
+              <li><a href=${href('memory')}><${Icon} name="memory" size=${17} /><span class="grow">Memoria</span><small>${mem ? (mem.status?.pending?.length ? html`<b class="warn">${plural(mem.status.pending.length, 'nota')} por incorporar</b>` : mem.status ? (mem.status.entities != null ? plural(mem.status.entities, 'entidad', 'entidades') : plural(mem.status.pages, 'página')) : 'lista') : 'sin memoria'}</small></a></li>
               <li><a href=${href('memory', 'decisions')}><${Icon} name="scroll" size=${17} /><span class="grow">Decisiones</span><small>${d.decisions.length ? d.decisions[0].title : 'ninguna'}</small></a><${Btn} size="sm" icon="plus" title="Nueva decisión" aria-label="Nueva decisión" onClick=${() => newDecision()} /></li>
             </ul>
           <//>

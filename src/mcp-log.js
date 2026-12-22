@@ -102,7 +102,7 @@ const SORTS = { at: (e) => e.at, ms: (e) => e.ms, tool: (e) => e.tool, client: (
 export function query(root, { q = '', client, tool, status, via, from, to, sort = 'at', order = 'desc', limit = 100, offset = 0 } = {}) {
   const all = readAll(root);
   const needle = String(q).trim().toLowerCase();
-  const list = all.filter((e) => (!client || e.client?.name === client) && (!tool || e.tool === tool) && (!via || e.via === via)
+  const list = all.filter((e) => (!client || e.client?.name === client) && (!tool || e.tool === tool) && (!via || (e.via === 'remote') === (via === 'remote'))
     && (!status || (status === 'ok' ? e.ok : !e.ok)) && (!from || e.at >= from) && (!to || e.at <= to)
     && (!needle || `${e.tool}\n${JSON.stringify(e.args)}\n${e.preview}\n${e.error || ''}\n${e.client?.name || ''}`.toLowerCase().includes(needle)));
   const key = SORTS[sort] || SORTS.at, dir = order === 'asc' ? 1 : -1;
@@ -113,7 +113,7 @@ export function query(root, { q = '', client, tool, status, via, from, to, sort 
   return {
     total: list.length, errors: list.filter((e) => !e.ok).length,
     items: list.slice(Number(offset) || 0, (Number(offset) || 0) + Math.min(Number(limit) || 100, 500)).map(({ preview, ...e }) => ({ ...e, preview: preview.slice(0, 240) })),
-    clients: count((e) => e.client?.name || 'desconocido'), tools: count((e) => e.tool),
+    clients: count((e) => e.client?.name || 'desconocido'), tools: count((e) => e.tool), vias: count((e) => (e.via === 'remote' ? 'remote' : 'stdio')),
   };
 }
 

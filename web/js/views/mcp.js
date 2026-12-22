@@ -1,11 +1,12 @@
 // MCP de Necodemicon: el registro de todo lo que hacen las IA a través de él (buscar, filtrar, ordenar, ver el
 // detalle y borrar), sus herramientas, y cómo conectarlo desde otras apps de este ordenador o desde la web.
-import { html, useEffect, useMemo, useState, ago, dateTime, plural } from '../lib.js';
+import { html, useEffect, useState, ago, dateTime, plural } from '../lib.js';
 import { enc } from '../api.js';
 import { ClientMark, Icon } from '../icons.js';
-import { Btn, Card, Copy, Dialog, Empty, Loaded, Menu, Note, PageHead, Search, Seg, Switch, Tabs, Tag, attempt, confirm, open, toast, useLoad } from '../ui.js';
+import { Btn, Card, Copy, Dialog, Empty, Loaded, Menu, Note, PageHead, Switch, Tabs, Tag, attempt, confirm, open, toast, useLoad } from '../ui.js';
 import { href } from '../state.js';
-import { byName, useList } from '../list.js';
+import { ListBar, byName, useList } from '../list.js';
+import { DayBars } from '../bars.js';
 import { Pending, Remote } from './mcp-remote.js';
 
 const PAGE = 50;
@@ -41,11 +42,14 @@ function Entry({ p, id, close, onRemoved }) {
 }
 
 const SORTS = [{ id: 'at', name: 'Cuándo' }, { id: 'client', name: 'Cliente' }, { id: 'tool', name: 'Herramienta' }, { id: 'ms', name: 'Duración' }];
+// Las mismas órdenes, dichas para el menú de ordenar.
+const ORDERS = [['at', 'desc', 'Más recientes'], ['at', 'asc', 'Más antiguas'], ['ms', 'desc', 'Más lentas'], ['tool', 'asc', 'Herramienta'], ['client', 'asc', 'Cliente']].map(([sort, order, name]) => ({ id: `${sort}-${order}`, sort, order, name }));
+const CLEAN = { q: '', client: '', tool: '', status: '', via: '' };
 
 function Log({ p }) {
-  const [f, setF] = useState({ q: '', client: '', tool: '', status: '', via: '', sort: 'at', order: 'desc' });
+  const [f, setF] = useState({ ...CLEAN, sort: 'at', order: 'desc' });
   const [q, setQ] = useState('');
-  const [items, setItems] = useState(null), [total, setTotal] = useState(0), [meta, setMeta] = useState({ clients: [], tools: [], errors: 0 }), [error, setError] = useState(null);
+  const [items, setItems] = useState(null), [total, setTotal] = useState(0), [meta, setMeta] = useState({ clients: [], tools: [], vias: [], errors: 0 }), [error, setError] = useState(null);
   const sum = useLoad(() => p.api.get('/mcp/summary?days=30'), [p.id]);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   useEffect(() => { const t = setTimeout(() => set('q', q), 250); return () => clearTimeout(t); }, [q]);
@@ -53,7 +57,7 @@ function Log({ p }) {
   const load = async (more = false) => {
     try {
       const r = await p.api.get(url(more ? items.length : 0));
-      setItems((x) => (more ? [...x, ...r.items] : r.items)); setTotal(r.total); setMeta({ clients: r.clients, tools: r.tools, errors: r.errors }); setError(null);
+      setItems((x) => (more ? [...x, ...r.items] : r.items)); setTotal(r.total); setMeta({ clients: r.clients, tools: r.tools, vias: r.vias || [], errors: r.errors }); setError(null);
     } catch (e) { setError(e); }
   };
   useEffect(() => { void load(); }, [p.id, f]);
@@ -66,31 +70,27 @@ function Log({ p }) {
     await attempt(async () => { const r = await p.api.del(`/mcp/log?${query}`); toast(`${plural(r.removed, 'llamada borrada', 'llamadas borradas')}`); reload(); });
   };
   const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString();
-  const days = useMemo(() => Object.entries(sum.data?.byDay || {}).sort(), [sum.data]);
-  const max = Math.max(1, ...days.map(([, v]) => v.calls));
-  const filtered = f.q || f.client || f.tool || f.status || f.via;
+  const filtered = f.q || f.client || f.tool || f.status || f.via, reset = () => { setQ(''); setF((x) => ({ ...x, ...CLEAN })); };
+  const count = total === sum.data?.calls || !filtered ? plural(total, 'llamada') : `${total} con estos filtros`;
 
   if (error && !items) return html`<${Empty} title="No se ha podido leer el registro" actions=${html`<${Btn} icon="refresh" onClick=${reload}>Reintentar<//>`}>${error.message}<//>`;
   return html`
     ${sum.data && html`<div class="tiles">${[['Llamadas · 30 días', sum.data.calls], ['Con error', sum.data.errors], ['Tiempo medio', ms(sum.data.avgMs)], ['Clientes', meta.clients.length]].map(([k, v]) => html`<div key=${k} class="tile"><small>${k}</small><b>${v}</b></div>`)}</div>`}
-    ${days.length > 1 && html`<${Card} icon="chart" title="Llamadas por día"><div class="bars">${days.map(([d, v]) => html`<i key=${d} class=${v.errors ? 'has-errors' : ''} style=${`height:${Math.max(4, (v.calls / max) * 100)}%`} title=${`${d}: ${plural(v.calls, 'llamada')}${v.errors ? `, ${v.errors} con error` : ''}`} />`)}</div><//>`}
-    <div class="toolbar log-search">
-      <${Search} value=${q} onChange=${setQ} placeholder="Buscar en herramientas, argumentos y respuestas…" />
-      <${Btn} icon="refresh" onClick=${reload}>Actualizar<//>
-      <${Menu} label="Gestionar el registro" items=${[
+    ${sum.data?.calls > 0 && html`<${Card} icon="chart" title="Llamadas por día"><${DayBars} byDay=${sum.data.byDay} days=${30} label="Llamadas al MCP por día, en 30 días" value=${(v) => v.calls} bad=${(v) => v.errors} say=${(v) => `${plural(v.calls, 'llamada')}${v.errors ? `, ${v.errors} con error` : ''}`} /><//>`}
+    <${ListBar} q=${q} onSearch=${setQ} placeholder="Buscar en herramientas, argumentos y respuestas" count=${items && count} onClear=${filtered && reset}
+      filters=${[
+        { id: 'status', name: 'Resultado', seg: true, all: 'Todas', value: f.status, options: [{ v: 'ok', label: 'Correctas' }, { v: 'error', label: 'Con error' }], pick: (v) => set('status', v) },
+        { id: 'client', name: 'Cliente', all: 'Todos los clientes', value: f.client, options: meta.clients.map((c) => ({ v: c.name, label: c.name, c: c.n })), pick: (v) => set('client', v) },
+        { id: 'tool', name: 'Herramienta', all: 'Todas las herramientas', value: f.tool, options: meta.tools.map((t) => ({ v: t.name, label: t.name, c: t.n })), pick: (v) => set('tool', v) },
+        { id: 'via', name: 'Conexión', all: 'Locales y remotas', value: f.via, options: meta.vias.map((x) => ({ v: x.name, label: x.name === 'remote' ? 'Remotas' : 'Este ordenador', c: x.n })), pick: (v) => set('via', v) }]}
+      sorts=${ORDERS} sort=${`${f.sort}-${f.order}`} onSort=${(id) => { const o = ORDERS.find((x) => x.id === id); setF((x) => ({ ...x, sort: o.sort, order: o.order })); }}
+      end=${html`<${Btn} kind="ghost" icon="refresh" title="Actualizar" aria-label="Actualizar" onClick=${reload} /><${Menu} title="Gestionar el registro" items=${[
         { label: 'Borrar lo de hace más de 7 días', icon: 'clock', run: () => clear('Borrar las llamadas de hace más de 7 días', `before=${enc(daysAgo(7))}`) },
         { label: 'Borrar lo de hace más de 30 días', icon: 'clock', run: () => clear('Borrar las llamadas de hace más de 30 días', `before=${enc(daysAgo(30))}`) },
         '-',
         { label: 'Borrar todo el registro', icon: 'trash', danger: true, run: () => clear('Borrar todo el registro del MCP', 'all=1') },
-      ]} />
-    </div>
-    <div class="toolbar log-filters">
-      <select aria-label="Cliente" value=${f.client} onChange=${(e) => set('client', e.target.value)}><option value="">Todos los clientes</option>${meta.clients.map((c) => html`<option key=${c.name} value=${c.name}>${c.name} (${c.n})</option>`)}</select>
-      <select aria-label="Herramienta" value=${f.tool} onChange=${(e) => set('tool', e.target.value)}><option value="">Todas las herramientas</option>${meta.tools.map((t) => html`<option key=${t.name} value=${t.name}>${t.name} (${t.n})</option>`)}</select>
-      <select aria-label="Conexión" value=${f.via} onChange=${(e) => set('via', e.target.value)}><option value="">Locales y remotas</option><option value="stdio">Este ordenador</option><option value="remote">Remotas</option></select>
-      <${Seg} label="Resultado" value=${f.status} onChange=${(v) => set('status', v)} options=${[{ id: '', name: 'Todas' }, { id: 'ok', name: 'Correctas' }, { id: 'error', name: 'Con error' }]} />
-    </div>
-    ${items === null ? html`<div class="skeletons"><div class="skeleton" style="height:240px" /></div>` : !items.length ? html`<${Empty} icon="plug" title=${filtered ? 'Nada coincide con los filtros' : 'Aún no hay llamadas'} actions=${filtered ? html`<${Btn} onClick=${() => { setQ(''); setF({ q: '', client: '', tool: '', status: '', via: '', sort: 'at', order: 'desc' }); }}>Quitar los filtros<//>` : html`<${Btn} kind="primary" icon="link" href=${href('mcp', 'connect')}>Cómo conectar una IA<//>`}>${filtered ? 'Prueba con otra búsqueda o quita algún filtro.' : 'Cuando una IA use el MCP de Necodemicon, cada llamada aparecerá aquí con quién la hizo, qué pidió, qué recibió y cuánto tardó.'}<//>` : html`
+      ]} />`} />
+    ${items === null ? html`<div class="skeletons"><div class="skeleton" style="height:240px" /></div>` : !items.length ? html`<${Empty} icon="plug" title=${filtered ? 'Nada coincide con los filtros' : 'Aún no hay llamadas'} actions=${filtered ? html`<${Btn} onClick=${reset}>Quitar los filtros<//>` : html`<${Btn} kind="primary" icon="link" href=${href('mcp', 'connect')}>Cómo conectar una IA<//>`}>${filtered ? 'Prueba con otra búsqueda o quita algún filtro.' : 'Cuando una IA use el MCP de Necodemicon, cada llamada aparecerá aquí con quién la hizo, qué pidió, qué recibió y cuánto tardó.'}<//>` : html`
       <div class="table-scroll">
         <table class="data-table" aria-label="Llamadas al MCP">
           <thead><tr>${th('at')}${th('client')}${th('tool')}<th>Argumentos</th>${th('ms', 'num')}<th><span class="sr-only">Resultado</span></th></tr></thead>

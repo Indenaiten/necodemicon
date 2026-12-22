@@ -12,7 +12,8 @@ function headings(root) {
   return [...root.querySelectorAll('h1, h2, h3, h4')].map((h) => ({ id: h.id, level: Number(h.tagName[1]), text: h.textContent }));
 }
 
-export function ReadmeView({ text, image, onRef, empty }) {
+/** `aside`: lo que va en la columna de al lado, encima del índice. */
+export function ReadmeView({ text, image, onRef, empty, aside }) {
   const ref = useRef();
   const [q, setQ] = useState(''), [folded, setFolded] = useState(() => new Set()), [toc, setToc] = useState([]), [hits, setHits] = useState(null), [active, setActive] = useState(null);
   const [only, setOnly] = useState(false);
@@ -102,18 +103,19 @@ export function ReadmeView({ text, image, onRef, empty }) {
 
   if (!text?.trim()) return empty || null;
   return html`<div class="readme">
-    <div class="readme-tools">
+    ${(toc.length > 2 || text.length > 2000) && html`<div class="readme-tools">
       <${Search} value=${q} onChange=${setQ} placeholder="Buscar en el README" />
       ${hits !== null && html`<span class=${cx('muted small', !hits && 'warn')}>${hits ? `${hits} ${hits === 1 ? 'coincidencia' : 'coincidencias'}` : 'Sin coincidencias'}</span>`}
       <label class="inline-check"><input type="checkbox" checked=${only} disabled=${!q.trim()} onChange=${(e) => setOnly(e.currentTarget.checked)} /> Solo las secciones que lo tienen</label>
       <span class="grow" />
       ${ids.length > 1 && html`<${Btn} size="sm" kind="ghost" icon=${folded.size ? 'down' : 'up'} onClick=${() => setFolded(folded.size ? new Set() : new Set(toc.filter((h) => h.level === 2).map((h) => h.id)))}>${folded.size ? 'Desplegar todo' : 'Plegar todo'}<//>`}
-    </div>
-    <div class=${cx('readme-body', toc.length > 2 && 'with-toc')}>
-      ${toc.length > 2 && html`<nav class="readme-toc" aria-label="Índice">
-        <b>Índice</b>
-        ${toc.map((h) => html`<a key=${h.id} href=${`#${h.id}`} class=${cx(`toc-l${h.level}`, active === h.id && 'on')} onClick=${(e) => { e.preventDefault(); go(h.id); }}>${h.text}</a>`)}
-      </nav>`}
+    </div>`}
+    <div class=${cx('readme-body', (aside || toc.length > 2) && 'with-toc', aside && 'with-aside')}>
+      ${(aside || toc.length > 2) && html`<div class="readme-side">${aside}
+        ${toc.length > 2 && html`<nav class="readme-toc" aria-label="Índice">
+          <b>Índice</b>
+          ${toc.map((h) => html`<a key=${h.id} href=${`#${h.id}`} class=${cx(`toc-l${h.level}`, active === h.id && 'on')} onClick=${(e) => { e.preventDefault(); go(h.id); }}>${h.text}</a>`)}
+        </nav>`}</div>`}
       <article ref=${ref} class="md paper readme-md" dangerouslySetInnerHTML=${{ __html: body }}
         onClick=${(e) => {
           const h = e.target.closest('h1, h2, h3, h4');

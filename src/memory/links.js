@@ -72,7 +72,7 @@ export function pageGraph(dir, files, { group = () => 'Páginas', extra = () => 
 
 /** Grafo de entidades y relaciones (formato del servidor MCP de memoria). */
 export function entityGraph({ entities, relations }) {
-  const nodes = new Map(entities.map((e) => [e.name, { id: e.name, label: e.name, group: e.entityType || 'Entidad', detail: e.observations.slice(0, 6) }]));
+  const nodes = new Map(entities.map((e) => [e.name, { id: e.name, label: e.name, group: e.entityType || 'Entidad', detail: e.observations.slice(0, 60) }]));
   const links = [];
   for (const r of relations) {
     for (const n of [r.from, r.to]) if (!nodes.has(n)) nodes.set(n, { id: n, label: n, group: 'Sin crear', missing: true });

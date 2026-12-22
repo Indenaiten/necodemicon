@@ -11,6 +11,8 @@ export const TYPES = [
 ];
 const TYPE = Object.fromEntries(TYPES.map(([id, name, icon, kind]) => [id, { name, icon, kind }]));
 const BUMP = { major: ['Mayor', 'danger', 'Cambios que rompen lo anterior'], minor: ['Menor', 'ok', 'Funciones nuevas compatibles'], patch: ['Parche', '', 'Arreglos compatibles'], pre: ['Previa', 'warn', 'Versión previa'] };
+// «hace 3 días»; de más atrás ya lo dice la fecha.
+const since = (d) => { const t = ago(`${d}T12:00:00`); return /^\d/.test(t) ? '' : t; };
 const day = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' }) : null);
 const inline = (md) => toHtml(md).replace(/^<p>([\s\S]*)<\/p>$/, '$1');
 
@@ -64,7 +66,7 @@ export function ChangelogView({ data, onCreate, file, compact }) {
     </div>`}
     ${!list.length ? html`<${Empty} icon="search" title="Nada coincide">Prueba con otras palabras o quita el filtro.<//>` : html`<ol class="cl-list">
       ${list.map((v, i) => html`<li key=${v.version} class=${cx('cl-version', v.unreleased && 'unreleased', v.yanked && 'yanked')}>
-        <div class="cl-when">${v.date ? html`<time datetime=${v.date}>${day(v.date)}</time><small>${ago(`${v.date}T12:00:00`)}</small>` : html`<small>${v.unreleased ? 'En curso' : 'Sin fecha'}</small>`}</div>
+        <div class="cl-when">${v.date ? html`<time datetime=${v.date}>${day(v.date)}</time>${since(v.date) && html`<small>${since(v.date)}</small>`}` : html`<small>${v.unreleased ? 'En curso' : 'Sin fecha'}</small>`}</div>
         <div class="cl-dot" aria-hidden="true" />
         <details class="cl-card" open=${i < OPEN || !!q || types.size > 0}><summary>
           <h3>${v.unreleased ? 'Sin publicar' : `v${v.version}`}</h3>
