@@ -167,10 +167,11 @@ export function hookForm(item) {
   });
 }
 /** Guarda un secreto. El valor solo viaja a este equipo y no se vuelve a enseñar. */
-export function secretForm({ name, description, scope } = {}) {
+export function secretForm({ name, description, scope, where } = {}) {
   const { api } = project.get();
   return form({
-    title: name || 'Nuevo secreto', icon: 'key', submit: 'Guardar', intro: 'Se guarda cifrado en este equipo. No se sube a git y nadie lo vuelve a ver, tampoco aquí. Donde haga falta se cita como {{secret:NOMBRE}}.',
+    title: name || 'Nuevo secreto', icon: 'key', submit: 'Guardar',
+    intro: where ? `Se guarda en ${where} (o cifrado en este equipo, si lo marcas para todos tus proyectos). Nadie lo vuelve a ver, tampoco aquí. Donde haga falta se cita como {{secret:NOMBRE}}.` : 'Se guarda cifrado en este equipo. No se sube a git y nadie lo vuelve a ver, tampoco aquí. Donde haga falta se cita como {{secret:NOMBRE}}.',
     fields: [
       !name && { name: 'name', label: 'Nombre', required: true, mono: true, placeholder: 'GITHUB_TOKEN', hint: 'Mayúsculas, números y guiones bajos' },
       { name: 'value', label: 'Valor', type: 'password', required: true, mono: true, autocomplete: 'new-password' },

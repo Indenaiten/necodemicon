@@ -40,6 +40,7 @@ import { assistantPath } from './harness.js';
 import { CodeServer } from './vscode.js';
 import * as secrets from './secrets.js';
 import * as services from './services.js';
+import * as scripts from './scripts.js';
 
 const c = process.stdout.isTTY && !process.env.NO_COLOR
   ? { b: (s) => `\x1b[1m${s}\x1b[0m`, d: (s) => `\x1b[2m${s}\x1b[0m`, g: (s) => `\x1b[32m${s}\x1b[0m`, y: (s) => `\x1b[33m${s}\x1b[0m`, r: (s) => `\x1b[31m${s}\x1b[0m`, c: (s) => `\x1b[36m${s}\x1b[0m` }
@@ -137,6 +138,8 @@ ${c.b('Servicios')}  (Docker; catálogo en marketplace/services)
 ${c.b('Secretos')}  (cifrados en ~/.necodemicon/secrets, fuera del repo; --global para compartirlos)
   secrets list | set NOMBRE [valor] [--description D] | rm NOMBRE
   secrets exec [--only A,B] -- <comando>   Ejecuta con los secretos en el entorno ({{secret:X}} en los argumentos)
+  secrets where                Dónde se guardan los del proyecto y si está listo
+  secrets use <almacén> [--migrate]   necodemicon | sops | pass | infisical | openbao (--migrate se lleva los que hay)
   secrets scan [--staged] [ficheros]       Busca secretos antes de versionar
   secrets protect              Instala el pre-commit en el proyecto y en los repos
 
@@ -163,6 +166,8 @@ ${c.b('API')} ${c.d('(especificaciones OpenAPI y Swagger)')}
   api check [fichero]          Las valida (sale con error si hay errores: sirve en CI)
 
 ${c.b('Notebook')} ${c.d('(notas del proyecto, en notebook/ con su git)')}
+  scripts [list]               Los comandos de cada app (package.json, Makefile, justfile…) y los del proyecto
+  scripts run <nombre> [--app A] [--secrets]   Lanza uno aquí (--secrets: con los secretos del proyecto)
   notebook [list]              Las páginas, anidadas
   notebook search <texto>      Busca en títulos y contenido
   notebook new "Título" [--parent P] [--db]   Página nueva (o base de datos)
@@ -757,6 +762,7 @@ export async function main(argv) {
     case 'pocket': return pocketCmd(root, rest, opts, out);
     case 'notebook': case 'nb': return notebookCmd(root, rest, opts, out);
     case 'api': case 'openapi': return apiCmd(root, rest, opts, out);
+    case 'scripts': case 'script': return scriptsCmd(root, ws, rest, opts, out);
     case 'sync': return syncCmd(root, rest, opts, out);
     case 'tools': case 'tool': return toolsCmd(root, ws, rest, opts, out);
     case 'secrets': case 'secret': return secretsCmd(root, rest, opts, out);
@@ -793,6 +799,44 @@ async function apiCmd(root, [sub, file], opts, out) {
   }
   if (sub && sub !== 'list') throw new NecoError('Uso: neco api [list] | check [fichero]');
   out(specs, (l) => { if (!l.length) console.log(c.d('No hay especificaciones OpenAPI. Créalas desde el dashboard (API → Nueva) o con un openapi.yaml.')); l.forEach((s) => console.log(`  ${c.b(s.path)}  ${s.title} ${c.d(`· ${s.kind} ${s.version}`)}`)); });
+}
+
+async function scriptsCmd(root, ws, [sub = 'list', name], opts, out) {
+  const all = () => {
+    const d = scripts.listScripts(root, ws);
+    return [
+      ...d.custom.map((s) => ({ ...s, app: '', source: 'proyecto' })),
+      ...d.places.flatMap((pl) => pl.groups.flatMap((g) => g.list.map((s) => ({ ...s, dir: pl.dir, app: pl.project ? '' : pl.id, source: g.source })))),
+    ];
+  };
+  switch (sub) {
+    case 'list': case 'ls': {
+      const l = all();
+      out(l, () => {
+        if (!l.length) { console.log(c.d('Sin scripts. Aparecen solos los de package.json, Makefile, justfile, Taskfile, composer, deno y scripts/.')); return; }
+        let last = null;
+        for (const s of l) {
+          const head = `${s.app || 'raíz'} · ${s.source}`;
+          if (head !== last) { console.log(`\n${c.b(head)}`); last = head; }
+          console.log(`  ${s.name.padEnd(22)} ${c.d(s.description || s.detail || s.command)}${s.secrets ? c.y('  [secretos]') : ''}`);
+        }
+      });
+      return;
+    }
+    case 'run': {
+      if (!name) throw new NecoError('Uso: neco scripts run <nombre> [--app A] [--secrets]');
+      const hits = all().filter((s) => s.name === name && (!opts.app || s.app === opts.app || (opts.app === 'raíz' && !s.app)));
+      if (!hits.length) throw new NecoError(`No hay ningún script «${name}»${opts.app ? ` en ${opts.app}` : ''}. Míralos con: neco scripts`);
+      if (hits.length > 1 && !hits[0].custom) throw new NecoError(`Hay ${hits.length} scripts «${name}» (${hits.map((h) => h.app || 'raíz').join(', ')}): elige uno con --app`);
+      const s = hits[0], cwd = path.join(root, s.dir || '');
+      console.log(c.d(`$ ${s.command}${s.dir ? `   (en ${s.dir})` : ''}`));
+      if (opts.secrets || s.secrets) { process.exitCode = await secrets.execWithSecrets(root, [s.command], { cwd, shell: true }); return; }
+      const r = spawnSync(s.command, { cwd, stdio: 'inherit', shell: true });
+      process.exitCode = r.status ?? 1;
+      return;
+    }
+    default: throw new NecoError('Uso: neco scripts [list] | run <nombre> [--app A] [--secrets]');
+  }
 }
 
 async function notebookCmd(root, [sub, ...args], opts, out) {
@@ -1428,7 +1472,19 @@ async function secretsCmd(root, [sub = 'list', name, value], opts, out) {
       }
       return;
     }
-    default: throw new NecoError('Uso: neco secrets list | set NOMBRE [valor] | rm NOMBRE | exec [--only A,B] -- cmd | scan [--staged] | protect  (--global para los compartidos)');
+    case 'where': case 'backend': {
+      const st = secrets.backendStatus(root);
+      out(st, () => { console.log(`  ${c.b(st.name)}  ${(st.ok ? c.g : c.y)(st.message)}`); if (st.publicKey) console.log(c.d(`  Tu clave pública age: ${st.publicKey}`)); });
+      return;
+    }
+    case 'use': {
+      if (!name) throw new NecoError(`Uso: neco secrets use <${Object.keys(secrets.BACKENDS).join('|')}> [--migrate] [--file F] [--prefix P] [--projectId I --env E] [--addr A --mount M --path P]`);
+      const cfg = { backend: name, ...Object.fromEntries(['file', 'prefix', 'projectId', 'env', 'path', 'addr', 'mount'].filter((k) => opts[k]).map((k) => [k, opts[k]])) };
+      const r = secrets.switchBackend(root, cfg, { migrate: !!opts.migrate });
+      console.log(`${c.g('✔')} Los secretos del proyecto se guardan en ${secrets.BACKENDS[name].name}${r.moved ? ` (${r.moved} copiados)` : ''}`);
+      return;
+    }
+    default: throw new NecoError('Uso: neco secrets list | set NOMBRE [valor] | rm NOMBRE | exec [--only A,B] -- cmd | scan [--staged] | protect | where | use <almacén> [--migrate]  (--global para los compartidos)');
   }
 }
 

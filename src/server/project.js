@@ -38,6 +38,7 @@ import { locations } from '../locations.js';
 import { listApps, newApp } from '../apps.js';
 import * as wsp from '../workspace.js';
 import * as profile from '../profile.js';
+import * as scripts from '../scripts.js';
 import * as media from '../media.js';
 import * as pocket from '../pocket.js';
 import * as notebook from '../notebook.js';
@@ -478,6 +479,10 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
 
   /* ----- workspace: las apps con su README, CHANGELOG, documentación y TODO ----- */
   route('GET', '/api/workspaces/:ws/apps', ({ ws }) => wsp.appList(root, ws).map((a) => wsp.appSummary(root, a)));
+  /* ----- scripts: los de cada app y los propios del proyecto (se lanzan en una terminal integrada) ----- */
+  route('GET', '/api/workspaces/:ws/scripts', ({ ws }) => scripts.listScripts(root, ws));
+  route('POST', '/api/scripts/custom', (_, b) => scripts.saveCustom(root, b));
+  route('DELETE', '/api/scripts/custom/:name', ({ name }) => { scripts.removeCustom(root, name); return { ok: true }; });
   route('GET', '/api/workspaces/:ws/apps/:id/readme', ({ ws, id }) => {
     const a = wsp.getApp(root, ws, id), f = exists(a.dir) && wsp.readmeFile(a.dir);
     return f ? { name: path.basename(f), path: rel(f), content: readText(f, '') } : { name: null, path: null, content: '' };
@@ -710,6 +715,13 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
     const list = secrets.listSecrets(root), have = new Set(list.map((s) => s.name));
     return { items: list, missing: need.filter((n) => !have.has(n.name)), unprotected: dirs.filter((d) => secrets.hasGitHook(d) === false).map(rel) };
   });
+  // Dónde se guardan los del proyecto: Necodemicon, SOPS + age, pass, Infisical u OpenBao.
+  route('GET', '/api/secrets/backend', async () => ({
+    status: await offload('secrets', 'backendStatus', root),
+    backends: Object.entries(secrets.BACKENDS).map(([id, b]) => ({ id, name: b.name, about: b.about, tools: b.tools, fields: b.fields })),
+  }));
+  route('PUT', '/api/secrets/backend', (_, b) => { const { migrate, ...cfg } = b; return offload('secrets', 'switchBackend', root, cfg, { migrate: !!migrate }); });
+  route('POST', '/api/secrets/recipients', (_, b) => offload('secrets', 'sopsRecipients', root, { add: b.add, remove: b.remove }));
   route('PUT', '/api/secrets/:name', ({ name }, b) => secrets.setSecret(root, name, b.value, { global: !!b.global, description: b.description }));
   route('DELETE', '/api/secrets/:name', ({ name }, _, q) => { secrets.removeSecret(root, name, { global: q.get('global') === '1' }); return { ok: true }; });
   route('POST', '/api/secrets/scan', () => secrets.scan(root, root, { staged: true }));

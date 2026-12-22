@@ -19,7 +19,7 @@ const NAV = [
   ['Inteligencia', [['assistants', 'Asistentes', 'bot'], ['office', 'Oficina', 'office'], ['resources', 'Recursos', 'puzzle'], ['market', 'Marketplace', 'store'], ['memory', 'Memoria', 'memory'], ['mcp', 'MCP', 'plug']]],
   ['Código', [['workspace', 'Workspace', 'repo'], ['todos', 'TODOs', 'todo'], ['code', 'Editor', 'code'], ['openapi', 'API', 'api']]],
   ['Conocimiento', [['notebook', 'Notebook', 'notebook'], ['docs', 'Documentación', 'docs'], ['pocket', 'Pocket', 'pin'], ['media', 'Medios', 'media']]],
-  ['Operación', [['services', 'Servicios', 'server'], ['secrets', 'Secretos', 'key'], ['activity', 'Actividad', 'activity'], ['settings', 'Ajustes', 'settings']]],
+  ['Operación', [['services', 'Servicios', 'server'], ['scripts', 'Scripts', 'terminal'], ['secrets', 'Secretos', 'key'], ['activity', 'Actividad', 'activity'], ['settings', 'Ajustes', 'settings']]],
 ];
 const HUB_VIEWS = { projects: 'hub', new: 'new', assistants: 'assistants', tools: 'tools', marketplaces: 'hub-settings', settings: 'hub-settings', changelog: 'hub-settings' };
 // Páginas del proyecto que no salen en la barra lateral.

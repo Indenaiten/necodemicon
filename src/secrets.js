@@ -12,6 +12,8 @@ import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { NecoError, exists, readText } from './util.js';
 import { homePath } from './home.js';
+import * as SOPS from './secret-backends.js';
+import { BACKENDS, backendConfig, backendOf, setBackendConfig } from './secret-backends.js';
 
 const DIR = () => homePath('secrets');
 export const NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -57,12 +59,20 @@ function decrypt(blob) {
   return Buffer.concat([d.update(enc), d.final()]).toString('utf8');
 }
 
+/** El almacén del proyecto si no es el de Necodemicon (SOPS, pass, Infisical, OpenBao); si no, null. */
+const external = (root) => { if (!root) return null; const o = backendOf(root); return o.cfg.backend === 'necodemicon' ? null : o; };
+
 /** Nombres y metadatos (nunca valores). El del proyecto tapa al global con el mismo nombre. */
-export function listSecrets(root) {
+export function listSecrets(root, { strict = false } = {}) {
   const out = new Map();
-  for (const [scope, file] of [['global', storeFile(root, true)], ['project', root ? storeFile(root, false) : null]]) {
+  const ext = external(root);
+  for (const [scope, file] of [['global', storeFile(root, true)], ['project', root && !ext ? storeFile(root, false) : null]]) {
     if (!file) continue;
     for (const [name, s] of Object.entries(readStore(file))) out.set(name, { name, scope, updated: s.updated, description: s.description || '' });
+  }
+  if (ext) {
+    try { for (const s of ext.b.list(root, ext.cfg)) out.set(s.name, { name: s.name, scope: 'project', updated: s.updated || null, description: '', backend: ext.cfg.backend }); }
+    catch (e) { if (strict) throw e; }
   }
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -70,6 +80,8 @@ export function listSecrets(root) {
 export function setSecret(root, name, value, { global = false, description } = {}) {
   if (!NAME_RE.test(name || '')) throw new NecoError(`Nombre de secreto inválido: «${name}» (letras, números y _)`);
   if (value == null || value === '') throw new NecoError('El valor está vacío');
+  const ext = !global && external(root);
+  if (ext) { ext.b.set(root, ext.cfg, name, value); return { name, scope: 'project', backend: ext.cfg.backend }; }
   const file = storeFile(root, global);
   const data = readStore(file);
   data[name] = { value: encrypt(value), updated: new Date().toISOString(), ...(description ?? data[name]?.description ? { description: description ?? data[name].description } : {}) };
@@ -84,6 +96,8 @@ export function moveSecrets(from, to) {
 }
 
 export function removeSecret(root, name, { global = false } = {}) {
+  const ext = !global && external(root);
+  if (ext) { ext.b.remove(root, ext.cfg, name); return; }
   const file = storeFile(root, global);
   const data = readStore(file);
   if (!(name in data)) throw new NecoError(`No existe el secreto ${name}${global ? ' global' : ' en este proyecto'}`);
@@ -94,14 +108,51 @@ export function removeSecret(root, name, { global = false } = {}) {
 /** Valores en claro, solo para inyectarlos en un proceso hijo. */
 export function secretValues(root, names) {
   const vals = {};
-  for (const [file] of [[storeFile(root, true)], [root ? storeFile(root, false) : null]]) {
+  const ext = external(root);
+  for (const [file] of [[storeFile(root, true)], [root && !ext ? storeFile(root, false) : null]]) {
     if (!file) continue;
     for (const [n, s] of Object.entries(readStore(file))) {
       if (names && !names.includes(n)) continue;
       try { vals[n] = decrypt(s.value); } catch { throw new NecoError(`No se pudo descifrar ${n} (¿cambió ~/.necodemicon/secrets/.key?)`); }
     }
   }
+  if (ext && (!names || names.length)) for (const [n, v] of Object.entries(ext.b.values(root, ext.cfg, names))) if (!names || names.includes(n)) vals[n] = v;
   return vals;
+}
+
+/* ---------- dónde se guardan los del proyecto ---------- */
+export { BACKENDS, backendConfig };
+/** El almacén elegido, si está listo y por qué no. */
+export function backendStatus(root) {
+  const cfg = backendConfig(root), b = BACKENDS[cfg.backend] || BACKENDS.necodemicon;
+  const check = b.check ? b.check(root, cfg) : { ok: true, message: 'Listo' };
+  return { ...cfg, name: b.name, ...check, ...(cfg.backend === 'sops' ? { publicKey: SOPS.agePublicKey(), recipients: SOPS.sopsRecipients(root, cfg) } : {}) };
+}
+/**
+ * Cambia el almacén del proyecto. Con `migrate`, los secretos del proyecto pasan del almacén anterior al nuevo
+ * (se leen y se escriben de proceso a proceso: nunca salen de este equipo ni se enseñan).
+ */
+export function switchBackend(root, cfg, { migrate = false } = {}) {
+  const before = backendConfig(root);
+  const old = migrate ? Object.fromEntries(listSecrets(root, { strict: true }).filter((s) => s.scope === 'project').map((s) => [s.name, true])) : {};
+  const oldVals = migrate && Object.keys(old).length ? secretValues(root, Object.keys(old)) : {};
+  const next = BACKENDS[cfg.backend];
+  if (!next) throw new NecoError(`No conozco el almacén «${cfg.backend}»`);
+  for (const f of next.fields || []) if (f.required && !String(cfg[f.name] || '').trim()) throw new NecoError(`Falta «${f.label}»`);
+  if (next.setup) next.setup(root, { ...cfg });
+  const saved = setBackendConfig(root, cfg);
+  let moved = 0;
+  try {
+    for (const [n, v] of Object.entries(oldVals)) { setSecret(root, n, v); moved++; }
+  } catch (e) { setBackendConfig(root, before); throw new NecoError(`No se ha cambiado: ${e.message}`); }
+  // Lo del almacén de Necodemicon se borra una vez copiado (si no, habría dos versiones de cada uno).
+  if (migrate && before.backend === 'necodemicon' && moved) { const f = storeFile(root, false); if (exists(f)) fs.rmSync(f); }
+  return { ...saved, moved };
+}
+export function sopsRecipients(root, change) {
+  const cfg = backendConfig(root);
+  if (cfg.backend !== 'sops') throw new NecoError('El proyecto no usa SOPS');
+  return BACKENDS.sops.recipients(root, cfg, change);
 }
 
 /** Sustituye {{secret:NOMBRE}} (o {{secret:NOMBRE|por defecto}}) en un texto. */
@@ -128,7 +179,8 @@ export function placeholders(value) {
  * Ejecuta un comando con los secretos como variables de entorno (todas o --only) y con los
  * {{secret:X}} de sus argumentos sustituidos. Lo usan los MCP y los servicios generados.
  */
-export function execWithSecrets(root, argv, { only, stdio = 'inherit' } = {}) {
+/** `shell: true`: argv es un único comando de shell (un script de Scripts, por ejemplo); `cwd`: dónde se lanza. */
+export function execWithSecrets(root, argv, { only, stdio = 'inherit', cwd, shell = false } = {}) {
   if (!argv.length) throw new NecoError('Uso: neco secrets exec [--only A,B] -- <comando> [args…]');
   const wanted = only ? [...new Set([...only, ...placeholders(argv)])] : undefined;
   const vals = secretValues(root, wanted);
@@ -141,7 +193,8 @@ export function execWithSecrets(root, argv, { only, stdio = 'inherit' } = {}) {
   return new Promise((resolve) => {
     // shell en Windows para que npx/uvx (.cmd) se encuentren; los argumentos ya van separados.
     const win = process.platform === 'win32';
-    const child = spawn(win ? quoteWin(args) : args[0], win ? [] : args.slice(1), { stdio, env, shell: win, windowsHide: true });
+    const child = shell ? spawn(args.join(' '), [], { stdio, env, cwd, shell: true, windowsHide: true })
+      : spawn(win ? quoteWin(args) : args[0], win ? [] : args.slice(1), { stdio, env, cwd, shell: win, windowsHide: true });
     child.on('error', (e) => { process.stderr.write(`neco: ${e.message}\n`); resolve(127); });
     child.on('exit', (code) => resolve(code ?? 1));
   });

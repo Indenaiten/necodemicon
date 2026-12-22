@@ -176,6 +176,36 @@ export const MACHINE_TOOLS = {
     detect: ['ngrok', ['version']], docs: 'https://ngrok.com/download',
     winget: 'Ngrok.Ngrok', cask: 'ngrok',
   },
+  sops: {
+    name: 'SOPS', group: 'secrets', maker: 'CNCF · Mozilla Public License 2.0',
+    about: 'Cifra los secretos en un fichero que puede ir en git (secrets.enc.yaml). Con age, cada persona del equipo los abre con su clave.',
+    detect: ['sops', ['--version']], docs: 'https://getsops.io/docs/#download',
+    winget: 'SecretsOPerationS.SOPS', brew: 'sops', pkg: { pacman: 'sops' },
+  },
+  age: {
+    name: 'age', group: 'secrets', maker: 'Cifrado sencillo · BSD-3',
+    about: 'Claves de cifrado pequeñas y modernas. SOPS las usa para saber quién puede abrir los secretos del proyecto.',
+    detect: ['age', ['--version']], docs: 'https://github.com/FiloSottile/age#installation',
+    winget: 'FiloSottile.age', brew: 'age', pkg: { apt: 'age', dnf: 'age', pacman: 'age', zypper: 'age' },
+  },
+  gopass: {
+    name: 'gopass', group: 'secrets', maker: 'Compatible con pass · MIT',
+    about: 'Gestor de contraseñas con GPG compatible con pass (el estándar de Unix), también en Windows. Para guardar los secretos del proyecto en tu almacén de pass.',
+    detect: ['gopass', ['--version']], docs: 'https://github.com/gopasspw/gopass/blob/master/docs/setup.md',
+    winget: 'gopass.gopass', brew: 'gopass', pkg: { pacman: 'gopass' },
+  },
+  infisical: {
+    name: 'Infisical CLI', group: 'secrets', maker: 'Infisical', login: 'infisical login',
+    about: 'Para guardar los secretos del proyecto en Infisical (su nube o uno autoalojado), con entornos y permisos por persona.',
+    detect: ['infisical', ['--version']], docs: 'https://infisical.com/docs/cli/overview',
+    winget: 'infisical.infisical', brew: 'infisical/get-cli/infisical',
+  },
+  openbao: {
+    name: 'OpenBao', group: 'secrets', maker: 'Linux Foundation · MPL-2.0', login: 'bao login',
+    about: 'Gestor de secretos abierto compatible con Vault. Para guardar los secretos del proyecto en un servidor OpenBao.',
+    detect: ['bao', ['version']], docs: 'https://openbao.org/docs/install/',
+    winget: 'OpenBao.OpenBao', brew: 'openbao',
+  },
   flameshot: {
     name: 'Flameshot', group: 'media', maker: 'Capturas de pantalla · GPL-3.0', command: 'flameshot', versionless: true,
     about: 'Capturas con flechas, texto y difuminado desde un atajo de teclado, en cualquier ventana. Para capturar sin instalar nada está Medios → Capturar.',
@@ -195,7 +225,7 @@ export const MACHINE_TOOLS = {
   },
 };
 
-export const TOOL_GROUPS = [['base', 'Imprescindibles'], ['lang', 'Lenguajes y gestores'], ['ai', 'IA'], ['media', 'Capturas e imágenes'], ['net', 'Túneles para el acceso remoto']];
+export const TOOL_GROUPS = [['base', 'Imprescindibles'], ['lang', 'Lenguajes y gestores'], ['ai', 'IA'], ['media', 'Capturas e imágenes'], ['secrets', 'Secretos del equipo'], ['net', 'Túneles para el acceso remoto']];
 
 /* ---------- cómo se instala cada una aquí ---------- */
 
