@@ -109,7 +109,7 @@ export function docsInfo(root) {
 /* ---------- toda la documentación del proyecto ---------- */
 
 // Carpetas que no son documentación: dependencias, compilados, lo generado para los asistentes, Necodemicon…
-const SKIP = new Set(['node_modules', 'runtimes', 'dist', 'build', 'out', 'coverage', 'vendor', 'target', 'venv', '__pycache__']);
+const SKIP = new Set(['catalog', 'pocket', 'notebook', 'media', 'diagrams', 'service', 'node_modules', 'runtimes', 'dist', 'build', 'out', 'coverage', 'vendor', 'target', 'venv', '__pycache__']);
 const DOC_DIR = /^(docs?|documentation|documentaci[oó]n|wiki|guides?|gu[ií]as|manual)$/i;
 const MD = /\.mdx?$/i;
 const posix = (p) => p.split(path.sep).join('/');

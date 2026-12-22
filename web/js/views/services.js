@@ -9,6 +9,7 @@ import { href } from '../state.js';
 import { navigate } from '../router.js';
 import { CodeArea } from '../codearea.js';
 import { Logo, textOf, titleOf } from '../pieces.js';
+import { newTicket } from '../dialogs.js';
 
 const STATE = { running: ['ok', 'en marcha'], partial: ['warn', 'a medias'], exited: ['', 'parado'], stopped: ['', 'parado'], created: ['', 'creado'], restarting: ['warn', 'reiniciando'], paused: ['warn', 'en pausa'], dead: ['danger', 'caído'], removing: ['warn', 'quitándose'] };
 const CAT_ICON = { 'Bases de datos': 'layers', 'Búsqueda e IA': 'search', 'Colas y mensajería': 'sync', Correo: 'chat', Almacenamiento: 'folder', Identidad: 'shield', Observabilidad: 'chart', Diseño: 'diagram', 'Notas y conocimiento': 'notebook', Traducción: 'globe', Automatización: 'bolt', 'Escritorio remoto': 'users' };
@@ -91,6 +92,7 @@ function ServiceCard({ p, s, docker, again }) {
     s.dockerfile && { label: 'Construir la imagen', icon: 'cube', run: () => act('build', `Construir ${s.name}`) },
     s.kind !== 'catalog' && { label: 'Editar el compose', icon: 'edit', run: () => editFiles(p, s) },
     s.kind === 'catalog' && { label: 'Copiar a service/ para cambiarlo', icon: 'copy', hint: 'Un servicio propio con su compose', run: async () => { const r = await attempt(() => p.api.post('/services/own', { from: s.name, name: `${s.name}-propio` })); if (r) { toast(`Copiado en ${r.file}`); await again(); } } },
+    s.kind !== 'app' && { label: 'Nuevo ticket sobre esto', icon: 'ticket', run: () => newTicket({ title: `${s.name}: `, refs: [`service:${s.id}`] }) },
     '-',
     s.kind !== 'app' && { label: 'Quitar del proyecto', icon: 'trash', danger: true, run: remove },
     s.kind === 'own' && { label: 'Borrar la carpeta', icon: 'trash', danger: true, run: async () => { if (await confirm({ title: `¿Borrar ${s.dir}?`, text: 'Se quitan sus contenedores y se borra la carpeta con su compose y su Dockerfile. Los volúmenes con datos se quedan.', yes: 'Borrar', danger: true })) { await attempt(() => p.api.post('/services/remove', { id: s.id, files: true }), 'Carpeta borrada'); await again(); } } },

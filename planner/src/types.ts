@@ -131,6 +131,8 @@ export type Issue = {
   start?: string
   due?: string
   links: Link[]
+  /** Lo que enlaza del proyecto, como «tipo:id» (doc:docs/x.md, app:web, url:https://…). Lo interpreta Necodemicon. */
+  refs?: string[]
   rank: number
   created: string
   updated: string

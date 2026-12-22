@@ -94,6 +94,8 @@ export type FieldInput = {
   sprint?: string
   labels?: string | string[]
   repos?: string | string[]
+  /** Lo que enlaza del proyecto, como «tipo:id». */
+  refs?: string[]
   points?: number | string | null
   parent?: string
   due?: string | null
@@ -130,6 +132,7 @@ export function fieldsFrom(p: Project, f: FieldInput, base: Record<string, unkno
   if (f.parent !== undefined) out.parent = f.parent ? issueId(p, f.parent) : undefined
   if (f.due !== undefined) out.due = f.due || undefined
   if (f.start !== undefined) out.start = f.start || undefined
+  if (f.refs !== undefined) out.refs = list(f.refs)
   if (f.tasks !== undefined) out.tasks = readTasks(f.tasks)
   if (f.fields && typeof f.fields === 'object') out.fields = customFields(p, f.fields, base)
   return out

@@ -63,6 +63,9 @@ async function receiveAttachment<T>(req: http.IncomingMessage, project: Project,
 export type AiBridge = {
   info: () => unknown | Promise<unknown>
   work: (b: { issue: string; assistant?: string; agent?: string; task?: string }) => unknown | Promise<unknown>
+  /** Lo que se puede enlazar del proyecto, y qué es cada enlace. */
+  searchRefs?: (q: string, kind: string) => unknown | Promise<unknown>
+  resolveRefs?: (ids: string[]) => unknown | Promise<unknown>
 }
 
 export function createServer(o: { root?: string; assets?: string; standalone?: boolean; ai?: AiBridge } = {}) {
@@ -206,6 +209,12 @@ export function createServer(o: { root?: string; assets?: string; standalone?: b
             if (typeof w.issue !== 'string' || !need().exists(w.issue)) fail(400, 'Ticket desconocido.')
             return send(200, await o.ai!.work(w))
           }
+          fail(404, 'Ruta desconocida.')
+        }
+        if (a === 'refs') {
+          if (!o.ai?.searchRefs || !o.ai.resolveRefs) fail(404, 'Los enlaces al proyecto se buscan al abrir el planner desde Necodemicon.')
+          if (!b && m === 'GET') return send(200, await o.ai!.searchRefs!(url.searchParams.get('q') ?? '', url.searchParams.get('kind') ?? ''))
+          if (b === 'resolve' && m === 'POST') return send(200, await o.ai!.resolveRefs!(((await body()).ids as unknown[] ?? []).map(String).slice(0, 200)))
           fail(404, 'Ruta desconocida.')
         }
         if (o.standalone && ['launcher', 'hub', 'open', 'browse'].includes(a)) fail(404, 'Esta instancia sirve únicamente el Planner del proyecto.')

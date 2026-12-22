@@ -9,6 +9,7 @@ import { navigate } from '../router.js';
 import { newDoc } from '../dialogs.js';
 import { Editor } from '../editor.js';
 import { Markdown } from '../md.js';
+import { Tickets } from '../tickets.js';
 
 const dirOf = (f) => (f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : '');
 /** Ruta de un enlace relativo a la página `from`. */
@@ -26,7 +27,7 @@ function Page({ p, set, titles, file, edit, reload }) {
   const drop = async () => { if (await confirm({ title: `¿Eliminar «${titles[file] || file}»?`, text: 'Va a la papelera del proyecto (.necodemicon/cache/papelera).', yes: 'Eliminar', danger: true }) && await attempt(() => p.api.del(`/docs/file?path=${enc(file)}${setQuery(set)}`), 'Página eliminada')) { await reload(); void navigate(linkTo(set)); } };
   return html`<header class="detail-head"><a class="icon-btn only-narrow" href=${linkTo(set)} aria-label="Volver a la lista"><${Icon} name="left" /></a>
       <div class="grow"><h2>${titles[file] || file}</h2><div class="facts"><span class="muted small mono">${where}</span></div></div>
-      <div class="actions">${!edit && html`<${Btn} icon="edit" href=${linkTo(set, file, 'edit=1')}>Editar<//>`}<${Menu} title="Más opciones" items=${[{ label: 'Nueva página aquí', icon: 'plus', run: () => newDoc(dirOf(file), set) }, { label: 'Abrir la carpeta', icon: 'folderOpen', run: () => openFolder(where) }, '-', { label: 'Eliminar', icon: 'trash', danger: true, run: drop }]} /></div></header>
+      <div class="actions">${!edit && html`<${Tickets} p=${p} refId=${`doc:${where}`} about=${titles[file] || file} />`}${!edit && html`<${Btn} icon="edit" href=${linkTo(set, file, 'edit=1')}>Editar<//>`}<${Menu} title="Más opciones" items=${[{ label: 'Nueva página aquí', icon: 'plus', run: () => newDoc(dirOf(file), set) }, { label: 'Abrir la carpeta', icon: 'folderOpen', run: () => openFolder(where) }, '-', { label: 'Eliminar', icon: 'trash', danger: true, run: drop }]} /></div></header>
     <${Loaded} from=${st} rows=${1} height=${260}>${(f) => (edit ? html`<${Editor} value=${f.content} preview=${{ image, onRef: go }} label=${file} onClose=${() => navigate(linkTo(set, file))} onSave=${async (content) => { await p.api.put(`/docs/file?path=${enc(file)}${setQuery(set)}`, { content }); await st.reload(); await reload(); toast('Página guardada'); }} />`
       : html`<div class="paper"><${Markdown} text=${f.content} image=${image} onRef=${go} /></div>`)}<//>`;
 }

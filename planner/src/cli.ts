@@ -172,6 +172,8 @@ function project() {
   return cached
 }
 const issueId = (raw: string | undefined) => R.issueId(project(), raw)
+/** «doc:docs/guia.md», «url:https://…»: algo del proyecto, no otra issue. */
+const isRef = (s: string | undefined): s is string => /^[a-z]+:\S/.test(s ?? '')
 const pick = R.pick
 const statusOf = (raw: string) => R.statusOf(project(), raw)
 const memberOf = (raw: string) => R.memberOf(project(), raw)
@@ -551,6 +553,7 @@ const commands: Record<string, Cmd> = {
       if (i.labels.length) console.log(c.dim('Etiquetas: ') + i.labels.join(', '))
       if (i.repos?.length) console.log(c.dim('Repositorios: ') + i.repos.map((r) => p.config().repos.find((x) => x.id === r)?.name ?? r).join(', '))
       if (i.parent) console.log(c.dim('Padre: ') + i.parent + ' ' + (p.exists(i.parent) ? p.issue(i.parent).title : ''))
+      for (const r of i.refs ?? []) console.log(c.dim('Del proyecto: ') + r)
       for (const l of d.linked) console.log(c.dim(`${linkLabel(l.type)}: `) + l.issue.id + ' ' + l.issue.title)
       for (const f of p.config().fields) {
         const v = fieldText(f, i.fields?.[f.id], p.config())
@@ -857,11 +860,15 @@ const commands: Record<string, Cmd> = {
     group: 'Flujo',
     usage: 'neco link ID TIPO ID2',
     help: 'Vincula dos issues: bloquea, causa, relacionada, duplica, clona o implementa.',
-    more: 'Ejemplos: neco link 12 bloquea 15  ·  neco link 20 causa 18 (18 queda «causada por» 20)  ·  Quitar: neco unlink 12 15',
+    more: 'Ejemplos: neco link 12 bloquea 15  ·  neco link 20 causa 18 (18 queda «causada por» 20)  ·  Con algo del proyecto: neco link 12 doc:docs/guia.md  ·  Quitar: neco unlink 12 15',
     run: () => {
       const p = project()
       const id = issueId(args[0])
       const [type, target] = args.length >= 3 ? [args[1], args[2]] : ['relacionada', args[1]]
+      if (args.length === 2 && isRef(target)) {
+        p.update(id, { refs: [...new Set([...(p.issue(id).refs ?? []), target])] })
+        return ok(`${c.bold(id)} enlaza con ${c.bold(target)}`)
+      }
       const to = issueId(target)
       const t = R.linkTypeOf(type)
       p.update(id, { links: [...p.issue(id).links.filter((l) => l.id !== to), { type: t, id: to }] })
@@ -875,6 +882,10 @@ const commands: Record<string, Cmd> = {
     run: () => {
       const p = project()
       const id = issueId(args[0])
+      if (isRef(args[1])) {
+        p.update(id, { refs: (p.issue(id).refs ?? []).filter((r) => r !== args[1]) })
+        return ok(`Enlace entre ${id} y ${args[1]} quitado`)
+      }
       const to = issueId(args[1])
       p.update(id, { links: p.issue(id).links.filter((l) => l.id !== to) })
       ok(`Vínculo entre ${id} y ${to} quitado`)

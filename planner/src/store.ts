@@ -342,6 +342,8 @@ function describeTasks(a: Task[], b: Task[]): string {
 
 // ───────────── Mensajes de commit (Conventional Commits) ─────────────
 const nameIn = <T extends { id: string; name: string }>(xs: T[] | undefined, id: unknown) => xs?.find((x) => x.id === id)?.name ?? (id == null || id === '' ? '' : String(id))
+/** Enlace de una issue con algo del proyecto: «tipo:id». */
+const REF = /^[a-z]+:\S.{0,499}$/
 const FIELD_ES: Record<string, string> = {
   title: 'Título',
   body: 'Descripción',
@@ -358,6 +360,7 @@ const FIELD_ES: Record<string, string> = {
   start: 'Inicio',
   due: 'Vence',
   links: 'Vínculos',
+  refs: 'Del proyecto',
   fields: 'Campos',
   tasks: 'Checklist',
 }
@@ -463,6 +466,16 @@ function describeUpdate(c: Config, u: { issue: Issue; before: Issue; entries: Hi
           const text = f ? fieldText(f, b[keys[0]], c) : String(b[keys[0]] ?? '')
           add(emptyValue(b[keys[0]]) ? `vaciar ${name}` : `${name}: «${clip(text, 60)}»`)
         } else add('actualizar ' + (keys.length ? keys.map((k) => def(k)?.name ?? k).join(', ') : 'los campos'))
+        break
+      }
+      case 'refs': {
+        const a = (e.from as string[] | undefined) ?? []
+        const b = (e.to as string[] | undefined) ?? []
+        const added = b.filter((r) => !a.includes(r))
+        const removed = a.filter((r) => !b.includes(r))
+        if (added.length === 1 && !removed.length) add(`enlazar con ${clip(added[0], 60)}`)
+        else if (removed.length === 1 && !added.length) add(`quitar el enlace con ${clip(removed[0], 60)}`)
+        else add('actualizar los enlaces al proyecto')
         break
       }
       case 'reporter':
@@ -1007,6 +1020,7 @@ export class Project {
       start: day(meta.start),
       due: day(meta.due),
       links,
+      refs: Array.isArray(meta.refs) ? meta.refs.map(String).filter((r) => REF.test(r)) : [],
       rank: typeof meta.rank === 'number' ? meta.rank : Number(id.split('-')[1]) * 1000,
       created: iso(meta.created) ?? new Date(stat.birthtimeMs || stat.mtimeMs).toISOString(),
       updated: iso(meta.updated) ?? new Date(stat.mtimeMs).toISOString(),
@@ -1087,6 +1101,11 @@ export class Project {
         p = this.parseIssue(this.issueFile(p))?.parent
       }
     }
+    if (patch.refs) {
+      if (!Array.isArray(patch.refs) || patch.refs.length > 200) fail(400, 'Los enlaces al proyecto van en una lista.')
+      for (const r of patch.refs) if (typeof r !== 'string' || !REF.test(r)) fail(400, 'Enlace no válido: ' + String(r).slice(0, 80) + '. Se escriben «tipo:id», p. ej. doc:docs/guia.md.')
+      patch.refs = [...new Set(patch.refs)]
+    }
     if (patch.links)
       for (const l of patch.links) {
         if (!LINK_TYPES.some((t) => t.id === l.type)) fail(400, 'Tipo de vínculo inválido: ' + l.type)
@@ -1117,6 +1136,7 @@ export class Project {
       'start',
       'due',
       'links',
+      'refs',
       'rank',
       'created',
       'updated',
@@ -1143,6 +1163,7 @@ export class Project {
       start: issue.start,
       due: issue.due,
       links: issue.links,
+      refs: issue.refs?.length ? issue.refs : undefined,
       rank: issue.rank,
       created: issue.created,
       updated: issue.updated,
@@ -1277,6 +1298,7 @@ export class Project {
         start: draft.start,
         due: draft.due,
         links: draft.links ?? [],
+        refs: draft.refs ?? [],
         rank: input.rank ?? maxRank + 1000,
         created: at,
         updated: at,
@@ -1341,6 +1363,7 @@ export class Project {
       'start',
       'due',
       'links',
+      'refs',
       'rank',
       'fields',
       'body',

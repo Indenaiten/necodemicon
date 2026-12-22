@@ -11,6 +11,7 @@ import { CodeArea } from '../codearea.js';
 import { Diff } from '../diff.js';
 import { Frame } from '../pieces.js';
 import { Markdown } from '../md.js';
+import { Tickets } from '../tickets.js';
 
 const KIND = {
   component: { name: 'Interfaz', one: 'elemento de interfaz', icon: 'cube', what: 'Elementos de interfaz con vista previa, para no rehacer botones, tablas o diálogos en cada app.' },
@@ -186,7 +187,7 @@ function Detail({ p, kind, name, reloadAll }) {
     return html`<article class="cat-detail">
       <header class="detail-head"><a class="icon-btn" href=${href('catalog', x.kind)} aria-label="Volver al catálogo"><${Icon} name="left" /></a><span class="page-icon"><${Icon} name=${KIND[x.kind].icon} size=${20} /></span>
         <div class="grow"><h2>${x.title || x.name} <small class="cat-version">${x.version}</small></h2><div class="facts"><${Origin} x=${x} />${x.stack.map((s) => html`<${Tag} key=${s}>${s}<//>`)}${comp && html`<${TestTag} p=${p} x=${x} />`}</div></div>
-        <div class="actions">${comp && x.test && html`<${Btn} icon="flask" onClick=${() => runTests(p, [x.name])}>Probar<//>`}
+        <div class="actions">${comp && x.test && html`<${Btn} icon="flask" onClick=${() => runTests(p, [x.name])}>Probar<//>`}<${Tickets} p=${p} refId=${`piece:${x.id}`} about=${x.title || x.name} />
           <${Btn} kind="primary" icon=${x.kind === 'app' || x.kind === 'document' ? 'plus' : 'download'} onClick=${() => usePiece(p, x, reload)}>${{ app: 'Crear una app', document: 'Crear documento' }[x.kind] || 'Usar'}<//>
           <${Menu} title="Más opciones" items=${[!x.editable && { label: x.origin === 'local' ? 'Pasar al catálogo' : 'Hacer una copia propia', hint: 'Para cambiarla y darle versiones', icon: 'copy', run: own }, x.editable && { label: 'Publicar versión', icon: 'tag', run: () => publish(p, x, reload) }, x.editable && { label: 'Abrir la carpeta', icon: 'folderOpen', run: () => openFolder(x.kind === 'document' ? 'catalog/documents' : `catalog/${x.kind === 'app' ? 'apps' : 'components'}/${x.name}`) }, { label: 'Copiar para la IA', hint: x.id, icon: 'copy', run: () => copy(`Usa la pieza «${x.name}» del catálogo (${x.id})`) }, x.editable && '-', x.editable && { label: 'Eliminar', icon: 'trash', danger: true, run: drop }]} /></div>
       </header>

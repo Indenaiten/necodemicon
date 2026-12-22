@@ -40,6 +40,7 @@ import * as wsp from '../workspace.js';
 import * as profile from '../profile.js';
 import * as scripts from '../scripts.js';
 import * as pieces from '../catalog.js';
+import { changeRefs, ticketsFor } from '../refs.js';
 import * as media from '../media.js';
 import * as pocket from '../pocket.js';
 import * as notebook from '../notebook.js';
@@ -412,6 +413,9 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
     return { ok: true };
   });
   route('POST', '/api/planner/tickets', (_, b) => createTicket(root, b));
+  // Los tickets que tratan de algo del proyecto (una página, una app, un servicio…).
+  route('GET', '/api/refs/tickets', (_, __, q) => ticketsFor(root, q.get('ref') || ''));
+  route('POST', '/api/refs/tickets', async (_, b) => ({ refs: await changeRefs(root, b.ticket, { add: b.add ? [b.add] : [], remove: b.remove ? [b.remove] : [] }) }));
   const startPlanner = async () => {
     const onWork = async (b) => (settings().launchMode === 'external' ? null : { ok: true, terminal: (await openWork(workspace, b)).id });
     plannerServer ||= servePlanner(root, { workspace, onWork }).catch((e) => { plannerServer = null; throw e; });

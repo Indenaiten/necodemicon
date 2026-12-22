@@ -35,6 +35,7 @@ import {
 } from './ui'
 import type { Attachment, Comment, FieldDef, FieldType, HistoryEntry, Issue, IssueDetail, LinkType, Task } from '../../src/types'
 import { LINK_TYPES, linkLabel } from '../../src/links'
+import { ProjectRefs } from './refs'
 import { TaskList, TaskProgress } from './tasks'
 import { AiWorkButton } from './aiwork'
 
@@ -53,6 +54,7 @@ const fieldNames: Record<string, string> = {
   start: 'la fecha de inicio',
   due: 'la fecha de vencimiento',
   links: 'los vínculos',
+  refs: 'los enlaces al proyecto',
   body: 'la descripción',
   fields: 'los campos personalizados',
   tasks: 'el checklist',
@@ -87,6 +89,7 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
   const [uploads, setUploads] = useState<{ name: string; p: number }[]>([])
   const [lightbox, setLightbox] = useState<number | null>(null)
   const [linking, setLinking] = useState(false)
+  const [pickingRefs, setPickingRefs] = useState(false)
   const [childTitle, setChildTitle] = useState<string | null>(null)
   const [addingTask, setAddingTask] = useState(false)
   // Adjuntos plegados siempre al abrir una issue; se despliegan al pulsar o al adjuntar algo.
@@ -292,6 +295,9 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
               <button type="button" className="btn btn-sm" title="Relacionar con otra issue: bloquea, causa, duplica…" onClick={() => setLinking(true)}>
                 <I.link size={14} /> Vincular
               </button>
+              <button type="button" className="btn btn-sm" title="Enlazar con el proyecto: documentación, notas, apps, API, servicios, diseños…" onClick={() => setPickingRefs(true)}>
+                <I.layers size={14} /> Proyecto
+              </button>
             </div>
 
             {detail && issue.type === 'question' && <Participation key={issue.id} id={issue.id} spec={issue.question ?? {format:'text'}} answers={detail.answers ?? []} reload={load} />}
@@ -336,6 +342,8 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
                 )}
               </section>
             )}
+
+            <ProjectRefs refs={issue.refs ?? []} onChange={(refs) => void set({ refs })} picking={pickingRefs} onPicking={setPickingRefs} />
 
             {(detail?.linked.length || linking) && (
               <section className="iv-section">
@@ -1525,6 +1533,8 @@ export function HistoryValue({ field, v }: { field: string; v: unknown }) {
           ))}
         </span>
       )
+    case 'refs':
+      return <span>{((v as string[]) ?? []).map((r) => r.slice(r.indexOf(':') + 1).replace(/^https?:\/\//, '')).join(', ') || '—'}</span>
     case 'links':
       return <span>{(v as { type: string; id: string }[]).map((l) => linkLabel(l.type) + ' ' + l.id).join(', ')}</span>
     case 'start':

@@ -58,10 +58,10 @@ export async function ticketTypes(root) {
   return p.config().types.filter((t) => t.kind !== 'subtask' && t.id !== 'question').map(({ id, name, color }) => ({ id, name, color }));
 }
 
-export async function createTicket(root, { title, type, body }) {
+export async function createTicket(root, { title, type, body, refs }) {
   if (!String(title || '').trim()) throw new NecoError('El ticket necesita un título');
   const { p, flush } = await openPlanner(root);
-  const issue = p.create({ title: String(title).trim(), ...(type ? { type } : {}), ...(body ? { body: String(body) } : {}) });
+  const issue = p.create({ title: String(title).trim(), ...(type ? { type } : {}), ...(body ? { body: String(body) } : {}), ...(Array.isArray(refs) && refs.length ? { refs: refs.map(String) } : {}) });
   await flush();
   return { id: issue.id, title: issue.title };
 }
@@ -92,9 +92,12 @@ export async function servePlanner(root, { workspace = 'root', port = 0, onWork 
   return { server, url: `http://127.0.0.1:${server.address().port}/` };
 }
 
-/** Lo que el planner necesita para abrir sesiones de IA sobre sus tickets. */
+/** Lo que el planner necesita para abrir sesiones de IA sobre sus tickets y enlazarlos con el resto del proyecto. */
 function aiBridge(root, ws, onWork) {
   return {
+    // Se carga aquí porque refs.js también usa este módulo.
+    async searchRefs(q, kind) { const r = await import('./refs.js'); return { kinds: r.REF_KINDS, items: r.searchRefs(root, ws, { q, kind }) }; },
+    async resolveRefs(ids) { return (await import('./refs.js')).resolveRefs(root, ws, ids); },
     info() {
       const m = loadManifest(root, ws);
       return {

@@ -7,6 +7,7 @@ import { href } from '../state.js';
 import { navigate } from '../router.js';
 import { Markdown } from '../md.js';
 import { CodeArea, goToLine } from '../codearea.js';
+import { Tickets } from '../tickets.js';
 
 const METHODS = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'trace'];
 const resolve = (spec, ref) => String(ref).replace(/^#\//, '').split('/').reduce((o, k) => o?.[k.replace(/~1/g, '/').replace(/~0/g, '~')], spec);
@@ -266,7 +267,7 @@ export function openapi({ p, route }) {
       ? html`<${Empty} icon="api" title="No hay especificaciones OpenAPI" actions=${html`<${Btn} kind="primary" icon="plus" onClick=${create}>Crear una<//>`}>Se buscan ficheros como <code>openapi.yaml</code>, <code>swagger.json</code> o <code>*.openapi.yaml</code> en el proyecto y en sus apps.<//>`
       : html`<div class="oa-layout">
         <div class="oa-head"><${Tabs} value=${mode} href=${(id) => specHref(rel, id === 'editar' ? 'editar' : '')} tabs=${[{ id: 'docs', name: 'Documentación', icon: 'docs' }, { id: 'editar', name: 'Editar', icon: 'edit' }]} />
-          <span class="grow" /><small class="muted oa-file">${rel}</small></div>
+          <span class="grow" /><small class="muted oa-file">${rel}</small>${rel && html`<${Tickets} p=${p} refId=${`api:${rel}`} about=${list.find((s) => s.path === rel)?.title || rel} />`}</div>
         ${rel ? html`<${SpecView} key=${`${rel}:${mode}`} p=${p} rel=${rel} mode=${mode} />` : html`<${Spinner} />`}
       </div>`)}<//>
   </div>`;

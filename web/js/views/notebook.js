@@ -8,6 +8,7 @@ import { navigate } from '../router.js';
 import { BlockEditor } from '../blocks.js';
 import { GraphView } from '../graph.js';
 import { Markdown } from '../md.js';
+import { Tickets } from '../tickets.js';
 
 const TYPE_ICON = { text: 'type', number: 'ol', select: 'down', multi: 'tag', date: 'clock', checkbox: 'check', url: 'link' };
 const TYPE_NAME = { text: 'Texto', number: 'Número', select: 'Selección', multi: 'Selección múltiple', date: 'Fecha', checkbox: 'Casilla', url: 'Enlace' };
@@ -287,6 +288,7 @@ function Page({ p, page, setPage, nb, reload }) {
       <span class="grow" />
       <span class=${cx('nb-status', `s-${status}`)} role="status">${status === 'saving' && html`<${Spinner} />`}${statusText}</span>
       ${status === 'conflict' && html`<${Btn} size="sm" icon="refresh" onClick=${() => { pendingBody.current = null; reload(); }}>Cargar la de fuera<//><${Btn} size="sm" kind="danger" onClick=${() => { base.current = null; setStatus('dirty'); void saveNow(); }}>Guardar la mía<//>`}
+      <${Tickets} p=${p} refId=${`note:${page.id}`} about=${page.title} />
       <button type="button" class="icon-btn" title="Historial de la página" aria-label="Historial de la página" onClick=${() => open(History, { p, id: page.id, onRestored: (r) => { base.current = r.updated; setPage(r); } })}><${Icon} name="history" size=${17} /></button>
       <${Menu} title="Más opciones de la página" items=${menu} />
     </header>

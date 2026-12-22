@@ -7041,3 +7041,21 @@ a.workspace-project-name:hover { color: var(--accent-text); }
   justify-content: center;
   gap: 2px;
 }
+
+/* ───────── Enlaces al proyecto ───────── */
+.ref-icon { display: grid; place-items: center; color: var(--text-3, var(--muted)); flex: none; }
+.ref-detail { margin-left: auto; padding-left: 12px; font-size: 12px; opacity: 0.7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
+.ref-detail.missing { color: var(--danger, #d33); opacity: 1; }
+a.mini-main { color: inherit; text-decoration: none; }
+.ref-picker { display: grid; gap: 10px; }
+.ref-picker > input[type='search'] { font: inherit; padding: 9px 11px; border: 1px solid var(--border); border-radius: var(--radius); background: transparent; color: inherit; }
+.ref-kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+.ref-kinds button { font: inherit; font-size: 12px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: inherit; cursor: pointer; }
+.ref-kinds button[aria-checked='true'] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); font-weight: 600; }
+.ref-results { list-style: none; margin: 0; padding: 0; height: min(46vh, 380px); overflow: auto; }
+.ref-results label { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 6px; cursor: pointer; }
+.ref-results label:hover { background: var(--hover); }
+.ref-text { flex: 1; min-width: 0; display: grid; }
+.ref-text b, .ref-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ref-text b { font-weight: 600; } .ref-text small { opacity: 0.65; }
+.ref-none { padding: 18px 8px; }

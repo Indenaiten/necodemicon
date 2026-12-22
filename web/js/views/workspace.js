@@ -14,6 +14,7 @@ import { ReadmeView, VersionTag } from '../readme.js';
 import { ChangelogView } from '../app-changelog.js';
 import { TodoList } from './todos.js';
 import { Repo } from './git.js';
+import { Tickets } from '../tickets.js';
 
 const TABS = [
   { id: 'readme', name: 'Resumen', icon: 'docs' }, { id: 'changelog', name: 'Changelog', icon: 'history' }, { id: 'git', name: 'Git', icon: 'git' },
@@ -180,6 +181,7 @@ function AppPage({ p, a, tab, sub, reload }) {
       desc=${html`<span class="mono">${a.project ? 'Raíz del proyecto' : a.path}</span>${a.description ? ` · ${a.description}` : ''}`}>
       ${a.version && html`<${VersionTag} version=${a.version} />`}${a.branch && html`<${Tag} icon="branch">${a.branch}<//>`}
       ${a.exists && html`<${Btn} icon="terminal" onClick=${() => newTerminal({ dir: a.path, workspace: p.ws })}>Terminal<//>`}
+      ${!a.project && html`<${Tickets} p=${p} refId=${`app:${a.id}`} about=${a.name} />`}
       <${Menu} label="Más opciones" icon="more" items=${appMenu(p, a, reload)} />
     <//>
     <${Tabs} value=${tab} tabs=${tabs} href=${(id) => appHref(a.id, id)} />

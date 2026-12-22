@@ -22,6 +22,43 @@ La página **Planner** del dashboard (si llegas a ella con su dirección) resume
 
 Abierto por Necodemicon, cada ticket tiene un botón **Trabajar con IA**: ver [sesiones de IA](sesiones-ia.md).
 
+## Enlazar un ticket con el proyecto
+
+Un ticket casi nunca va solo: hay una propuesta en la documentación, unas notas, la app que toca, la API, el diseño… El
+botón **Proyecto** del ticket abre un buscador con todo eso: páginas de documentación, notas del
+[Notebook](notebook.md), apps, especificaciones de la [API](api.md), [servicios](servicios.md), piezas del
+[catálogo](catalogo.md), skills, agentes, sitios de [Pocket](pocket.md) y medios. También puedes pegar una dirección, como
+un diseño de Penpot o de Figma.
+
+Lo enlazado sale en **Del proyecto**, y sirve para tres cosas:
+
+- Con un clic se abre en el dashboard.
+- Al pulsar **Trabajar con IA**, el asistente sabe qué tiene que leer antes de empezar.
+- Cada página, nota, app, API o pieza tiene un botón **Tickets** con los que la tratan, y desde ahí se crea uno nuevo ya
+  enlazado.
+
+En el Markdown del ticket es una lista `refs` de textos `tipo:id`, así que se lee y se cambia también a mano o desde la
+terminal:
+
+```yaml
+refs:
+  - doc:docs/rfc/pagos.md
+  - app:web
+  - url:https://design.penpot.app/#/workspace/…
+```
+
+```bash
+neco planner link 12 doc:docs/rfc/pagos.md
+neco planner unlink 12 app:web
+```
+
+| Tipo | Ejemplo |
+|---|---|
+| `doc`, `note` | `doc:docs/guia.md`, `note:Arquitectura/Base de datos` |
+| `app`, `api`, `service` | `app:web`, `api:apps/api/openapi.yaml`, `service:postgres` |
+| `piece`, `skill`, `agent` | `piece:component:data-table`, `skill:write-tests`, `agent:architect` |
+| `site`, `media`, `url` | `site:guia-de-pagos`, `media:media/pantalla.png`, `url:https://…` |
+
 ## Desde la terminal
 
 `neco planner <comando>` delega en la CLI del planner (`neco planner help` los lista todos):

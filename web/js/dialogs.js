@@ -29,7 +29,7 @@ export async function newTicket(preset = {}) {
       planner.types.length > 1 && { name: 'type', label: 'Tipo', type: 'select', options: planner.types.map((t) => ({ value: t.id, label: t.name })) },
       { name: 'body', label: 'Descripción', type: 'textarea', rows: 6, hint: 'Admite Markdown. Cuanto más concreto, mejor lo resolverá la IA.', value: preset.body },
     ],
-    onSubmit: async (v) => { if (!planner.initialized) await api.post('/planner/init', {}); return api.post('/planner/tickets', v); },
+    onSubmit: async (v) => { if (!planner.initialized) await api.post('/planner/init', {}); return api.post('/planner/tickets', { ...v, refs: preset.refs }); },
   });
   if (made?.id) {
     project.set((s) => ({ version: s.version + 1 }));

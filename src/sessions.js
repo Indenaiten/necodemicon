@@ -16,6 +16,7 @@ import { ticketRepos, prepareBranches, branchName, openPrs, getRecord, refreshPr
 import { sessionUsage, usageLine } from './usage.js';
 import { loadManifest } from './manifest.js';
 import { saveMemory } from './memory/index.js';
+import { refsForPrompt } from './refs.js';
 
 const sessionsDir = (root) => path.join(root, DIR, 'sessions');
 
@@ -69,7 +70,7 @@ export async function startSession(root, ws, { issue, assistant, agent, task, dr
   const where = branches.length
     ? `Trabaja en la rama ${branches[0].branch} (ya preparada) en: ${branches.map((b) => rel(b.dir)).join(', ')}. No cambies de rama. `
     : '';
-  const text = `Trabaja en el ticket ${key} «${ticket.title}» del planner. Léelo entero con la herramienta planner (MCP) o con neco planner show ${key}. ${where}`
+  const text = `Trabaja en el ticket ${key} «${ticket.title}» del planner. Léelo entero con la herramienta planner (MCP) o con neco planner show ${key}. ${refsForPrompt(root, ws, ticket.refs)}${where}`
     + `Haz commits pequeños con la clave del ticket. Al terminar, deja en el ticket un comentario breve con lo hecho y marca su checklist.${task ? ` Indicación: ${task}` : ''}`;
   const r = resumable(asst);
   const spec = launchSpec(asst, cwd);
