@@ -11,6 +11,8 @@ import * as ops from '../src/ops.js';
 
 const SNAP = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), 'snapshots');
 const UPDATE = process.env.UPDATE_SNAPSHOTS === '1';
+// Las instantáneas son las de Linux y macOS: en Windows, los MCP que lanzan «neco» irían a través de cmd /c.
+process.env.NECO_PLATFORM = 'linux';
 const ASSISTANTS = ['claude', 'opencode', 'codex', 'gemini', 'qwen', 'copilot', 'grok', 'kilo', 'kiro', 'kimi', 'vibe', 'muse', 'openharness'];
 
 function walk(dir, base = dir) {

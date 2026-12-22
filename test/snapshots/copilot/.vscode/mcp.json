@@ -6,10 +6,8 @@
     },
     "necodemicon": {
       "type": "stdio",
-      "command": "cmd",
+      "command": "neco",
       "args": [
-        "/c",
-        "neco",
         "mcp",
         "serve"
       ]

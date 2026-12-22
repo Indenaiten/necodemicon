@@ -11,5 +11,5 @@ url = "https://mcp.context7.com/mcp"
 [[mcp_servers]]
 name = "necodemicon"
 transport = "stdio"
-command = "cmd"
-args = ["/c", "neco", "mcp", "serve"]
+command = "neco"
+args = ["mcp", "serve"]

@@ -4,10 +4,8 @@
       "url": "https://mcp.context7.com/mcp"
     },
     "necodemicon": {
-      "command": "cmd",
+      "command": "neco",
       "args": [
-        "/c",
-        "neco",
         "mcp",
         "serve"
       ]

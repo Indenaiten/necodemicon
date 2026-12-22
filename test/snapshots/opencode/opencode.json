@@ -9,8 +9,6 @@
     "necodemicon": {
       "type": "local",
       "command": [
-        "cmd",
-        "/c",
         "neco",
         "mcp",
         "serve"

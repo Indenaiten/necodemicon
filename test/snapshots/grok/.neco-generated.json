@@ -2,7 +2,7 @@
  "version": 2,
  "files": {
   ".grok/agents/architect.md": "a102fc90d41936e9cc058eac034e8f5bb87d52b4",
-  ".grok/config.toml": "bca251b3c60be1f1d602638efc3104533bf99890",
+  ".grok/config.toml": "b891fbd7367fa522fadd4d68001a615295256577",
   ".grok/hooks/necodemicon.json": "adcd39c93b9a92d400837feb82376942baf05097",
   ".grok/skills/prompt-review-pr/SKILL.md": "d617dd40dd9d31c0c0e273d46714c8e5c27273ee",
   ".grok/skills/write-tests/SKILL.md": "734d53a05150d0e13abbd69198d20bde0ecd5298",

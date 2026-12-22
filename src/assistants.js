@@ -202,7 +202,8 @@ function activityHooks(ctx) {
 
 function mcpList(ctx) {
   // En Windows «neco» es un .cmd: los asistentes necesitan lanzarlo a través de cmd.
-  const win = (d) => (process.platform === 'win32' && d.command === 'neco' ? { ...d, command: 'cmd', args: ['/c', 'neco', ...(d.args || [])] } : d);
+  // NECO_PLATFORM lo fija en los tests, para que las instantáneas sean iguales en todos los sistemas.
+  const win = (d) => ((process.env.NECO_PLATFORM || process.platform) === 'win32' && d.command === 'neco' ? { ...d, command: 'cmd', args: ['/c', 'neco', ...(d.args || [])] } : d);
   // Además de los del proyecto, los que aporta la memoria (el grafo de conocimiento, por ejemplo).
   const own = ctx.resources.mcps.filter((r) => !r.missing).map((r) => ({ name: r.name, ...r.data }));
   const fromMemory = (ctx.memories || []).flatMap((m) => m.mcps || []).filter((d) => !own.some((x) => x.name === d.name));
