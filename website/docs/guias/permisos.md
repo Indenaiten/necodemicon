@@ -37,7 +37,17 @@ permissions:
 | `mcp:github` | `mcp__github` | `github_*` | — | `mcp.excluded` | `mcp.excluded` | `--deny-tool github` |
 | perfil | `ask` / `defaultMode` | `ask` / `allow` | `approval_policy`, `sandbox_mode` | `tools.allowed` | `tools.allowed` | `--allow-all-tools` |
 
-Lo que un asistente no puede expresar se avisa en `neco install` (Codex, por ejemplo, solo entiende el perfil).
+Y en los añadidos en la 2.x:
+
+| | Grok Build | Kilo Code | Mistral Vibe | Kiro CLI, Kimi Code, Muse Code, OpenHarness |
+|---|---|---|---|---|
+| Dónde | `.grok/config.toml` (`[permission]`) | `kilo.json` (`permission`) | `.vibe/config.toml` | argumentos al lanzarlo |
+| `shell:npm test` | `Bash(npm test*)` | `bash: {"npm test*": allow}` | `[tools.bash] allowlist_extra` | — |
+| `web` | `WebFetch`, `WebSearch` | `webfetch` | — | — |
+| `mcp:github` | `MCPTool(github__*)` | `github_*` | — | — |
+| perfil | `ask` / `permission_mode = "always-approve"` | `ask` / `allow` | `default_approval_policy` | solo «Sin preguntas»: `--trust-all-tools`, `--yolo`, `--disable-approval`, `--permission-mode auto` |
+
+Lo que un asistente no puede expresar se avisa en `neco install` (Codex, por ejemplo, solo entiende el perfil). Grok Build, además, nunca lee los `.env` ni los secretos de Necodemicon, igual que Claude Code.
 
 ## Por agente
 

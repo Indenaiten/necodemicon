@@ -1,0 +1,13 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "git-status-on-stop",
+      "trigger": "Stop",
+      "action": {
+        "type": "command",
+        "command": "git status --short"
+      }
+    }
+  ]
+}

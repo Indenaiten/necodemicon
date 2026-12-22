@@ -66,7 +66,7 @@ export function claudeAgentPermissions(p) {
 }
 
 /* ---------- OpenCode: permission en opencode.json o en el frontmatter del agente ---------- */
-export function opencodePermissions(p, warn = () => {}) {
+export function opencodePermissions(p, warn = () => {}, tag = 'opencode') {
   const base = { strict: 'ask', standard: null, open: 'allow' }[p.profile];
   const out = {};
   if (base) { out.edit = base; out.bash = base; out.webfetch = base; }
@@ -75,10 +75,10 @@ export function opencodePermissions(p, warn = () => {}) {
   for (const [list, val] of [[p.allow, 'allow'], [p.deny, 'deny']]) {
     for (const r of list) {
       if (r.tool === 'shell') { if (r.pattern) bash[r.pattern.includes('*') ? r.pattern : `${r.pattern}*`] = val; else out.bash = val; }
-      else if (r.tool === 'edit') { if (r.pattern) warn(`[opencode] los permisos de edición no admiten patrón (${r.pattern}): se aplica a toda edición`); out.edit = val; }
+      else if (r.tool === 'edit') { if (r.pattern) warn(`[${tag}] los permisos de edición no admiten patrón (${r.pattern}): se aplica a toda edición`); out.edit = val; }
       else if (r.tool === 'web') out.webfetch = val;
       else if (r.tool === 'mcp') { if (val === 'deny') tools[`${r.pattern || '*'}_*`] = false; }
-      else if (r.tool === 'read') warn('[opencode] no hay permiso de lectura: la regla «read» se ignora');
+      else if (r.tool === 'read') warn(`[${tag}] no hay permiso de lectura: la regla «read» se ignora`);
     }
   }
   if (Object.keys(bash).length) out.bash = { '*': typeof out.bash === 'string' ? out.bash : 'ask', ...bash };
@@ -134,4 +134,44 @@ export function copilotArgs(p, warn = () => {}) {
   for (const r of p.allow) { const t = tool(r); if (t) args.push('--allow-tool', t); }
   for (const r of p.deny) { const t = tool(r); if (t) args.push('--deny-tool', t); }
   return args;
+}
+
+/* ---------- Grok Build: [permission] en .grok/config.toml, con reglas al estilo de Claude Code ---------- */
+function grokRule({ tool, pattern }) {
+  switch (tool) {
+    case 'shell': return [pattern ? `Bash(${pattern.includes('*') ? pattern : `${pattern}*`})` : 'Bash'];
+    case 'edit': return pattern ? [`Edit(${pattern})`, `Write(${pattern})`] : ['Edit', 'Write'];
+    case 'read': return [pattern ? `Read(${pattern})` : 'Read'];
+    case 'web': return pattern ? [`WebFetch(domain:${pattern})`] : ['WebFetch', 'WebSearch'];
+    case 'mcp': return [pattern ? `MCPTool(${pattern}__*)` : 'MCPTool'];
+    default: return [];
+  }
+}
+/** → { permission: { allow, ask, deny } | null, mode: '[ui] permission_mode' | null } */
+export function grokPermissions(p, { deny = [] } = {}) {
+  const out = { allow: [], ask: [], deny: [...deny] };
+  if (p.profile === 'strict') out.ask.push('Bash', 'Edit', 'Write', 'WebFetch', 'WebSearch');
+  for (const r of p.allow) out.allow.push(...grokRule(r));
+  for (const r of p.deny) out.deny.push(...grokRule(r));
+  out.allow = out.allow.filter((x) => !out.deny.includes(x));
+  out.ask = out.ask.filter((x) => !out.deny.includes(x) && !out.allow.includes(x));
+  for (const k of Object.keys(out)) { out[k] = [...new Set(out[k])]; if (!out[k].length) delete out[k]; }
+  return { permission: Object.keys(out).length ? out : null, mode: p.profile === 'open' ? 'always-approve' : null };
+}
+
+/* ---------- Mistral Vibe: default_approval_policy, disabled_tools y [tools.bash] ---------- */
+export function vibePermissions(p, warn = () => {}) {
+  const out = { policy: { strict: 'ask', standard: null, open: 'auto-approve' }[p.profile], disabled: [], bash: null };
+  const bash = {};
+  for (const [list, allow] of [[p.allow, true], [p.deny, false]]) {
+    for (const r of list) {
+      if (r.tool === 'shell' && !r.pattern) bash.permission = allow ? 'always' : 'never';
+      // allowlist_extra se suma a la lista de serie; no hay una forma documentada de añadir prohibidos sin sustituirla.
+      else if (r.tool === 'shell' && allow) (bash.allowlist_extra ||= []).push(r.pattern);
+      else if (r.tool === 'edit' && !allow && !r.pattern) out.disabled.push('edit', 'write_file');
+      else warn(`[vibe] la regla «${r.tool}${r.pattern ? `:${r.pattern}` : ''}» no tiene equivalente en Mistral Vibe`);
+    }
+  }
+  if (Object.keys(bash).length) out.bash = bash;
+  return out;
 }

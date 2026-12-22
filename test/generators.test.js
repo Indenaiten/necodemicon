@@ -11,7 +11,7 @@ import * as ops from '../src/ops.js';
 
 const SNAP = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), 'snapshots');
 const UPDATE = process.env.UPDATE_SNAPSHOTS === '1';
-const ASSISTANTS = ['claude', 'opencode', 'codex', 'gemini', 'qwen', 'copilot'];
+const ASSISTANTS = ['claude', 'opencode', 'codex', 'gemini', 'qwen', 'copilot', 'grok', 'kilo', 'kiro', 'kimi', 'vibe', 'muse', 'openharness'];
 
 function walk(dir, base = dir) {
   if (!fs.existsSync(dir)) return [];

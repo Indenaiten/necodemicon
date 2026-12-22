@@ -208,7 +208,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('POST', '/api/workspaces/:ws/opencode/pair', ({ ws }) => ocweb.pairUrl(ws));
   route('POST', '/api/workspaces/:ws/opencode/stop', ({ ws }) => { ocweb.stop(ws); return ocweb.info(ws); });
 
-  const runInTerminal = async (ws, inv, title, b) => { await requireAssistant(inv.assistant); ready(ws); return terminal(ws, { cwd: inv.cwd, title, command: shellLine(inv) }, b); };
+  const runInTerminal = async (ws, inv, title, b) => { await requireAssistant(inv.assistant); ready(ws); return terminal(ws, { cwd: inv.cwd, title, command: shellLine(inv), type: inv.typed }, b); };
   route('POST', '/api/workspaces/:ws/agents/:name/run', ({ ws, name }, b) => runInTerminal(ws, agentInvocation(root, ws, name, b.task || '', { assistant: b.assistant }), name, b));
   route('GET', '/api/workspaces/:ws/prompts', ({ ws }) => listPrompts(root, ws));
   route('POST', '/api/workspaces/:ws/prompts/:name/run', ({ ws, name }, b) => runInTerminal(ws, promptInvocation(root, ws, name, b.args || '', { assistant: b.assistant }), `/${name}`, b));
@@ -220,7 +220,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
     ready(ws);
     const { session, inv, env } = await startSession(root, ws, { issue: b.issue, assistant: b.assistant, agent: b.agent || undefined, task: b.task || undefined, branch: b.branch !== false, worktree: !!b.worktree, pr: !!b.pr });
     const end = `; neco session end ${session.id} --code ${process.platform === 'win32' ? '$LASTEXITCODE' : '$?'}`;
-    return terminal(ws, { cwd: inv.cwd, title: `${session.issue} · IA`, command: shellLine(inv) + end, env }, b);
+    return terminal(ws, { cwd: inv.cwd, title: `${session.issue} · IA`, command: shellLine(inv) + end, env, type: inv.typed }, b);
   };
   route('POST', '/api/workspaces/:ws/work', ({ ws }, b) => openWork(ws, b));
   route('GET', '/api/sessions', (_, __, q) => listSessions(root, { issue: q.get('issue') || undefined, limit: Number(q.get('limit')) || 50 }));

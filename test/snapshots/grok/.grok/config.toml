@@ -1,0 +1,9 @@
+# Generado por necodemicon. Grok Build solo lo carga si confías en la carpeta.
+
+[permission]
+allow = ["Bash(npm test*)"]
+deny = ["Read(**/.env)", "Read(**/.env.*)", "Read(~/.necodemicon/secrets/**)", "Bash(cat ~/.necodemicon/secrets*)", "Bash(rm -rf*)", "WebFetch", "WebSearch"]
+
+[mcp_servers."context7"]
+url = "https://mcp.context7.com/mcp"
+enabled = true

@@ -1,0 +1,11 @@
+{
+ "version": 2,
+ "files": {
+  ".agents/skills/prompt-review-pr/SKILL.md": "4907e34ad0b90593de4de7824ccca5d45b1a287c",
+  ".agents/skills/write-tests/SKILL.md": "734d53a05150d0e13abbd69198d20bde0ecd5298",
+  ".kilo/agents/architect.md": "7942b8e4d2f17bf7e40f18f0eb6ba1ba8e43dba1",
+  ".kilo/commands/review-pr.md": "39a9b10154dd96e30422d28d8831b0dd20658351",
+  "AGENTS.md": "3591379b933d373e9ee4f442b5ab64b23dcca729",
+  "kilo.json": "<HUELLA>"
+ }
+}

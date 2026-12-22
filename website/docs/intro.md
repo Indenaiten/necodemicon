@@ -1,13 +1,13 @@
 ---
 title: ¿Qué es Necodemicon?
-description: Framework de desarrollo con IA para Claude Code, OpenCode, Codex CLI, Gemini CLI, Qwen Code y GitHub Copilot, con planner, componentes y dashboard.
+description: Framework de desarrollo con IA para Claude Code, OpenCode, Codex CLI, Gemini CLI, Qwen Code, GitHub Copilot, Grok Build, Kilo Code, Kiro CLI, Kimi Code, Mistral Vibe, Muse Code y OpenHarness, con planner, componentes y dashboard.
 ---
 
 # ¿Qué es Necodemicon?
 
 **Necodemicon** es un framework de desarrollo con IA. Lo inicias en una carpeta y desde ahí organizas todo el trabajo de un proyecto (aunque abarque varios repositorios):
 
-- **Contexto de IA declarativo**: agentes, skills, reglas, hooks, prompts y MCPs se declaran una vez y se generan en el formato nativo de **Claude Code**, **OpenCode**, **Codex CLI**, **Gemini CLI**, **Qwen Code** y **GitHub Copilot**.
+- **Contexto de IA declarativo**: agentes, skills, reglas, hooks, prompts y MCPs se declaran una vez y se generan en el formato nativo de **Claude Code**, **OpenCode**, **Codex CLI**, **Gemini CLI**, **Qwen Code**, **GitHub Copilot**, **Grok Build**, **Kilo Code**, **Kiro CLI**, **Kimi Code**, **Mistral Vibe**, **Muse Code** y **OpenHarness**.
 - **[Planner](guias/planner.md)**: tablero, sprints y tickets en Markdown dentro del propio proyecto.
 - **[Sesiones de IA enlazadas a tickets](guias/sesiones-ia.md)**: `neco work TIEN-12` abre el asistente con el ticket y deja en él el tiempo y los commits de la sesión.
 - **[Agentes y prompts invocables](guias/agentes-prompts.md)** desde la CLI o el dashboard, con el asistente que elijas.

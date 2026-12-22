@@ -7,12 +7,19 @@ import { change, connectAccount, href, hub, launch, loadAssistants, manageAssist
 import { dropFrame, frameOf, setFrame, useFrame } from '../frames.js';
 
 const ABOUT = {
-  opencode: 'Código abierto. Funciona con cualquier modelo: Claude, GPT, Gemini, modelos locales… Es el que propone Necodemicon.',
+  opencode: 'Código abierto. Funciona con cualquier modelo: Claude, GPT, Gemini, GLM de Z.ai («Z.AI Coding Plan» al conectar la cuenta), modelos locales… Es el que propone Necodemicon.',
   claude: 'El asistente de Anthropic. Necesita una cuenta de Claude o una clave de su API.',
   codex: 'El asistente de OpenAI. Entra con tu cuenta de ChatGPT o con una clave de API.',
   gemini: 'El asistente de Google. Entra con tu cuenta de Google.',
   qwen: 'El asistente de Qwen (Alibaba), derivado de Gemini CLI. Entra con tu cuenta de Qwen o con la clave de un proveedor compatible con OpenAI.',
   copilot: 'El asistente de GitHub para la terminal. Necesita una suscripción de Copilot.',
+  grok: 'El agente de xAI para la terminal, que ahora incluye el antiguo Cursor CLI. Entra con tu cuenta de xAI o con una clave de su API.',
+  kilo: 'Código abierto, derivado de OpenCode. Funciona con cualquier modelo y con la cuenta de Kilo.',
+  kiro: 'El asistente de Kiro (AWS) para la terminal. Entra con tu cuenta de Kiro, de Google o de GitHub.',
+  kimi: 'El asistente de Moonshot AI. Entra con tu cuenta de Kimi. No acepta un primer mensaje al abrirse: Necodemicon se lo escribe.',
+  vibe: 'El asistente de Mistral AI. Entra con tu cuenta de Mistral o con una clave de su API.',
+  muse: 'El asistente de Meta. Es de pago (suscripción o clave de su API) y solo lee los MCP de su configuración personal.',
+  openharness: 'Código abierto (HKUDS). Funciona con APIs compatibles con Anthropic u OpenAI y con las suscripciones de Claude, Codex o Copilot.',
 };
 
 function AssistantCard({ a, update, inProject }) {
@@ -27,18 +34,20 @@ function AssistantCard({ a, update, inProject }) {
       ${a.installed ? html`<${Tag} kind="ok" icon="check">v${a.version}<//>` : a.broken ? html`<${Tag} kind="warn" icon="alert">no responde<//>` : html`<${Tag}>sin instalar<//>`}
       ${outdated && html`<${Tag} kind="warn">hay ${update.latest}<//>`}
       ${a.installed && a.account && html`<${Tag} icon="user">cuenta conectada<//>`}
+      ${!a.installed && a.requires && html`<${Tag} kind="warn" icon="alert" title=${a.requires}>${a.requiresTag || 'Falta un requisito'}<//>`}
     </div>
     <footer>
-      ${!a.installed ? html`<${Btn} kind="primary" icon="download" onClick=${() => manageAssistant(a, 'install')}>${a.broken ? 'Reinstalar' : 'Instalar'}<//>`
-        : html`${inProject && a.active && html`<${Btn} kind=${a.default ? 'primary' : ''} icon="play" onClick=${() => launch(a.id)}>Abrir<//>`}${outdated && html`<${Btn} icon="download" onClick=${() => manageAssistant(a, 'update')}>Actualizar<//>`}${!a.account && html`<${Btn} icon="user" onClick=${() => connectAccount(a)}>Conectar cuenta<//>`}`}
+      ${!a.installed ? (a.installable && !a.requires ? html`<${Btn} kind="primary" icon="download" onClick=${() => manageAssistant(a, 'install')}>${a.broken ? 'Reinstalar' : 'Instalar'}<//>`
+          : html`<${Btn} kind="primary" icon="external" href=${a.download || a.docs} target="_blank">${a.download ? 'Descargar' : 'Cómo instalarlo'}<//>`)
+        : html`${inProject && a.active && html`<${Btn} kind=${a.default ? 'primary' : ''} icon="play" onClick=${() => launch(a.id)}>Abrir<//>`}${outdated && html`<${Btn} icon="download" onClick=${() => manageAssistant(a, 'update')}>Actualizar<//>`}${a.account === false && html`<${Btn} icon="user" onClick=${() => connectAccount(a)}>Conectar cuenta<//>`}`}
       <span class="grow" />
       <${Menu} title=${`Más opciones de ${a.name}`} items=${[
         inProject && a.active && !a.default && { label: 'Usar por defecto', icon: 'star', run: () => change((api) => api.w.post(`/assistants/${a.id}/default`), `${a.name} es el asistente por defecto`) },
         inProject && a.active && a.installed && { label: 'Abrir en otra ventana', icon: 'external', run: () => launch(a.id, 'external') },
         a.installed && { label: a.account ? 'Cambiar de cuenta' : 'Conectar cuenta', icon: 'user', run: () => connectAccount(a) },
         { label: 'Documentación', icon: 'docs', href: a.docs, target: '_blank' },
-        a.installed && !outdated && { label: 'Reinstalar la última versión', icon: 'refresh', run: () => manageAssistant(a, 'update') },
-        a.installed && '-', a.installed && { label: 'Desinstalar', icon: 'trash', danger: true, run: () => uninstallAssistant(a) },
+        a.installed && a.installable && !outdated && { label: 'Reinstalar la última versión', icon: 'refresh', run: () => manageAssistant(a, 'update') },
+        a.installed && a.uninstallable && '-', a.installed && a.uninstallable && { label: 'Desinstalar', icon: 'trash', danger: true, run: () => uninstallAssistant(a) },
       ]} />
     </footer>
   </article>`;
@@ -47,7 +56,7 @@ function AssistantCard({ a, update, inProject }) {
 function Cards({ list, inProject }) {
   const { updates } = hub.use();
   return html`<div class="assistants">${list.map((a) => html`<${AssistantCard} key=${a.id} a=${a} update=${updates[a.id]} inProject=${inProject} />`)}</div>
-    <p class="muted small foot-note">Se instalan con npm desde su paquete oficial, para todo el equipo. Tus cuentas y claves las guarda cada asistente: Necodemicon no las ve.</p>`;
+    <p class="muted small foot-note">Se instalan para todo el equipo con su paquete o su instalador oficial. Tus cuentas y claves las guarda cada asistente: Necodemicon no las ve.</p>`;
 }
 const recheck = () => attempt(async () => { await loadAssistants(true); if (project.get().id) await (await import('../state.js')).refresh(); }, 'Comprobado');
 

@@ -216,9 +216,11 @@ function buildAgentsMd(ctx) {
   }
 
   const agents = resources.agents.filter((r) => !r.missing);
-  if (agents.length && m.assistants.includes('codex')) {
+  // Codex, Mistral Vibe y OpenHarness no tienen subagentes de proyecto: se les dan los roles en ficheros.
+  const roles = m.assistants.includes('codex') ? '.codex/agents' : m.assistants.some((a) => ['vibe', 'openharness'].includes(a)) ? '.agents/roles' : null;
+  if (agents.length && roles) {
     out.push('## Agentes especializados', '', 'Si tu herramienta no soporta subagentes, lee el fichero del rol y adóptalo cuando la tarea encaje:', '');
-    for (const a of agents) out.push(`- **${a.name}** (\`.codex/agents/${a.name}.md\`): ${a.description}`);
+    for (const a of agents) out.push(`- **${a.name}** (\`${roles}/${a.name}.md\`): ${a.description}`);
     out.push('');
   }
   return out.join('\n').replace(/\n{3,}/g, '\n\n');

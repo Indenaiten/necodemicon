@@ -1,0 +1,9 @@
+# Generado por necodemicon. Mistral Vibe solo lo carga si confías en la carpeta.
+
+[tools.bash]
+allowlist_extra = ["npm test"]
+
+[[mcp_servers]]
+name = "context7"
+transport = "streamable-http"
+url = "https://mcp.context7.com/mcp"

@@ -5,7 +5,23 @@ description: Activar asistentes, lanzarlos y qué genera neco para cada uno.
 
 # Asistentes
 
-Necodemicon soporta **Claude Code**, **OpenCode**, **Codex CLI**, **Gemini CLI**, **Qwen Code** y **GitHub Copilot** (CLI y VS Code).
+Necodemicon soporta **Claude Code**, **OpenCode**, **Codex CLI**, **Gemini CLI**, **Qwen Code**, **GitHub Copilot** (CLI y VS Code), **Grok Build** (que incluye el antiguo Cursor CLI), **Kilo Code**, **Kiro CLI**, **Kimi Code**, **Mistral Vibe**, **Muse Code** y **OpenHarness**.
+
+## Instalarlos
+
+En el dashboard, **Asistentes** → **Instalar**. Cada uno se instala para todo el equipo con su paquete o su instalador oficial, y la salida se ve en directo:
+
+| Asistente | Cómo se instala | Cuenta |
+|---|---|---|
+| Claude Code, OpenCode, Codex CLI, Gemini CLI, Qwen Code, GitHub Copilot, Kilo Code | npm (su paquete oficial) | al abrirlo o con su comando de inicio de sesión |
+| Kimi Code | npm (`@moonshot-ai/kimi-code`), con Node 22.19 o superior | `kimi login` |
+| Grok Build | instalador oficial de xAI (PowerShell en Windows, `curl` en macOS y Linux); se actualiza con `grok update` | `grok login` o `XAI_API_KEY` |
+| Kiro CLI | instalador oficial en macOS y Linux; en Windows, **Descargar** abre su página de descargas | `kiro-cli login` |
+| Mistral Vibe | en Windows, `uv tool install` (instala uv si no está); en macOS y Linux, su instalador | `vibe --setup` o `MISTRAL_API_KEY` |
+| Muse Code | instalador oficial de Meta. Es de pago | al abrirlo, o `META_API_KEY` |
+| OpenHarness | instalador oficial de HKUDS | `oh setup` (`openh setup` en PowerShell) |
+
+Al terminar, Necodemicon recarga el PATH del sistema, así que no hace falta reiniciar. Desinstalar solo se ofrece cuando el asistente documenta cómo hacerlo (Grok Build, Muse Code y OpenHarness no lo documentan).
 
 ## Activar y desactivar
 
@@ -42,10 +58,23 @@ Hay que haber ejecutado `neco install` antes: el asistente necesita el runtime g
 |---|---|---|---|---|---|---|
 | Reglas y memoria | `AGENTS.md` importado desde `CLAUDE.md` (`@AGENTS.md`) | `AGENTS.md` | `AGENTS.md` | `AGENTS.md` importado desde `GEMINI.md` (`@./AGENTS.md`) | `AGENTS.md` importado desde `QWEN.md` | `AGENTS.md` (y `.github/copilot-instructions.md` que lo señala) |
 | Agentes | `.claude/agents/` | `.opencode/agents/` (modo subagent) | `.codex/agents/` + sección en `AGENTS.md` | `.gemini/agents/` | `.qwen/agents/` | `.github/agents/*.agent.md` |
-| Skills | `.claude/skills/` | `.opencode/skills/` (o `.agents/skills/` si Codex está activo) | `.agents/skills/` | `.gemini/skills/` | `.qwen/skills/` | `.github/skills/` (o `.claude/skills/` si Claude está activo) |
+| Skills | `.claude/skills/` | `.opencode/skills/` (o `.agents/skills/` si otro asistente ya las escribe ahí) | `.agents/skills/` | `.gemini/skills/` | `.qwen/skills/` | `.github/skills/` (o `.claude/skills/` si Claude está activo) |
 | Prompts | `.claude/commands/` | `.opencode/commands/` | skills `prompt-<nombre>` | `.gemini/commands/*.toml` | `.qwen/commands/*.toml` | `.github/prompts/*.prompt.md` |
 | MCPs | `.mcp.json` | `opencode.json` | `.codex/config.toml` | `.gemini/settings.json` | `.qwen/settings.json` | `.vscode/mcp.json` y `.copilot/mcp-config.json` |
 | Hooks | `.claude/settings.json` | plugin `.opencode/plugins/neco-hooks.js` | no soportado (aviso) | `.gemini/settings.json` | no soportado (aviso) | no soportado (aviso) |
+
+Y para los añadidos en la 2.x:
+
+| Recurso | Grok Build | Kilo Code | Kiro CLI | Kimi Code | Mistral Vibe | Muse Code | OpenHarness |
+|---|---|---|---|---|---|---|---|
+| Reglas y memoria | `AGENTS.md` | `AGENTS.md` | `AGENTS.md` | `AGENTS.md` | `AGENTS.md` | `AGENTS.md` | `AGENTS.md` importado desde `CLAUDE.md` |
+| Agentes | `.grok/agents/` | `.kilo/agents/` | `.kiro/agents/*.json` | `.kimi-code/agents/` | roles en `.agents/roles/` + sección en `AGENTS.md` | `.agents/agents/` | roles en `.agents/roles/` + sección en `AGENTS.md` |
+| Skills | `.grok/skills/` | `.agents/skills/` | `.kiro/skills/` | `.agents/skills/` | `.agents/skills/` | `.agents/skills/` | `.agents/skills/` |
+| Prompts | skills `prompt-<nombre>` (`user-invocable`) | `.kilo/commands/` | `.kiro/prompts/` | skills `prompt-<nombre>` | skills `prompt-<nombre>` | skills `prompt-<nombre>` | skills `prompt-<nombre>` |
+| MCPs | `.grok/config.toml` | `kilo.json` | `.kiro/settings/mcp.json` | `.kimi-code/mcp.json` | `.vibe/config.toml` | no (aviso) | no (aviso) |
+| Hooks | `.grok/hooks/necodemicon.json` | no (aviso) | `.kiro/hooks/` (solo antes de una herramienta y al terminar) | no (aviso) | no (aviso) | no (aviso) | no (aviso) |
+
+`.agents/skills/` es una carpeta compartida: Codex, Kilo Code, Kimi Code, Mistral Vibe, Muse Code y OpenHarness la leen, así que se escribe una sola vez para todos (y OpenCode, que también la lee, no duplica las suyas).
 
 Detalles por asistente:
 
@@ -55,5 +84,24 @@ Detalles por asistente:
 - **Gemini CLI**: los prompts se convierten a TOML y `$ARGUMENTS` pasa a `{{args}}`.
 - **Qwen Code** (derivado de Gemini CLI): lee `QWEN.md`, que importa `AGENTS.md`; prompts en TOML con `{{args}}`, como Gemini. Se instala con `npm i -g @qwen-code/qwen-code` y se entra con la cuenta de Qwen o con la clave de un proveedor compatible con OpenAI.
 - **GitHub Copilot**: en los prompts `$ARGUMENTS` pasa a `${input:args}`. `neco run copilot` añade `--additional-mcp-config @.copilot/mcp-config.json`; VS Code lee `.vscode/mcp.json` al abrir el runtime.
+- **Grok Build**: Cursor pasó a formar parte de xAI y su CLI ahora es Grok Build (la documentación de Cursor CLI redirige a la de Grok Build). Lee `AGENTS.md` y también `.cursor/rules/`. Sus comandos son las skills con `user-invocable`, así que cada prompt es `/prompt-<nombre>`. La primera vez pide confiar en la carpeta y en los hooks del proyecto (`/hooks-trust`).
+- **Kilo Code**: derivado de OpenCode, con su mismo formato (`kilo.json`, permisos y MCP). Se le da acceso a la carpeta del proyecto con `external_directory`.
+- **Kiro CLI**: se abre con `kiro-cli chat`. Sus agentes no leen `AGENTS.md` por su cuenta: el agente generado lo lleva como recurso. Solo entiende el perfil «Sin preguntas» (`--trust-all-tools`).
+- **Kimi Code**: los MCP del proyecto solo se cargan si confías en la carpeta. Arranca con `--add-dir` hacia la carpeta del proyecto.
+- **Mistral Vibe**: `.vibe/config.toml` solo se carga si confías en la carpeta. Arranca con `--add-dir` hacia la carpeta del proyecto.
+- **Muse Code**: solo lee los MCP de su configuración personal (`~/.config/muse/settings.json`); Necodemicon no toca tu carpeta personal, así que añádelos tú allí.
+- **OpenHarness**: el de HKUDS (hay otros proyectos con el mismo nombre). No documenta el formato de sus MCP, así que no se generan.
+
+Kimi Code, Mistral Vibe, Muse Code y OpenHarness no aceptan un primer mensaje al abrirse. Cuando lanzas uno con un ticket, un agente o un prompt, Necodemicon escribe ese mensaje en su terminal en cuanto su interfaz está lista. Desde la terminal del sistema (`neco agent run`, por ejemplo) te muestra el mensaje para que lo pegues.
+
+## Los que no están, y por qué
+
+| Pedido | Qué pasa |
+|---|---|
+| **Cursor CLI** | Ahora es Grok Build: usa ese. |
+| **DeepSeek Harness** (`dsh`) | Está en vista previa para desarrolladores. Se usa sobre todo desde su interfaz web y no documenta qué ficheros de instrucciones lee ni dónde se configuran sus MCP, así que Necodemicon no puede prepararlo. |
+| **GLM (Z.ai)** | Z.ai no tiene un asistente propio: recomienda usar sus modelos con otros. En OpenCode, elige «Z.AI Coding Plan» al conectar la cuenta. |
+| **OpenClaw** | No es un asistente de programación para una carpeta: es una pasarela que conecta apps de chat (Telegram, Slack, WhatsApp…) con agentes. |
+| **harness2** (Google Research) | Es un marco de investigación para medir agentes con benchmarks, no un asistente para el día a día. |
 
 La lista exacta de ficheros de cada instalación está en [Ficheros generados](../referencia/ficheros-generados.md).
