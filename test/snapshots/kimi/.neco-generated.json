@@ -1,10 +1,11 @@
 {
  "version": 2,
  "files": {
+  ".agents/skills/necodemicon/SKILL.md": "eb0ec6f6b385316896ed324fc029378105e95534",
   ".agents/skills/prompt-review-pr/SKILL.md": "4907e34ad0b90593de4de7824ccca5d45b1a287c",
   ".agents/skills/write-tests/SKILL.md": "734d53a05150d0e13abbd69198d20bde0ecd5298",
   ".kimi-code/agents/architect.md": "a102fc90d41936e9cc058eac034e8f5bb87d52b4",
   ".kimi-code/mcp.json": "86b9ff75de90030ef387ed83c8fedfd2b1eae857",
-  "AGENTS.md": "66950e05b38c27f8ab5cb3bc0d6f97956d4389a6"
+  "AGENTS.md": "31b76d9239bb10bc31058cd001027abafa4ef28b"
  }
 }

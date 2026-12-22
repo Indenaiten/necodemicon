@@ -1,4 +1,4 @@
-// Git desde el dashboard: estado, historial, ramas, stash, commits (amend, reword, squash),
+// Git desde el dashboard: estado, historial, branches, stash, commits (amend, reword, squash),
 // merge/rebase con resolución de conflictos, remotos, push/pull y fork (con gh).
 // Todo con argumentos separados (sin shell) y sin editores interactivos.
 import path from 'node:path';
@@ -182,7 +182,7 @@ export const actions = {
   revert: (d, b) => out(d, ['revert', '--no-edit', safeRef(need(b.hash, 'el commit'))]),
   checkout: (d, b) => {
     const name = safeRef(need(b.name, 'la branch'));
-    // Rama remota → rama local que la sigue.
+    // Branch remota → branch local que la sigue.
     if (b.remote) return out(d, ['switch', '--track', name]);
     return out(d, ['switch', ...(b.create ? ['-c'] : []), name, ...(b.create && b.from ? [safeRef(b.from)] : [])]);
   },

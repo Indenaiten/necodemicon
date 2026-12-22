@@ -18,15 +18,17 @@ import { addDecision, listDecisions, resolvedMemory, store as memoryStore } from
 import { docSets, docSetDir } from './docs.js';
 import { allServicesStatus as servicesStatus } from './services.js';
 import { listSecrets, valuesToMask } from './secrets.js';
+import { folderRepos } from './gitops.js';
 import { DIST, hasPlanner, isBuilt, plannerDir } from './planner.js';
 import { record } from './mcp-log.js';
 import { VERSION } from './version.js';
-import { NecoError, PROTECTED, exists, isInside } from './util.js';
+import { KINDS, NecoError, PROTECTED, exists, isInside } from './util.js';
 import { getProfile } from './profile.js';
 import { fetchMeta, listPocket, saveSite } from './pocket.js';
 import * as notebook from './notebook.js';
 import * as catalog from './catalog.js';
 import { getComponent } from './components.js';
+import { catalog as marketplaceItems } from './resources.js';
 
 export const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const READ_MAX = 256 * 1024;
@@ -67,6 +69,8 @@ function git(dir, args) {
 function repoDirOf(root, repo) {
   if (!repo || repo === '.') return root;
   const m = loadManifest(root, ROOT_WS);
+  const own = folderRepos(root).find((x) => x.id === repo || x.kind === repo);
+  if (own) return own.dir;
   const r = (m.repos || []).find((x) => x.name === repo);
   if (!r) throw new NecoError(`No hay ningún repositorio «${repo}». Están: ${(m.repos || []).map((x) => x.name).join(', ') || 'ninguno'}`);
   return safePath(root, repoFolder(root, runtimeDir(root, m), r));
@@ -274,16 +278,86 @@ function ownTools(root, { via } = {}) {
       inputSchema: obj(),
       run: () => listSecrets(root).map(({ name, scope, description }) => ({ name, scope, description })),
     },
+    // Lo que falla y lo que falta es de este ordenador: por la conexión remota no se ofrece.
+    ...(via === 'remote' ? [] : [{
+      name: 'project_health', annotations: R,
+      description: 'Qué falla en el proyecto y cómo se arregla, y lo que falta en este ordenador (apps sin clonar, servicios, programas, secretos). Úsala cuando algo no funcione o al empezar en un ordenador nuevo.',
+      inputSchema: obj({ all: { type: 'boolean', description: 'También lo que está bien' } }),
+      run: async (a) => {
+        const [{ doctor }, { missing }] = await Promise.all([import('./doctor.js'), import('./recreate.js')]);
+        const [checks, absent] = await Promise.all([doctor(root, ROOT_WS), missing(root).catch(() => [])]);
+        return { checks: checks.filter((c) => a.all || c.level === 'error' || c.level === 'warn').map(({ level, area, message, fix }) => ({ level, area, message, ...(fix ? { fix } : {}) })), missing: absent.map(({ kind, name, text, optional }) => ({ kind, name, text, ...(optional ? { optional } : {}) })) };
+      },
+    }]),
+    {
+      name: 'git_repos', annotations: R,
+      description: 'Todos los repositorios del proyecto (la raíz, cada app, el manifiesto, el planner, el notebook, Pocket, el catálogo y la memoria) con su branch, sus cambios sin commit y si están al día con el remoto.',
+      inputSchema: obj(),
+      run: async () => (await (await import('./gitops.js')).overview(root, ROOT_WS)).map((r) => ({ id: r.id, name: r.name, path: r.path, branch: r.branch, changes: r.changes, conflicts: r.conflicts || undefined, ahead: r.ahead, behind: r.behind, remote: r.remote, operation: r.operation || undefined, stashes: r.stashes || undefined, error: r.error })),
+    },
+    {
+      name: 'api_list', annotations: R,
+      description: 'Las especificaciones OpenAPI del proyecto y de sus apps: título, versión, cuántas operaciones y esquemas tienen y si son válidas.',
+      inputSchema: obj(),
+      run: async () => (await import('./openapi.js')).listSpecs(root).map(({ path: file, title, apiVersion, operations, schemas, tags, servers, errors, warnings, error }) => ({ path: file, title, version: apiVersion, operations, schemas, tags, servers, errors, warnings, ...(error ? { error } : {}) })),
+    },
+    {
+      name: 'api_read', annotations: R,
+      description: 'Una API: sin operation, la lista de sus operaciones y los fallos de validación; con operation («GET /users/{id}» o su operationId), esa operación entera con los esquemas que usa. Más corto que leer el fichero.',
+      inputSchema: obj({ path: S('Fichero de la especificación (el que da api_list)'), operation: S('Método y ruta, u operationId') }, ['path']),
+      run: async (a) => {
+        const oa = await import('./openapi.js'), r = oa.readSpec(root, relOf(root, safePath(root, a.path)));
+        if (r.error) throw new NecoError(r.error.message);
+        const ops = Object.entries(r.spec.paths || {}).flatMap(([route, item]) => ['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'trace'].filter((m) => item?.[m]).map((m) => ({ id: `${m.toUpperCase()} ${route}`, op: item[m], item })));
+        if (!a.operation) return { title: r.spec.info?.title, version: r.spec.info?.version, operations: ops.map(({ id, op }) => ({ id, operationId: op.operationId, summary: op.summary, tags: op.tags, deprecated: op.deprecated })), issues: r.issues.slice(0, 50) };
+        const want = String(a.operation).trim(), hit = ops.find((o) => o.id.toLowerCase() === want.toLowerCase() || o.op.operationId === want);
+        if (!hit) throw new NecoError(`No hay ninguna operación «${want}» en ${r.path}`);
+        const schemas = {};
+        const follow = (v) => {
+          if (!v || typeof v !== 'object') return;
+          if (typeof v.$ref === 'string' && !(v.$ref in schemas)) { schemas[v.$ref] = oa.resolve(r.spec, v.$ref); follow(schemas[v.$ref]); }
+          for (const x of Object.values(v)) follow(x);
+        };
+        follow(hit.op); follow(hit.item.parameters);
+        return { id: hit.id, parameters: hit.item.parameters, ...hit.op, ...(Object.keys(schemas).length ? { schemas } : {}) };
+      },
+    },
+    {
+      name: 'scripts_list', annotations: R,
+      description: 'Los comandos que ya tiene cada app (package.json, Makefile, justfile…) y los propios del proyecto. Para lanzarlos: neco scripts run <nombre> [--app <app>].',
+      inputSchema: obj(),
+      run: async () => { const { custom, places } = (await import('./scripts.js')).listScripts(root); return { project: custom.map((s) => ({ name: s.name, command: s.command, description: s.description || undefined })), apps: places.filter((x) => x.groups.length).map((x) => ({ app: x.name, dir: x.dir, scripts: x.groups.flatMap((g) => g.list.map((s) => ({ name: s.name, command: s.command, from: g.source, ...(s.description ? { description: s.description } : {}) }))) })) }; },
+    },
+    {
+      name: 'media_list', annotations: R,
+      description: 'Las imágenes, vídeos, diagramas y documentos (PDF, hojas de cálculo…) que hay en el proyecto, con su ruta, tipo y tamaño. Sirve para no crear lo que ya existe y para enlazarlo desde la documentación.',
+      inputSchema: obj({ query: S('Texto del nombre o de la carpeta'), kind: S('Solo un tipo: image, video, audio, diagram, doc…'), limit: N('Cuántos (por defecto 60)', { minimum: 1, maximum: 300 }) }),
+      run: async (a) => {
+        const q = String(a.query || '').toLowerCase(), { items, save } = (await import('./media.js')).listMedia(root);
+        const hits = items.filter((x) => (!a.kind || x.kind === a.kind) && (!q || x.path.toLowerCase().includes(q)));
+        return { total: hits.length, items: hits.slice(0, Math.min(Number(a.limit) || 60, 300)).map((x) => ({ path: x.path, kind: x.kind, size: x.size, ...(x.w ? { width: x.w, height: x.h } : {}) })), save };
+      },
+    },
+    {
+      name: 'marketplace_search', annotations: R,
+      description: 'Busca en los marketplaces lo que se puede añadir al proyecto: agentes, skills, reglas, prompts, hooks, MCP, herramientas, componentes y plantillas. Para añadirlo: neco add <tipo> <nombre> y neco install, con permiso de la persona.',
+      inputSchema: obj({ query: S('Qué se busca'), kind: { type: 'string', enum: [...KINDS, 'templates'], description: 'Solo un tipo' } }, ['query']),
+      run: (a) => {
+        const words = String(a.query).toLowerCase().split(/\s+/).filter(Boolean), have = loadManifest(root, ROOT_WS);
+        return marketplaceItems(root, have, { kind: a.kind || '' }).filter((i) => words.every((w) => `${i.name} ${i.description} ${i.category || ''}`.toLowerCase().includes(w)))
+          .slice(0, 40).map((i) => ({ kind: i.kind, name: i.name, description: i.description, from: i.source, installed: (have[i.kind] || []).some((e) => (e.name || e) === i.name) || undefined }));
+      },
+    },
     {
       name: 'git_status', annotations: R,
       description: 'Branch y cambios sin commit del proyecto o de uno de sus repositorios.',
-      inputSchema: obj({ repo: S('Nombre del repositorio (por defecto, el del proyecto)') }),
+      inputSchema: obj({ repo: S('Una app, o manifest, planner, notebook, pocket, catalog o memory (por defecto, el del proyecto)') }),
       run: (a) => ({ repo: a.repo || '.', status: git(repoDirOf(root, a.repo), ['status', '--short', '--branch']) }),
     },
     {
       name: 'git_log', annotations: R,
       description: 'Últimos commits del proyecto o de uno de sus repositorios.',
-      inputSchema: obj({ repo: S('Nombre del repositorio (por defecto, el del proyecto)'), limit: N('Cuántos (por defecto 20)', { minimum: 1, maximum: 200 }) }),
+      inputSchema: obj({ repo: S('Una app, o manifest, planner, notebook, pocket, catalog o memory (por defecto, el del proyecto)'), limit: N('Cuántos (por defecto 20)', { minimum: 1, maximum: 200 }) }),
       run: (a) => git(repoDirOf(root, a.repo), ['log', '-n', String(Math.min(Number(a.limit) || 20, 200)), '--pretty=format:%h\t%an\t%ad\t%s', '--date=short']).split('\n').filter(Boolean).map((l) => { const [hash, author, date, subject] = l.split('\t'); return { hash, author, date, subject }; }),
     },
     {

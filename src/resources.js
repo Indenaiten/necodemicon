@@ -175,6 +175,8 @@ export function resolveResources(root, m, { onWarn = () => {} } = {}) {
   }
   const mcp = necodemiconMcp(m, out.mcps);
   if (mcp) out.mcps.push(mcp);
+  // La skill que explica cómo se trabaja en un proyecto de Necodemicon va con su MCP.
+  if (m.necodemicon_mcp !== false && !out.skills.some((r) => r.name === 'necodemicon')) out.skills.push({ ...loadResource(BUILTIN_MARKETPLACE, 'skills', 'necodemicon'), builtin: true, fromTemplate: false, origin: 'necodemicon', source: 'necodemicon' });
   return { resources: out, templates, memory, markets };
 }
 

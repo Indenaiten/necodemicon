@@ -64,7 +64,7 @@ export function install(root, ws, { onLog = () => {}, skipRepos = false, dryRun 
   if (edited.length && !dryRun && !keepEdited) {
     const backup = path.join(rt, '.neco-backup', new Date().toISOString().replace(/[:.]/g, '-'));
     for (const f of edited) { fs.mkdirSync(path.dirname(path.join(backup, f)), { recursive: true }); fs.copyFileSync(path.join(rt, f), path.join(backup, f)); }
-    log(`${edited.length} ficheros generados se habían editado a mano (${edited.slice(0, 5).join(', ')}${edited.length > 5 ? '…' : ''}). Copia en ${path.relative(root, backup)}; para conservar los cambios, llévalos a .necodemicon/.`, 'warn');
+    log(`${edited.length} ficheros generados se habían editado a mano (${edited.slice(0, 5).join(', ')}${edited.length > 5 ? '…' : ''}). Copia en ${path.relative(root, backup)}; para conservar los cambios, llévalos a ${configName(root)}/.`, 'warn');
   }
 
   ctx.components = resources.components.filter((c) => !c.missing).map(describeComponent);
@@ -210,7 +210,7 @@ function buildAgentsMd(ctx) {
   out.push('## Secretos', '', 'Las claves, tokens y contraseñas los guarda Necodemicon fuera del repositorio (`neco secrets`). No los pidas, no los imprimas y no los escribas en ficheros: en configuración usa `{{secret:NOMBRE}}` o variables de entorno, y ejecuta lo que los necesite con `neco secrets exec -- <comando>`. Nunca crees ni edites ficheros `.env` con valores reales.', '');
 
   if (resources.mcps.some((r) => r.name === 'necodemicon' && !r.missing)) {
-    out.push('## MCP de Necodemicon', '', 'El MCP `necodemicon` te da el proyecto entero. Empieza con `project_overview`; busca con `search_code` y `memory_search` antes de abrir ficheros enteros; la documentación está en `docs_list` y `docs_read`, y las decisiones en `decisions_list`. Los secretos solo se ven por su nombre (`secrets_list`). Cada llamada queda registrada.', '');
+    out.push('## MCP de Necodemicon', '', 'El MCP `necodemicon` te da el proyecto entero. Empieza con `project_overview`; busca con `search_code` y `memory_search` antes de abrir ficheros enteros; la documentación está en `docs_list` y `docs_read`, y las decisiones en `decisions_list`. Los secretos solo se ven por su nombre (`secrets_list`). Si algo no funciona, `project_health` dice qué es y cómo se arregla. Para crear o configurar cosas (apps, servicios, documentos, recursos) está el comando `neco`: la skill `necodemicon` dice cuál. Cada llamada queda registrada.', '');
   }
 
   // Tickets: el planner del proyecto, accesible por MCP o por la CLI.

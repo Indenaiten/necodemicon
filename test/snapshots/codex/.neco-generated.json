@@ -1,10 +1,11 @@
 {
  "version": 2,
  "files": {
+  ".agents/skills/necodemicon/SKILL.md": "eb0ec6f6b385316896ed324fc029378105e95534",
   ".agents/skills/prompt-review-pr/SKILL.md": "4907e34ad0b90593de4de7824ccca5d45b1a287c",
   ".agents/skills/write-tests/SKILL.md": "734d53a05150d0e13abbd69198d20bde0ecd5298",
   ".codex/agents/architect.md": "a102fc90d41936e9cc058eac034e8f5bb87d52b4",
   ".codex/config.toml": "7fa2d732870ea71374850ee14cc35bb21fe20f85",
-  "AGENTS.md": "6f81f629c893145795cda6c53ccbece82626d3e2"
+  "AGENTS.md": "ec0e40641da4f1267aedf635cb266fc092488be7"
  }
 }
