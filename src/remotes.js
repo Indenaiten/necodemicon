@@ -16,6 +16,7 @@ import { initRepo } from './memory/git.js';
 import { ensureNotebook, flush as flushNotebook } from './notebook.js';
 import { ensurePocket } from './pocket.js';
 import { ensureCatalog } from './catalog.js';
+import { forgetRemote, snapshot } from './blueprint.js';
 
 const posix = (p) => p.split(path.sep).join('/');
 const SETTINGS = 'remotes.json';
@@ -155,6 +156,15 @@ export function syncFolder(root, id) {
 
 /* ---------- conectar ---------- */
 const URL_OK = /^(https?:\/\/|ssh:\/\/|file:\/\/|git@[\w.-]+:).+|^([a-z]:[\\/]|\/|\.{1,2}[\\/]).+/i;
+/** Crea un repositorio en GitHub con la cuenta de gh. → su dirección */
+export async function createRepo(root, create, description) {
+  if (!which('gh')) throw new NecoError('Falta GitHub CLI: instálala en Herramientas y conecta tu cuenta');
+  if (!/^\w[\w.-]*(\/\w[\w.-]*)?$/.test(create.name || '')) throw new NecoError('Nombre de repositorio no válido');
+  const r = await new Promise((resolve) => execFile('gh', ['repo', 'create', create.name, create.public ? '--public' : '--private', '--description', `${description}`], { encoding: 'utf8', windowsHide: true, timeout: 60000 }, (e, out, err) => resolve({ ok: !e, out: String(out).trim(), err: String(err || e?.message || '') })));
+  if (!r.ok) throw new NecoError(/auth login|not logged/i.test(r.err) ? 'Conecta antes tu cuenta de GitHub: Herramientas → GitHub CLI → Conectar cuenta' : /already exists/i.test(r.err) ? `Ya tienes un repositorio que se llama ${create.name}` : explain(r.err));
+  return `${/https:\/\/\S+/.exec(r.out)?.[0] || `https://github.com/${create.name}`}.git`;
+}
+
 /**
  * Conecta una carpeta con un repositorio. Si la carpeta no existe aquí, se clona (es el segundo equipo); si las dos
  * partes tienen contenido, se juntan. `create`: crea antes el repositorio en GitHub con gh.
@@ -162,13 +172,7 @@ const URL_OK = /^(https?:\/\/|ssh:\/\/|file:\/\/|git@[\w.-]+:).+|^([a-z]:[\\/]|\
 export async function connect(root, id, { url, create } = {}) {
   const f = need(root, id);
   let to = String(url || '').trim();
-  if (create) {
-    if (!which('gh')) throw new NecoError('Falta GitHub CLI: instálala en Herramientas y conecta tu cuenta');
-    if (!/^\w[\w.-]*(\/\w[\w.-]*)?$/.test(create.name || '')) throw new NecoError('Nombre de repositorio no válido');
-    const r = await new Promise((resolve) => execFile('gh', ['repo', 'create', create.name, create.public ? '--public' : '--private', '--description', `${f.name} de ${loadManifest(root).name || path.basename(root)}`], { encoding: 'utf8', windowsHide: true, timeout: 60000 }, (e, out, err) => resolve({ ok: !e, out: String(out).trim(), err: String(err || e?.message || '') })));
-    if (!r.ok) throw new NecoError(/auth login|not logged/i.test(r.err) ? 'Conecta antes tu cuenta de GitHub: Herramientas → GitHub CLI → Conectar cuenta' : /already exists/i.test(r.err) ? `Ya tienes un repositorio que se llama ${create.name}` : explain(r.err));
-    to = `${/https:\/\/\S+/.exec(r.out)?.[0] || `https://github.com/${create.name}`}.git`;
-  }
+  if (create) to = await createRepo(root, create, `${f.name} de ${loadManifest(root).name || path.basename(root)}`);
   if (/^[\w.-]+\/[\w.-]+$/.test(to)) to = `https://github.com/${to}.git`;
   if (!URL_OK.test(to) || to.startsWith('-')) throw new NecoError('Escribe la dirección del repositorio, o usuario/repositorio si es de GitHub');
   if (/^https?:\/\/[^/]*:[^/]*@/.test(to)) throw new NecoError('No pongas la contraseña en la dirección: git la pedirá una vez y la guardará en el almacén de tu sistema');
@@ -182,6 +186,7 @@ export async function connect(root, id, { url, create } = {}) {
     await f.ensure(); // Deja la carpeta fuera del git del proyecto, como si se hubiera creado aquí.
     ignore(root, f);
     remember(f.dir, { at: new Date().toISOString(), error: null });
+    snapshot(root);
     return { cloned: true, ...(await getRemote(root, id)) };
   }
   await f.ensure();
@@ -194,6 +199,7 @@ export async function connect(root, id, { url, create } = {}) {
     await git(f.dir, had.ok ? ['remote', 'set-url', 'origin', had.out] : ['remote', 'remove', 'origin']);
     throw e;
   }
+  snapshot(root);
   return getRemote(root, id);
 }
 function ignore(root, f) {
@@ -205,6 +211,7 @@ export async function disconnect(root, id) {
   const f = need(root, id);
   await git(f.dir, ['remote', 'remove', 'origin']);
   remember(f.dir, { error: null, at: null });
+  forgetRemote(root, id);
   return getRemote(root, id);
 }
 

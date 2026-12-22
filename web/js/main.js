@@ -147,6 +147,8 @@ const CREATE = [
   ['App', 'repo', () => newAppDialog()], ['Workspace', 'layers', newWorkspace], ['Proyecto', 'plus', () => navigate('/new')],
 ];
 
+const summon = (type) => { void import('./summon.js').then((m) => m.summonDialog(type)); };
+
 function LaunchButton() {
   const { data } = project.use(), s = hub.use().data?.settings;
   if (!data) return null;
@@ -171,8 +173,8 @@ function Topbar({ route, openMenu, search }) {
     ${inProject && html`<${RuntimePill} />`}
     <${TasksButton} />
     <button type="button" class=${cx('icon-btn', 'term-toggle', t.open && 'on')} aria-pressed=${t.open} title="Terminal (Ctrl J)" aria-label="Terminal" onClick=${() => toggleTerminal()}><${Icon} name="terminal" />${live > 0 && html`<b class="count">${live}</b>`}</button>
-    ${inProject ? html`<${Menu} class="create" icon="plus" label="Crear" items=${CREATE.filter((c) => !(single && c?.[0] === 'Proyecto')).map((c) => (c ? { label: c[0], icon: c[1], run: c[2] } : '-'))} /><${LaunchButton} />`
-      : route.view !== 'new' && !single && html`<${Btn} icon="folderOpen" onClick=${openFolderAsProject}>Abrir<//><${Btn} kind="primary" icon="plus" href="/new">Nuevo proyecto<//>`}
+    ${inProject ? html`<${Menu} class="create" icon="plus" label="Crear" items=${CREATE.filter((c) => !(single && c?.[0] === 'Proyecto')).map((c) => (c ? { label: c[0], icon: c[1], run: c[2] } : '-'))} /><${Btn} class="summon-btn" icon="wand" title="Trae algo ya hecho: apps, servicios, documentos, componentes, agentes…" aria-label="Invocar" onClick=${() => summon()}><span class="wide-only">Invocar</span><//><${LaunchButton} />`
+      : route.view !== 'new' && !single && html`<${Btn} icon="folderOpen" title="Abrir una carpeta como proyecto" aria-label="Abrir" onClick=${openFolderAsProject}><span class="wide-only">Abrir</span><//><${Btn} icon="wand" title="Monta aquí un proyecto que ya existe, desde su repositorio" aria-label="Invocar" href="/new?from=summon"><span class="wide-only">Invocar</span><//><${Btn} kind="primary" icon="plus" href="/new">Nuevo proyecto<//>`}
     <${MeMenu} project=${inProject ? { id: route.id, ws: route.ws } : null} />
   </header>`;
 }
@@ -209,6 +211,7 @@ function commands(route) {
   const everyone = !single && { group: 'Ir a', label: 'Todos los proyectos', icon: 'layers', run: () => navigate('/') };
   const base = [
     everyone, !single && { group: 'Acciones', label: 'Nuevo proyecto', icon: 'plus', run: () => navigate('/new') },
+    !single && { group: 'Acciones', label: 'Invocar un proyecto desde su repositorio', icon: 'wand', words: 'summon recrear clonar manifiesto', run: () => navigate('/new?from=summon') },
     !single && { group: 'Acciones', label: 'Abrir una carpeta como proyecto', icon: 'folderOpen', run: openFolderAsProject }, { group: 'Acciones', label: 'Nueva terminal', icon: 'terminal', run: () => newTerminal(route.scope === 'project' ? { cwd: 'root', workspace: route.ws } : {}) },
     { group: 'Acciones', label: 'Terminal en una columna a la derecha', icon: 'dockSide', run: () => dockTerminal('side') }, { group: 'Acciones', label: 'Terminal a pantalla completa', icon: 'max', run: () => dockTerminal('full') }, { group: 'Acciones', label: 'Terminal en una pestaña nueva', icon: 'external', run: () => terminalInTab(route.scope === 'project' ? route : null) },
     { group: 'Ir a', label: 'En marcha: tareas, terminales y servicios', icon: 'activity', words: 'segundo plano instalaciones descargas progreso', run: openTasks },
@@ -225,6 +228,7 @@ function commands(route) {
     { group: 'Ir a', label: 'Diagnóstico', icon: 'heart', words: 'salud doctor problemas', run: go('settings', 'health') }, { group: 'Ir a', label: 'Ubicaciones de los ficheros', icon: 'folder', words: 'rutas donde', run: go('settings', 'locations') },
     ...active.map((a) => ({ group: 'Acciones', label: `Abrir ${a.name}`, icon: 'play', run: () => launch(a.id) })),
     ...CREATE.filter(Boolean).map(([label, icon, run]) => ({ group: 'Crear', label: `Nuevo: ${label.toLowerCase()}`, icon, words: `crear ${label}`, run })),
+    { group: 'Crear', label: 'Invocar…', icon: 'wand', words: 'summon catálogo plantilla servicio componente documento', run: () => summon() },
     { group: 'Acciones', label: 'Aplicar la configuración a los asistentes', icon: 'refresh', run: () => apply() }, { group: 'Acciones', label: 'Abrir la carpeta del proyecto', icon: 'folderOpen', run: () => openFolder() },
     ...base.filter((b) => /^(Mi |Mis |Memoria p)/.test(b.label)), { group: 'Ir a', label: 'Perfil del proyecto', icon: 'info', words: 'equipo tecnologías enlaces', run: go('profile') },
     ...base.filter((b) => b.group === 'Acciones' && b.label !== 'Nuevo proyecto'), everyone,

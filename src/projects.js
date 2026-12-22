@@ -259,6 +259,8 @@ export async function createProject({ dir, name, description, assistants, templa
     step(`Generando la aplicación ${template.name}…`);
     createApp(template, root, vars || {});
   }
+  // Si lo clonado es el manifiesto de un proyecto, se monta el proyecto entero.
+  if (clone) { const { isManifestDir, recreate } = await import('./recreate.js'); if (isManifestDir(root)) { step('Es el manifiesto de un proyecto: se recrea entero'); const r = await recreate({ dir: root }, { onLog }); if (fresh && !throwaway(root)) saveSettings({ projectsDir: path.dirname(root) }); return r; } }
   // Un repositorio clonado puede traer ya su configuración de Necodemicon.
   if (kindOf(root) !== 'project') {
     step(`Creando ${configName(root)}/…`);

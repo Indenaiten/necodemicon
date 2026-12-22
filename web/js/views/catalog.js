@@ -101,7 +101,7 @@ function Harvest({ p, close }) {
   <//>`;
 }
 
-async function usePiece(p, x, reload) {
+export async function usePiece(p, x, reload) {
   if (x.kind === 'app') { const r = await newAppDialog({ how: 'template', template: x.name }); if (r) void navigate(href('workspace', r.name)); return; }
   if (x.kind === 'document') { await newDocument(p, x); return; }
   const places = await p.api.w.get('/catalog/places').catch(() => ({ dirs: [] }));

@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import * as projects from '../projects.js';
+import { recreate } from '../recreate.js';
 import { HARNESS_PACKAGES, assistantUpdates, detectAssistants, manageAssistant } from '../harness.js';
 import { MACHINE_TOOLS, PLATFORM, TOOL_GROUPS, detectTool, detectTools, manageTool, toolPlan } from '../machine.js';
 import { addGlobalMarketplace, globalMarketplaces, listTemplates, marketplaceDir, removeGlobalMarketplace } from '../resources.js';
@@ -87,7 +88,9 @@ export function hubApp({ terms, token, currentId = null, single = null, quit = (
     };
   });
   route('POST', '/api/hub/projects', (_, b, __, res) => solo() || streamRun(res, async (onOutput) => {
-    const r = await projects.createProject(b, { onLog: (level, msg) => onOutput(level, msg) });
+    const onLog = (level, msg) => onOutput(level, msg);
+    // `summon`: el repositorio del manifiesto de un proyecto que ya existe.
+    const r = b.summon ? await recreate({ source: b.summon, dir: b.dir }, { onLog }) : await projects.createProject(b, { onLog });
     return { ok: true, ...r };
   }));
   /** Abre una carpeta. Si no es un proyecto lo dice, para que el dashboard ofrezca convertirla en uno. */

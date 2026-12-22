@@ -51,6 +51,7 @@ import * as scripts from '../scripts.js';
 import * as pieces from '../catalog.js';
 import { changeRefs, ticketsFor } from '../refs.js';
 import * as remotes from '../remotes.js';
+import { installMissing, missing, missingSecrets, recreate } from '../recreate.js';
 import { pruneLog } from '../mcp-log.js';
 import * as media from '../media.js';
 import * as pocket from '../pocket.js';
@@ -829,11 +830,9 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('GET', '/api/secrets', async () => {
     await secretNames();
     const dirs = [...new Set(listWorkspaces(root).flatMap((ws) => { try { return gitops.gitRepos(root, ws).map((r) => r.dir); } catch { return []; } }))];
-    const need = resolveResources(root, loadManifest(root)).resources.mcps.filter((r) => !r.missing).flatMap((r) => [...(r.data.secrets || []), ...secrets.placeholders([r.data.url, r.data.args, r.data.env, r.data.headers])].map((name) => ({ name, usedBy: r.name })));
-    for (const s of services.myServices(root)) { try { for (const name of new Set([...(services.getService(root, s).secrets || [])])) need.push({ name, usedBy: s }); } catch { /* servicio retirado del catálogo */ } }
-    const list = secrets.listSecrets(root), have = new Set(list.map((s) => s.name));
+    const list = secrets.listSecrets(root);
     const hooks = await Promise.all(dirs.map((d) => secrets.hasGitHook(d)));
-    return { items: list, missing: need.filter((n) => !have.has(n.name)), unprotected: dirs.filter((_, i) => hooks[i] === false).map(rel) };
+    return { items: list, missing: missingSecrets(root), unprotected: dirs.filter((_, i) => hooks[i] === false).map(rel) };
   });
   // Dónde se guardan los del proyecto: Necodemicon, SOPS + age, pass, Infisical u OpenBao.
   route('GET', '/api/secret-store', async () => ({
@@ -866,7 +865,12 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   /* ----- sincronización de la configuración ----- */
   const syncState = async (doFetch) => ({ ...(await offload('sync', 'status', root, { doFetch })), branchBackup: sync.branchBackup(root) });
   route('GET', '/api/sync', (_, __, q) => syncState(q.get('fetch') === '1'));
-  route('POST', '/api/sync/setup', (_, b) => offload('sync', 'setup', root, b));
+  /* ----- recrear el proyecto en otro ordenador, y completar aquí lo que falte ----- */
+  route('GET', '/api/blueprint', () => offload('recreate', 'blueprint', root));
+  route('GET', '/api/missing', () => missing(root));
+  route('POST', '/api/missing', (_, b, __, res) => streamRun(res, (onOutput) => installMissing(root, b.only, onOutput), { title: 'Instalar lo que falta', icon: 'download', lane: 'install' }));
+  route('POST', '/api/recreate', (_, __, ___, res) => streamRun(res, async (onOutput) => ({ ok: true, ...(await recreate({ dir: root }, { onLog: onOutput })) }), { title: 'Completar el proyecto', icon: 'wand' }));
+  route('POST', '/api/sync/setup', async (_, b) => offload('sync', 'setup', root, { mode: b.mode, branch: b.branch, remote: b.create ? await remotes.createRepo(root, b.create, `Manifiesto de ${projectName()}: con él se recrea el proyecto`) : b.remote }));
   route('POST', '/api/sync/pull', () => offload('sync', 'pull', root));
   route('POST', '/api/sync/publish', (_, b) => offload('sync', 'publish', root, b));
   route('POST', '/api/sync/resolve', (_, b) => offload('sync', 'resolve', root, b));

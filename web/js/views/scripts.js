@@ -20,7 +20,7 @@ const listSet = (k, v) => store$.set(k, JSON.stringify(v));
 const keyOf = (s) => `${s.dir || ''}|${s.custom ? 'custom' : s.source}|${s.name}`;
 const withSecrets = (cmd) => `neco secrets exec -- ${cmd}`;
 
-function runScript(p, s, { secrets = s.secrets } = {}) {
+export function runScript(p, s, { secrets = s.secrets } = {}) {
   const go = async () => {
     const command = secrets ? withSecrets(s.command) : s.command;
     listSet(`neco-scripts-recent-${p.id}`, [keyOf(s), ...listGet(`neco-scripts-recent-${p.id}`).filter((k) => k !== keyOf(s))].slice(0, 6));
@@ -63,21 +63,22 @@ function ScriptRow({ p, s, pinned, onPin, onEdit, onRemove }) {
   </li>`;
 }
 
+/** Todos en una lista plana, con su carpeta y su origen: los del proyecto y los de cada app. */
+export function scriptList(d) {
+  const placeOf = (dir) => d.places.find((x) => x.dir === (dir || ''));
+  return [
+    ...d.custom.map((s) => ({ ...s, dir: s.dir || '', where: placeOf(s.dir)?.project === false ? placeOf(s.dir).name : '' })),
+    ...d.places.flatMap((pl) => pl.groups.flatMap((g) => g.list.map((s) => ({ ...s, dir: pl.dir, place: pl.id, placeName: pl.project ? '' : pl.name, source: g.source, tool: g.tool })))),
+  ];
+}
+
 export function scripts({ p }) {
   const st = useLoad(() => p.api.w.get('/scripts'), [p.id, p.ws, p.version]);
   const [pins, setPins] = useState(() => listGet(`neco-scripts-pins-${p.id}`));
   const togglePin = (s) => { const k = keyOf(s); const next = pins.includes(k) ? pins.filter((x) => x !== k) : [...pins, k]; setPins(next); listSet(`neco-scripts-pins-${p.id}`, next); };
 
   // Todo en una lista plana (con su carpeta y su origen) para buscar, filtrar y fijar.
-  const all = useMemo(() => {
-    const d = st.data;
-    if (!d) return [];
-    const placeOf = (dir) => d.places.find((x) => x.dir === (dir || ''));
-    return [
-      ...d.custom.map((s) => ({ ...s, dir: s.dir || '', where: placeOf(s.dir)?.project === false ? placeOf(s.dir).name : '' })),
-      ...d.places.flatMap((pl) => pl.groups.flatMap((g) => g.list.map((s) => ({ ...s, dir: pl.dir, place: pl.id, source: g.source, tool: g.tool })))),
-    ];
-  }, [st.data]);
+  const all = useMemo(() => (st.data ? scriptList(st.data) : []), [st.data]);
   const places = Object.fromEntries((st.data?.places || []).map((x) => [x.id, x.name]));
   const l = useList(`scripts-${p.id}`, all, {
     noun: ['script', 'scripts'], placeholder: 'Buscar un script', text: (s) => [s.name, s.description, s.detail, s.command],

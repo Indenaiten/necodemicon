@@ -1,4 +1,6 @@
 // `neco summon <qué> [nombre] [carpeta]`: invocar cualquier cosa de Necodemicon con un solo verbo.
+//   neco summon .                    recrea el proyecto desde el manifiesto que se ha clonado en la carpeta
+//   neco summon org/manifiesto demo  lo mismo, clonándolo antes
 //   neco summon planner .            proyecto Necodemicon con planner en la carpeta
 //   neco summon app --web-viaje .    app nueva desde una plantilla (también: summon app web-viaje .)
 //   neco summon service postgres     servicio de desarrollo con Docker
@@ -16,6 +18,8 @@ const OPTIONS = new Set(['from', 'force', 'yes', 'dry-run', 'git', 'neco', 'inst
 const WITH_VALUE = new Set(['from', 'var', 'title', 'notes', 'in', 'type', 'kind', 'dest', 'parent', 'tags', 'folder', 'app', 'workspace', 'name', 'assistants', 'port', 'assistant', 'agent', 'issue', 'path', 'description']);
 
 export const SUMMONABLE = [
+  ['.', '', 'Recrea el proyecto entero desde el manifiesto clonado en esta carpeta (o completa lo que le falte)'],
+  ['<repositorio>', '[carpeta]', 'Lo mismo, clonando antes el manifiesto: una dirección de git u org/repo de GitHub'],
   ['planner', '[carpeta]', 'Proyecto Necodemicon con planner (crea la carpeta si no existe)'],
   ['app', '<plantilla> [carpeta]', 'App nueva desde una plantilla (también --<plantilla>)'],
   ['service', '<servicio…>', 'Servicio de desarrollo con Docker (postgres, redis, mailpit…); con --own, uno propio en service/'],
@@ -56,9 +60,14 @@ export function parseSummon(argv) {
   return { what, name, positional, flags };
 }
 
+const isFolder = (s) => /^(\.{1,2}([\\/].*)?|[a-z]:[\\/].*|\/.*|~[\\/].*)$/i.test(s || '') && !/\.git[\\/]?$/.test(s);
+const isRepo = (s) => /^(https?|ssh|git|file):\/\/|^git@[\w.-]+:|^github:|\.git[\\/]?$|^[\w.-]+\/[\w.-]+$/i.test(s || '');
+
 /** Comandos equivalentes. `run(args)` es el main del CLI. */
-export async function summon(argv, { run, log = console.log, help, fallback }) {
+export async function summon(argv, { run, log = console.log, help, fallback, recreate }) {
   const { what, name, positional, flags } = parseSummon(argv);
+  if (recreate && isFolder(what)) return recreate({ dir: what, flags });
+  if (recreate && isRepo(what)) return recreate({ source: what, dir: positional[0], flags });
   const take = () => (name !== undefined ? name : positional.shift());
   switch (what) {
     case undefined: case 'list': case 'help': return help();

@@ -10,6 +10,7 @@ import { git as rawGit, exists, readText, writeText, NecoError } from './util.js
 import { CONFIG, DIR, configDir, configName, readRaw, updateRaw, listWorkspaces, loadManifest, runtimeDir, ROOT_WS } from './manifest.js';
 import { repoFolder, repoState } from './repos.js';
 import { ownRepo } from './memory/git.js';
+import { snapshot } from './blueprint.js';
 
 export const defaultBranch = (root) => (configName(root) === CONFIG ? 'main' : 'necodemicon');
 const MODES = ['push', 'pull-request'];
@@ -118,6 +119,7 @@ export function setup(root, { remote, branch, mode = 'push' } = {}) {
 }
 
 function commitAll(root, message) {
+  snapshot(root); // De dónde sale cada carpeta: con eso se puede recrear el proyecto.
   must(root, ['add', '-A'], 'git add');
   if (!g(root, ['status', '--porcelain']).out) return false;
   must(root, [...identity(root), 'commit', '-q', '-m', message], 'commit');

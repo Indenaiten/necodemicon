@@ -31,7 +31,7 @@ import { summarize, usageLine, fmtTokens, fmtCost } from './usage.js';
 import { review } from './review.js';
 import * as evals from './evals.js';
 import { planner as plannerProject } from './sessions.js';
-import { syncRepos, allRepoDirs } from './repos.js';
+import { repoName, syncRepos, allRepoDirs } from './repos.js';
 import { updateRaw, toList, entry } from './manifest.js';
 import { listApps, getApp, createApp, newApp, resolveVars } from './apps.js';
 import { spawnSync } from 'node:child_process';
@@ -246,7 +246,7 @@ function parseArgs(argv) {
 }
 
 export async function main(argv) {
-  if (argv[0] === 'summon') return summon(argv.slice(1), { run: main, help: summonHelp, fallback: summonFallback });
+  if (argv[0] === 'summon') return summon(argv.slice(1), { run: main, help: summonHelp, fallback: summonFallback, recreate: summonProject });
   // secrets exec: todo lo que va tras «--» es el comando, sin interpretar sus opciones.
   if (argv[0] === 'secrets' && argv[1] === 'exec') {
     const sep = argv.indexOf('--');
@@ -1464,10 +1464,37 @@ async function createCommand(rest, opts, out) {
 }
 
 /* ---------- summon ---------- */
+/** `neco summon .` y `neco summon <repositorio> [carpeta]`: el proyecto entero desde su manifiesto. */
+async function summonProject({ source, dir, flags }) {
+  const R = await import('./recreate.js'), yes = flags.includes('--yes') || flags.includes('-y');
+  const onLog = (level, msg) => console.log(`${{ warn: c.y('!'), error: c.r('✖'), stderr: c.r('✖'), success: c.g('✔') }[level] || c.d('·')} ${msg}`);
+  const to = source && !dir ? repoName(source).replace(/[-_.]?(manifest|manifiesto)$/i, '') || repoName(source) : dir;
+  const r = await R.recreate({ source, dir: to }, { onLog });
+  const rel = path.relative(process.cwd(), r.root), bye = () => console.log(`  ${rel ? `${c.c(`cd ${/\s/.test(rel) ? `"${rel}"` : rel}`)} y ` : ''}${c.c('neco')} para abrir el dashboard`);
+  const need = await R.missing(r.root), can = need.filter((x) => x.install && !x.optional);
+  if (need.length) {
+    console.log(`\n${c.b('Falta en este ordenador')}`);
+    for (const x of need) console.log(`  ${x.install ? c.y('•') : c.d('•')} ${c.b(x.name.padEnd(22))} ${c.d(`${x.text}${x.optional ? ' (opcional)' : ''}${x.kind === 'secret' ? `: neco secrets set ${x.id}` : ''}`)}`);
+  }
+  if (can.length && !flags.includes('--no-install')) {
+    let go = yes;
+    if (!yes && process.stdin.isTTY) {
+      const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+      go = !/^n/i.test((await rl.question(`\n¿Instalar ahora ${can.map((x) => x.name).join(', ')}? [S/n] `)).trim());
+      rl.close();
+    }
+    if (go) {
+      const done = await R.installMissing(r.root, null, (level, line) => (/^── /.test(line) ? console.log(c.b(line)) : console.log(level === 'stderr' ? c.d(line) : line)));
+      if (!done.ok) { console.error(`${c.r('✖')} ${done.error}`); process.exitCode = 1; }
+    } else console.log(c.d(`\n  Para instalarlo: neco summon . --yes`));
+  }
+  if (r.warnings.length) console.log(c.d('\n  Cuando lo de los avisos esté resuelto, repítelo dentro del proyecto con neco summon . : solo hace lo que falte'));
+  bye();
+}
 function summonHelp() {
   console.log(`${c.b('neco summon')} <qué> [nombre] [carpeta]   Invoca cualquier cosa de Necodemicon\n`);
   for (const [w, a, d] of SUMMONABLE) console.log(`  ${c.b(w.padEnd(34))} ${c.d(a.padEnd(24))} ${d}`);
-  console.log(c.d('\n  Ejemplos: neco summon planner .  ·  neco summon app api-node apps/api  ·  neco summon service postgres redis  ·  neco summon doc rfc "Pagos"'));
+  console.log(c.d('\n  Ejemplos: neco summon .  ·  neco summon planner .  ·  neco summon app api-node apps/api  ·  neco summon service postgres redis  ·  neco summon doc rfc "Pagos"'));
 }
 async function summonFallback(what, rest) {
   if (ASSISTANT_IDS.includes(what)) return main(['run', what, ...rest]);

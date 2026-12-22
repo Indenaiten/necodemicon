@@ -28,7 +28,7 @@ function usage(data, it) {
   const r = data.resources[it.kind].find((x) => x.name === it.name && !x.missing);
   return !r ? null : r.fromTemplate ? 'template' : r.inherited ? 'inherited' : 'own';
 }
-async function add(it) {
+export async function addItem(it) {
   const ok = await change((api) => (it.kind === 'templates' ? api.w.post('/templates', { ref: it.ref }) : api.w.post(`/resources/${it.kind}/${enc(it.name)}`, { from: it.source })));
   if (ok) toast(`${it.name} ${FEMALE.has(it.kind) ? 'añadida' : 'añadido'}`, 'ok', { label: 'Ver', run: () => navigate(href('resources', it.kind === 'templates' ? 'templates' : [it.kind, it.name])) });
 }
@@ -38,7 +38,7 @@ function AddButton({ it, data, size = 'sm' }) {
   const use = usage(data, it);
   if (use === 'template') return html`<${Tag} kind="accent" icon="layers">en una plantilla<//>`;
   if (use === 'inherited') return html`<${Tag} icon="layers">heredado<//>`;
-  return use ? html`<${Btn} size=${size} icon="check" class="added" title="Está en el proyecto. Pulsa para quitarlo" onClick=${() => drop(it)}>${FEMALE.has(it.kind) ? 'Añadida' : 'Añadido'}<//>` : html`<${Btn} size=${size} icon="plus" kind=${size === 'sm' ? '' : 'primary'} onClick=${() => add(it)}>Añadir<//>`;
+  return use ? html`<${Btn} size=${size} icon="check" class="added" title="Está en el proyecto. Pulsa para quitarlo" onClick=${() => drop(it)}>${FEMALE.has(it.kind) ? 'Añadida' : 'Añadido'}<//>` : html`<${Btn} size=${size} icon="plus" kind=${size === 'sm' ? '' : 'primary'} onClick=${() => addItem(it)}>Añadir<//>`;
 }
 
 /* ---------- detalle ---------- */
