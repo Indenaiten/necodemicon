@@ -1,5 +1,6 @@
 // Lo que es de este ordenador: marketplaces para todos los proyectos, preferencias y novedades.
-import { html, useState, ago, plural } from '../lib.js';
+import { html, useState } from '../lib.js';
+import { ChangelogView } from '../app-changelog.js';
 import { get, post, del } from '../api.js';
 import { Icon } from '../icons.js';
 import { Btn, Card, Command, Empty, Loaded, Note, PageHead, Seg, Switch, Tag, attempt, confirm, useLoad } from '../ui.js';
@@ -53,17 +54,28 @@ export function settings() {
 }
 
 /* ---------- novedades ---------- */
-const TYPE = { feat: ['ok', 'Nuevo'], fix: ['warn', 'Arreglo'], perf: ['accent', 'Más rápido'], refactor: ['', 'Interno'], docs: ['', 'Docs'], style: ['', 'Aspecto'] };
+// El historial de Necodemicon con el mismo aspecto que el CHANGELOG de una app: los commits se reparten por tipos.
+const SECTION = { feat: 'added', fix: 'fixed', perf: 'changed', refactor: 'changed', style: 'changed', docs: 'changed' };
+const NAMES = { added: 'Añadido', fixed: 'Corregido', changed: 'Cambiado', other: 'Interno' };
+function asChangelog(d, all) {
+  const versions = d.releases.map((r) => {
+    const by = new Map();
+    for (const c of r.commits) {
+      const main = c.type === 'feat' || c.type === 'fix' || c.breaking, type = SECTION[c.type] || 'other';
+      if (!main && !all) continue;
+      if (!by.has(type)) by.set(type, []);
+      by.get(type).push(`${c.breaking ? '**Rompe lo anterior.** ' : ''}${c.scope && !c.subject.startsWith(c.scope) ? `**${c.scope}**: ` : ''}${c.subject}`);
+    }
+    return { version: r.version, unreleased: !!r.unreleased, date: String(r.date || '').slice(0, 10) || null, sections: ['added', 'changed', 'fixed', 'other'].filter((t) => by.has(t)).map((t) => ({ type: t, name: NAMES[t], items: by.get(t) })) };
+  }).filter((v) => v.sections.length);
+  return { versions, warnings: [] };
+}
 export function changelog() {
   const log = useLoad(() => get('/api/hub/changelog'), []);
   const [all, setAll] = useState(false);
   return html`<div class="page">
-    <${PageHead} title="Novedades" icon="gift" desc="Qué ha cambiado en cada versión de Necodemicon." ><${Seg} label="Qué se muestra" value=${all ? 'all' : 'main'} options=${[{ id: 'main', name: 'Lo importante' }, { id: 'all', name: 'Todo' }]} onChange=${(x) => setAll(x === 'all')} /><//>
+    <${PageHead} title="Novedades" icon="gift" desc=${`Qué ha cambiado en cada versión de Necodemicon.${log.data ? ` Tienes la ${log.data.version}.` : ''}`}><${Seg} label="Qué se muestra" value=${all ? 'all' : 'main'} options=${[{ id: 'main', name: 'Lo importante' }, { id: 'all', name: 'Todo' }]} onChange=${(x) => setAll(x === 'all')} /><//>
     <${UpdateBanner} />
-    <${Loaded} from=${log} rows=${3} height=${160}>${(d) => d.releases.length ? d.releases.map((r) => {
-      const list = r.commits.filter((c) => all || c.type === 'feat' || c.type === 'fix' || c.breaking);
-      return list.length > 0 && html`<section class="release" key=${r.version}><header><h2>${r.version}</h2>${r.unreleased ? html`<${Tag} kind="warn">sin publicar<//>` : r.version === d.version && html`<${Tag} kind="accent">la tuya<//>`}<time>${ago(r.date)}</time><span class="grow" /><span class="muted small">${plural(list.length, 'cambio')}</span></header>
-        <ul>${list.map((c) => { const [kind, name] = TYPE[c.type] || ['', c.type === 'other' ? 'Cambio' : c.type]; return html`<li key=${c.hash}><${Tag} kind=${c.breaking ? 'danger' : kind}>${c.breaking ? 'Rompe' : name}<//><details open=${false}><summary>${c.subject}</summary>${c.body && html`<p>${c.body}</p>`}</details></li>`; })}</ul></section>`;
-    }) : html`<${Empty} title="Sin historial">Esta copia no incluye el registro de cambios.<//>`}<//>
+    <${Loaded} from=${log} rows=${3} height=${160}>${(d) => (d.releases.length ? html`<${ChangelogView} data=${asChangelog(d, all)} compact />` : html`<${Empty} title="Sin historial">Esta copia no incluye el registro de cambios.<//>`)}<//>
   </div>`;
 }

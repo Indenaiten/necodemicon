@@ -1,12 +1,13 @@
 // Pantalla de proyectos.
-import { html, useState, ago, matches, plural, cx } from '../lib.js';
+import { html, useMemo, useState, ago, plural, cx } from '../lib.js';
 import { post } from '../api.js';
 import { AssistantMark, Icon, Mage, ProjectIcon } from '../icons.js';
-import { Btn, Empty, Menu, Note, Search, attempt, confirm, toast } from '../ui.js';
+import { Btn, Menu, Note, attempt, confirm, toast } from '../ui.js';
 import { navigate, projectHref } from '../router.js';
 import { hub, loadGit, loadHub, manageAssistant } from '../state.js';
 import { openFolderAsProject, pickFolder } from '../dialogs.js';
 import { copy } from '../lib.js';
+import { Row, byDate, byName, useList } from '../list.js';
 
 const act = (id, action, body, ok) => attempt(async () => { await post(`/api/hub/projects/${id}/${action}`, body || {}); await loadHub(); }, ok);
 
@@ -31,6 +32,12 @@ function Git({ g }) {
     <${Icon} name="branch" size=${13} />${g.branch || 'sin branch'}${g.changes > 0 && html`<b class="warn">${g.changes}</b>`}${g.ahead > 0 && html`<b>↑${g.ahead}</b>`}${g.behind > 0 && html`<b>↓${g.behind}</b>`}</span>`;
 }
 
+const ProjectMenu = ({ p, editor }) => html`<${Menu} size="sm" title=${`Opciones de ${p.name}`} items=${[
+        { label: p.pinned ? 'Dejar de fijar' : 'Fijar arriba', icon: 'pin', run: () => act(p.id, 'pin', { pinned: !p.pinned }) }, { label: 'Abrir la carpeta', icon: 'folderOpen', run: () => post(`/api/hub/projects/${p.id}/folder`, {}) },
+        editor && { label: 'Abrir en VS Code', icon: 'code', run: () => post(`/api/hub/projects/${p.id}/editor`, {}) }, { label: 'Copiar la ruta', icon: 'copy', run: () => copy(p.path).then(() => toast('Ruta copiada')) }, '-',
+        { label: 'Quitar de la lista', hint: 'No borra nada del disco', icon: 'x', run: () => act(p.id, 'forget', {}, `${p.name} ya no está en la lista`) },
+      ]} />`;
+
 function ProjectCard({ p, g, editor }) {
   const board = p.kind === 'board', to = board ? `/new?from=board&path=${encodeURIComponent(p.path)}` : projectHref(p.id, 'root');
   const pl = p.planner, pct = pl?.total ? Math.round((pl.done / pl.total) * 100) : 0;
@@ -39,11 +46,7 @@ function ProjectCard({ p, g, editor }) {
       <${ProjectIcon} name=${p.name} size=${42} src=${p.avatar ? `/api/hub/avatar/${encodeURIComponent(p.id)}?v=${p.avatar}` : null} />
       <div class="grow"><h3><a href=${to}>${p.name}</a></h3><p class="path" title=${p.path}>${p.path}</p></div>
       ${p.pinned && html`<${Icon} name="pin" size=${15} class="accent" />`}
-      <${Menu} size="sm" title=${`Opciones de ${p.name}`} items=${[
-        { label: p.pinned ? 'Dejar de fijar' : 'Fijar arriba', icon: 'pin', run: () => act(p.id, 'pin', { pinned: !p.pinned }) }, { label: 'Abrir la carpeta', icon: 'folderOpen', run: () => post(`/api/hub/projects/${p.id}/folder`, {}) },
-        editor && { label: 'Abrir en VS Code', icon: 'code', run: () => post(`/api/hub/projects/${p.id}/editor`, {}) }, { label: 'Copiar la ruta', icon: 'copy', run: () => copy(p.path).then(() => toast('Ruta copiada')) }, '-',
-        { label: 'Quitar de la lista', hint: 'No borra nada del disco', icon: 'x', run: () => act(p.id, 'forget', {}, `${p.name} ya no está en la lista`) },
-      ]} />
+      <${ProjectMenu} p=${p} editor=${editor} />
     </header>
     ${p.error ? html`<p class="desc err"><${Icon} name="alert" size=${15} /> ${p.error}</p>` : html`<p class="desc">${p.description || (board ? 'Tablero suelto: ábrelo para convertirlo en proyecto' : 'Sin descripción')}</p>`}
     ${pl && html`<div class="progress" title=${`${pl.done} de ${pl.total} tickets terminados`}><div class="bar"><i style=${`width:${pct}%`} /></div><span>${pl.total ? html`${pl.doing > 0 && html`<b>${pl.doing} en curso</b> · `}${plural(pl.todo, 'pendiente')}` : 'Planner sin tickets'}</span></div>`}
@@ -83,11 +86,29 @@ export function UpdateBanner() {
   return html`<${Note} kind="info" title="Hay una versión nueva de Necodemicon." actions=${html`<${Btn} href="/changelog" kind="ghost">Novedades<//><${Btn} kind="primary" icon="download" onClick=${go}>Actualizar<//>`}>Tienes la ${update.version}${update.latest?.version && update.latest.version !== update.version ? ` y está publicada la ${update.latest.version}` : ''}.<//>`;
 }
 
+function ProjectRow({ p, g, editor }) {
+  const to = p.kind === 'board' ? `/new?from=board&path=${encodeURIComponent(p.path)}` : projectHref(p.id, 'root');
+  return html`<${Row} mark=${html`<${ProjectIcon} name=${p.name} size=${32} src=${p.avatar ? `/api/hub/avatar/${encodeURIComponent(p.id)}?v=${p.avatar}` : null} />`} title=${p.name} text=${p.description || p.path} href=${to}
+    meta=${html`${p.pinned && html`<${Icon} name="pin" size=${14} class="accent" />`}<${Git} g=${g || (p.branch && { branch: p.branch })} />${(p.assistants || []).slice(0, 3).map((id) => html`<${AssistantMark} key=${id} id=${id} size=${20} />`)}<small class="muted">${p.opened ? ago(p.opened) : 'sin abrir'}</small>`}
+    actions=${html`<${ProjectMenu} p=${p} editor=${editor} />`} />`;
+}
+
 export function projects() {
   const { data, git, assistants, updates } = hub.use();
-  const [q, setQ] = useState('');
   const all = data.projects.filter((p) => !p.missing), missing = data.projects.filter((p) => p.missing);
-  const list = all.filter((p) => matches(q, p.name, p.description, p.path));
+  const live = useMemo(() => all.map((p) => ({ ...p, g: git[p.id] })), [data.projects, git]);
+  const l = useList('projects', live, {
+    noun: ['proyecto', 'proyectos'], views: true, placeholder: 'Buscar proyectos', text: (p) => [p.name, p.description, p.path],
+    filters: [
+      { id: 'state', name: 'Estado', of: (p) => [p.pinned && 'pinned', p.g?.changes > 0 && 'changes', p.g?.ahead > 0 && 'ahead', p.g?.behind > 0 && 'behind', p.error && 'error', p.kind === 'board' && 'board'].filter(Boolean), order: ['pinned', 'changes', 'ahead', 'behind', 'board', 'error'], label: (v) => ({ pinned: 'Fijados', changes: 'Con cambios sin commit', ahead: 'Con commits sin push', behind: 'Con commits para pull', board: 'Tableros sueltos', error: 'Con errores' })[v] },
+      { id: 'assistant', name: 'Asistente', of: (p) => p.assistants || [], label: (v) => assistants?.find((a) => a.id === v)?.name || v },
+    ],
+    sorts: [
+      { id: 'recent', name: 'Abiertos hace poco', cmp: (a, b) => !!b.pinned - !!a.pinned || byDate((p) => p.opened || p.added)(a, b) },
+      { id: 'name', name: 'Nombre', cmp: byName() }, { id: 'changes', name: 'Más cambios', cmp: (a, b) => (b.g?.changes || 0) - (a.g?.changes || 0) || byName()(a, b) },
+      { id: 'todo', name: 'Más tickets pendientes', cmp: (a, b) => (b.planner?.todo || 0) - (a.planner?.todo || 0) || byName()(a, b) },
+    ],
+  });
   const busy = Object.values(git).filter((g) => g.changes).length;
   return html`<div class="page wide">
     <section class="hero">
@@ -101,10 +122,9 @@ export function projects() {
     </section>
     <${UpdateBanner} />
     <${AssistantStrip} list=${assistants} updates=${updates} />
-    ${all.length > 5 && html`<div class="toolbar"><${Search} value=${q} onChange=${setQ} placeholder="Filtrar proyectos…" /><span class="grow" /><span class="muted small">${list.length} de ${all.length}</span></div>`}
-    ${all.length > 0 && html`<div class="project-grid">${list.map((p) => html`<${ProjectCard} key=${p.id} p=${p} g=${git[p.id]} editor=${data.editor} />`)}
-      ${!q && html`<button type="button" class="project-new" onClick=${() => navigate('/new')}><${Icon} name="plus" size=${26} /><b>Nuevo proyecto</b><small>Desde cero, desde tu código o clonando un repositorio</small></button>`}</div>`}
-    ${q && !list.length && html`<${Empty} small icon="search" title=${`Ningún proyecto coincide con «${q}»`} />`}
+    ${all.length > 1 && l.bar}
+    ${l.empty ? l.none : all.length > 0 && (l.view === 'rows' ? html`<ul class="lrows">${l.list.map((p) => html`<${ProjectRow} key=${p.id} p=${p} g=${p.g} editor=${data.editor} />`)}</ul>` : html`<div class="project-grid">${l.list.map((p) => html`<${ProjectCard} key=${p.id} p=${p} g=${p.g} editor=${data.editor} />`)}
+      ${l.list.length === all.length && html`<button type="button" class="project-new" onClick=${() => navigate('/new')}><${Icon} name="plus" size=${26} /><b>Nuevo proyecto</b><small>Desde cero, desde tu código o clonando un repositorio</small></button>`}</div>`)}
     <${Missing} list=${missing} />
   </div>`;
 }

@@ -4,9 +4,10 @@
 import { html, ago, plural } from '../lib.js';
 import { enc } from '../api.js';
 import { Icon } from '../icons.js';
-import { Btn, Card, Copy, Dialog, Empty, Loaded, Menu, Note, PageHead, Spinner, Tag, attempt, confirm, form, open, toast, useLoad } from '../ui.js';
+import { Btn, Card, Copy, Dialog, Empty, Loaded, Menu, Note, PageHead, Tag, attempt, confirm, form, open, toast, useLoad } from '../ui.js';
 import { change } from '../state.js';
 import { secretForm } from '../dialogs.js';
+import { byDate, byName, useList } from '../list.js';
 
 const ICON = { necodemicon: 'lock', sops: 'git', pass: 'key', infisical: 'shield', openbao: 'shield' };
 
@@ -60,15 +61,20 @@ function Where({ p, count, onChanged }) {
   <//>`; }}<//>`;
 }
 
+const LIST = {
+  noun: ['secreto', 'secretos'], placeholder: 'Buscar por nombre o descripción', text: (s) => [s.name, s.description],
+  filters: [{ id: 'scope', name: 'Para quién', seg: true, of: (s) => s.scope, order: ['project', 'global'], label: (v) => (v === 'global' ? 'Todos los proyectos' : 'Este proyecto') }],
+  sorts: [{ id: 'name', name: 'Nombre', cmp: byName() }, { id: 'date', name: 'Últimos cambiados', cmp: byDate((s) => s.updated) }],
+};
 export function secrets({ p }) {
-  const st = useLoad(() => p.api.get('/secrets'), [p.id, p.version]);
+  const st = useLoad(() => p.api.get('/secrets'), [p.id, p.version]), l = useList('secrets', st.data?.items, LIST);
   const where = useLoad(() => p.api.get('/secret-store'), [p.id]);
   const backendName = where.data?.status.backend !== 'necodemicon' ? where.data?.status.name : null;
   const save = async (preset) => { if (await secretForm({ ...preset, where: backendName })) await st.reload(); };
   const drop = async (s) => { if (await confirm({ title: `¿Eliminar ${s.name}?`, text: s.scope === 'global' ? 'Se elimina de todos tus proyectos de este ordenador.' : `Lo que lo use dejará de funcionar hasta que lo vuelvas a guardar.${s.backend ? ` Se borra de ${backendName}.` : ''}`, yes: 'Eliminar', danger: true }) && await change((api) => api.del(`/secrets/${enc(s.name)}${s.scope === 'global' ? '?global=1' : ''}`), 'Secreto eliminado')) await st.reload(); };
   const scan = () => attempt(async () => { const list = await p.api.post('/secrets/scan'); if (list.length) void open(Found, { list }); else toast('No se ve ningún secreto en lo preparado para el commit'); });
   const projectCount = (st.data?.items || []).filter((s) => s.scope === 'project').length;
-  return html`<div class="page">
+  return html`<div class="page wide">
     <${PageHead} title="Secretos" icon="key" desc="Contraseñas y claves que usan las conexiones MCP, los servicios y los scripts. Ni la IA ni el dashboard ven su valor, y nunca acaban en git sin cifrar.">
       <${Btn} icon="search" title="Busca claves en lo preparado para el próximo commit" onClick=${scan}>Revisar el commit<//>${st.data?.items.length > 0 && html`<${Btn} kind="primary" icon="plus" onClick=${() => save()}>Nuevo secreto<//>`}
     <//>
@@ -77,8 +83,8 @@ export function secrets({ p }) {
       ${d.missing.length > 0 && html`<${Card} icon="alert" title="Faltan" desc="Los piden las conexiones o los servicios del proyecto."><ul class="rows">${d.missing.map((m) => html`<li key=${m.name + m.usedBy}><${Icon} name="key" class="warn" /><div class="grow"><b class="mono">${m.name}</b><small>Lo usa ${m.usedBy}</small></div><${Btn} size="sm" kind="primary" onClick=${() => save({ name: m.name })}>Guardar<//></li>`)}</ul><//>`}
       ${d.unprotected.length > 0 && html`<${Note} kind="warn" title="Los commits no se revisan." actions=${html`<${Btn} size="sm" kind="primary" onClick=${async () => { if (await change((api) => api.post('/secrets/protect'), 'Cada commit se revisa antes de guardarse')) await st.reload(); }}>Protegerlos<//>`}>Instala un hook de git que frena el commit si lleva una clave por error, en ${d.unprotected.join(', ')}.<//>`}
       ${!d.items.length ? html`<${Empty} icon="key" title="Ningún secreto guardado" actions=${html`<${Btn} kind="primary" icon="plus" onClick=${() => save()}>Nuevo secreto<//>`}>Guarda aquí los tokens y contraseñas que usen las conexiones MCP, los servicios o los scripts, y cítalos como <code>{{secret:NOMBRE}}</code> (o <code>${'${NOMBRE}'}</code> en un compose).<//>`
-        : html`<${Card} icon="key" title="Guardados" desc=${`${d.items.length} ${d.items.length === 1 ? 'secreto' : 'secretos'}`}><ul class="rows">${d.items.map((s) => html`<li key=${s.scope + s.name}><${Icon} name="lock" /><div class="grow"><b class="mono">${s.name}</b><small>${s.description || (s.backend ? `En ${backendName}` : 'Sin descripción')}${s.updated ? ` · ${ago(s.updated)}` : ''}</small></div><${Tag} kind=${s.scope === 'global' ? 'accent' : ''}>${s.scope === 'global' ? 'todos los proyectos' : 'este proyecto'}<//>
-          <${Btn} size="sm" onClick=${() => save({ name: s.name, description: s.description, scope: s.scope })}>Cambiar<//><${Menu} title=${`Opciones de ${s.name}`} items=${[{ label: 'Copiar la cita', hint: `{{secret:${s.name}}}`, icon: 'copy', run: () => navigator.clipboard.writeText(`{{secret:${s.name}}}`).then(() => toast('Copiado')) }, '-', { label: 'Eliminar', icon: 'trash', danger: true, run: () => drop(s) }]} /></li>`)}</ul><//>`}
+        : html`${l.bar}${l.empty && l.none}<ul class="rows boxed" hidden=${l.empty}>${l.list.map((s) => html`<li key=${s.scope + s.name}><${Icon} name="lock" /><div class="grow"><b class="mono">${s.name}</b><small>${s.description || (s.backend ? `En ${backendName}` : 'Sin descripción')}${s.updated ? ` · ${ago(s.updated)}` : ''}</small></div><${Tag} kind=${s.scope === 'global' ? 'accent' : ''}>${s.scope === 'global' ? 'todos los proyectos' : 'este proyecto'}<//>
+          <${Btn} size="sm" onClick=${() => save({ name: s.name, description: s.description, scope: s.scope })}>Cambiar<//><${Menu} title=${`Opciones de ${s.name}`} items=${[{ label: 'Copiar la cita', hint: `{{secret:${s.name}}}`, icon: 'copy', run: () => navigator.clipboard.writeText(`{{secret:${s.name}}}`).then(() => toast('Copiado')) }, '-', { label: 'Eliminar', icon: 'trash', danger: true, run: () => drop(s) }]} /></li>`)}</ul>`}
       <p class="muted small sec-foot"><${Icon} name="info" size=${14} /> Para usarlos en un comando sin que se vean: <code>neco secrets exec -- npm run dev</code> (o «con secretos» en Scripts). La IA los ve solo por su nombre.</p>`}<//>
   </div>`;
 }

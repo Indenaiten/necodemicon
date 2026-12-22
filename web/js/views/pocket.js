@@ -3,7 +3,7 @@
 // tarjetas, lista, kanban (arrastrando entre estados) y compacta; importar y exportar marcadores del navegador.
 import { html, useEffect, useMemo, useRef, useState, ago, cx, copy, plural, store$ } from '../lib.js';
 import { Icon } from '../icons.js';
-import { Btn, Dialog, Empty, Loaded, Menu, PageHead, Seg, Switch, Tag, attempt, confirm, form, open, toast, useLoad } from '../ui.js';
+import { Btn, Dialog, Empty, Loaded, Menu, PageHead, Seg, Switch, attempt, confirm, form, open, toast, useLoad } from '../ui.js';
 import { href } from '../state.js';
 import { navigate } from '../router.js';
 import { RemoteButton } from '../remotes.js';

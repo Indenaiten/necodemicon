@@ -9,6 +9,29 @@ import { showTerminal, termSize } from '../terminal.js';
 import { assistantField } from '../dialogs.js';
 import { Markdown } from '../md.js';
 import { Editor } from '../editor.js';
+import { byDate, byName, useList } from '../list.js';
+
+/** Una lista en filas con su barra de buscar, filtrar y ordenar. */
+function Rows({ id, items, opts, children }) {
+  const l = useList(`act-${id}`, items, opts);
+  return html`${l.bar}${l.empty ? l.none : html`<ul class="rows boxed">${l.list.map(children)}</ul>`}`;
+}
+const SESSION_LIST = {
+  noun: ['sesión', 'sesiones'], placeholder: 'Buscar un ticket o su título', text: (s) => [s.issue, s.title, s.assistant],
+  filters: [{ id: 'state', name: 'Estado', of: (s) => (s.ended ? 'done' : 'on'), label: (v) => (v === 'on' ? 'En marcha' : 'Terminadas') }, { id: 'assistant', name: 'Asistente', of: (s) => s.assistant, label: (v) => ASSISTANT_NAMES[v] || v }],
+  sorts: [{ id: 'date', name: 'Más recientes', cmp: byDate((s) => s.started) }, { id: 'min', name: 'Más largas', cmp: (a, b) => (b.minutes || 0) - (a.minutes || 0) }, { id: 'issue', name: 'Ticket', cmp: byName((s) => s.issue) }],
+};
+const PR_LIST = {
+  noun: ['branch', 'branches'], placeholder: 'Buscar un ticket o una branch', text: (r) => [r.issue, r.title, r.branch],
+  filters: [{ id: 'state', name: 'Estado', of: (r) => (r.prs?.length ? r.prs.map((x) => x.state) : 'none'), label: (v) => ({ OPEN: 'Open', MERGED: 'Merged', CLOSED: 'Closed', pending: 'Falta abrirlo', none: 'Sin pull request' })[v] || v }],
+  sorts: [{ id: 'issue', name: 'Ticket', cmp: byName((r) => r.issue) }, { id: 'branch', name: 'Branch', cmp: byName((r) => r.branch) }],
+};
+const REVIEW_LIST = { noun: ['revisión', 'revisiones'], placeholder: 'Buscar una revisión', text: (r) => [r.title, r.file], sorts: [{ id: 'date', name: 'Más recientes', cmp: (a, b) => b.file.localeCompare(a.file) }, { id: 'name', name: 'Título', cmp: byName((r) => r.title) }] };
+const EVAL_LIST = {
+  noun: ['evaluación', 'evaluaciones'], placeholder: 'Buscar una evaluación', text: (e) => [e.name, e.description, e.target],
+  filters: [{ id: 'state', name: 'Resultado', of: (e) => (!e.last ? 'never' : e.last.passed === e.last.total ? 'ok' : 'bad'), label: (v) => ({ ok: 'Pasan todos', bad: 'Con fallos', never: 'Sin ejecutar' })[v] }],
+  sorts: [{ id: 'name', name: 'Nombre', cmp: byName() }],
+};
 
 const tokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n || 0));
 const money = (t) => (t.cost ? `${t.costKnown ? '' : '≥ '}${t.cost.toFixed(2)} $` : t.costKnown ? '0 $' : 'sin datos');
@@ -17,7 +40,7 @@ function Sessions({ p }) {
   const st = useLoad(() => p.api.get('/sessions?limit=100'), [p.id]);
   const resume = (s) => attempt(async () => showTerminal(await p.api.post(`/sessions/${s.id}/resume`, termSize())));
   return html`<${Loaded} from=${st} rows=${4} height=${56}>${(list) => (!list.length ? html`<${Empty} title="Aún no hay sesiones" actions=${html`<${Btn} kind="primary" icon="board" href=${href('planner')}>Ir al planner<//>`}>Cuando trabajes en un ticket con un asistente, aquí queda cuánto duró, qué commits hizo y lo que costó. Y se puede retomar.<//>`
-    : html`<ul class="rows boxed">${list.map((s) => html`<li key=${s.id}><${AssistantMark} id=${s.assistant} size=${30} /><div class="grow"><b><a href=${href('planner', `issue/${s.issue}`)}>${s.issue}</a> · ${s.title}</b><small>${ago(s.started)}${s.minutes ? ` · ${s.minutes} min` : ''}${s.commits?.length ? ` · ${plural(s.commits.length, 'commit')}` : ''}${s.usage ? ` · ${tokens(s.usage.input + s.usage.output)} tokens${s.usage.cost != null ? ` · ${s.usage.cost.toFixed(2)} $` : ''}` : ''}</small></div>${!s.ended && html`<${Tag} kind="ok">en marcha<//>`}${s.resume && html`<${Btn} size="sm" icon="play" onClick=${() => resume(s)}>Seguir<//>`}</li>`)}</ul>`)}<//>`;
+    : html`<${Rows} id="sessions" items=${list} opts=${SESSION_LIST}>${(s) => html`<li key=${s.id}><${AssistantMark} id=${s.assistant} size=${30} /><div class="grow"><b><a href=${href('planner', `issue/${s.issue}`)}>${s.issue}</a> · ${s.title}</b><small>${ago(s.started)}${s.minutes ? ` · ${s.minutes} min` : ''}${s.commits?.length ? ` · ${plural(s.commits.length, 'commit')}` : ''}${s.usage ? ` · ${tokens(s.usage.input + s.usage.output)} tokens${s.usage.cost != null ? ` · ${s.usage.cost.toFixed(2)} $` : ''}` : ''}</small></div>${!s.ended && html`<${Tag} kind="ok">en marcha<//>`}${s.resume && html`<${Btn} size="sm" icon="play" onClick=${() => resume(s)}>Seguir<//>`}</li>`}<//>`)}<//>`;
 }
 
 function Usage({ p }) {
@@ -123,16 +146,16 @@ function Code({ p }) {
     }}<//>`;
 }
 
-const PR = { OPEN: ['ok', 'abierto'], MERGED: ['accent', 'fusionado'], CLOSED: ['', 'cerrado'], pending: ['warn', 'falta abrirlo'], empty: ['', 'sin commits'], error: ['danger', 'error'] };
+const PR = { OPEN: ['ok', 'open'], MERGED: ['accent', 'merged'], CLOSED: ['', 'closed'], pending: ['warn', 'falta abrirlo'], empty: ['', 'sin commits'], error: ['danger', 'error'] };
 function Prs({ p }) {
   const st = useLoad(() => p.api.w.get('/prs'), [p.id, p.ws]);
   const sync = () => attempt(async () => st.set(await p.api.w.get('/prs?refresh=1')), 'Estado de los pull requests actualizado');
   const make = (r, draft) => attempt(async () => { await p.api.w.post(`/prs/${enc(r.issue)}`, { draft }); await st.reload(); }, 'Pull request creado');
   return html`<div class="toolbar"><p class="muted grow">Las branches de los tickets y sus pull requests. Al hacer merge, el ticket pasa solo a «Hecho».</p><${Btn} icon="refresh" onClick=${sync}>Consultar en GitHub<//></div>
     <${Loaded} from=${st} rows=${3} height=${56}>${(list) => (!list.length ? html`<${Empty} small icon="pr" title="Ninguna branch de ticket">Aparecen al trabajar en un ticket con «Trabajar en una branch del ticket».<//>`
-      : html`<ul class="rows boxed">${list.map((r) => html`<li key=${r.issue}><${Icon} name="pr" /><div class="grow"><b><a href=${href('planner', `issue/${r.issue}`)}>${r.issue}</a> · ${r.title}</b><small class="mono">${r.branch}</small></div>
+      : html`<${Rows} id="prs" items=${list} opts=${PR_LIST}>${(r) => html`<li key=${r.issue}><${Icon} name="pr" /><div class="grow"><b><a href=${href('planner', `issue/${r.issue}`)}>${r.issue}</a> · ${r.title}</b><small class="mono">${r.branch}</small></div>
         ${(r.prs || []).map((x, i) => html`<span key=${i} class="facts">${x.url ? html`<a href=${x.url} target="_blank" rel="noopener"><${Tag} kind=${(PR[x.state] || PR.OPEN)[0]}>${x.repo !== '.' ? `${x.repo} · ` : ''}${x.number ? `#${x.number} ` : ''}${(PR[x.state] || [0, x.state])[1]}<//></a>` : html`<${Tag} kind=${(PR[x.state] || PR.error)[0]} title=${x.note}>${(PR[x.state] || [0, x.state])[1]}<//>`}</span>`)}
-        ${!(r.prs || []).some((x) => x.url) && html`<${Btn} size="sm" onClick=${() => make(r, false)}>Abrir pull request<//>`}</li>`)}</ul>`)}<//>`;
+        ${!(r.prs || []).some((x) => x.url) && html`<${Btn} size="sm" onClick=${() => make(r, false)}>Abrir pull request<//>`}</li>`}<//>`)}<//>`;
 }
 
 function Review({ p, file, close }) {
@@ -151,7 +174,7 @@ function Reviews({ p }) {
     });
   };
   return html`<div class="toolbar"><p class="muted grow">Informes de revisión hechos por la IA. Se guardan en <code>.necodemicon/reviews</code>.</p><${Btn} kind="primary" icon="eye" onClick=${run}>Nueva revisión<//></div>
-    <${Loaded} from=${st} rows=${3} height=${50}>${(list) => (!list.length ? html`<${Empty} small icon="eye" title="Sin revisiones">Pide una antes de un commit o de abrir un pull request.<//>` : html`<ul class="rows boxed">${list.map((r) => html`<li key=${r.file}><${Icon} name="file" /><button type="button" class="grow linkish" onClick=${() => open(Review, { p, file: r.file })}><b>${r.title}</b><small>${r.date}</small></button></li>`)}</ul>`)}<//>`;
+    <${Loaded} from=${st} rows=${3} height=${50}>${(list) => (!list.length ? html`<${Empty} small icon="eye" title="Sin revisiones">Pide una antes de un commit o de abrir un pull request.<//>` : html`<${Rows} id="reviews" items=${list} opts=${REVIEW_LIST}>${(r) => html`<li key=${r.file}><${Icon} name="file" /><button type="button" class="grow linkish" onClick=${() => open(Review, { p, file: r.file })}><b>${r.title}</b><small>${r.date}</small></button></li>`}<//>`)}<//>`;
 }
 
 function Eval({ p, name, close }) {
@@ -167,7 +190,7 @@ function Evals({ p }) {
   const st = useLoad(() => p.api.get('/evals'), [p.id]);
   const create = async () => { const v = await form({ title: 'Nueva evaluación', icon: 'flask', submit: 'Crear', intro: 'Casos con lo que se le pide al asistente y lo que debe cumplir la respuesta, para saber si un cambio en las reglas o los agentes lo mejora o lo empeora. Sin IA de juez: se comprueba con reglas.', fields: [{ name: 'name', label: 'Nombre', required: true, mono: true, placeholder: 'respuestas-api' }, { name: 'target', label: 'Qué se evalúa', placeholder: 'agente o prompt (opcional)' }, st.data.examples.length > 0 && { name: 'example', label: 'Empezar desde un ejemplo', type: 'select', options: [{ value: '', label: 'Vacía' }, ...st.data.examples.map((x) => ({ value: x.name || x, label: x.description || x.name || x }))] }], onSubmit: (x) => p.api.post('/evals', x).then(() => x) }); if (v) { await st.reload(); void open(Eval, { p, name: v.name }); } };
   return html`<div class="toolbar"><p class="muted grow">Comprueban que los asistentes siguen respondiendo bien cuando cambias reglas, agentes o modelos.</p><${Btn} kind="primary" icon="plus" onClick=${create}>Nueva evaluación<//></div>
-    <${Loaded} from=${st} rows=${3} height=${50}>${(d) => (!d.items.length ? html`<${Empty} small icon="flask" title="Sin evaluaciones">Crea una con unos pocos casos y ejecútala después de cada cambio importante.<//>` : html`<ul class="rows boxed">${d.items.map((e) => html`<li key=${e.name}><${Icon} name="flask" /><button type="button" class="grow linkish" onClick=${async () => { await open(Eval, { p, name: e.name }); await st.reload(); }}><b>${e.name}</b><small>${e.description || e.target || ''} · ${plural(e.cases, 'caso')}</small></button>${e.last ? html`<${Tag} kind=${e.last.passed === e.last.total ? 'ok' : 'warn'}>${e.last.passed}/${e.last.total}<//>` : html`<${Tag}>sin ejecutar<//>`}</li>`)}</ul>`)}<//>`;
+    <${Loaded} from=${st} rows=${3} height=${50}>${(d) => (!d.items.length ? html`<${Empty} small icon="flask" title="Sin evaluaciones">Crea una con unos pocos casos y ejecútala después de cada cambio importante.<//>` : html`<${Rows} id="evals" items=${d.items} opts=${EVAL_LIST}>${(e) => html`<li key=${e.name}><${Icon} name="flask" /><button type="button" class="grow linkish" onClick=${async () => { await open(Eval, { p, name: e.name }); await st.reload(); }}><b>${e.name}</b><small>${e.description || e.target || ''} · ${plural(e.cases, 'caso')}</small></button>${e.last ? html`<${Tag} kind=${e.last.passed === e.last.total ? 'ok' : 'warn'}>${e.last.passed}/${e.last.total}<//>` : html`<${Tag}>sin ejecutar<//>`}</li>`}<//>`)}<//>`;
 }
 
 const TABS = [{ id: 'log', name: 'Registro', icon: 'history' }, { id: 'code', name: 'Código', icon: 'code' }, { id: 'sessions', name: 'Sesiones', icon: 'ticket' }, { id: 'usage', name: 'Uso y coste', icon: 'chart' }, { id: 'prs', name: 'Pull requests', icon: 'pr' }, { id: 'reviews', name: 'Revisiones', icon: 'eye' }, { id: 'evals', name: 'Evaluaciones', icon: 'flask' }];

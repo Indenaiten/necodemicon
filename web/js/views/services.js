@@ -3,7 +3,7 @@
 //  · Servicios de Docker: bases de datos, Penpot, AFFiNE… del catálogo, propios (service/<nombre>) o de las apps.
 //  · Programas del ordenador: Git, Node, FFmpeg… Un proyecto puede apuntar cuáles necesita.
 //  · Herramientas del proyecto: los scripts de tools/<nombre>.
-import { html, useEffect, useMemo, useRef, useState, cx } from '../lib.js';
+import { html, useEffect, useMemo, useState, cx } from '../lib.js';
 import { Icon, ToolMark } from '../icons.js';
 import { Btn, Copy, Dialog, Empty, Loaded, Log, Menu, Note, PageHead, Tabs, Tag, attempt, confirm, form, open, runDialog, toast, useLoad } from '../ui.js';
 import { href } from '../state.js';

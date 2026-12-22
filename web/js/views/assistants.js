@@ -5,6 +5,7 @@ import { AssistantMark, Icon, Mage } from '../icons.js';
 import { Btn, Card, Copy, Empty, Field, Menu, Note, PageHead, Skeleton, Spinner, Switch, Tabs, Tag, attempt, fail, useLoad } from '../ui.js';
 import { change, connectAccount, href, hub, launch, loadAssistants, manageAssistant, project, uninstallAssistant, withAssistant } from '../state.js';
 import { dropFrame, frameOf, setFrame, useFrame } from '../frames.js';
+import { byName, useList } from '../list.js';
 
 const ABOUT = {
   opencode: 'Código abierto. Funciona con cualquier modelo: Claude, GPT, Gemini, GLM de Z.ai («Z.AI Coding Plan» al conectar la cuenta), modelos locales… Es el que propone Necodemicon.',
@@ -61,8 +62,13 @@ function AssistantCard({ a, update, inProject }) {
 
 function Cards({ list, inProject }) {
   const { updates } = hub.use();
-  return html`<div class="assistants">${list.map((a) => html`<${AssistantCard} key=${a.id} a=${a} update=${updates[a.id]} inProject=${inProject} />`)}</div>
-    <p class="muted small foot-note">Se instalan para todo el equipo con su paquete o su instalador oficial. Tus cuentas y claves las guarda cada asistente: Necodemicon no las ve.</p>`;
+  const l = useList(inProject ? 'assistants' : 'hub-assistants', list, {
+    noun: ['asistente', 'asistentes'], placeholder: 'Buscar un asistente', text: (a) => [a.name, a.id, ABOUT[a.id]],
+    filters: [{ id: 'state', name: 'Estado', seg: true, order: ['active', 'installed', 'outdated', 'off'], of: (a) => [inProject && a.active && 'active', a.installed ? 'installed' : 'off', updates[a.id]?.outdated && a.installed && 'outdated'].filter(Boolean), label: (v) => ({ active: 'En el proyecto', installed: 'Instalados', outdated: 'Por actualizar', off: 'Sin instalar' })[v] }],
+    sorts: [{ id: 'own', name: 'Recomendados primero' }, { id: 'name', name: 'Nombre', cmp: byName() }],
+  });
+  return html`${l.bar}${l.empty && l.none}<div class="assistants">${l.list.map((a) => html`<${AssistantCard} key=${a.id} a=${a} update=${updates[a.id]} inProject=${inProject} />`)}</div>
+    <p class="muted small foot-note">Se instalan para todo el ordenador con su paquete o su instalador oficial. Tus cuentas y claves las guarda cada asistente: Necodemicon no las ve.</p>`;
 }
 const recheck = () => attempt(async () => { await loadAssistants(true); if (project.get().id) await (await import('../state.js')).refresh(); }, 'Comprobado');
 

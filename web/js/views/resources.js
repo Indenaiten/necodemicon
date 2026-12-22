@@ -1,13 +1,14 @@
 // Recursos del proyecto: agentes, skills, prompts, reglas, conexiones MCP, hooks, herramientas y plantillas.
-import { html, store, useEffect, useState, cx, matches, plural } from '../lib.js';
+import { html, store, useEffect, useState, cx, plural } from '../lib.js';
 import { enc } from '../api.js';
 import { Icon, KINDS } from '../icons.js';
-import { Btn, Card, Command, Copy, Dot, Empty, Field, Loaded, Menu, Note, PageHead, Search, Spinner, Tabs, Tag, attempt, confirm, runDialog, toast, useLoad } from '../ui.js';
+import { Btn, Card, Command, Copy, Dot, Empty, Field, Loaded, Menu, Note, PageHead, Spinner, Tabs, Tag, attempt, confirm, runDialog, toast, useLoad } from '../ui.js';
 import { change, changed, href, openFolder, project } from '../state.js';
 import { navigate, projectHref } from '../router.js';
 import { HOOK_EVENTS, hookForm, mcpForm, newResource, runAgent, runPrompt, secretForm } from '../dialogs.js';
 import { Editor } from '../editor.js';
 import { Markdown, splitFront } from '../md.js';
+import { byName, useList } from '../list.js';
 
 // Los componentes tienen su propia página: Catálogo.
 const ORDER = Object.keys(KINDS).filter((k) => k !== 'components');
@@ -184,13 +185,18 @@ function Templates({ p }) {
 function Item({ kind, r, on, badge }) {
   return html`<a class="item" href=${href('resources', [kind, r.name])} aria-current=${on ? 'true' : undefined}><${Icon} name=${KINDS[kind].icon} size=${18} /><div class="grow"><b>${r.name}</b><small>${r.missing ? 'No se encuentra' : r.description}</small></div>${badge}${r.origin === 'local' && !r.missing && html`<${Dot} kind="ok" />`}</a>`;
 }
+const originOf = (r) => (r.missing ? 'missing' : r.fromTemplate ? 'template' : r.origin === 'local' ? 'local' : r.origin === 'builtin' ? 'builtin' : 'market');
+const LIST = {
+  noun: ['recurso', 'recursos'], text: (r) => [r.name, r.description],
+  filters: [{ id: 'origin', name: 'Origen', of: originOf, order: ['local', 'template', 'builtin', 'market', 'missing'], label: (v) => ({ local: 'Del proyecto', template: 'De una plantilla', builtin: 'Necodemicon', market: 'De otra colección', missing: 'No se encuentra' })[v] }],
+  sorts: [{ id: 'name', name: 'Nombre', cmp: byName() }, { id: 'own', name: 'Los del proyecto primero', cmp: (a, b) => (b.origin === 'local') - (a.origin === 'local') || byName()(a, b) }],
+};
 export function resources({ route, p }) {
   const kind = route.sub[0] === 'templates' || KINDS[route.sub[0]] ? route.sub[0] : 'agents', k = KINDS[kind];
-  const all = kind === 'templates' ? [] : p.data.resources[kind], [q, setQ] = useState('');
-  useEffect(() => setQ(''), [kind]);
+  const all = kind === 'templates' ? [] : p.data.resources[kind];
   const { busy, map } = checks.use();
   const tools = useLoad(() => (kind === 'tools' && all.length ? p.api.w.get('/tools') : Promise.resolve([])), [kind, p.ws, all.length]);
-  const list = all.filter((r) => matches(q, r.name, r.description));
+  const l = useList(`res-${kind}`, all, { ...LIST, placeholder: `Buscar en ${(k?.name || 'recursos').toLowerCase()}`, extra: kind === 'mcps' && html`<${Btn} icon="plug" busy=${busy === true} onClick=${() => verify(p)}>Probar todas<//>` }), list = l.list;
   useEffect(() => { if (kind === 'components') void navigate(href('catalog', route.sub[1] ? ['component', route.sub[1]] : ''), { replace: true }); }, [kind]);
   const cur = all.find((r) => r.name === route.sub[1]) || list[0] || all[0];
   const D = { hooks: HookDetail, mcps: McpDetail, tools: ToolDetail }[kind] || TextDetail;
@@ -207,9 +213,8 @@ export function resources({ route, p }) {
     <//>
     <${Tabs} value=${kind} href=${(id) => href('resources', id)} tabs=${[...ORDER.map((id) => ({ id, name: KINDS[id].name, icon: KINDS[id].icon, count: p.data.resources[id].length })), { id: 'templates', name: 'Plantillas', icon: 'layers', count: p.data.templates.length }]} />
     ${kind === 'templates' ? html`<${Templates} p=${p} />` : !all.length ? html`<${Empty} title=${`Sin ${k.name.toLowerCase()}`} actions=${html`<${Btn} kind="primary" icon="store" href=${href('market', '', `kind=${kind}`)}>Buscar en el marketplace<//><${Btn} icon="plus" onClick=${() => newResource(kind)}>Crear ${k.one}<//>`}>${k.what}.<//>` : html`
-      ${(all.length > 6 || kind === 'mcps') && html`<div class="toolbar">${all.length > 6 && html`<${Search} value=${q} onChange=${setQ} placeholder=${`Buscar en ${k.name.toLowerCase()}`} />`}<span class="muted small grow">${k.what}.</span>
-        ${kind === 'mcps' && html`<${Btn} icon="plug" busy=${busy === true} onClick=${() => verify(p)}>Probar todas<//>`}</div>`}
-      ${!list.length ? html`<p class="muted pad">Nada coincide con «${q}».</p>` : html`<div class=${cx('master', route.sub[1] && 'open')}>
+      <p class="muted">${k.what}.</p>${l.bar}
+      ${l.empty ? l.none : html`<div class=${cx('master', route.sub[1] && 'open')}>
         <nav class="master-list" aria-label=${k.name}>${list.map((r) => html`<${Item} key=${r.name} kind=${kind} r=${r} on=${cur?.name === r.name} badge=${badge(r)} />`)}</nav>
         <section class="detail">${cur && (cur.missing ? html`<${Head} kind=${kind} r=${cur} /><${Note} kind="error" title="No se encuentra.">Está en la lista del proyecto, pero ya no existe ni en el proyecto ni en sus marketplaces.<//>` : html`<${D} key=${kind + cur.name} p=${p} kind=${kind} r=${cur} tools=${tools} />`)}</section>
       </div>`}`}

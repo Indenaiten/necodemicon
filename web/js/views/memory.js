@@ -11,6 +11,7 @@ import { Editor } from '../editor.js';
 import { Markdown, splitFront } from '../md.js';
 import { Diff } from '../diff.js';
 import { GraphView } from '../graph.js';
+import { byName, useList } from '../list.js';
 
 const NAMES = { 'index.md': ['Índice', 'layers'], 'log.md': ['Registro', 'history'], 'SCHEMA.md': ['Cómo se organiza', 'info'], 'wiki/overview.md': ['Visión general', 'star'], 'MEMORY.md': ['Índice', 'memory'], 'NOW.md': ['Ahora', 'play'], 'LESSONS.md': ['Lecciones', 'star'], 'GRAFO.md': ['Grafo', 'layers'] };
 const GROUPS = [['wiki/concepts/', 'Conceptos'], ['wiki/entities/', 'Piezas del sistema'], ['wiki/sources/', 'Resúmenes de fuentes'], ['journal/', 'Diario'], ['', 'Más páginas']];
@@ -201,14 +202,19 @@ function Decision({ p, x, all }) {
     ${x.superseded_by && html`<${Note} kind="warn">Ya no se aplica: la sustituye ${link(x.superseded_by)}.<//>`}${x.supersedes && html`<p class="muted small">Sustituye a ${link(x.supersedes)}.</p>`}
     <${Loaded} from=${st} rows=${1} height=${220}>${(f) => (edit ? html`<${Editor} value=${f.content} preview=${{}} label=${x.title} onClose=${() => setEdit(false)} onSave=${async (content) => { await p.api.w.put(`/decisions/file?path=${enc(x.file)}`, { content }); await st.reload(); await change(() => null, 'Decisión guardada'); }} />` : html`<div class="paper"><${Markdown} text=${f.content} /></div>`)}<//>`;
 }
+const DECISIONS = {
+  noun: ['decisión', 'decisiones'], placeholder: 'Buscar una decisión', text: (x) => [x.id, x.title],
+  filters: [{ id: 'status', name: 'Estado', of: (x) => x.status, label: (v) => v[0].toUpperCase() + v.slice(1) }],
+  sorts: [{ id: 'new', name: 'Más recientes', cmp: (a, b) => String(b.date || b.id).localeCompare(String(a.date || a.id)) || String(b.id).localeCompare(String(a.id)) }, { id: 'old', name: 'Más antiguas', cmp: (a, b) => String(a.date || a.id).localeCompare(String(b.date || b.id)) || String(a.id).localeCompare(String(b.id)) }, { id: 'name', name: 'Título', cmp: byName((x) => x.title) }],
+};
 function Decisions({ p, d, id }) {
-  const [q, setQ] = useState('');
+  const l = useList('decisions', d.items, DECISIONS);
   if (!d.items.length) return html`<${Empty} title="Ninguna decisión apuntada" actions=${html`<${Btn} kind="primary" icon="plus" onClick=${() => newDecision()}>Nueva decisión<//>`}>Deja escrito qué se decidió y por qué. La IA lo consulta y no propone lo que ya descartaste.<//>`;
-  const list = d.items.filter((x) => matches(q, x.id, x.title)), now = list.filter((x) => x.status === 'vigente' || x.status === 'propuesta'), old = list.filter((x) => !now.includes(x));
+  const list = l.list, now = list.filter((x) => x.status === 'vigente' || x.status === 'propuesta'), old = list.filter((x) => !now.includes(x));
   const cur = d.items.find((x) => x.id === id) || now[0] || d.items[0];
   const item = (x) => html`<a key=${x.id} class=${cx('item', x.status !== 'vigente' && 'faded')} href=${href('memory', ['decisions', x.id])} aria-current=${x.id === cur.id ? 'true' : undefined}><${Icon} name="scroll" size=${17} /><div class="grow"><b>${x.title}</b><small>${x.id}${x.date ? ` · ${x.date}` : ''}</small></div></a>`;
-  return html`<div class=${cx('master', id && 'open')}>
-    <nav class="master-list" aria-label="Decisiones">${d.items.length > 7 && html`<${Search} value=${q} onChange=${setQ} placeholder="Buscar una decisión" />`}${now.map(item)}${old.length > 0 && html`<div class="item-group">Ya no se aplican</div>${old.map(item)}`}</nav>
+  return html`${l.bar}${l.empty && l.none}<div class=${cx('master', id && 'open')}>
+    <nav class="master-list" aria-label="Decisiones">${now.map(item)}${old.length > 0 && html`<div class="item-group">Ya no se aplican</div>${old.map(item)}`}</nav>
     <section class="detail"><${Decision} key=${cur.id} p=${p} x=${cur} all=${d.items} /></section>
   </div><p class="muted small">Se guardan en <code>${d.path}</code>${d.own ? ', con el resto del proyecto.' : '.'}</p>`;
 }

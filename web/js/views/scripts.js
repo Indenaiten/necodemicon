@@ -6,6 +6,7 @@ import { enc } from '../api.js';
 import { Icon } from '../icons.js';
 import { Btn, Card, Empty, Loaded, Menu, PageHead, Tag, attempt, confirm, form, toast, useLoad } from '../ui.js';
 import { newTerminal } from '../terminal.js';
+import { byName, useList } from '../list.js';
 
 const KIND = {
   dev: ['Desarrollo', 'play'], test: ['Tests', 'flask'], build: ['Compilar', 'cube'], lint: ['Calidad', 'check'],
@@ -42,7 +43,7 @@ const editScript = (p, s, places, reload) => form({
   onSubmit: async (v) => { const r = await p.api.post('/scripts/custom', { ...v, previous: s?.name }); await reload(); toast(s ? 'Script guardado' : 'Script añadido'); return r; },
 });
 
-function Row({ p, s, pinned, onPin, onEdit, onRemove }) {
+function ScriptRow({ p, s, pinned, onPin, onEdit, onRemove }) {
   const [label, icon] = KIND[s.kind] || KIND.other;
   const items = [
     { label: 'Lanzar con secretos', hint: 'neco secrets exec', icon: 'key', run: () => runScript(p, s, { secrets: true }) },
@@ -64,8 +65,6 @@ function Row({ p, s, pinned, onPin, onEdit, onRemove }) {
 
 export function scripts({ p }) {
   const st = useLoad(() => p.api.w.get('/scripts'), [p.id, p.ws, p.version]);
-  const [q, setQ] = useState('');
-  const [kind, setKind] = useState('all');
   const [pins, setPins] = useState(() => listGet(`neco-scripts-pins-${p.id}`));
   const togglePin = (s) => { const k = keyOf(s); const next = pins.includes(k) ? pins.filter((x) => x !== k) : [...pins, k]; setPins(next); listSet(`neco-scripts-pins-${p.id}`, next); };
 
@@ -79,25 +78,29 @@ export function scripts({ p }) {
       ...d.places.flatMap((pl) => pl.groups.flatMap((g) => g.list.map((s) => ({ ...s, dir: pl.dir, place: pl.id, source: g.source, tool: g.tool })))),
     ];
   }, [st.data]);
-  const match = (s) => (kind === 'all' || s.kind === kind) && (!q || `${s.name} ${s.description || ''} ${s.detail || ''} ${s.command}`.toLowerCase().includes(q.toLowerCase()));
-  const kinds = Object.keys(KIND).filter((k) => all.some((s) => s.kind === k));
+  const places = Object.fromEntries((st.data?.places || []).map((x) => [x.id, x.name]));
+  const l = useList(`scripts-${p.id}`, all, {
+    noun: ['script', 'scripts'], placeholder: 'Buscar un script', text: (s) => [s.name, s.description, s.detail, s.command],
+    filters: [
+      { id: 'kind', name: 'Tipo', seg: true, of: (s) => s.kind, order: Object.keys(KIND), label: (k) => KIND[k]?.[0] || k },
+      { id: 'place', name: 'App', of: (s) => (s.custom ? 'custom' : s.place), label: (v) => (v === 'custom' ? 'Guardados del proyecto' : places[v] || v) },
+      { id: 'tool', name: 'Herramienta', of: (s) => (s.custom ? null : s.tool), label: (v) => TOOL[v] || v },
+    ],
+    sorts: [{ id: 'own', name: 'Como en su fichero' }, { id: 'name', name: 'Nombre', cmp: byName() }, { id: 'kind', name: 'Tipo', cmp: (a, b) => Object.keys(KIND).indexOf(a.kind) - Object.keys(KIND).indexOf(b.kind) || byName()(a, b) }],
+  });
   const remove = async (s) => { if (await confirm({ title: `¿Eliminar ${s.name}?`, text: 'Se quita de los scripts del proyecto (el comando no se toca).', yes: 'Eliminar', danger: true })) { await attempt(() => p.api.del(`/scripts/custom/${enc(s.name)}`), 'Script eliminado'); await st.reload(); } };
-  const row = (s) => html`<${Row} key=${keyOf(s)} p=${p} s=${s} pinned=${pins.includes(keyOf(s))} onPin=${() => togglePin(s)} onEdit=${() => editScript(p, s, st.data.places, st.reload)} onRemove=${() => remove(s)} />`;
+  const row = (s) => html`<${ScriptRow} key=${keyOf(s)} p=${p} s=${s} pinned=${pins.includes(keyOf(s))} onPin=${() => togglePin(s)} onEdit=${() => editScript(p, s, st.data.places, st.reload)} onRemove=${() => remove(s)} />`;
 
-  return html`<div class="page">
+  return html`<div class="page wide">
     <${PageHead} title="Scripts" icon="terminal" desc="Los comandos de cada app del proyecto, para lanzarlos con un clic en una terminal integrada. Los secretos se les pasan sin que se vean.">
       ${st.data && html`<${Btn} kind="primary" icon="plus" onClick=${() => editScript(p, null, st.data.places, st.reload)}>Nuevo script<//>`}
     <//>
     <${Loaded} from=${st} rows=${4} height=${52}>${(d) => {
       if (!all.length) return html`<${Empty} icon="terminal" title="Ningún script todavía" actions=${html`<${Btn} kind="primary" icon="plus" onClick=${() => editScript(p, null, d.places, st.reload)}>Nuevo script<//>`}>Aparecen solos los de <code>package.json</code>, <code>Makefile</code>, <code>justfile</code>, <code>Taskfile.yml</code>, <code>composer.json</code>, <code>deno.json</code> y la carpeta <code>scripts/</code> de cada app. También puedes guardar comandos propios del proyecto.<//>`;
-      const shown = all.filter(match), pinned = all.filter((s) => pins.includes(keyOf(s)) && match(s));
+      const shown = l.list, pinned = shown.filter((s) => pins.includes(keyOf(s)));
       return html`
-        <div class="scr-bar">
-          <label class="search grow"><${Icon} name="search" size=${15} /><input type="search" placeholder="Buscar un script…" aria-label="Buscar un script" value=${q} onInput=${(e) => setQ(e.target.value)} /></label>
-          ${kinds.length > 1 && html`<div class="chips" role="radiogroup" aria-label="Qué tipo">${[['all', 'Todos'], ...kinds.map((k) => [k, KIND[k][0]])].map(([k, l]) => html`<button type="button" role="radio" key=${k} aria-checked=${kind === k} onClick=${() => setKind(k)}>${l}</button>`)}</div>`}
-        </div>
-        ${!shown.length && html`<${Empty} small icon="search" title="Nada coincide" actions=${html`<${Btn} size="sm" onClick=${() => { setQ(''); setKind('all'); }}>Ver todos<//>`} />`}
-        ${pinned.length > 0 && html`<${Card} icon="pin" title="Fijados"><ul class="scr-list">${pinned.map(row)}</ul><//>`}
+        ${l.bar}${l.empty && l.none}
+        <div class="scr-cols">${pinned.length > 0 && html`<${Card} icon="pin" title="Fijados"><ul class="scr-list">${pinned.map(row)}</ul><//>`}
         ${shown.some((s) => s.custom) && html`<${Card} icon="star" title="Del proyecto" desc="Comandos guardados para todo el equipo"><ul class="scr-list">${shown.filter((s) => s.custom).map(row)}</ul><//>`}
         ${d.places.map((pl) => {
           const groups = pl.groups.map((g) => ({ ...g, list: shown.filter((s) => !s.custom && s.place === pl.id && s.source === g.source) })).filter((g) => g.list.length);
@@ -105,7 +108,7 @@ export function scripts({ p }) {
             actions=${html`<${Btn} size="sm" kind="ghost" icon="terminal" title=${`Abrir una terminal en ${pl.dir || 'la raíz'}`} onClick=${() => newTerminal({ ...(pl.dir ? { dir: pl.dir } : { cwd: 'root' }), workspace: p.ws, title: pl.name })}>Terminal<//>`}>
             ${groups.map((g) => html`<div class="scr-group" key=${g.source}><h3><code>${g.source}</code>${g.tool !== 'file' && html`<span>con ${TOOL[g.tool] || g.tool}</span>`}</h3><ul class="scr-list">${g.list.map(row)}</ul></div>`)}
           <//>`;
-        })}
+        })}</div>
         <p class="muted small scr-foot"><${Icon} name="info" size=${14} /> Cada script se abre en su propia terminal (abajo), donde ves lo que hace y lo paras con Ctrl+C. Desde la consola: <code>neco scripts</code> y <code>neco scripts run NOMBRE</code>.</p>`;
     }}<//>
   </div>`;

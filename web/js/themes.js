@@ -3,7 +3,7 @@
 import { html, useEffect, useRef, useState } from './lib.js';
 import { get, post, put, del } from './api.js';
 import { Icon } from './icons.js';
-import { Btn, Card, Dialog, Loaded, Menu, Seg, Tag, attempt, confirm, open, toast, useLoad } from './ui.js';
+import { Btn, Card, Dialog, Loaded, Menu, Seg, attempt, confirm, open, toast, useLoad } from './ui.js';
 import { hub, saveSettings } from './state.js';
 
 const MAIN = ['accent', 'bg', 'surface', 'sidebar', 'border', 'text', 'text-2'];

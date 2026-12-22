@@ -3,7 +3,7 @@ import { html, useEffect, useMemo, useState, ago, cx, dateTime, matches, plural 
 import { enc } from '../api.js';
 import { Icon } from '../icons.js';
 import { Btn, Card, Copy, Dialog, Empty, Loaded, Menu, Note, PageHead, Search, Switch, Tabs, Tag, attempt, confirm, form, open, toast, useLoad } from '../ui.js';
-import { change, href, loadGit, openFolder } from '../state.js';
+import { href, loadGit, openFolder } from '../state.js';
 import { Diff } from '../diff.js';
 
 const OP = { rebase: 'un rebase', merge: 'un merge', 'cherry-pick': 'un cherry-pick', revert: 'un revert' };

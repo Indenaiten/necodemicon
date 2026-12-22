@@ -5,6 +5,7 @@ import { enc } from '../api.js';
 import { ClientMark, Icon } from '../icons.js';
 import { Btn, Card, Copy, Dialog, Empty, Loaded, Menu, Note, PageHead, Search, Seg, Switch, Tabs, Tag, attempt, confirm, open, toast, useLoad } from '../ui.js';
 import { href } from '../state.js';
+import { byName, useList } from '../list.js';
 import { Pending, Remote } from './mcp-remote.js';
 
 const PAGE = 50;
@@ -106,13 +107,15 @@ function Log({ p }) {
       <div class="toolbar"><span class="muted small grow">${items.length < total ? `${items.length} de ${total}` : plural(total, 'llamada')}${meta.errors ? ` · ${meta.errors} con error` : ''}</span>${items.length < total && html`<${Btn} onClick=${() => load(true)}>Cargar más<//>`}</div>`}`;
 }
 
+const GROUP = { proyecto: 'Proyecto', planner: 'Planner' };
+const TOOLS = {
+  noun: ['herramienta', 'herramientas'], placeholder: 'Buscar una herramienta', text: (t) => [t.name, t.description],
+  filters: [{ id: 'group', name: 'De qué', seg: true, of: (t) => t.group, order: ['proyecto', 'planner'], label: (v) => GROUP[v] || v }, { id: 'write', name: 'Qué puede hacer', of: (t) => (t.write ? 'write' : 'read'), label: (v) => (v === 'write' ? 'Cambia el proyecto' : 'Solo lee') }],
+  sorts: [{ id: 'own', name: 'Como en el MCP' }, { id: 'name', name: 'Nombre', cmp: byName() }],
+};
 function Tools({ info }) {
-  const groups = [['proyecto', 'Proyecto', 'layers'], ['planner', 'Planner', 'board']];
-  return html`${groups.map(([g, title, icon]) => {
-    const list = info.tools.filter((t) => t.group === g);
-    return list.length > 0 && html`<${Card} key=${g} icon=${icon} title=${title} desc=${g === 'planner' ? 'Las del MCP del planner, con el prefijo planner_.' : 'Código, documentación, memoria, decisiones, servicios, secretos (solo los nombres) y git.'}>
-      <ul class="rows">${list.map((t) => html`<li key=${t.name}><${Icon} name=${t.write ? 'edit' : 'eye'} class=${t.write ? 'accent' : ''} /><div class="grow"><b class="mono">${t.name}</b><small>${t.description}</small></div>${t.write ? html`<${Tag} kind="warn">cambia el proyecto<//>` : html`<${Tag}>solo lee<//>`}${t.localOnly && html`<${Tag}>solo en este ordenador<//>`}</li>`)}</ul><//>`;
-  })}`;
+  const l = useList('mcp-tools', info.tools, TOOLS);
+  return html`${l.bar}${l.empty ? l.none : html`<ul class="rows boxed two">${l.list.map((t) => html`<li key=${t.name}><${Icon} name=${t.write ? 'edit' : 'eye'} class=${t.write ? 'accent' : ''} /><div class="grow"><b class="mono">${t.name}</b><small>${t.description}</small></div>${t.write ? html`<${Tag} kind="warn">cambia el proyecto<//>` : html`<${Tag}>solo lee<//>`}${t.localOnly && html`<${Tag}>solo en este ordenador<//>`}</li>`)}</ul>`}`;
 }
 
 function Connect({ p, info, reload }) {
