@@ -29,6 +29,8 @@ Hay tres formas de usarlo:
 | `git_status`, `git_log` | Rama, cambios y commits del proyecto o de un repositorio | No |
 | `write_file` | Crea o sustituye un fichero de texto | Sí |
 | `decision_add` | Registra una decisión | Sí |
+| `pocket_search` | Busca en Pocket, los sitios web guardados del proyecto | No |
+| `pocket_save` | Guarda un sitio web en Pocket (lee el título de la web si no se lo das) | Sí |
 | `planner_*` | Las del planner: buscar, leer, crear y mover tickets, comentar, sprints… | Las que escriben |
 
 La pestaña **Herramientas** de la página MCP las lista todas, marcando las que cambian el proyecto.

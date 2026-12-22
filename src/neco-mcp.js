@@ -22,6 +22,7 @@ import { record } from './mcp-log.js';
 import { VERSION } from './version.js';
 import { NecoError, exists, isInside } from './util.js';
 import { getProfile } from './profile.js';
+import { fetchMeta, listPocket, saveSite } from './pocket.js';
 
 export const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const READ_MAX = 256 * 1024;
@@ -271,6 +272,30 @@ function ownTools(root) {
       inputSchema: obj({ title: S('Nombre corto'), decision: S('Qué se decidió'), context: S('Por qué hubo que decidir'), consequences: S('Qué implica y qué se descartó') }, ['title', 'decision']),
       write: true,
       run: (a) => addDecision(root, ROOT_WS, { title: a.title, text: a.decision, context: a.context, consequences: a.consequences }),
+    },
+    {
+      name: 'pocket_search', annotations: R,
+      description: 'Busca en Pocket, los sitios web guardados del proyecto (documentación, referencias, inspiración, herramientas), por texto, etiqueta, carpeta o estado. Sin filtros, los devuelve todos.',
+      inputSchema: obj({ query: S('Palabras a buscar en el título, la dirección, las notas y las etiquetas'), tag: S('Solo los que tienen esta etiqueta'), folder: S('Solo los de esta carpeta (y sus subcarpetas)'), status: S('pending (por ver), exploring, seen o reference'), limit: N('Cuántos (por defecto 50)', { minimum: 1, maximum: 500 }) }),
+      run: (a) => {
+        const words = String(a.query || '').toLowerCase().split(/\s+/).filter(Boolean);
+        const sites = listPocket(root).sites.filter((s) => !s.trashed
+          && (!a.tag || s.tags.includes(a.tag)) && (!a.folder || s.folder === a.folder || s.folder.startsWith(`${a.folder}/`)) && (!a.status || s.status === a.status)
+          && words.every((w) => `${s.title} ${s.url} ${s.description} ${s.tags.join(' ')}`.toLowerCase().includes(w)));
+        return { total: sites.length, sites: sites.slice(0, Number(a.limit) || 50).map(({ url, title, description, folder, tags, status, rating, favorite }) => ({ url, title, notes: description, folder, tags, status, rating, favorite })) };
+      },
+    },
+    {
+      name: 'pocket_save', annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+      description: 'Guarda un sitio web en Pocket (pocket/, con su git). Sin título, lo lee de la propia web. Úsalo para apuntar la documentación o las referencias que vayas encontrando.',
+      inputSchema: obj({ url: S('Dirección del sitio'), title: S('Título'), notes: S('Para qué sirve o por qué se guarda'), folder: S('Carpeta (p. ej. Documentación o Diseño/Iconos)'), tags: { type: 'array', items: { type: 'string' }, description: 'Etiquetas' }, status: S('pending (por ver, por defecto), exploring, seen o reference') }, ['url']),
+      write: true,
+      run: async (a) => {
+        let meta = {};
+        if (!a.title) { try { meta = await fetchMeta(a.url); } catch { /* sin conexión: se guarda con la dirección */ } }
+        const s = saveSite(root, { url: a.url, title: a.title || meta.title, description: a.notes ?? meta.description ?? '', folder: a.folder || '', tags: a.tags, status: a.status, image: meta.image, icon: meta.icon });
+        return { saved: s.id, title: s.title, folder: s.folder };
+      },
     },
   ];
 }

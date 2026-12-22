@@ -158,6 +158,12 @@ Actividad de la IA
   activity on | off            Pone o quita los hooks de actividad de los asistentes
   mcp verify [nombre]          Comprueba que los MCP del proyecto conectan
 
+${c.b('Pocket')} ${c.d('(sitios web guardados, en pocket/ con su git)')}
+  pocket [list] [texto] [--tag T] [--folder F]   Lista o busca
+  pocket add <url> [--title T] [--folder F] [--tags a,b] [--notes N]
+  pocket import <marcadores.html|json> [--folder F]
+  pocket export [--json]       Marcadores (HTML) para cualquier navegador
+
 ${c.b('Memoria')}
   memory systems               Sistemas disponibles
   memory list                  Memorias del workspace
@@ -739,6 +745,7 @@ export async function main(argv) {
       return;
     }
     case 'memory': case 'mem': return memoryCmd(root, ws, rest, opts, out);
+    case 'pocket': return pocketCmd(root, rest, opts, out);
     case 'sync': return syncCmd(root, rest, opts, out);
     case 'tools': case 'tool': return toolsCmd(root, ws, rest, opts, out);
     case 'secrets': case 'secret': return secretsCmd(root, rest, opts, out);
@@ -756,6 +763,33 @@ export async function main(argv) {
     case 'service': case 'services': return serviceCmd(root, rest, opts, out);
     default:
       throw new NecoError(`Comando desconocido: ${cmd}. Usa \`neco help\`.`);
+  }
+}
+
+async function pocketCmd(root, [sub, ...args], opts, out) {
+  const pocket = await import('./pocket.js');
+  switch (sub) {
+    case 'add': {
+      if (!args[0]) throw new NecoError('Uso: neco pocket add <url> [--title T] [--folder F] [--tags a,b] [--notes N]');
+      let meta = {};
+      if (!opts.title) { try { meta = await pocket.fetchMeta(args[0]); } catch { /* sin conexión */ } }
+      const s = pocket.saveSite(root, { url: args[0], title: opts.title || meta.title, description: opts.notes ?? meta.description ?? '', folder: opts.folder || '', tags: opts.tags ? String(opts.tags) : [], image: meta.image, icon: meta.icon });
+      out(s, () => console.log(`${c.g('✔')} Guardado ${c.b(s.title)} en pocket/${s.id}.md`));
+      return;
+    }
+    case 'import': {
+      if (!args[0]) throw new NecoError('Uso: neco pocket import <marcadores.html|json> [--folder F]');
+      const r = pocket.importSites(root, fs.readFileSync(path.resolve(args[0]), 'utf8'), { folder: opts.folder || '' });
+      out(r, () => console.log(`${c.g('✔')} ${r.added} importados${r.skipped ? c.d(` · ${r.skipped} ya estaban`) : ''}${r.failed ? c.y(` · ${r.failed} no válidos`) : ''}`));
+      return;
+    }
+    case 'export': process.stdout.write(pocket.exportSites(root, opts.json ? 'json' : 'html')); return;
+    case undefined: case 'list': default: {
+      const q = (sub && sub !== 'list' ? [sub, ...args] : args).join(' ').toLowerCase();
+      const list = pocket.listPocket(root).sites.filter((s) => !s.trashed && (!opts.tag || s.tags.includes(String(opts.tag))) && (!opts.folder || s.folder === opts.folder || s.folder.startsWith(`${opts.folder}/`))
+        && q.split(/\s+/).filter(Boolean).every((w) => `${s.title} ${s.url} ${s.description} ${s.tags.join(' ')}`.toLowerCase().includes(w)));
+      out(list, (l) => { if (!l.length) console.log(c.d('Sin sitios. Guarda uno con `neco pocket add <url>` o desde la página Pocket del dashboard.')); l.forEach((s) => console.log(`  ${c.b(s.title)} ${c.d(s.url)}${s.folder ? c.c(` [${s.folder}]`) : ''}${s.tags.length ? c.d(` #${s.tags.join(' #')}`) : ''}`)); });
+    }
   }
 }
 

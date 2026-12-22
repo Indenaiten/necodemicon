@@ -1,4 +1,4 @@
-// La memoria tiene su propio repositorio git (dentro de su carpeta, independiente del del proyecto), para
+// La memoria (y Pocket) tiene su propio repositorio git (dentro de su carpeta, independiente del del proyecto), para
 // versionar cada cambio: `neco memory log` lo lista y `neco memory commit` guarda lo que haya cambiado.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,10 +10,10 @@ const git = (dir, args) => spawnSync('git', ['-c', 'user.name=Necodemicon', '-c'
 export const hasRepo = (dir) => fs.existsSync(path.join(dir, '.git'));
 
 /** Crea el repositorio de la memoria si no existe. No falla si no hay git (devuelve false). */
-export function initRepo(dir) {
+export function initRepo(dir, message = 'Memoria creada') {
   if (hasRepo(dir)) return true;
   if (!gitInit(dir)) return false;
-  commit(dir, 'Memoria creada');
+  commit(dir, message);
   return true;
 }
 

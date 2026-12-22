@@ -39,6 +39,7 @@ import { listApps, newApp } from '../apps.js';
 import * as wsp from '../workspace.js';
 import * as profile from '../profile.js';
 import * as media from '../media.js';
+import * as pocket from '../pocket.js';
 import { settings } from '../home.js';
 import { VERSION } from '../version.js';
 import { KINDS, NecoError, exists, git, listDir, parseFrontmatter, readText, writeText } from '../util.js';
@@ -487,6 +488,22 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('PUT', '/api/workspaces/:ws/apps/:id/docs', ({ ws, id }, b) => { wsp.linkDocs(root, ws, id, b.dir || null); return { ok: true }; });
   route('GET', '/api/workspaces/:ws/todos', ({ ws }, _, q) => offload('workspace', 'todos', root, ws, { app: q.get('app') || undefined }));
   // Abre un fichero del proyecto en el VS Code de escritorio, en su línea (code -g).
+  /* ----- pocket: sitios web guardados ----- */
+  route('GET', '/api/pocket', () => pocket.listPocket(root));
+  route('POST', '/api/pocket/sites', (_, b) => pocket.saveSite(root, b));
+  route('PUT', '/api/pocket/sites', (_, b) => pocket.saveSite(root, b, b.id));
+  route('POST', '/api/pocket/trash', (_, b) => pocket.trashSite(root, b.id, !!b.back));
+  route('POST', '/api/pocket/delete', (_, b) => { pocket.deleteSite(root, b.id); return { ok: true }; });
+  route('POST', '/api/pocket/empty-trash', () => ({ removed: pocket.emptyTrash(root) }));
+  route('POST', '/api/pocket/visit', (_, b) => pocket.visitSite(root, b.id));
+  route('POST', '/api/pocket/folders', (_, b) => ({ folder: pocket.createFolder(root, b.name) }));
+  route('PUT', '/api/pocket/folders', (_, b) => ({ folder: pocket.renameFolder(root, b.from, b.to) }));
+  route('DELETE', '/api/pocket/folders', (_, __, q) => ({ moved: pocket.removeFolder(root, q.get('name')) }));
+  route('PUT', '/api/pocket/tags', (_, b) => ({ changed: pocket.renameTag(root, b.from, b.to || '') }));
+  route('POST', '/api/pocket/import', (_, b) => pocket.importSites(root, b.text, { folder: b.folder }));
+  route('GET', '/api/pocket/export', (_, __, q) => ({ text: pocket.exportSites(root, q.get('format') === 'json' ? 'json' : 'html') }));
+  route('POST', '/api/pocket/meta', (_, b) => pocket.fetchMeta(b.url));
+
   /* ----- medios y diagramas ----- */
   route('GET', '/api/media', () => media.listMedia(root));
   route('POST', '/api/media/image', (_, b) => media.saveDataUrl(root, b));
@@ -743,6 +760,11 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
         if (img) return docsAsset(res, img[0], query.get('set'));
         const appImg = parts(/^\/api\/workspaces\/([^/]+)\/apps\/([^/]+)\/asset\/(.+)$/);
         if (appImg) return appAsset(res, ...appImg);
+        if (pathname === '/api/pocket/image') {
+          const f = await pocket.siteImage(root, query.get('id'), query.get('kind') === 'icon' ? 'icon' : 'image').catch(() => null);
+          if (!f) { res.writeHead(404, { 'cache-control': 'max-age=3600' }); res.end(); return undefined; }
+          return sendFile(res, f, { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox", 'cache-control': 'max-age=86400' });
+        }
         if (pathname === '/api/media/file') {
           // Los SVG se sirven con sandbox: abiertos solos no pueden ejecutar nada.
           let f;
