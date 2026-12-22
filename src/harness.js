@@ -6,7 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
-import { NecoError, exists } from './util.js';
+import { NecoError, exists, whichAll } from './util.js';
+import { readHomeJson, writeHomeJson } from './home.js';
 import { ASSISTANTS } from './assistants.js';
 
 const win = process.platform === 'win32';
@@ -82,9 +83,25 @@ const SHIM = /[\\/]copilot-shim[\\/]/i;
 export function assistantPath(id) {
   const cmd = ASSISTANTS[id]?.command;
   if (!cmd) return null;
-  const r = spawnSync(win ? 'where' : 'which', win ? [cmd] : ['-a', cmd], { encoding: 'utf8', windowsHide: true });
-  if (r.status !== 0) return null;
-  return r.stdout.split(/\r?\n/).map((l) => l.trim()).find((l) => l && !SHIM.test(l)) || null;
+  return whichAll(cmd).find((l) => !SHIM.test(l)) || null;
+}
+
+// La versión de cada asistente se recuerda entre arranques (~/.necodemicon/assistants.json) mientras su ejecutable no
+// cambie: preguntarla son varios segundos con todos instalados, y el dashboard la necesita para pintar el proyecto.
+const SEEN = 'assistants.json';
+const SEEN_FOR = 24 * 60 * 60e3;
+let seen = null;
+const signature = (file) => { try { const s = fs.statSync(file); return `${file}|${s.size}|${Math.round(s.mtimeMs)}`; } catch { return null; } };
+function remember(id, sig, version) {
+  seen ??= readHomeJson(SEEN, {});
+  if (version && sig) seen[id] = { sig, version, at: Date.now() }; else delete seen[id];
+  try { writeHomeJson(SEEN, seen); } catch { /* sin permiso: se volverá a preguntar */ }
+}
+async function askVersion(id, command, sig) {
+  const r = await run(command, ['--version'], { shell: win });
+  const version = r.code === 0 ? (r.out.match(/\d+\.\d+\.\d+[\w.-]*/) || ['instalado'])[0] : null;
+  remember(id, sig, version);
+  return version;
 }
 
 const run = (file, args, { shell = false, timeout = 15000 } = {}) => new Promise((resolve) => {
@@ -107,12 +124,14 @@ export async function detectAssistant(id, { refresh = false } = {}) {
   const hit = detected.get(id);
   if (hit && !refresh && Date.now() - hit.at < TTL) return hit.state;
   const a = ASSISTANTS[id], p = HARNESS_PACKAGES[id];
-  const found = await run(win ? 'where' : 'which', win ? [a.command] : ['-a', a.command]);
-  const file = found.code === 0 ? found.out.split(/\r?\n/).map((l) => l.trim()).find((l) => l && !SHIM.test(l)) : null;
+  const file = assistantPath(id);
   let version = null;
   if (file) {
-    const r = await run(a.command, ['--version'], { shell: win });
-    version = r.code === 0 ? (r.out.match(/\d+\.\d+\.\d+[\w.-]*/) || ['instalado'])[0] : null;
+    seen ??= readHomeJson(SEEN, {});
+    const sig = signature(file), known = !refresh && seen[id]?.sig === sig ? seen[id] : null;
+    version = known?.version || await askVersion(id, a.command, sig);
+    // Pasado un día se comprueba por detrás, por si se actualiza sin tocar su lanzador.
+    if (known && Date.now() - known.at > SEEN_FOR) { known.at = Date.now(); void askVersion(id, a.command, sig).then((v) => { if (v !== version) detected.delete(id); }); }
   }
   const state = {
     id, name: a.name, command: a.command, package: p.npm, docs: p.docs, maker: p.maker,

@@ -16,7 +16,7 @@ import { repoFolder } from './repos.js';
 import { addDecision, listDecisions, resolvedMemory, store as memoryStore } from './memory/index.js';
 import { docSets, docSetDir } from './docs.js';
 import { servicesStatus } from './services.js';
-import { listSecrets, secretValues } from './secrets.js';
+import { listSecrets, valuesToMask } from './secrets.js';
 import { DIST, hasPlanner, isBuilt, plannerDir } from './planner.js';
 import { record } from './mcp-log.js';
 import { VERSION } from './version.js';
@@ -396,8 +396,7 @@ export function createSession({ root, mode = 'write', via = 'stdio', ip = null, 
   let bridge = null;
   let known;
   const secrets = () => {
-    if (known) return known;
-    try { known = Object.values(secretValues(root, listSecrets(root).map((s) => s.name))).filter((v) => typeof v === 'string' && v.length >= 4); } catch { known = []; }
+    known ??= valuesToMask(root);
     return known;
   };
   const mask = (text) => secrets().reduce((t, v) => t.split(v).join('***'), text);

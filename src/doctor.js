@@ -1,6 +1,5 @@
 // `neco doctor`: comprueba que el equipo y el proyecto están listos.
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { ASSISTANTS } from './assistants.js';
 import { loadManifest, runtimeDir } from './manifest.js';
 import { resolveResources } from './resources.js';
@@ -9,7 +8,7 @@ import { isBuilt, hasPlanner } from './planner.js';
 import { hasDocs } from './docs.js';
 import { getSystem, store } from './memory/index.js';
 import { engineStatus } from './memory/engines.js';
-import { count, exists, git } from './util.js';
+import { count, exists, git, which } from './util.js';
 import { install } from './install.js';
 import { detectAssistant, installCommand } from './harness.js';
 import { defaultAssistant } from './manifest.js';
@@ -21,7 +20,6 @@ import { listComponents, testComponent } from './components.js';
 import { listEvals } from './evals.js';
 import { repoFolder } from './repos.js';
 
-const which = (cmd) => spawnSync(process.platform === 'win32' ? 'where' : 'which', [cmd], { encoding: 'utf8', windowsHide: true }).status === 0;
 
 /**
  * Lista de comprobaciones: { level: ok | warn | error | info, area, message, fix?, action? }.

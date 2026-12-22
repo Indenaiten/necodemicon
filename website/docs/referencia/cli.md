@@ -25,6 +25,11 @@ neco <comando> [opciones]
 | Comando | Descripción |
 |---|---|
 | `dashboard [--port P] [--no-open]` | [Dashboard](../guias/consola-web.md) (alias `console`, `web`, `ui`) |
+| `start [carpeta] [--port P] [--no-open]` | Dashboard de un solo proyecto |
+| `projects [list \| clean \| forget <carpeta>]` | Los proyectos de este equipo |
+| `paths` | Dónde guarda Necodemicon cada cosa y qué se versiona |
+| `code [--no-open]` | VS Code en el navegador para el proyecto |
+| `summon <qué> [nombre] [dir]` | Invoca cualquier pieza: `planner`, `app`, `service`, `component`, `agent`, `mcp`, `memory`… (`neco summon` las lista) |
 | `doctor [--deep]` | Comprueba el equipo y el proyecto (también fuera de un proyecto): runtime desactualizado, versiones de los harness, gh, Docker, pre-commit de secretos, memoria por ingerir, worktrees de tickets fusionados, evals que fallan. `--deep` conecta con los MCP y prueba los componentes |
 | `version [--changelog] [--limit N]` | Versión de Necodemicon; con `--changelog`, sus novedades (en el dashboard: **Versión y novedades**) |
 | `planner [comando]` | [Planner](../guias/planner.md); sin comando abre el tablero web (`--no-open`) |
@@ -138,6 +143,29 @@ Tipos: `agents`, `skills`, `rules`, `hooks`, `prompts`, `mcps`, `tools`, `compon
 | `activity live` | Quién trabaja ahora y en qué |
 | `activity code [--days N] [--json]` | Líneas escritas por la IA y por personas |
 | `activity on` / `off` | Pone o quita los hooks de actividad de los asistentes |
+
+## Servicios, scripts y secretos
+
+| Comando | Descripción |
+|---|---|
+| `service catalog` · `list` | [Servicios](../guias/servicios.md) del catálogo y los del proyecto, con su estado |
+| `service add\|up\|down\|remove <servicio…>` · `logs [servicio] [--follow]` | Añadir, arrancar, parar, quitar y ver los registros |
+| `service new <nombre> [--from servicio] [--dockerfile]` | Servicio propio en `service/<nombre>/` |
+| `scripts [list]` | [Los comandos](../guias/scripts.md) de cada app y los del proyecto |
+| `scripts run <nombre> [--app A] [--secrets]` | Lanza uno en esta terminal; devuelve su código de salida |
+| `secrets list` · `set NOMBRE [valor] [--description D]` · `rm NOMBRE` | [Secretos](../guias/secretos.md): nombres, guardar (sin valor, lo pide sin enseñarlo) y borrar; con `--global`, los de todos tus proyectos |
+| `secrets exec [--only A,B] -- <comando>` | Ejecuta con los secretos en el entorno |
+| `secrets where` · `secrets use <almacén> [--migrate]` | Dónde se guardan: `necodemicon`, `sops`, `pass`, `infisical` u `openbao` |
+| `secrets scan [--staged] [ficheros]` · `secrets protect` | Busca claves antes de versionar e instala el hook que lo hace en cada commit |
+
+## Conocimiento y API
+
+| Comando | Descripción |
+|---|---|
+| `notebook [list]` · `search <texto>` · `new "Título" [--parent P] [--db]` | Las notas del [Notebook](../guias/notebook.md) |
+| `pocket [list] [texto] [--tag T] [--folder F]` · `pocket add <url> [--title T] [--folder F] [--tags a,b]` | Los sitios guardados en [Pocket](../guias/pocket.md) |
+| `pocket import <fichero>` · `pocket export [--json]` | Marcadores del navegador, de ida y vuelta |
+| `api [list]` · `api check [fichero]` | Las especificaciones [OpenAPI y Swagger](../guias/api.md); `check` falla si hay errores (sirve en CI) |
 
 ## Config sync
 

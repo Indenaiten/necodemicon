@@ -231,7 +231,9 @@ export const initial = (fields) => Object.fromEntries(fields.filter((f) => f?.na
  */
 export const form = ({ title, icon, intro, fields, submit = 'Guardar', danger, width, onSubmit, extra }) => open(({ close }) => {
   const list = (v) => (typeof fields === 'function' ? fields(v) : fields).filter(Boolean);
-  const [values, setValues] = useState(() => initial(list({})));
+  const [touched, setValues] = useState({});
+  // Con `fields` como función pueden aparecer campos nuevos: hasta que se tocan, valen lo que digan ellos.
+  const values = { ...initial(list({ ...initial(list({})), ...touched })), ...touched };
   const [error, setError] = useState(null), [busy, setBusy] = useState(false);
   const ref = useRef(), alive = useAlive();
   useEffect(() => { ref.current.querySelector('.choice[aria-checked=true], input:not([type=checkbox]), textarea, select')?.focus(); }, []);

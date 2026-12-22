@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import * as projects from '../projects.js';
 import { HARNESS_PACKAGES, assistantUpdates, detectAssistants, manageAssistant } from '../harness.js';
 import { MACHINE_TOOLS, PLATFORM, TOOL_GROUPS, detectTool, detectTools, manageTool, toolPlan } from '../machine.js';
@@ -19,7 +19,7 @@ import { checkUpdate, installCommand as updateCommand } from '../update.js';
 import { openNecoTerminal } from '../external.js';
 import { openUrl } from '../ops.js';
 import { VERSION } from '../version.js';
-import { NecoError, exists, isDir } from '../util.js';
+import { NecoError, exists, isDir, which } from '../util.js';
 import { createRouter, streamRun } from './http.js';
 import { offload } from './offload.js';
 
@@ -39,7 +39,7 @@ export function hubApp({ terms, token, currentId = null, single = null, quit = (
 
   /** Dónde proponer los proyectos nuevos: la última carpeta usada, la del último proyecto o la personal. */
   const newProjectsDir = (list) => [settings().projectsDir, ...list.filter((p) => !p.missing).map((p) => path.dirname(p.path)), os.homedir()].find((d) => d && isDir(d));
-  const hasEditor = () => spawnSync(process.platform === 'win32' ? 'where' : 'which', ['code'], { windowsHide: true }).status === 0;
+  const hasEditor = () => !!which('code');
   let editor = null;
 
   route('GET', '/api/hub', () => {

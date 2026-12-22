@@ -7,7 +7,7 @@ import net from 'node:net';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
-import { NecoError, exists } from './util.js';
+import { NecoError, exists, whichAll } from './util.js';
 import { homePath } from './home.js';
 
 const DIR = () => homePath('vscode');
@@ -15,9 +15,7 @@ const win = process.platform === 'win32';
 const standaloneBin = () => path.join(DIR(), 'bin', win ? 'code.exe' : 'code');
 
 function onPath(cmd) {
-  const r = spawnSync(win ? 'where' : 'which', [cmd], { encoding: 'utf8', windowsHide: true });
-  if (r.status !== 0) return null;
-  const lines = r.stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const lines = whichAll(cmd);
   if (!win) return lines[0] || null;
   // En Windows, el ejecutable del CLI (code-tunnel.exe) junto a code.cmd: sin shell ni comillas.
   for (const l of lines) {

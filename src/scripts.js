@@ -68,7 +68,7 @@ function fromJust(dir) {
   let comment = '';
   for (const line of readText(file, '').split(/\r?\n/)) {
     if (/^#(?!!)/.test(line)) { comment = line.replace(/^#\s?/, '').trim(); continue; }
-    const m = /^@?([A-Za-z_][\w-]*)\b([^:=]*):(?!=)/.exec(line);
+    const m = /^@?([A-Za-z_][\w-]*)((?:\s[^:]*)?):(?!=)/.exec(line);
     if (m && !/^(set|alias|import|export|mod)$/.test(m[1])) list.push({ name: m[1], command: `just ${m[1]}`, description: comment, args: m[2].trim() || undefined });
     if (!/^\s/.test(line)) comment = '';
   }

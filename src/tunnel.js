@@ -4,12 +4,8 @@
 //    solo se averigua su URL.
 // Ninguno se instala solo: están en la página Herramientas.
 import { spawn, spawnSync } from 'node:child_process';
-import { NecoError } from './util.js';
+import { NecoError, which } from './util.js';
 
-const which = (cmd) => {
-  const r = spawnSync(process.platform === 'win32' ? 'where' : 'which', [cmd], { encoding: 'utf8', windowsHide: true });
-  return r.status === 0 ? r.stdout.split(/\r?\n/)[0].trim() || null : null;
-};
 /** Qué túneles hay instalados en este equipo. */
 export const tunnelTools = () => ({ cloudflared: which('cloudflared'), tailscale: which('tailscale'), ngrok: which('ngrok') });
 

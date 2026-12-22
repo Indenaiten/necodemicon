@@ -7,7 +7,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { NecoError, exists } from './util.js';
+import { NecoError, exists, which } from './util.js';
 import { refreshPath } from './harness.js';
 
 const WIN = process.platform === 'win32', MAC = process.platform === 'darwin';
@@ -312,10 +312,7 @@ export function trackVersion(t, version) {
 }
 
 /** Dónde está un comando (la primera coincidencia del PATH), o null. */
-async function locate(cmd) {
-  const r = await run(WIN ? 'where' : 'sh', WIN ? [cmd] : ['-c', `command -v ${cmd}`]);
-  return r.code === 0 ? r.out.split(/\r?\n/).map((l) => l.trim()).find(Boolean) || null : null;
-}
+const locate = async (cmd) => which(cmd);
 
 const cache = new Map();
 

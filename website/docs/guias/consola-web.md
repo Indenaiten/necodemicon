@@ -58,6 +58,8 @@ Tarjetas con el estado del proyecto y acciones directas:
 - **TODOs**: los `TODO`, `FIXME`, `BUG`, `HACK`… de todas las apps, para abrirlos en su línea o pasárselos a la IA.
 - **Medios**: capturas de pantalla con anotaciones, la galería de `media/`, convertir y comprimir imágenes, y diagramas de draw.io en `diagrams/`. Ver [Medios](medios.md).
 - **Servicios**: bases de datos, correo de pruebas, Penpot, AFFiNE, Tolgee, Graylog… con Docker y un clic; servicios propios en `service/`, los compose de las apps y un panel de Docker. Ver [Servicios](servicios.md).
+- **Scripts**: los comandos de cada app (`package.json`, `Makefile`, `justfile`, `Taskfile`…) y los del proyecto, en una terminal integrada y con los secretos si hacen falta. Ver [Scripts](scripts.md).
+- **Secretos**: contraseñas y claves para los MCP, los servicios y los scripts, en tu equipo, cifradas en git con SOPS, en pass, en Infisical o en OpenBao. Ver [Secretos](secretos.md).
 - **API**: las especificaciones OpenAPI y Swagger del proyecto como documentación navegable, con «Probar» para cada operación y un editor con avisos. Ver [API](api.md).
 - **Notebook**: las notas del proyecto, con un editor de bloques al estilo de Notion, bases de datos con tabla y tablero, enlaces `[[…]]`, grafo e historial, en `notebook/` con su git. Ver [Notebook](notebook.md).
 - **Pocket**: los sitios web del proyecto (documentación, referencias, inspiración…), con carpetas, etiquetas, estado, valoración y notas, en `pocket/` con su git. Ver [Pocket](pocket.md).

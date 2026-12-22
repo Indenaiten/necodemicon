@@ -1,7 +1,7 @@
 // Secretos: contraseñas y claves que usan los MCP, los servicios y los scripts sin que nadie (tampoco la IA) vea su valor.
 // El proyecto elige dónde se guardan: en este equipo (Necodemicon), cifrados en el repositorio (SOPS + age) para
 // compartirlos con el equipo, en pass/gopass, en Infisical o en OpenBao. Los globales siempre van en este equipo.
-import { html, ago } from '../lib.js';
+import { html, ago, plural } from '../lib.js';
 import { enc } from '../api.js';
 import { Icon } from '../icons.js';
 import { Btn, Card, Copy, Dialog, Empty, Loaded, Menu, Note, PageHead, Spinner, Tag, attempt, confirm, form, open, toast, useLoad } from '../ui.js';
@@ -26,13 +26,13 @@ const chooseBackend = (p, d, count) => form({
     return [
       { name: 'backend', label: 'Almacén', type: 'choice', value: d.status.backend, options: d.backends.map((x) => ({ value: x.id, label: x.name, hint: x.about, icon: ICON[x.id] })) },
       ...b.fields.map((f) => ({ ...f, value: d.status.backend === b.id ? d.status[f.name] ?? f.value : f.value })),
-      b.id !== d.status.backend && count > 0 && { name: 'migrate', label: `Llevarme los ${count} secretos del proyecto`, type: 'checkbox', value: true, hint: 'Se copian de un almacén al otro sin pasar por aquí. Del almacén de este equipo se borran después.' },
+      b.id !== d.status.backend && count > 0 && { name: 'migrate', label: count === 1 ? 'Llevarme el secreto que ya hay' : `Llevarme los ${count} secretos que ya hay`, type: 'checkbox', value: true, hint: `Se copian de un almacén al otro sin pasar por esta página.${d.status.backend === 'necodemicon' ? ' Después se borran de este equipo.' : ` En ${d.status.name} se quedan como están.`}` },
     ];
   },
   extra: (v) => { const b = d.backends.find((x) => x.id === (v.backend || d.status.backend)); return b?.tools.length ? html`<small class="muted">Necesita ${b.tools.join(' y ')}: <a href="/tools">Herramientas</a></small>` : null; },
   onSubmit: async (v) => {
-    const r = await p.api.put('/secrets/backend', v);
-    toast(r.moved ? `Listo: ${r.moved} secretos copiados` : 'Listo');
+    const r = await p.api.put('/secret-store', v);
+    toast(r.moved ? `Listo: ${plural(r.moved, 'secreto copiado', 'secretos copiados')}` : 'Listo');
     return r;
   },
 });
@@ -40,17 +40,18 @@ const chooseBackend = (p, d, count) => form({
 function People({ p, status, reload }) {
   const add = () => form({ title: 'Dar acceso a una persona', icon: 'users', submit: 'Dar acceso', intro: 'Pídele su clave pública age (la ve en esta misma página, en su equipo). El fichero se vuelve a cifrar para que pueda abrirlo; súbelo a git para que le llegue.',
     fields: [{ name: 'key', label: 'Su clave pública', required: true, mono: true, placeholder: 'age1…' }],
-    onSubmit: async (v) => { await p.api.post('/secrets/recipients', { add: v.key }); await reload(); toast('Ya puede abrirlos (cuando le llegue el commit)'); } });
-  const drop = async (k) => { if (await confirm({ title: '¿Quitarle el acceso?', text: 'El fichero se vuelve a cifrar sin su clave. Ojo: lo que ya pudo ver sigue sabiéndolo; cambia esas contraseñas si hace falta.', yes: 'Quitar', danger: true })) { await attempt(() => p.api.post('/secrets/recipients', { remove: k }), 'Acceso quitado'); await reload(); } };
+    onSubmit: async (v) => { await p.api.post('/secret-store/people', { add: v.key }); await reload(); toast('Ya puede abrirlos (cuando le llegue el commit)'); } });
+  const drop = async (k) => { if (await confirm({ title: '¿Quitarle el acceso?', text: 'El fichero se vuelve a cifrar sin su clave. Ojo: lo que ya pudo ver sigue sabiéndolo; cambia esas contraseñas si hace falta.', yes: 'Quitar', danger: true })) { await attempt(() => p.api.post('/secret-store/people', { remove: k }), 'Acceso quitado'); await reload(); } };
+  const makeKey = () => attempt(async () => { await p.api.post('/secret-store/key'); await reload(); }, 'Clave creada: pásale la pública a quien ya tenga acceso');
   return html`<div class="sec-people">
-    <div class="sec-me"><small class="muted">Tu clave pública (compártela para que te den acceso)</small>${status.publicKey ? html`<div class="command"><code>${status.publicKey}</code><${Copy} text=${status.publicKey} label="Copiar tu clave pública" /></div>` : html`<small>Todavía no tienes: se crea al elegir SOPS.</small>`}</div>
+    <div class="sec-me"><small class="muted">Tu clave pública (compártela para que te den acceso)</small>${status.publicKey ? html`<div class="command"><code>${status.publicKey}</code><${Copy} text=${status.publicKey} label="Copiar tu clave pública" /></div>` : html`<div class="sec-nokey"><small>Todavía no tienes. Se crea en tu equipo y la privada no sale de él.</small><${Btn} size="sm" kind="primary" icon="key" onClick=${makeKey}>Crear mi clave<//></div>`}</div>
     <div class="sec-people-head"><b>Pueden abrirlos</b><span class="count">${status.recipients.length}</span><span class="grow" /><${Btn} size="sm" icon="plus" onClick=${add}>Dar acceso<//></div>
-    <ul class="rows">${status.recipients.map((k) => html`<li key=${k}><${Icon} name="user" /><div class="grow"><code class="sec-key">${k}</code>${k === status.publicKey && html`<small>Tú</small>`}</div><button type="button" class="icon-btn sm" title="Quitarle el acceso" onClick=${() => drop(k)}><${Icon} name="trash" size=${14} /></button></li>`)}</ul>
+    <ul class="rows">${status.recipients.map((k) => html`<li key=${k}><${Icon} name="user" /><div class="grow"><code class="sec-key">${k}</code>${k === status.publicKey && html`<small>Tú</small>`}</div>${status.recipients.length > 1 && html`<button type="button" class="icon-btn sm" title="Quitarle el acceso" onClick=${() => drop(k)}><${Icon} name="trash" size=${14} /></button>`}</li>`)}</ul>
   </div>`;
 }
 
 function Where({ p, count, onChanged }) {
-  const st = useLoad(() => p.api.get('/secrets/backend'), [p.id]);
+  const st = useLoad(() => p.api.get('/secret-store'), [p.id]);
   const change$ = async (d) => { if (await chooseBackend(p, d, count)) { await st.reload(); await onChanged(); } };
   return html`<${Loaded} from=${st} rows=${1} height=${84}>${(d) => { const s = d.status; return html`<${Card} icon=${ICON[s.backend] || 'lock'} title=${`Se guardan en ${s.name}`} desc=${d.backends.find((b) => b.id === s.backend)?.about}
     actions=${html`<${Btn} size="sm" onClick=${() => change$(d)}>Cambiar<//>`}>
@@ -61,7 +62,7 @@ function Where({ p, count, onChanged }) {
 
 export function secrets({ p }) {
   const st = useLoad(() => p.api.get('/secrets'), [p.id, p.version]);
-  const where = useLoad(() => p.api.get('/secrets/backend'), [p.id]);
+  const where = useLoad(() => p.api.get('/secret-store'), [p.id]);
   const backendName = where.data?.status.backend !== 'necodemicon' ? where.data?.status.name : null;
   const save = async (preset) => { if (await secretForm({ ...preset, where: backendName })) await st.reload(); };
   const drop = async (s) => { if (await confirm({ title: `¿Eliminar ${s.name}?`, text: s.scope === 'global' ? 'Se elimina de todos tus proyectos de este equipo.' : `Lo que lo use dejará de funcionar hasta que lo vuelvas a guardar.${s.backend ? ` Se borra de ${backendName}.` : ''}`, yes: 'Eliminar', danger: true }) && await change((api) => api.del(`/secrets/${enc(s.name)}${s.scope === 'global' ? '?global=1' : ''}`), 'Secreto eliminado')) await st.reload(); };

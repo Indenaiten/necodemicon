@@ -708,7 +708,9 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('POST', '/api/code/stop', () => { code.stop(); return code.info(); });
 
   /* ----- secretos (nunca se devuelven valores) ----- */
-  route('GET', '/api/secrets', () => {
+  const secretNames = () => secrets.warmNames(root, () => offload('secrets', 'listSecrets', root));
+  route('GET', '/api/secrets', async () => {
+    await secretNames();
     const dirs = [...new Set(listWorkspaces(root).flatMap((ws) => { try { return gitops.gitRepos(root, ws).map((r) => r.dir); } catch { return []; } }))];
     const need = resolveResources(root, loadManifest(root)).resources.mcps.filter((r) => !r.missing).flatMap((r) => [...(r.data.secrets || []), ...secrets.placeholders([r.data.url, r.data.args, r.data.env, r.data.headers])].map((name) => ({ name, usedBy: r.name })));
     for (const s of services.projectServices(root)) { try { for (const name of new Set([...(services.getService(root, s).secrets || [])])) need.push({ name, usedBy: s }); } catch { /* servicio retirado del catálogo */ } }
@@ -716,12 +718,13 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
     return { items: list, missing: need.filter((n) => !have.has(n.name)), unprotected: dirs.filter((d) => secrets.hasGitHook(d) === false).map(rel) };
   });
   // Dónde se guardan los del proyecto: Necodemicon, SOPS + age, pass, Infisical u OpenBao.
-  route('GET', '/api/secrets/backend', async () => ({
+  route('GET', '/api/secret-store', async () => ({
     status: await offload('secrets', 'backendStatus', root),
     backends: Object.entries(secrets.BACKENDS).map(([id, b]) => ({ id, name: b.name, about: b.about, tools: b.tools, fields: b.fields })),
   }));
-  route('PUT', '/api/secrets/backend', (_, b) => { const { migrate, ...cfg } = b; return offload('secrets', 'switchBackend', root, cfg, { migrate: !!migrate }); });
-  route('POST', '/api/secrets/recipients', (_, b) => offload('secrets', 'sopsRecipients', root, { add: b.add, remove: b.remove }));
+  route('PUT', '/api/secret-store', (_, b) => { const { migrate, ...cfg } = b; return offload('secrets', 'switchBackend', root, cfg, { migrate: !!migrate }); });
+  route('POST', '/api/secret-store/key', async () => ({ publicKey: await offload('secrets', 'ensureAgeKey') }));
+  route('POST', '/api/secret-store/people', (_, b) => offload('secrets', 'sopsRecipients', root, { add: b.add, remove: b.remove }));
   route('PUT', '/api/secrets/:name', ({ name }, b) => secrets.setSecret(root, name, b.value, { global: !!b.global, description: b.description }));
   route('DELETE', '/api/secrets/:name', ({ name }, _, q) => { secrets.removeSecret(root, name, { global: q.get('global') === '1' }); return { ok: true }; });
   route('POST', '/api/secrets/scan', () => secrets.scan(root, root, { staged: true }));
@@ -733,7 +736,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
 
   /* ----- servicios ----- */
   // Del catálogo (id = su nombre), propios (own:<nombre>, en service/) y de las apps (app:<carpeta>).
-  route('GET', '/api/services', () => services.overview(root));
+  route('GET', '/api/services', async () => { await secretNames(); return services.overview(root); });
   route('POST', '/api/services/add', (_, b, __, res) => { services.addServices(root, [b.name]); return streamRun(res, (onOutput) => services.act(root, b.name, 'up', onOutput)); });
   route('POST', '/api/services/run', (_, b, __, res) => streamRun(res, (onOutput) => services.act(root, b.id, b.action, onOutput)));
   route('POST', '/api/services/remove', async (_, b) => {

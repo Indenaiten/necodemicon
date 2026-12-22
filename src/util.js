@@ -49,6 +49,34 @@ export function necoEnv(extra = {}) {
   return { ...process.env, ...extra, [key]: `${SHIMS}${path.delimiter}${process.env[key] || ''}` };
 }
 
+/**
+ * Dónde está un comando en el PATH: todas las rutas, en orden. Mirando las carpetas y no con `where`/`which`, que son
+ * otro programa (en Windows, 50 ms parado cada vez).
+ */
+export function whichAll(cmd) {
+  const win = process.platform === 'win32';
+  const key = win ? Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH') || 'PATH' : 'PATH';
+  const names = !win ? [cmd] : [...(path.extname(cmd) ? [cmd] : []), `${cmd}.exe`, `${cmd}.cmd`, `${cmd}.bat`, `${cmd}.com`];
+  const out = [];
+  for (const dir of new Set((process.env[key] || '').split(path.delimiter).map((d) => d.replace(/^"|"$/g, '').replace(/(?<=[^:\\/])[\\/]+$/, '')))) {
+    if (!dir) continue;
+    for (const name of names) {
+      const f = path.join(dir, name);
+      try {
+        const st = fs.statSync(f, { throwIfNoEntry: false });
+        if (!st?.isFile()) continue;
+        if (!win) fs.accessSync(f, fs.constants.X_OK);
+        out.push(f);
+      } catch {
+        // Los alias de la tienda de Windows (winget, python) existen, pero no se dejan mirar por dentro.
+        if (win && fs.lstatSync(f, { throwIfNoEntry: false })) out.push(f);
+      }
+    }
+  }
+  return out;
+}
+export const which = (cmd) => whichAll(cmd)[0] || null;
+
 export function isDir(p) {
   try { return fs.statSync(p).isDirectory(); } catch { return false; }
 }

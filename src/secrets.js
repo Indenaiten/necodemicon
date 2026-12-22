@@ -12,8 +12,7 @@ import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { NecoError, exists, readText } from './util.js';
 import { homePath } from './home.js';
-import * as SOPS from './secret-backends.js';
-import { BACKENDS, backendConfig, backendOf, setBackendConfig } from './secret-backends.js';
+import { BACKENDS, agePublicKey, backendConfig, backendOf, ensureAgeKey, setBackendConfig, sopsRecipients as recipientsOf } from './secret-backends.js';
 
 const DIR = () => homePath('secrets');
 export const NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -62,6 +61,30 @@ function decrypt(blob) {
 /** El almacén del proyecto si no es el de Necodemicon (SOPS, pass, Infisical, OpenBao); si no, null. */
 const external = (root) => { if (!root) return null; const o = backendOf(root); return o.cfg.backend === 'necodemicon' ? null : o; };
 
+// Los nombres de un almacén que hay que ir a preguntar (un programa o un servidor) se recuerdan un minuto: páginas
+// como Servicios los consultan cada pocos segundos. Los valores no se guardan nunca.
+const NAMES_TTL = 60e3;
+const namesSeen = new Map();
+const namesKey = (root, cfg) => `${path.resolve(root)}|${JSON.stringify(cfg)}`;
+const forgetNames = (root) => { for (const k of namesSeen.keys()) if (k.startsWith(`${path.resolve(root)}|`)) namesSeen.delete(k); };
+function externalNames(root, ext, strict) {
+  if (!ext.b.slow) return ext.b.list(root, ext.cfg);
+  const k = namesKey(root, ext.cfg), hit = namesSeen.get(k);
+  if (hit && !strict && Date.now() - hit.at < NAMES_TTL) return hit.list;
+  let list = [];
+  try { list = ext.b.list(root, ext.cfg); } finally { namesSeen.set(k, { at: Date.now(), list }); }
+  return list;
+}
+/** Para el servidor: pregunta los nombres con `ask` (en otro hilo) si toca, y así listSecrets no espera a nadie. */
+export async function warmNames(root, ask) {
+  const ext = external(root);
+  if (!ext?.b.slow) return;
+  const k = namesKey(root, ext.cfg), hit = namesSeen.get(k);
+  if (hit && Date.now() - hit.at < NAMES_TTL) return;
+  const list = await ask().catch(() => []);
+  namesSeen.set(k, { at: Date.now(), list: list.filter((s) => s.backend) });
+}
+
 /** Nombres y metadatos (nunca valores). El del proyecto tapa al global con el mismo nombre. */
 export function listSecrets(root, { strict = false } = {}) {
   const out = new Map();
@@ -71,7 +94,7 @@ export function listSecrets(root, { strict = false } = {}) {
     for (const [name, s] of Object.entries(readStore(file))) out.set(name, { name, scope, updated: s.updated, description: s.description || '' });
   }
   if (ext) {
-    try { for (const s of ext.b.list(root, ext.cfg)) out.set(s.name, { name: s.name, scope: 'project', updated: s.updated || null, description: '', backend: ext.cfg.backend }); }
+    try { for (const s of externalNames(root, ext, strict)) out.set(s.name, { name: s.name, scope: 'project', updated: s.updated || null, description: '', backend: ext.cfg.backend }); }
     catch (e) { if (strict) throw e; }
   }
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
@@ -81,7 +104,7 @@ export function setSecret(root, name, value, { global = false, description } = {
   if (!NAME_RE.test(name || '')) throw new NecoError(`Nombre de secreto inválido: «${name}» (letras, números y _)`);
   if (value == null || value === '') throw new NecoError('El valor está vacío');
   const ext = !global && external(root);
-  if (ext) { ext.b.set(root, ext.cfg, name, value); return { name, scope: 'project', backend: ext.cfg.backend }; }
+  if (ext) { ext.b.set(root, ext.cfg, name, value); forgetNames(root); return { name, scope: 'project', backend: ext.cfg.backend }; }
   const file = storeFile(root, global);
   const data = readStore(file);
   data[name] = { value: encrypt(value), updated: new Date().toISOString(), ...(description ?? data[name]?.description ? { description: description ?? data[name].description } : {}) };
@@ -97,7 +120,7 @@ export function moveSecrets(from, to) {
 
 export function removeSecret(root, name, { global = false } = {}) {
   const ext = !global && external(root);
-  if (ext) { ext.b.remove(root, ext.cfg, name); return; }
+  if (ext) { ext.b.remove(root, ext.cfg, name); forgetNames(root); return; }
   const file = storeFile(root, global);
   const data = readStore(file);
   if (!(name in data)) throw new NecoError(`No existe el secreto ${name}${global ? ' global' : ' en este proyecto'}`);
@@ -120,13 +143,23 @@ export function secretValues(root, names) {
   return vals;
 }
 
+/**
+ * Todos los valores, para taparlos en lo que se le enseña a una IA. Si el almacén del proyecto no responde, se siguen
+ * tapando al menos los de este equipo.
+ */
+export function valuesToMask(root) {
+  let vals = {};
+  try { vals = secretValues(root); } catch { try { vals = secretValues(null); } catch { /* sin almacén */ } }
+  return Object.values(vals).filter((v) => typeof v === 'string' && v.length >= 4);
+}
+
 /* ---------- dónde se guardan los del proyecto ---------- */
-export { BACKENDS, backendConfig };
+export { BACKENDS, backendConfig, ensureAgeKey };
 /** El almacén elegido, si está listo y por qué no. */
 export function backendStatus(root) {
   const cfg = backendConfig(root), b = BACKENDS[cfg.backend] || BACKENDS.necodemicon;
   const check = b.check ? b.check(root, cfg) : { ok: true, message: 'Listo' };
-  return { ...cfg, name: b.name, ...check, ...(cfg.backend === 'sops' ? { publicKey: SOPS.agePublicKey(), recipients: SOPS.sopsRecipients(root, cfg) } : {}) };
+  return { ...cfg, name: b.name, ...check, ...(cfg.backend === 'sops' ? { publicKey: agePublicKey(), recipients: recipientsOf(root, cfg) } : {}) };
 }
 /**
  * Cambia el almacén del proyecto. Con `migrate`, los secretos del proyecto pasan del almacén anterior al nuevo

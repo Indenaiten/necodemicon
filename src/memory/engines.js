@@ -5,14 +5,10 @@
 //   engine: { kind: 'docker', name, container, image, ports: ['8888:8888'], volumes: ['vol:/ruta'], args: [], env(ctx), ui, mcp }
 //   engine: { kind: 'tool', name, command, install: { npm } | { go, url }, setup: { args, done(root), label }, tui }
 import { spawn, spawnSync } from 'node:child_process';
-import { NecoError } from '../util.js';
+import { NecoError, which } from '../util.js';
 import { secretValues } from '../secrets.js';
 
 const win = process.platform === 'win32';
-const which = (cmd) => {
-  const r = spawnSync(win ? 'where' : 'which', [cmd], { encoding: 'utf8', windowsHide: true });
-  return r.status === 0 ? r.stdout.split(/\r?\n/).map((l) => l.trim()).find(Boolean) || null : null;
-};
 const docker = (args) => spawnSync('docker', args, { encoding: 'utf8', windowsHide: true });
 export const dockerReady = () => docker(['info', '--format', '{{.ServerVersion}}']).status === 0;
 

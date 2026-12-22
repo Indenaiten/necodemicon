@@ -134,8 +134,13 @@ ${c.b('Herramientas (scripts)')}  (añádelas con \`neco add tool <nombre>\`)
 
 ${c.b('Servicios')}  (Docker; catálogo en marketplace/services)
   service catalog | list | up|add|down|remove <servicio…> | logs [servicio]
+  service new <nombre> [--from servicio] [--dockerfile]   Uno propio, en service/<nombre>/
 
-${c.b('Secretos')}  (cifrados en ~/.necodemicon/secrets, fuera del repo; --global para compartirlos)
+${c.b('Scripts')}  (los comandos que ya tiene el proyecto)
+  scripts [list]               Los comandos de cada app (package.json, Makefile, justfile…) y los del proyecto
+  scripts run <nombre> [--app A] [--secrets]   Lanza uno aquí (--secrets: con los secretos del proyecto)
+
+${c.b('Secretos')}  (por defecto cifrados en ~/.necodemicon/secrets, fuera del repo; --global: para todos tus proyectos)
   secrets list | set NOMBRE [valor] [--description D] | rm NOMBRE
   secrets exec [--only A,B] -- <comando>   Ejecuta con los secretos en el entorno ({{secret:X}} en los argumentos)
   secrets where                Dónde se guardan los del proyecto y si está listo
@@ -166,8 +171,6 @@ ${c.b('API')} ${c.d('(especificaciones OpenAPI y Swagger)')}
   api check [fichero]          Las valida (sale con error si hay errores: sirve en CI)
 
 ${c.b('Notebook')} ${c.d('(notas del proyecto, en notebook/ con su git)')}
-  scripts [list]               Los comandos de cada app (package.json, Makefile, justfile…) y los del proyecto
-  scripts run <nombre> [--app A] [--secrets]   Lanza uno aquí (--secrets: con los secretos del proyecto)
   notebook [list]              Las páginas, anidadas
   notebook search <texto>      Busca en títulos y contenido
   notebook new "Título" [--parent P] [--db]   Página nueva (o base de datos)
@@ -1447,7 +1450,7 @@ async function secretsCmd(root, [sub = 'list', name, value], opts, out) {
       if (!name) throw new NecoError('Uso: neco secrets set NOMBRE [valor] [--global] [--description D]  (sin valor lo pide sin mostrarlo)');
       const v = value ?? await readSecretValue(name);
       const r = secrets.setSecret(root, name, v, { global, description: typeof opts.description === 'string' ? opts.description : undefined });
-      console.log(`${c.g('✔')} Secreto ${c.b(r.name)} guardado (${r.scope}) fuera del repositorio. Úsalo como ${c.c(`{{secret:${r.name}}}`)}`);
+      console.log(`${c.g('✔')} Secreto ${c.b(r.name)} guardado ${r.backend ? `en ${secrets.BACKENDS[r.backend].name}` : `en este equipo (${r.scope === 'global' ? 'para todos tus proyectos' : 'solo este proyecto'})`}. Úsalo como ${c.c(`{{secret:${r.name}}}`)}`);
       return;
     }
     case 'remove': case 'rm': secrets.removeSecret(root, name, { global }); console.log(`${c.g('✔')} Secreto ${name} eliminado`); return;
