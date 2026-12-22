@@ -35,6 +35,8 @@ import { listApps, getApp, createApp, newApp, resolveVars } from './apps.js';
 import { spawnSync } from 'node:child_process';
 import readline from 'node:readline/promises';
 import { summon, SUMMONABLE } from './summon.js';
+import { initWizard } from './init-wizard.js';
+import { assistantPath } from './harness.js';
 import { CodeServer } from './vscode.js';
 import * as secrets from './secrets.js';
 import * as services from './services.js';
@@ -158,7 +160,7 @@ ${c.b('Memoria')}
 `;
 
 // opciones booleanas que nunca consumen el siguiente argumento
-const FLAGS = new Set(['staged', 'all', 'no-planner', 'no-memory', 'verbose', 'json', 'dry-run', 'skip-repos', 'refresh', 'here', 'force', 'help', 'open', 'version', 'continue', 'abort', 'fetch', 'global', 'git', 'neco', 'install', 'yes', 'local', 'worktree', 'pr', 'draft', 'keep-edited', 'deep', 'comment-pr', 'all-cases', 'snippet', 'changelog', 'check', 'docs', 'reopen']);
+const FLAGS = new Set(['interactive', 'staged', 'all', 'no-planner', 'no-memory', 'verbose', 'json', 'dry-run', 'skip-repos', 'refresh', 'here', 'force', 'help', 'open', 'version', 'continue', 'abort', 'fetch', 'global', 'git', 'neco', 'install', 'yes', 'local', 'worktree', 'pr', 'draft', 'keep-edited', 'deep', 'comment-pr', 'all-cases', 'snippet', 'changelog', 'check', 'docs', 'reopen']);
 
 function parseArgs(argv) {
   const args = [], opts = {};
@@ -173,6 +175,7 @@ function parseArgs(argv) {
       else if (!FLAGS.has(k) && argv[i + 1] !== undefined && !argv[i + 1].startsWith('-')) opts[k] = argv[++i];
       else opts[k] = true;
     } else if (a === '-h') opts.help = true;
+    else if (a === '-i') opts.interactive = true;
     else if (/^-[a-z]$/.test(a) && short[a[1]]) opts[short[a[1]]] = argv[++i];
     else args.push(a);
   }
@@ -257,6 +260,7 @@ export async function main(argv) {
   const out = (data, human) => { if (json) console.log(JSON.stringify(data, null, 2)); else human(data); };
   const ws = opts.workspace || ROOT_WS;
 
+  if (cmd === 'init' && opts.interactive) return initInteractive(rest, opts);
   if (cmd === 'init') {
     // neco init <nombre> [--folder carpeta]: crea la carpeta (por defecto con el nombre del proyecto) e inicia dentro.
     const folder = typeof opts.folder === 'string' ? opts.folder : rest[0];
@@ -1041,6 +1045,23 @@ async function workOn(root, ws, o, opts, out) {
 }
 
 /* ---------- neco create: apps nuevas desde plantillas ---------- */
+
+/** neco init -i: pregunta los ajustes iniciales y crea el proyecto con ellos. */
+async function initInteractive(rest, opts) {
+  if (!process.stdin.isTTY) throw new NecoError('neco init -i hace preguntas: ejecútalo en una terminal. Sin preguntas: neco init <nombre>.');
+  const name = rest[0] || (typeof opts.name === 'string' ? opts.name : undefined);
+  const folder = typeof opts.folder === 'string' ? opts.folder : name ? undefined : (listDir(process.cwd()).length ? undefined : '.');
+  const w = await initWizard({ name: name || (folder === '.' ? path.basename(process.cwd()) : undefined), folder, git: true }, { installed: (id) => !!assistantPath(id) });
+  if (!w) { console.log(c.d('Cancelado: no se ha creado nada.')); return; }
+  const root = path.resolve(w.folder);
+  if (projects.kindOf(root) === 'project') throw new NecoError(`${root} ya es un proyecto de Necodemicon. Ábrelo con \`neco\`.`);
+  console.log();
+  const r = await projects.createProject({
+    dir: root, name: w.name, assistants: w.assistants, planner: w.planner, memory: w.memory, docs: w.docs, permissions: w.permissions, remote: w.remote, git: w.git,
+  }, { onLog: (level, msg) => console.log(`${{ warn: c.y('!'), error: c.r('✖'), success: c.g('✔') }[level] || c.d('·')} ${msg}`) });
+  const rel = path.relative(process.cwd(), r.root);
+  console.log(`  ${rel ? `${c.c(`cd ${/\s/.test(rel) ? `"${rel}"` : rel}`)} y ` : ''}${c.c('neco')} para abrir el dashboard`);
+}
 
 async function createCommand(rest, opts, out) {
   const [first, second, ...pairs] = rest;

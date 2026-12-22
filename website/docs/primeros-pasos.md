@@ -1,26 +1,43 @@
 ---
 title: Primeros pasos
-description: Un proyecto con contexto de IA para cuatro asistentes en cinco minutos.
+description: Un proyecto con contexto de IA para tus asistentes en cinco minutos.
 ---
 
 # Primeros pasos
 
 Este recorrido crea la configuración de un proyecto, añade reglas, una skill, un MCP y memoria, y lanza un asistente.
 
-## 1. Inicializar el proyecto
+Si aún no tienes Necodemicon, instálalo con un solo comando: ver [Instalación](instalacion.mdx).
 
-En la raíz de tu proyecto:
+## 1. Crear el proyecto
+
+Hay dos formas. La rápida no pregunta nada y usa los valores por defecto: OpenCode y Claude Code, memoria de hechos, planner y un repositorio git.
 
 ```bash
-neco init --assistants claude,opencode,codex,gemini
+neco init mi-proyecto            # crea la carpeta mi-proyecto y el proyecto dentro
+neco init                        # o en la carpeta actual
+```
+
+La guiada pregunta los ajustes iniciales: nombre y carpeta, asistentes (y cuál va por defecto), memoria, planner, documentación, qué pueden hacer los asistentes sin preguntar y el repositorio git con su remoto. Intro acepta el valor que va entre paréntesis.
+
+```bash
+neco init -i
 ```
 
 ```
-✔ Proyecto mi-proyecto creado en .necodemicon/manifest.yaml
-  Siguiente: neco template add basic, neco memory add karpathy, neco install o neco dashboard
+? Nombre del proyecto (mi-proyecto): Tienda
+? Carpeta (tienda):
+? Asistentes de IA que trabajarán en él
+   1  Claude Code · instalado
+   2  OpenCode · instalado
+   …
+  Elige (separados por comas) (OpenCode): 2, claude
+? Asistente por defecto (el de las revisiones, las evaluaciones y los tickets)
+…
+? Repositorio remoto (URL; vacío para ninguno): git@github.com:yo/tienda.git
 ```
 
-Se crea la carpeta `.necodemicon/` con el manifiesto y se añaden `runtimes/` y `.necodemicon/cache/` al `.gitignore`.
+Al final enseña un resumen y pide confirmación. Se crea la carpeta `.necodemicon/` con el manifiesto y se añaden `runtimes/` y `.necodemicon/cache/` al `.gitignore`. Desde el dashboard, **Nuevo proyecto** hace lo mismo con un formulario.
 
 ## 2. Añadir una plantilla
 

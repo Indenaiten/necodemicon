@@ -16,6 +16,7 @@ Desde el código fuente: `npm run setup` y `npm link`. Requiere Node ≥ 20 y gi
 
 ```bash
 neco init mi-proyecto            # crea la carpeta y el proyecto (OpenCode por defecto, con planner)
+# neco init -i                   # o preguntando asistentes, memoria, planner, docs, permisos y remoto
 cd mi-proyecto
 neco template add basic          # reglas + commits convencionales + memoria LLM Wiki
 neco add mcp context7            # recursos sueltos del marketplace

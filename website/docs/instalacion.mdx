@@ -8,13 +8,42 @@ import TabItem from '@theme/TabItem';
 
 # Instalación
 
-## Requisitos
+## Con un solo comando
+
+No hace falta tener nada instalado: el instalador trae lo que falte (Node.js LTS y Git), instala la última versión publicada y abre el dashboard. Desde ahí se instala todo lo demás: [asistentes](guias/asistentes.md), [herramientas del equipo](guias/equipo.md) (Docker, Java, Python…), motores de [memoria](guias/memoria.md) y servicios.
+
+<Tabs groupId="os">
+<TabItem value="win" label="Windows" default>
+
+En PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/Indenaiten/necodemicon/main/scripts/install.ps1 | iex
+```
+
+Instala Node.js y Git con **winget**. Si un instalador necesita permisos de administrador, Windows los pide con su ventana de siempre.
+
+</TabItem>
+<TabItem value="unix" label="macOS y Linux">
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Indenaiten/necodemicon/main/scripts/install.sh | bash
+```
+
+Instala Node.js con **nvm**, en tu carpeta personal y sin `sudo`. Si falta Git, lo instala con el gestor de paquetes del sistema (y te pide la contraseña); en macOS, con Homebrew o con las herramientas de línea de comandos de Apple.
+
+</TabItem>
+</Tabs>
+
+Con `NECO_NO_OPEN=1` no abre el dashboard al terminar. Los scripts están en [`scripts/`](https://github.com/Indenaiten/necodemicon/tree/main/scripts): léelos antes si quieres saber exactamente qué hacen.
+
+## Requisitos (instalación a mano)
 
 - **Node.js 20** o superior
-- **git** (para repositorios, marketplaces remotos y Config sync)
-- Al menos uno de los asistentes instalado: `claude`, `opencode`, `codex` o `gemini`. neco genera su configuración aunque no estén instalados, pero para lanzarlos necesitas el ejecutable en el `PATH`.
+- **git** (para instalar desde GitHub, los repositorios, los marketplaces remotos y Config sync)
+- Los asistentes no hacen falta para empezar: neco genera su configuración aunque no estén instalados, y el dashboard los instala con un clic.
 
-## Instalar la CLI
+## Instalar a mano
 
 La última versión publicada está en la rama `release` del repositorio:
 

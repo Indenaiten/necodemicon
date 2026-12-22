@@ -3,7 +3,20 @@
 Framework de desarrollo con IA. Se inicia en la carpeta de un proyecto y reúne planner,
 agentes, skills, MCPs, prompts, memoria, repositorios y documentación.
 
-## Instalar la versión compilada
+## Instalar con un solo comando
+
+No hace falta nada instalado: trae Node.js y Git si faltan, instala la última versión y abre el dashboard, desde el
+que se instala el resto (asistentes, Docker, Java, Python, motores de memoria, servicios…).
+
+```powershell
+irm https://raw.githubusercontent.com/Indenaiten/necodemicon/main/scripts/install.ps1 | iex
+```
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Indenaiten/necodemicon/main/scripts/install.sh | bash
+```
+
+## Instalar la versión compilada a mano
 
 ```powershell
 pnpm add -g github:Indenaiten/necodemicon#release
@@ -48,8 +61,9 @@ npm link
 ## Usar
 
 Lo más cómodo es el **dashboard**: `neco` lo abre en el navegador. Desde él se crean y abren
-proyectos, se instalan y actualizan los asistentes (OpenCode, Claude Code, Codex, Gemini CLI, Qwen Code y
-Copilot) y se maneja todo lo del proyecto: planner, recursos y marketplace, memoria con su
+proyectos, se instalan y actualizan los asistentes (OpenCode, Claude Code, Codex, Gemini CLI, Qwen Code,
+Copilot, Grok Build, Kilo Code, Kiro, Kimi Code, Mistral Vibe, Muse Code y OpenHarness) y las herramientas del
+equipo (Git, Docker, Node.js, Java, Maven, Python, uv, Go…), y se maneja todo lo del proyecto: planner, recursos y marketplace, memoria con su
 historial, repositorios, Git (cambios, historial con ramas, rebase, conflictos, apartado),
 VS Code en el navegador, documentación, servicios con Docker, secretos, actividad de la IA
 (sesiones, coste, pull requests, revisiones y evaluaciones), sincronización y diagnóstico.
@@ -59,7 +73,8 @@ La CLI hace lo mismo desde la terminal:
 
 | Comando | Qué hace |
 |---|---|
-| `neco init <nombre> [--folder carpeta]` | Crea la carpeta (con el nombre del proyecto, o la de `--folder`) y el proyecto dentro; sin nombre, usa la carpeta actual |
+| `neco init <nombre> [--folder carpeta]` | Crea la carpeta (con el nombre del proyecto, o la de `--folder`) y el proyecto dentro, con los valores por defecto; sin nombre, usa la carpeta actual |
+| `neco init -i` | Lo mismo, preguntando los ajustes iniciales: asistentes, memoria, planner, docs, permisos y repositorio remoto |
 | `neco update [--check]` | Actualiza Necodemicon a la última versión publicada |
 | `neco summon <qué> …` | Invoca cualquier cosa: `planner .`, `app --web-viaje .`, `service postgres`, `component toast`, `claude`, `code`… |
 | `neco dashboard` | Dashboard web de todos los proyectos de este equipo |

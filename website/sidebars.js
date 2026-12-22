@@ -20,6 +20,7 @@ const sidebars = {
         'guias/componentes',
         'guias/plantillas-apps',
         'guias/asistentes',
+        'guias/equipo',
         'guias/permisos',
         'guias/evaluacion',
         'guias/recursos',

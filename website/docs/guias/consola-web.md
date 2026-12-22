@@ -51,6 +51,7 @@ Tarjetas con el estado del proyecto y acciones directas:
 - Tema claro / oscuro.
 
 **Secciones** (menú lateral)
+- **Herramientas** (en la pantalla de proyectos): Git, Docker, Node.js, Java, Python… instaladas y actualizadas desde aquí. Ver [Herramientas del equipo](equipo.md).
 - **Asistentes**: activar/desactivar cada asistente, ver si está disponible en el `PATH` y lanzarlo. Ver [Terminal integrada](terminal.md).
 - **Repositorios**: tabla con tags, rama, commit, estado y commits por delante/detrás; *fetch*; vista de cambios con diff por fichero.
 - **Memoria**: tarjetas por memoria, explorador de páginas y fuentes con editor, añadir fuentes, lint y búsqueda.

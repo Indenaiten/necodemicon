@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { loadManifest } from '../src/manifest.js';
+import { loadManifest, runtimeDir } from '../src/manifest.js';
 import { isBuilt } from '../src/planner.js';
 import { normalizeSource, parseSource, repoName } from '../src/repos.js';
 import { locations } from '../src/locations.js';
@@ -55,6 +55,19 @@ test('una carpeta con código se convierte en proyecto sin tocar su git', async 
   assert.equal(fs.readFileSync(at('codigo', 'main.js'), 'utf8'), 'hola');
   assert.throws(() => g(r.root, 'rev-parse', 'HEAD'), 'no hace commits por su cuenta');
   await assert.rejects(projects.createProject({ dir: at('codigo') }), /ya es un proyecto/);
+});
+
+test('los ajustes de neco init -i: perfil de permisos y repositorio remoto', async () => {
+  // En otra carpeta: las pruebas de la lista y del explorador cuentan los proyectos de `base`.
+  const r = await projects.createProject({ dir: path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'neco-guiado-')), 'guiado'), assistants: ['claude', 'opencode'], planner: false, permissions: 'open', remote: 'https://example.com/guiado.git' });
+  const m = loadManifest(r.root);
+  assert.equal(m.default, 'claude', 'el primero de la lista es el asistente por defecto');
+  assert.equal(m.permissions.profile, 'open');
+  assert.equal(g(r.root, 'remote', 'get-url', 'origin'), 'https://example.com/guiado.git');
+  // El perfil se aplica a la configuración generada: Claude Code acepta las ediciones sin preguntar.
+  const runtime = JSON.parse(fs.readFileSync(path.join(runtimeDir(r.root, m), '.claude', 'settings.json'), 'utf8'));
+  assert.equal(runtime.permissions.defaultMode, 'acceptEdits');
+  projects.forget(r.root);
 });
 
 test('si algo está mal se avisa antes de tocar el disco', async () => {

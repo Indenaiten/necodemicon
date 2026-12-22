@@ -11,7 +11,7 @@ import { newAppDialog, newDecision, newDoc, newResource, newTicket, openFolderAs
 import { get, post } from './api.js';
 
 const HUB_NAV = [
-  ['projects', 'Proyectos', 'layers', '/'], ['assistants', 'Asistentes', 'bot', '/assistants'], ['marketplaces', 'Marketplaces', 'store', '/marketplaces'],
+  ['projects', 'Proyectos', 'layers', '/'], ['assistants', 'Asistentes', 'bot', '/assistants'], ['tools', 'Herramientas', 'tool', '/tools'], ['marketplaces', 'Marketplaces', 'store', '/marketplaces'],
   ['settings', 'Ajustes', 'settings', '/settings'], ['changelog', 'Novedades', 'gift', '/changelog'],
 ];
 const NAV = [
@@ -20,7 +20,7 @@ const NAV = [
   ['Código', [['repos', 'Repositorios', 'repo'], ['git', 'Git', 'git'], ['code', 'Editor', 'code'], ['docs', 'Documentación', 'docs']]],
   ['Operación', [['services', 'Servicios', 'server'], ['secrets', 'Secretos', 'key'], ['activity', 'Actividad', 'activity'], ['settings', 'Ajustes', 'settings']]],
 ];
-const HUB_VIEWS = { projects: 'hub', new: 'new', assistants: 'assistants', marketplaces: 'hub-settings', settings: 'hub-settings', changelog: 'hub-settings' };
+const HUB_VIEWS = { projects: 'hub', new: 'new', assistants: 'assistants', tools: 'tools', marketplaces: 'hub-settings', settings: 'hub-settings', changelog: 'hub-settings' };
 const VIEWS = Object.fromEntries(NAV.flatMap(([, items]) => items.map(([id]) => [id, id])));
 
 /* ---------- carga de vistas ---------- */
@@ -168,7 +168,7 @@ function commands(route) {
     everyone, !single && { group: 'Acciones', label: 'Nuevo proyecto', icon: 'plus', run: () => navigate('/new') },
     !single && { group: 'Acciones', label: 'Abrir una carpeta como proyecto', icon: 'folderOpen', run: openFolderAsProject }, { group: 'Acciones', label: 'Nueva terminal', icon: 'terminal', run: () => newTerminal(route.scope === 'project' ? { cwd: 'root', workspace: route.ws } : {}) },
     { group: 'Acciones', label: 'Cambiar entre tema claro y oscuro', icon: 'sun', run: () => saveSettings({ theme: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark' }) },
-    { group: 'Ir a', label: 'Asistentes de este equipo', icon: 'bot', run: () => navigate('/assistants') }, { group: 'Ir a', label: 'Preferencias de Necodemicon', icon: 'settings', run: () => navigate('/settings') }, { group: 'Ir a', label: 'Novedades', icon: 'gift', run: () => navigate('/changelog') },
+    { group: 'Ir a', label: 'Asistentes de este equipo', icon: 'bot', run: () => navigate('/assistants') }, { group: 'Ir a', label: 'Herramientas de este equipo (Git, Docker, Java…)', icon: 'tool', run: () => navigate('/tools') }, { group: 'Ir a', label: 'Preferencias de Necodemicon', icon: 'settings', run: () => navigate('/settings') }, { group: 'Ir a', label: 'Novedades', icon: 'gift', run: () => navigate('/changelog') },
   ].filter(Boolean);
   if (route.scope !== 'project') return base.sort((a, b) => a.group.localeCompare(b.group));
   const active = project.get().data?.assistants.filter((a) => a.active) || [];

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import * as projects from '../projects.js';
 import { HARNESS_PACKAGES, assistantUpdates, detectAssistants, manageAssistant } from '../harness.js';
+import { MACHINE_TOOLS, PLATFORM, TOOL_GROUPS, detectTool, detectTools, manageTool, toolPlan } from '../machine.js';
 import { addGlobalMarketplace, globalMarketplaces, listTemplates, marketplaceDir, removeGlobalMarketplace } from '../resources.js';
 import { listApps } from '../apps.js';
 import { listSystems } from '../memory/index.js';
@@ -107,6 +108,29 @@ export function hubApp({ terms, token, currentId = null, single = null, quit = (
     if (managing) throw new NecoError(`Espera: ${ASSISTANTS[managing].name} se está instalando o actualizando`);
     managing = id;
     return streamRun(res, (onOutput) => manageAssistant(id, action, onOutput)).finally(() => { managing = null; });
+  });
+
+  /* ----- herramientas de este equipo (Git, Docker, Java…) ----- */
+  let toolBusy = null;
+  const TOOL_VERB = { install: 'Instalar', update: 'Actualizar', uninstall: 'Desinstalar' };
+  route('GET', '/api/hub/tools', async (_, __, q) => ({ platform: PLATFORM, groups: TOOL_GROUPS, tools: await detectTools({ refresh: q.get('refresh') === '1' }) }));
+  route('GET', '/api/hub/tools/:id', ({ id }) => detectTool(id, { refresh: true }));
+  // Lo que pide la contraseña de administrador va a una terminal: la escribe quien está delante, no Necodemicon.
+  route('POST', '/api/hub/tools/:id/:action/terminal', async ({ id, action }, b) => {
+    const plan = await toolPlan(id, action, { version: b.version });
+    return terms.create({ cwd: os.homedir(), project: HUB_TERMINALS, title: `${TOOL_VERB[action]} ${plan.tool.name}`, command: plan.line, cols: b.cols, rows: b.rows });
+  });
+  route('POST', '/api/hub/tools/:id/login', ({ id }, b) => {
+    const t = MACHINE_TOOLS[id];
+    if (!t?.login) throw new NecoError('Esta herramienta no tiene cuenta que conectar');
+    return terms.create({ cwd: os.homedir(), project: HUB_TERMINALS, title: `Cuenta · ${t.name}`, command: t.login, cols: b.cols, rows: b.rows });
+  });
+  route('POST', '/api/hub/tools/:id/:action', ({ id, action }, b, __, res) => {
+    if (!MACHINE_TOOLS[id]) throw new NecoError(`Herramienta desconocida: ${id}`);
+    // Dos instaladores a la vez se estorban (winget y Homebrew bloquean).
+    if (toolBusy) throw new NecoError(`Espera: ${MACHINE_TOOLS[toolBusy].name} se está instalando o actualizando`);
+    toolBusy = id;
+    return streamRun(res, (onOutput) => manageTool(id, action, { version: b.version, onOutput })).finally(() => { toolBusy = null; });
   });
 
   /* ----- preferencias y equipo ----- */

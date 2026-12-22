@@ -109,6 +109,26 @@ const MARKS = {
   muse: ['#3d8bff', 'M6.5 8.5c-3.5 0-3.5 7 0 7 3 0 4.5-3.5 5.5-3.5s2.5 3.5 5.5 3.5c3.5 0 3.5-7 0-7-3 0-4.5 3.5-5.5 3.5S9.5 8.5 6.5 8.5z'],
   openharness: ['#40d4c8', 'M12 3l7.5 4.3v9.4L12 21l-7.5-4.3V7.3zM12 12l7.5-4.7M12 12v9M12 12L4.5 7.3'],
 };
+// Herramientas del equipo (página Herramientas).
+const TOOL_MARKS = {
+  homebrew: ['#f2a93b', 'M6 9h10v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2zM16 11h1.5a2.5 2.5 0 0 1 0 5H16M7 5.5c1-1.2 2.6-1.2 3.5 0 1-1.2 2.6-1.2 3.5 0'],
+  git: ['#f0653f', 'M6 3.5v11M18 9.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 20.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9.5a9 9 0 0 1-9 9'],
+  gh: ['#c9d1d9', 'M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21'],
+  docker: ['#3ea2f0', 'M3 13h18c-.6 4.2-4.2 7-9 7s-8.4-2.8-9-7zM5.5 13V9.5h3V13M8.5 13V9.5h3V13M11.5 13V9.5h3V13M8.5 9.5V6h3v3.5'],
+  node: ['#6cc24a', 'M12 2.5l8.5 4.9v9.2L12 21.5l-8.5-4.9V7.4zM12 8.5v7M9 10.5l3-2 3 2'],
+  nvm: ['#e9d44a', 'M12 3l9 4.5-9 4.5-9-4.5zM3 12l9 4.5 9-4.5M3 16.5 12 21l9-4.5'],
+  pnpm: ['#f9ad00', 'M4 4h4.5v4.5H4zM9.75 4h4.5v4.5h-4.5zM15.5 4H20v4.5h-4.5zM15.5 9.75H20v4.5h-4.5zM9.75 15.5h4.5V20h-4.5zM4 15.5h4.5V20H4zM15.5 15.5H20V20h-4.5z'],
+  python: ['#5a9fd4', 'M12 3c-3 0-4.5 1-4.5 3v2.5H12v1H6c-2 0-3 1.5-3 4s1 4 3 4h1.5V15c0-1.5 1-2.5 2.5-2.5h4.5c1.5 0 2.5-1 2.5-2.5V6c0-2-1.5-3-4.5-3zM12 21c3 0 4.5-1 4.5-3v-2.5H12v-1h6c2 0 3-1.5 3-4s-1-4-3-4h-1.5V9'],
+  uv: ['#de5fe9', 'M13 2 4.5 13.5H12L11 22l8.5-11.5H12z'],
+  java: ['#f08a24', 'M5 10h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 11h1.5a2.5 2.5 0 0 1 0 5H16M9 3c-1 1 1 2 0 3.5M12.5 3c-1 1 1 2 0 3.5'],
+  maven: ['#e2445f', 'M4 20 20 4M8 16c2-6 6-9 12-12-1 6-4 10-12 12z'],
+  go: ['#2ec5e8', 'M2.5 10h5M4 13h3.5M15.5 6.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11z'],
+};
+export const ToolMark = ({ id, size = 36 }) => {
+  const [color, d] = TOOL_MARKS[id] || ['#a78bfa', P.tool];
+  return html`<span class="mark" style=${`--c:${color};width:${size}px;height:${size}px`}><svg width=${size * 0.56} height=${size * 0.56} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${d} /></svg></span>`;
+};
+
 export const AssistantMark = ({ id, size = 36 }) => {
   const [color, d] = MARKS[id] || ['#a78bfa', P.bot];
   return html`<span class="mark" style=${`--c:${color};width:${size}px;height:${size}px`}><svg width=${size * 0.56} height=${size * 0.56} viewBox="0 0 24 24" fill=${id === 'gemini' ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${d} /></svg></span>`;

@@ -213,7 +213,7 @@ export async function scan(from = os.homedir(), { depth = 4, ms = 10000 } = {}) 
  *   board      tablero de Necodemicon 1.x que se importa en el planner
  * onLog(level, mensaje) recibe cada paso. Devuelve { root, id, name, warnings }.
  */
-export async function createProject({ dir, name, description, assistants, templates = [], planner = true, memory, docs = false, git: withGit = true, clone, app, vars, board } = {}, { onLog = () => {} } = {}) {
+export async function createProject({ dir, name, description, assistants, templates = [], planner = true, memory, docs = false, git: withGit = true, clone, app, vars, board, permissions, remote } = {}, { onLog = () => {} } = {}) {
   if (!dir) throw new NecoError('Falta la carpeta del proyecto');
   const root = path.resolve(dir);
   const step = (msg) => onLog('info', msg);
@@ -281,6 +281,7 @@ export async function createProject({ dir, name, description, assistants, templa
     else await attempt(() => { addMemory(root, ROOT_WS, { system: memory }); step('Memoria creada'); });
   }
   if (docs && !hasDocs(root)) await attempt(() => { initDocs(root, m.name); step('Documentación creada en docs/'); });
+  if (permissions && permissions !== 'standard') await attempt(() => { ops.setPermissions(root, ROOT_WS, { profile: permissions }); step(`Permisos: perfil ${permissions}`); });
   step('Generando la configuración de los asistentes…');
   await attempt(() => install(root, ROOT_WS, { onLog: (level, msg) => { if (level === 'warn' || level === 'error') warn(msg); }, skipRepos: true }));
   if (ownRepo) {
@@ -292,6 +293,11 @@ export async function createProject({ dir, name, description, assistants, templa
       else warn(/user\.(name|email)|identity/i.test(r.err) ? 'Falta tu nombre y correo en git, así que no hay primer commit. Configúralos con git config --global user.name y user.email.' : `No se pudo hacer el primer commit: ${r.err.split('\n').pop()}`);
     }
     try { installGitHook(root); step('Los commits se revisan para que no lleven secretos'); } catch { /* sin carpeta de hooks */ }
+  }
+  if (remote && git(root, ['rev-parse', '--is-inside-work-tree']).ok) {
+    const r = git(root, ['remote', 'add', 'origin', String(remote).trim()]);
+    if (r.ok) step(`Remoto origin: ${remote} (súbelo con git push -u origin main)`);
+    else warn(`No se pudo añadir el remoto: ${r.err.split('\n').pop()}`);
   }
   register(root, { name: m.name });
   if (fresh && !throwaway(root)) saveSettings({ projectsDir: path.dirname(root) });
