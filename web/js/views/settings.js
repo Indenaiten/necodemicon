@@ -12,16 +12,16 @@ import { LocationRows } from './hub-settings.js';
 import { Problems, editProject } from './home.js';
 import { downloadRepos as download } from '../dialogs.js';
 import { RemotesCard } from '../remotes.js';
+import { WsIcon, editWorkspace, newWorkspace, wsName } from '../looks.js';
 
 /* ---------- proyecto y workspaces ---------- */
 function General({ p }) {
   const { info } = p, d = p.data;
-  const newWs = () => form({ title: 'Nuevo workspace', icon: 'layers', submit: 'Crear workspace', intro: 'Un espacio dentro del proyecto con sus propios asistentes, repositorios y recursos. Hereda lo que haya en el principal.', fields: [{ name: 'name', label: 'Nombre', required: true, placeholder: 'backend' }, { name: 'description', label: 'Para qué es' }], onSubmit: async (v) => { await p.api.post('/workspaces', v); await refresh({ info: true }); void navigate(projectHref(p.id, v.name.trim(), 'settings')); } });
   const dropWs = async (w) => { if (await confirm({ title: `¿Eliminar el workspace ${w}?`, text: 'Se borran su configuración y sus ficheros generados. Los repositorios descargados en él también.', yes: 'Eliminar', danger: true }) && await attempt(() => p.api.del(`/workspaces/${enc(w)}`), 'Workspace eliminado')) { await refresh({ info: true }); if (p.ws === w) void navigate(projectHref(p.id, 'root', 'settings')); } };
   return html`<${Card} icon="user" title=${d.name} desc=${d.description || 'Sin descripción'} actions=${html`<${Btn} size="sm" icon="edit" onClick=${editProject}>Editar<//><${Btn} size="sm" icon="user" href=${href('profile')}>Perfil<//>`}>
       <div class="facts"><button type="button" class="fact" onClick=${() => openFolder()}><${Icon} name="folderOpen" size=${14} /><span>${info.root}</span></button></div><//>
-    <${Card} icon="layers" title="Workspaces" desc="Para separar partes del proyecto (frontend, backend…) con su propia configuración. Todos heredan del principal." actions=${html`<${Btn} size="sm" icon="plus" onClick=${newWs}>Nuevo<//>`}>
-      <ul class="rows">${info.workspaces.map((w) => html`<li key=${w}><${Icon} name="layers" class=${w === p.ws ? 'accent' : ''} /><div class="grow"><b>${w === 'root' ? 'Principal' : w}</b><small>${w === 'root' ? 'Lo comparten todos' : `.necodemicon/workspaces/${w}`}</small></div>${w === p.ws ? html`<${Tag} kind="ok">abierto<//>` : html`<${Btn} size="sm" href=${projectHref(p.id, w)}>Abrir<//>`}${w !== 'root' && html`<${Btn} size="sm" icon="trash" title="Eliminar" aria-label=${`Eliminar ${w}`} onClick=${() => dropWs(w)} />`}</li>`)}</ul><//>
+    <${Card} icon="layers" title="Workspaces" desc="Para separar partes del proyecto (frontend, backend…) con su propia configuración. Todos heredan de main." actions=${html`<${Btn} size="sm" icon="plus" onClick=${newWorkspace}>Nuevo<//>`}>
+      <ul class="rows">${info.workspaces.map((w) => html`<li key=${w}><${WsIcon} ws=${w} size=${32} /><div class="grow"><b>${wsName(w)}</b><small>${w === 'root' ? 'El principal: los demás heredan de él' : info.looks?.[w]?.description || `workspace/${w}`}</small></div><${Btn} size="sm" icon="edit" title="Icono, imagen y descripción" aria-label=${`Editar ${wsName(w)}`} onClick=${() => editWorkspace(w)} />${w === p.ws ? html`<${Tag} kind="ok">abierto<//>` : html`<${Btn} size="sm" href=${projectHref(p.id, w)}>Abrir<//>`}${w !== 'root' && html`<${Btn} size="sm" icon="trash" title="Eliminar" aria-label=${`Eliminar ${w}`} onClick=${() => dropWs(w)} />`}</li>`)}</ul><//>
     <${Card} icon="bot" title="Configuración de los asistentes" desc=${html`Se genera en <code>${d.runtime}</code> a partir de <code>.necodemicon/</code>. Allí se abren los asistentes.`} actions=${html`<${Btn} size="sm" icon="refresh" onClick=${() => apply()}>Aplicar ahora<//>`}>
       <div class="setting"><div class="grow"><b>Instalación completa</b><small>Regenera todo y descarga los repositorios que falten.</small></div><${Btn} size="sm" icon="download" onClick=${download}>Instalar<//></div><//>`;
 }

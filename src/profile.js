@@ -24,13 +24,26 @@ export const webOf = (remote = '') => (/^(git@|ssh:\/\/|https?:\/\/)/.test(remot
   ? remote.replace(/^ssh:\/\/git@/, 'https://').replace(/^git@([^:]+):/, 'https://$1/').replace(/^https?:\/\/[^@/]+@/, 'https://').replace(/\.git$/, '')
   : '');
 
-export function avatarFile(root) {
-  for (const ext of new Set(Object.values(IMAGES))) {
-    const f = path.join(imgDir(root), `avatar.${ext}`);
-    if (exists(f)) return f;
-  }
+/** Una imagen guardada como <dir>/<name>.<ext>: la del proyecto, la de un workspace… */
+export function findImage(dir, name) {
+  for (const ext of new Set(Object.values(IMAGES))) { const f = path.join(dir, `${name}.${ext}`); if (exists(f)) return f; }
   return null;
 }
+export const dropImage = (dir, name) => { for (let f = findImage(dir, name); f; f = findImage(dir, name)) fs.rmSync(f); };
+/** Llega como data URL (data:image/png;base64,…) y sustituye a la anterior. */
+export function saveImage(dir, name, dataUrl) {
+  const m = /^data:image\/([a-z+]+);base64,([A-Za-z0-9+/=\s]+)$/.exec(String(dataUrl || ''));
+  const ext = m && IMAGES[m[1]];
+  if (!ext) throw new NecoError('La imagen tiene que ser PNG, JPG, WebP, GIF o SVG');
+  const buf = Buffer.from(m[2], 'base64');
+  if (buf.length > MAX_IMAGE) throw new NecoError('La imagen pesa más de 2 MB: usa una más pequeña');
+  dropImage(dir, name);
+  fs.mkdirSync(dir, { recursive: true });
+  const f = path.join(dir, `${name}.${ext}`);
+  fs.writeFileSync(f, buf);
+  return f;
+}
+export const avatarFile = (root) => findImage(imgDir(root), 'avatar');
 
 export function getProfile(root) {
   const p = readYaml(file(root), {}) || {};
@@ -78,20 +91,5 @@ export function saveProfile(root, b = {}) {
   return getProfile(root);
 }
 
-/** La imagen llega como data URL (data:image/png;base64,…). Sustituye a la anterior. */
-export function setAvatar(root, dataUrl) {
-  const m = /^data:image\/([a-z+]+);base64,([A-Za-z0-9+/=\s]+)$/.exec(String(dataUrl || ''));
-  const ext = m && IMAGES[m[1]];
-  if (!ext) throw new NecoError('La imagen tiene que ser PNG, JPG, WebP, GIF o SVG');
-  const buf = Buffer.from(m[2], 'base64');
-  if (buf.length > MAX_IMAGE) throw new NecoError('La imagen pesa más de 2 MB: usa una más pequeña');
-  removeAvatar(root);
-  fs.mkdirSync(imgDir(root), { recursive: true });
-  fs.writeFileSync(path.join(imgDir(root), `avatar.${ext}`), buf);
-  return getProfile(root).avatar;
-}
-
-export function removeAvatar(root) {
-  for (let f = avatarFile(root); f; f = avatarFile(root)) fs.rmSync(f);
-}
-
+export function setAvatar(root, dataUrl) { saveImage(imgDir(root), 'avatar', dataUrl); return getProfile(root).avatar; }
+export const removeAvatar = (root) => dropImage(imgDir(root), 'avatar');

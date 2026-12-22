@@ -44,6 +44,7 @@ import { layoutInfo, migrateLayout } from '../layout.js';
 import { listApps, newApp } from '../apps.js';
 import * as wsp from '../workspace.js';
 import * as profile from '../profile.js';
+import { forgetWorkspaceLook, saveWorkspaceLook, workspaceImage, workspaceLooks } from '../workspace-look.js';
 import { syncPlannerTeam } from '../team.js';
 import * as scripts from '../scripts.js';
 import * as pieces from '../catalog.js';
@@ -105,7 +106,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   }
 
   /* ----- proyecto ----- */
-  route('GET', '/api/info', () => ({ id, base, name: projectName(), avatar: avatarStamp(root), version: VERSION, root, workspaces: listWorkspaces(root), defaultWorkspace: workspace, platform: process.platform, settings: settings(), terminal: { ...terms.info(), token } }));
+  route('GET', '/api/info', () => ({ id, base, name: projectName(), avatar: avatarStamp(root), version: VERSION, root, workspaces: listWorkspaces(root), looks: workspaceLooks(root), defaultWorkspace: workspace, platform: process.platform, settings: settings(), terminal: { ...terms.info(), token } }));
   /* ----- perfil del proyecto ----- */
   route('GET', '/api/profile', () => profile.getProfile(root));
   route('PUT', '/api/profile', async (_, b) => { const r = profile.saveProfile(root, b); if (b.team) await syncPlannerTeam(root).catch(() => {}); return r; });
@@ -129,7 +130,8 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('POST', '/api/open', (_, b) => { const p = !b.path || b.path === '.' ? root : safeJoin(root, b.path); if (!exists(p)) throw new NecoError(`No existe ${b.path}`); ops.openUrl(fs.statSync(p).isDirectory() ? p : path.dirname(p)); return { ok: true }; });
 
   route('POST', '/api/workspaces', (_, b) => { createWorkspace(root, String(b.name || '').trim(), { description: b.description }); return { ok: true }; });
-  route('DELETE', '/api/workspaces/:ws', ({ ws }) => { removeWorkspace(root, ws); return { ok: true }; });
+  route('DELETE', '/api/workspaces/:ws', ({ ws }) => { removeWorkspace(root, ws); forgetWorkspaceLook(root, ws); return { ok: true }; });
+  route('PUT', '/api/workspaces/:ws/look', ({ ws }, b) => saveWorkspaceLook(root, ws, b));
 
   route('GET', '/api/workspaces/:ws', async ({ ws }) => {
     const warnings = [];
@@ -920,8 +922,9 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
           const csp = /\.pdf$/i.test(f) ? "default-src 'none'; object-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'" : "default-src 'none'; style-src 'unsafe-inline'; img-src data:; media-src 'self'; sandbox";
           return sendFile(res, f, { 'content-security-policy': csp, 'cache-control': 'no-cache' });
         }
-        if (pathname === '/api/profile/avatar') {
-          const f = profile.avatarFile(root);
+        const wsImage = /^\/api\/workspaces\/([^/]+)\/image$/.exec(pathname);
+        if (pathname === '/api/profile/avatar' || wsImage) {
+          const f = wsImage ? workspaceImage(root, decodeURIComponent(wsImage[1])) : profile.avatarFile(root);
           if (!f) { res.writeHead(404); res.end(); return undefined; }
           return sendFile(res, f, { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox", 'cache-control': 'no-cache' });
         }

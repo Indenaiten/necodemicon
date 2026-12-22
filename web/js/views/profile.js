@@ -4,23 +4,13 @@ import { html, useRef, useState } from '../lib.js';
 import { Icon, ProjectIcon } from '../icons.js';
 import { Btn, Card, Empty, Loaded, PageHead, Tag, attempt, confirm, form, toast, useLoad } from '../ui.js';
 import { apps, href, refresh } from '../state.js';
+import { readImage } from '../looks.js';
 
 const LICENSES = ['MIT', 'Apache-2.0', 'GPL-3.0-or-later', 'AGPL-3.0-or-later', 'LGPL-3.0-or-later', 'MPL-2.0', 'BSD-3-Clause', 'ISC', 'Unlicense', 'Privada'];
 const SUGGESTED = ['TypeScript', 'JavaScript', 'Node.js', 'React', 'Vue', 'Svelte', 'Angular', 'Vite', 'Next.js', 'Astro', 'Python', 'FastAPI', 'Django', 'Java', 'Spring Boot', 'Go', 'Rust', 'PHP', 'Laravel', 'PostgreSQL', 'MySQL', 'MongoDB', 'Redis', 'Supabase', 'Docker', 'Kubernetes', 'Tailwind CSS'];
 const host = (u) => { try { return new URL(u).host.replace(/^www\./, ''); } catch { return u; } };
 const initials = (n) => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 const hue = (n) => [...String(n)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 11);
-
-/** Lee una imagen elegida o soltada y la devuelve como data URL. */
-const readImage = (file) => new Promise((resolve, reject) => {
-  if (!file) { resolve(null); return; }
-  if (!/^image\/(png|jpeg|webp|gif|svg\+xml)$/.test(file.type)) { reject(new Error('Elige una imagen PNG, JPG, WebP, GIF o SVG')); return; }
-  if (file.size > 2 * 1024 * 1024) { reject(new Error('La imagen pesa más de 2 MB: usa una más pequeña')); return; }
-  const r = new FileReader();
-  r.onload = () => resolve(r.result);
-  r.onerror = () => reject(new Error('No se ha podido leer la imagen'));
-  r.readAsDataURL(file);
-});
 
 function Avatar({ p, d, onChange }) {
   const input = useRef(), [over, setOver] = useState(false), [busy, setBusy] = useState(false);

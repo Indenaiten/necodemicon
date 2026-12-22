@@ -9,9 +9,10 @@ import { Frames, dropOtherFrames } from './frames.js';
 import { openPalette } from './palette.js';
 import { newAppDialog, newDecision, newDoc, newNote, newResource, newSite, newTicket, openFolderAsProject } from './dialogs.js';
 import { appSearch } from './own-apps.js';
-import { get, post } from './api.js';
+import { get } from './api.js';
 import { TasksButton, openTasks } from './tasks-panel.js';
 import { pickContainer } from './containers.js';
+import { WsIcon, editWorkspace, newWorkspace, wsName } from './looks.js';
 
 const HUB_NAV = [
   ['projects', 'Proyectos', 'layers', '/'], ['assistants', 'Asistentes', 'bot', '/assistants'], ['services', 'Servicios', 'server', '/services'], ['marketplaces', 'Marketplaces', 'store', '/marketplaces'],
@@ -57,23 +58,18 @@ function Guarded({ children }) {
 const narrow = matchMedia('(max-width: 760px)');
 function useMedia(mq) { const [on, set] = useState(mq.matches); useEffect(() => { const f = () => set(mq.matches); mq.addEventListener('change', f); return () => mq.removeEventListener('change', f); }, []); return on; }
 
-const newWorkspace = () => form({
-  title: 'Nuevo workspace', icon: 'layers', submit: 'Crear workspace', intro: 'Un workspace es un espacio dentro del proyecto con sus propios asistentes, repositorios y recursos. Hereda lo que haya en main.',
-  fields: [{ name: 'name', label: 'Nombre', required: true, placeholder: 'backend' }, { name: 'description', label: 'Para qué es' }],
-  onSubmit: async (v) => { const { api, id } = project.get(); await api.post('/workspaces', v); await refresh({ info: true }); void navigate(projectHref(id, v.name.trim())); },
-});
-
 const hubAvatar = (p) => (p.avatar ? `/api/hub/avatar/${encodeURIComponent(p.id)}?v=${p.avatar}` : null);
 
 function Switcher({ route }) {
   const { info, ws, id } = project.use(), { data } = hub.use(), single = data?.single;
   const others = single ? [] : (data?.projects || []).filter((p) => p.kind === 'project' && p.id !== id).slice(0, 8);
   return html`<${Menu} class="switcher" align="start" title="Cambiar de proyecto o de workspace" items=${() => [
-    { title: 'Workspace' }, ...(info?.workspaces || ['root']).map((w) => ({ label: w === 'root' ? 'main' : w, icon: 'layers', checked: w === ws, href: projectHref(id, w, route.view) })),
+    { title: 'Workspace' }, ...(info?.workspaces || ['root']).map((w) => ({ label: wsName(w), hint: info.looks?.[w]?.description && w !== 'root' ? info.looks[w].description : undefined, mark: html`<${WsIcon} ws=${w} size=${22} />`, checked: w === ws, href: projectHref(id, w, route.view) })),
+    { label: 'Icono e imagen de este workspace…', icon: 'edit', run: () => editWorkspace(ws) },
     { label: 'Nuevo workspace…', icon: 'plus', run: newWorkspace },
     others.length > 0 && { title: 'Proyectos' }, ...others.map((p) => ({ label: p.name, mark: html`<${ProjectIcon} name=${p.name} size=${20} src=${hubAvatar(p)} />`, href: projectHref(p.id, 'root') })),
     '-', { label: 'Perfil del proyecto', icon: 'user', href: projectHref(id, ws, 'profile') }, !single && { label: 'Todos los proyectos', icon: 'layers', href: '/' }, { label: 'Abrir la carpeta', icon: 'folderOpen', run: () => openFolder() },
-  ]}><${ProjectIcon} name=${info?.name || '…'} size=${32} src=${info?.avatar ? `${info.base}/api/profile/avatar?v=${info.avatar}` : null} /><span class="grow"><b>${info?.name || 'Cargando…'}</b><small>Workspace ${ws === 'root' ? 'main' : ws}</small></span><${Icon} name="down" size=${15} /><//>`;
+  ]}><${ProjectIcon} name=${info?.name || '…'} size=${32} src=${info?.avatar ? `${info.base}/api/profile/avatar?v=${info.avatar}` : null} /><span class="grow"><b>${info?.name || 'Cargando…'}</b><small class="ws-line"><${WsIcon} ws=${ws} size=${15} />${wsName(ws)}</small></span><${Icon} name="down" size=${15} /><//>`;
 }
 
 function Sidebar({ route, mini, setMini, drawer, close }) {
