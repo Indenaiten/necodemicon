@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import * as notebook from '../src/notebook.js';
-import { listPocket, removeFolder, renameTag, saveSite, exportSites } from '../src/pocket.js';
+import { deleteSite, exportSites, listPocket, removeFolder, renameFolder, renameTag, restoreSite, saveSite, siteHistory, trashSite, visitSite } from '../src/pocket.js';
 import { getTeam } from '../src/team.js';
 import { saveProfile } from '../src/profile.js';
 
@@ -42,7 +42,84 @@ test('una nota privada no va a git ni sale si no se pide', (t) => {
   assert.deepEqual(notebook.getPage(root, 'Compartida', { mine: false }).backlinks, []);
   assert.equal(notebook.getPage(root, 'Compartida').backlinks[0].id, '~/Mi plan');
   assert.ok(!notebook.graph(root).nodes.some((n) => n.id.startsWith('~')));
-  assert.deepEqual(notebook.history(root, b.id), []);
+});
+
+test('una nota privada tiene historial solo en este ordenador, que va con ella y se borra con ella', (t) => {
+  const root = project(t), hist = (...p) => own(root, 'history', 'notebook', ...p);
+  const subjects = (id) => notebook.history(root, id).map((v) => v.subject);
+  // Una de antes de que hubiera historial: se conserva cómo estaba.
+  fs.mkdirSync(own(root, 'notebook'), { recursive: true });
+  fs.writeFileSync(own(root, 'notebook', 'Vieja.md'), 'Primera');
+  notebook.savePage(root, '~/Vieja', { body: 'Segunda' });
+  const old = notebook.history(root, '~/Vieja');
+  assert.deepEqual(old.map((v) => v.subject), ['Editada', 'Como estaba']);
+  assert.equal(notebook.pageAt(root, '~/Vieja', old[1].hash).trim(), 'Primera');
+
+  // Lo escrito seguido es una sola versión, y guardar sin cambiar nada no hace otra.
+  const p = notebook.createPage(root, { title: 'Plan', body: 'Uno', private: true });
+  notebook.savePage(root, p.id, { body: 'Uno y dos' });
+  assert.deepEqual(subjects(p.id), ['Creada']);
+  notebook.savePage(root, p.id, { body: 'Uno y dos' });
+  assert.equal(subjects(p.id).length, 1);
+  notebook.savePage(root, p.id, { body: 'Tres' });
+  fs.writeFileSync(own(root, 'notebook', 'Plan.md'), 'Desde otro editor');
+  assert.equal(notebook.pageAt(root, p.id, notebook.history(root, p.id)[0].hash).trim(), 'Desde otro editor');
+
+  // Al cambiar de nombre (aunque solo cambien las mayúsculas) y de sitio, el historial va detrás, también el de las subpáginas.
+  notebook.createPage(root, { title: 'Detalle', parent: p.id, body: 'x' });
+  assert.equal(subjects(`${p.id}/Detalle`).length, 1);
+  notebook.renamePage(root, p.id, 'plan');
+  notebook.movePage(root, '~/plan', '~/Vieja');
+  assert.equal(subjects('~/Vieja/plan/Detalle').length, 1);
+  const v = notebook.history(root, '~/Vieja/plan');
+  assert.equal(v.length, 2);
+  assert.equal(notebook.restore(root, '~/Vieja/plan', v[1].hash).body.trim(), 'Uno y dos');
+  assert.deepEqual(subjects('~/Vieja/plan'), ['Vuelta a una versión anterior', 'Editada', 'Creada']);
+  assert.throws(() => notebook.pageAt(root, '~/Vieja/plan', '../../x'), /No se encuentra/);
+
+  // Nada de esto llega al git del notebook, y al compartirla o borrarla no queda nada.
+  assert.ok(!fs.existsSync(path.join(root, '.necodemicon', 'private', '.git')));
+  assert.ok(!/plan|Vieja|Detalle/i.test(sh(path.join(root, 'notebook'), 'log', '--name-only', '--format=%B')));
+  notebook.movePage(root, '~/Vieja/plan');
+  assert.ok(!fs.existsSync(hist('Vieja', 'plan')) && !fs.existsSync(hist('Vieja', 'plan.md')));
+  assert.ok(!notebook.history(root, 'plan').some((x) => x.subject === 'Editada'));
+  notebook.deletePage(root, '~/Vieja');
+  assert.ok(!fs.existsSync(hist('Vieja.md')) && !fs.existsSync(hist('Vieja')));
+});
+
+test('las versiones de una nota del equipo se leen aunque entonces se llamara de otra forma', (t) => {
+  const root = project(t);
+  notebook.createPage(root, { title: 'Antes', body: 'Texto largo para que git la siga al cambiarla de nombre.' });
+  notebook.renamePage(root, 'Antes', 'Después');
+  const list = notebook.history(root, 'Después');
+  assert.equal(list.length, 2);
+  assert.match(notebook.pageAt(root, 'Después', list[1].hash), /Texto largo/);
+});
+
+test('un sitio enseña qué cambió en cada versión, sea del equipo o privado, y se puede volver a una', (t) => {
+  const root = project(t);
+  for (const priv of [false, true]) {
+    let s = saveSite(root, { url: 'https://uno.dev', title: 'Uno', folder: 'Docs', tags: ['a'], private: priv });
+    visitSite(root, s.id); // de «Por ver» a «Explorando»
+    visitSite(root, s.id); // solo suma una visita: no es una versión
+    s = saveSite(root, { description: 'Mis notas', rating: 4 }, s.id);
+    const h = siteHistory(root, s.id), all = h.flatMap((v) => v.changes || []);
+    assert.equal(h.at(-1).changes, null);
+    assert.deepEqual([...new Set(all.map((c) => c.field))].sort(), ['description', 'rating', 'status']);
+    assert.equal(!!h[0].author, !priv);
+    const back = restoreSite(root, s.id, h.at(-1).hash);
+    assert.deepEqual([back.status, back.description, back.rating, back.visits], ['pending', '', 0, 2]);
+    assert.equal(siteHistory(root, s.id).length, h.length + 1);
+  }
+  renameFolder(root, 'Docs', 'Guías');
+  assert.ok(siteHistory(root, '~/Guías/uno').length > 2);
+  removeFolder(root, 'Guías');
+  assert.ok(siteHistory(root, '~/uno').length > 2);
+  trashSite(root, '~/uno');
+  assert.equal(siteHistory(root, '~/uno')[0].changes[0].field, 'trashed');
+  deleteSite(root, '~/uno');
+  assert.deepEqual(fs.readdirSync(own(root, 'history', 'pocket')), []);
+  assert.ok(!sh(path.join(root, 'pocket'), 'log', '--name-only', '--format=').includes('private'));
 });
 
 test('compartir una nota se lleva subpáginas y adjuntos; al revés no se puede', (t) => {

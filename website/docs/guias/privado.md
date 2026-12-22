@@ -31,12 +31,25 @@ Para contraseñas usa la [caja cifrada](perfil.md#contraseñas) o los [secretos]
 ## Compartir algo privado
 
 **Compartir con el equipo**, en su menú, lo pasa a la carpeta del proyecto con sus subpáginas y sus adjuntos. Desde ese
-momento lo ven el equipo y la IA, y queda en el historial de git.
+momento lo ven el equipo y la IA, y queda en el historial de git. Las versiones de cuando era privado no se comparten: se
+borran.
 
 Al revés no se puede: algo compartido seguiría en el historial aunque lo borraras. Si lo necesitas, crea uno privado y
 copia ahí el contenido.
 
+## Historial
+
+Las notas y los sitios privados también tienen **Historial**, en su menú, para ver cómo estaban y volver a una versión.
+Está solo en tu ordenador, en `.necodemicon/private/history/`: son copias, no un repositorio, así que no hay forma de
+subirlo por error. No lo ve el equipo ni lo lee la IA.
+
+- Las notas guardan una versión unos segundos después de dejar de escribir; los sitios, con cada cambio.
+- Se conservan las 60 últimas versiones y, de las anteriores, la última de cada día.
+- Al borrar una nota, o un sitio para siempre, se borra también su historial. No queda rastro, así que no se puede
+  recuperar.
+
+Los tickets privados llevan su actividad dentro, como los demás.
+
 ## Haz copia
 
-Como no va a ningún repositorio, lo privado solo existe en tu ordenador. Si borras una nota o un sitio privado, no se
-puede recuperar. Incluye `.necodemicon/private/` en tu copia de seguridad.
+Como no va a ningún repositorio, lo privado solo existe en tu ordenador. Incluye `.necodemicon/private/` en tu copia de seguridad.

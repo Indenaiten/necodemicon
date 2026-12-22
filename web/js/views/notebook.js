@@ -32,7 +32,7 @@ const PRIVATE = '~';
 const isPrivate = (id) => String(id || '').startsWith(`${PRIVATE}/`);
 /** Dónde está una página, para enseñarlo: «Arquitectura/Datos». */
 const placeOf = (id) => { const s = isPrivate(id) ? id.slice(2) : String(id); return s.includes('/') ? s.slice(0, s.lastIndexOf('/')) : ''; };
-const SHARE = (title) => ({ title: `¿Compartir «${title}» con el equipo?`, text: 'Pasa a notebook/ con sus subpáginas y adjuntos: la verán el equipo y la IA, y quedará en el historial de git. No se puede volver a hacer privada.', yes: 'Compartir' });
+const SHARE = (title) => ({ title: `¿Compartir «${title}» con el equipo?`, text: 'Pasa a notebook/ con sus subpáginas y adjuntos: la verán el equipo y la IA, y quedará en el historial de git. Sus versiones anteriores no se comparten: se borran. No se puede volver a hacer privada.', yes: 'Compartir' });
 const Lock = () => html`<span class="private-mark" title="Privada: solo la ves tú, en este ordenador"><${Icon} name="lock" size=${12} /></span>`;
 const titleOf = (id) => String(id).slice(String(id).lastIndexOf('/') + 1);
 const flat = (nodes, out = []) => { for (const n of nodes) { out.push(n); flat(n.children || [], out); } return out; };
@@ -97,7 +97,7 @@ function useDb(p, page, setPage) {
   };
   const addOption = (prop) => async (name) => save({ properties: db.properties.map((x) => (x.name === prop.name ? { ...x, options: [...x.options, { name, color: COLORS[x.options.length % COLORS.length] }] } : x)) });
   const addRow = async (values = {}) => { const r = await attempt(() => p.api.post('/notebook/pages', { parent: page.id, title: 'Sin título', values })); if (r) { const pg = await p.api.get(`/notebook/page?id=${encodeURIComponent(page.id)}`); setPage(pg); } return r; };
-  const removeRow = async (row) => { if (await confirm({ title: `¿Borrar «${row.title}»?`, text: 'Se borra la fila y su página. Queda en el historial del notebook.', yes: 'Borrar', danger: true }) && await attempt(() => p.api.del(`/notebook/page?id=${encodeURIComponent(row.id)}`))) setPage((pg) => ({ ...pg, database: { ...pg.database, rows: pg.database.rows.filter((r) => r.id !== row.id) } })); };
+  const removeRow = async (row) => { if (await confirm({ title: `¿Borrar «${row.title}»?`, text: isPrivate(row.id) ? 'Se borran la fila, su página y su historial: es privada y no se podrá recuperar.' : 'Se borra la fila y su página. Queda en el historial del notebook.', yes: 'Borrar', danger: true }) && await attempt(() => p.api.del(`/notebook/page?id=${encodeURIComponent(row.id)}`))) setPage((pg) => ({ ...pg, database: { ...pg.database, rows: pg.database.rows.filter((r) => r.id !== row.id) } })); };
   const renameRow = async (row, title) => { if (!title.trim() || title === row.title) return; const r = await attempt(() => p.api.post('/notebook/rename', { id: row.id, title })); if (r) setPage((pg) => ({ ...pg, database: { ...pg.database, rows: pg.database.rows.map((x) => (x.id === row.id ? { ...x, id: r.id, title: r.title } : x)) } })); };
   const propMenu = (prop, view) => [
     { label: 'Renombrar', icon: 'edit', run: () => form({ title: `Renombrar ${prop.name}`, icon: 'edit', submit: 'Renombrar', fields: [{ name: 'to', label: 'Nombre', value: prop.name, required: true }], onSubmit: async (v) => { const to = v.to.trim(); const r = await p.api.put('/notebook/database', { id: page.id, properties: db.properties.map((x) => (x.name === prop.name ? { ...x, name: to } : x)), rename: { from: prop.name, to } }); setPage(r); } }) },
@@ -214,11 +214,11 @@ function History({ close, p, id, onRestored }) {
   useEffect(() => { if (!sel) return; setBody(null); void p.api.get(`/notebook/version?id=${encodeURIComponent(id)}&hash=${sel}`).then((r) => setBody(r.body), () => setBody('')); }, [sel]);
   const restore = async () => { setBusy(true); const r = await attempt(() => p.api.post('/notebook/restore', { id, hash: sel }), 'Página restaurada'); setBusy(false); if (r) { onRestored(r); close(); } };
   return html`<${Dialog} icon="history" title=${`Historial de ${titleOf(id)}`} width=${980} onClose=${close} class="nb-history"
-      foot=${html`<small class="muted">Volver a una versión crea un cambio nuevo: lo de después sigue aquí.</small><span class="grow" /><${Btn} kind="ghost" onClick=${() => close()}>Cerrar<//><${Btn} kind="primary" icon="undo" busy=${busy} disabled=${!sel || sel === st.data?.[0]?.hash} onClick=${restore}>Volver a esta versión<//>`}>
+      foot=${html`<small class="muted">${isPrivate(id) ? 'Este historial está solo en este ordenador: no se sube ni lo lee la IA.' : 'Volver a una versión crea un cambio nuevo: lo de después sigue aquí.'}</small><span class="grow" /><${Btn} kind="ghost" onClick=${() => close()}>Cerrar<//><${Btn} kind="primary" icon="undo" busy=${busy} disabled=${!sel || sel === st.data?.[0]?.hash} onClick=${restore}>Volver a esta versión<//>`}>
     <${Loaded} from=${st} rows=${4}>${(list) => (list.length ? html`<div class="nb-hist">
-      <ul class="nb-hist-list">${list.map((v, i) => html`<li key=${v.hash}><button type="button" class=${cx(sel === v.hash && 'on')} onClick=${() => setSel(v.hash)}><b>${i === 0 ? 'Ahora' : ago(v.date)}</b><small>${new Date(v.date).toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' })}</small><small class="nb-hist-who"><${Photo} name=${v.author} email=${v.email} size=${18} />${v.author}</small><small class="muted">${v.subject}</small></button></li>`)}</ul>
+      <ul class="nb-hist-list">${list.map((v, i) => html`<li key=${v.hash}><button type="button" class=${cx(sel === v.hash && 'on')} onClick=${() => setSel(v.hash)}><b>${i === 0 ? 'Ahora' : ago(v.date)}</b><small>${new Date(v.date).toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' })}</small>${v.author && html`<small class="nb-hist-who"><${Photo} name=${v.author} email=${v.email} size=${18} />${v.author}</small>`}<small class="muted">${v.subject}</small></button></li>`)}</ul>
       <div class="nb-hist-view">${body == null ? html`<${Spinner} />` : body.trim() ? html`<${Markdown} text=${body} />` : html`<p class="muted">Página vacía en esta versión.</p>`}</div>
-    </div>` : html`<${Empty} small icon="history" title="Aún sin historial">Los cambios se guardan en el git del notebook unos segundos después de escribir.<//>`)}<//>
+    </div>` : html`<${Empty} small icon="history" title="Aún sin historial">Cada versión se guarda unos segundos después de escribir.<//>`)}<//>
   <//>`;
 }
 
@@ -283,7 +283,7 @@ function Page({ p, page, setPage, nb, reload }) {
   const menu = () => [
     { label: 'Copiar el enlace [[…]]', icon: 'link', hint: 'Para pegarlo en otra página', run: async () => { await navigator.clipboard?.writeText(`[[${page.title}]]`); toast('Enlace copiado'); } },
     ...(page.private ? [{ label: 'Compartir con el equipo', icon: 'users', run: () => share(p, page, nb) }] : []),
-    !page.private && { label: 'Historial', icon: 'history', run: () => open(History, { p, id: page.id, onRestored: (r) => { base.current = r.updated; setPage(r); } }) },
+    { label: 'Historial', icon: 'history', run: () => open(History, { p, id: page.id, onRestored: (r) => { base.current = r.updated; setPage(r); } }) },
     { label: 'Duplicar', icon: 'copy', run: async () => { const r = await attempt(() => p.api.post('/notebook/duplicate', { id: page.id })); if (r) { await nb.reload(); navigate(pageHref(r.id)); } } },
     { label: 'Mover a…', icon: 'folder', run: () => moveDialog(p, page.id, nb) },
     ...(!page.database && !page.row ? [{ label: 'Convertir en base de datos', icon: 'grid', hint: 'Sus subpáginas pasan a ser filas', run: async () => { const r = await attempt(() => p.api.post('/notebook/make-database', { id: page.id })); if (r) { setPage(r); void nb.reload(); } } }] : []),
@@ -296,12 +296,12 @@ function Page({ p, page, setPage, nb, reload }) {
 
   return html`<article class=${cx('nb-page', page.database && 'is-db')}>
     <header class="nb-head">
-      <nav class="nb-crumbs" aria-label="Ruta"><a href=${href('notebook')} title="Todas las páginas"><${Icon} name="home" size=${14} /></a><${Icon} name="right" size=${12} />${page.crumbs.map((c) => html`<a key=${c.id} href=${pageHref(c.id)}>${c.icon && html`<span>${c.icon}</span>`}${c.title}</a><${Icon} name="right" size=${12} />`)}<span aria-current="page">${page.icon && html`<span>${page.icon}</span>`}${page.title}</span>${page.private && html`<span class="private-pill" title="Se guarda solo en este ordenador: ni se versiona, ni la ven el equipo ni la IA"><${Icon} name="lock" size=${12} />Privada</span>`}</nav>
+      <nav class="nb-crumbs" aria-label="Ruta"><a href=${href('notebook')} title="Todas las páginas"><${Icon} name="home" size=${14} /></a><${Icon} name="right" size=${12} />${page.crumbs.map((c) => html`<a key=${c.id} href=${pageHref(c.id)}>${c.icon && html`<span>${c.icon}</span>`}${c.title}</a><${Icon} name="right" size=${12} />`)}<span aria-current="page">${page.icon && html`<span>${page.icon}</span>`}${page.title}</span>${page.private && html`<span class="private-pill" title="Se guarda solo en este ordenador, con su historial: no va a git y no la ven ni el equipo ni la IA"><${Icon} name="lock" size=${12} />Privada</span>`}</nav>
       <span class="grow" />
       <span class=${cx('nb-status', `s-${status}`)} role="status">${status === 'saving' && html`<${Spinner} />`}${statusText}</span>
       ${status === 'conflict' && html`<${Btn} size="sm" icon="refresh" onClick=${() => { pendingBody.current = null; reload(); }}>Cargar la de fuera<//><${Btn} size="sm" kind="danger" onClick=${() => { base.current = null; setStatus('dirty'); void saveNow(); }}>Guardar la mía<//>`}
-      ${!page.private && html`<${Tickets} p=${p} refId=${`note:${page.id}`} about=${page.title} />
-      <button type="button" class="icon-btn" title="Historial de la página" aria-label="Historial de la página" onClick=${() => open(History, { p, id: page.id, onRestored: (r) => { base.current = r.updated; setPage(r); } })}><${Icon} name="history" size=${17} /></button>`}
+      ${!page.private && html`<${Tickets} p=${p} refId=${`note:${page.id}`} about=${page.title} />`}
+      <button type="button" class="icon-btn" title="Historial de la página" aria-label="Historial de la página" onClick=${() => open(History, { p, id: page.id, onRestored: (r) => { base.current = r.updated; setPage(r); } })}><${Icon} name="history" size=${17} /></button>
       <${Menu} title="Más opciones de la página" items=${menu} />
     </header>
     <div class="nb-doc">
@@ -335,7 +335,7 @@ async function share(p, page, nb) {
 }
 async function deletePage(p, page, nb) {
   const subs = nb.pages.filter((x) => x.id.startsWith(`${page.id}/`)).length;
-  if (!(await confirm({ title: `¿Borrar «${page.title}»?`, text: `${subs ? `También sus ${plural(subs, 'subpágina')}. ` : ''}${isPrivate(page.id) ? 'Es privada y no está en git: no se podrá recuperar.' : 'Queda en el historial de git del notebook, por si hay que recuperarla.'}`, yes: 'Borrar', danger: true }))) return;
+  if (!(await confirm({ title: `¿Borrar «${page.title}»?`, text: `${subs ? `También sus ${plural(subs, 'subpágina')}. ` : ''}${isPrivate(page.id) ? 'Es privada: se borra también su historial y no se podrá recuperar.' : 'Queda en el historial de git del notebook, por si hay que recuperarla.'}`, yes: 'Borrar', danger: true }))) return;
   if (await attempt(() => p.api.del(`/notebook/page?id=${encodeURIComponent(page.id)}`), 'Página borrada')) { await nb.reload(); const parent = placeOf(page.id) ? page.id.slice(0, page.id.lastIndexOf('/')) : null; navigate(parent ? pageHref(parent) : href('notebook'), { replace: true }); }
 }
 
@@ -487,7 +487,7 @@ function NoteForm({ close, p, tree, preset }) {
     close(r);
   };
   return html`<${Dialog} icon="notebook" title="Nueva nota" width=${860} class="note-form" onClose=${async () => { if (busy) return; if (!body.current.trim() && !v.title.trim()) { close(); return; } if (await confirm({ title: '¿Descartar la nota?', text: 'Lo que has escrito no se ha guardado.', yes: 'Descartar', danger: true })) close(); }}
-      foot=${html`<label class="check private-check" title="Se guarda solo en este ordenador: ni se versiona, ni la ven el equipo ni la IA"><input type="checkbox" checked=${v.private} disabled=${fixed} onChange=${(e) => set('private', e.target.checked)} /><${Icon} name="lock" size=${14} />Privada</label>
+      foot=${html`<label class="check private-check" title="Se guarda solo en este ordenador, con su historial: no va a git y no la ven ni el equipo ni la IA"><input type="checkbox" checked=${v.private} disabled=${fixed} onChange=${(e) => set('private', e.target.checked)} /><${Icon} name="lock" size=${14} />Privada</label>
         ${!v.private && html`<select class="note-where" aria-label="Dentro de" value=${v.parent} onChange=${(e) => set('parent', e.target.value)}><option value="">En la raíz del notebook</option>${pages.filter((x) => !x.db).map((x) => html`<option key=${x.id} value=${x.id}>En ${x.icon ? `${x.icon} ` : ''}${x.id}</option>`)}</select>`}
         <span class="grow" /><${Btn} kind="ghost" onClick=${() => close()}>Cancelar<//><${Btn} kind="primary" busy=${busy} onClick=${save}>Crear nota<//>`}>
     <div class="nb-title-row">

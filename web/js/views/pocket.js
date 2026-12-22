@@ -8,6 +8,7 @@ import { href } from '../state.js';
 import { navigate } from '../router.js';
 import { RemoteButton } from '../remotes.js';
 import { appSearch } from '../own-apps.js';
+import { Photo } from '../people.js';
 
 const STATUS = [['pending', 'Por ver', 'eye'], ['exploring', 'Explorando', 'search'], ['seen', 'Visto', 'check'], ['reference', 'De referencia', 'star']];
 const STATUS_NAME = Object.fromEntries(STATUS.map(([id, name]) => [id, name]));
@@ -60,7 +61,7 @@ function SiteForm({ close, p, site, folders, defaults = {}, onSaved }) {
   };
   const canHide = !site || site.private;
   return html`<${Dialog} icon="pin" title=${site ? `Editar ${site.title}` : 'Guardar un sitio'} width=${600} onClose=${() => !busy && close()}
-      foot=${html`${canHide && html`<label class="check private-check" title="Se guarda solo en este ordenador: ni se versiona, ni lo ven el equipo ni la IA"><input type="checkbox" checked=${!!v.private} onChange=${(e) => set('private', e.target.checked)} /><${Icon} name="lock" size=${14} />Privado</label>`}<span class="grow" /><${Btn} kind="ghost" onClick=${() => close()}>Cancelar<//><${Btn} kind="primary" busy=${busy} onClick=${save}>${site ? 'Guardar' : 'Guardar sitio'}<//>`}>
+      foot=${html`${canHide && html`<label class="check private-check" title="Se guarda solo en este ordenador, con su historial: no va a git y no lo ven ni el equipo ni la IA"><input type="checkbox" checked=${!!v.private} onChange=${(e) => set('private', e.target.checked)} /><${Icon} name="lock" size=${14} />Privado</label>`}<span class="grow" /><${Btn} kind="ghost" onClick=${() => close()}>Cancelar<//><${Btn} kind="primary" busy=${busy} onClick=${save}>${site ? 'Guardar' : 'Guardar sitio'}<//>`}>
     <form class="pk-form" onSubmit=${save} onKeyDown=${(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void save(e); }}>
       <div class="field"><label class="label" for="pk-url">Dirección web</label>
         <div class="with-end"><input id="pk-url" class="mono" type="url" value=${v.url} placeholder="https://ese-sitio-genial.com" autofocus onInput=${(e) => set('url', e.target.value)} onBlur=${() => read(false)} />
@@ -94,11 +95,33 @@ function Preview({ p, s }) {
   return html`<div class="pk-shot"><img src=${imgUrl(p, s, 'image')} alt="" loading="lazy" decoding="async" onError=${() => setBad(true)} /></div>`;
 }
 
-const SHARE = { title: '¿Compartir este sitio con el equipo?', text: 'Pasa a pocket/, con sus notas: lo verán el equipo y la IA, y quedará en el historial de git.', yes: 'Compartir' };
+const SHARE = { title: '¿Compartir este sitio con el equipo?', text: 'Pasa a pocket/, con sus notas: lo verán el equipo y la IA, y quedará en el historial de git. Sus versiones anteriores no se comparten: se borran.', yes: 'Compartir' };
 /** El formulario de Pocket, para abrirlo desde el dashboard. */
 export async function siteDialog(p, defaults = {}) {
   const d = await attempt(() => p.api.get('/pocket'));
   return d ? open(SiteForm, { p, folders: d.folders, defaults }) : undefined;
+}
+
+/* ---------- historial ---------- */
+const FIELD = { title: 'Título', url: 'Dirección', folder: 'Carpeta', status: 'Estado', tags: 'Etiquetas', rating: 'Valoración', favorite: 'Favorito', description: 'Notas' };
+const shown = (k, v) => (k === 'status' ? STATUS_NAME[v] : k === 'tags' ? v.map((t) => `#${t}`).join(' ') : k === 'rating' ? (v ? `${String(v).replace('.', ',')} de 5` : '') : k === 'favorite' ? (v ? 'Sí' : 'No') : v) || (k === 'folder' ? 'Sin carpeta' : k === 'rating' ? 'Sin valorar' : 'Nada');
+function Change({ c }) {
+  if (c.field === 'trashed') return html`<li><b>${c.to ? 'A la papelera' : 'Recuperado de la papelera'}</b></li>`;
+  if (c.field === 'description') return html`<li class="wide"><b>Notas</b>${c.from && html`<del>${c.from}</del>`}${c.to ? html`<ins>${c.to}</ins>` : html`<small class="muted">Se quitaron</small>`}</li>`;
+  return html`<li><b>${FIELD[c.field]}</b><del>${shown(c.field, c.from)}</del><${Icon} name="right" size=${12} /><ins>${shown(c.field, c.to)}</ins></li>`;
+}
+/** Las versiones de un sitio, con lo que cambió en cada una. */
+function SiteHistory({ close, p, site, onRestored }) {
+  const st = useLoad(() => p.api.get(`/pocket/history?id=${encodeURIComponent(site.id)}`), [site.id]), [busy, setBusy] = useState(null);
+  const back = async (v) => { setBusy(v.hash); const r = await attempt(() => p.api.post('/pocket/restore', { id: site.id, hash: v.hash }), 'Sitio restaurado'); setBusy(null); if (r) { onRestored?.(r); close(r); } };
+  return html`<${Dialog} side width=${560} icon="history" title=${`Historial de ${site.title}`} onClose=${() => close()}
+      foot=${html`<small class="muted">${site.private ? 'Este historial está solo en este ordenador: no se sube ni lo lee la IA.' : 'Volver a una versión crea un cambio nuevo: lo de después sigue aquí.'}</small>`}>
+    <${Loaded} from=${st} rows=${4}>${(list) => html`<ol class="pk-hist">${list.map((v, i) => html`<li key=${v.hash}>
+      <header><b>${i === 0 ? 'Ahora' : ago(v.date)}</b><small class="muted">${new Date(v.date).toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' })}</small>${v.author && html`<small class="nb-hist-who"><${Photo} name=${v.author} email=${v.email} size=${18} />${v.author}</small>`}<span class="grow" />
+        ${i > 0 && !site.trashed && html`<${Btn} size="sm" icon="undo" busy=${busy === v.hash} disabled=${!!busy} title="Deja la ficha y las notas como estaban en esta versión" onClick=${() => back(v)}>Volver a esta<//>`}</header>
+      ${v.changes ? html`<ul>${v.changes.map((c) => html`<${Change} key=${c.field} c=${c} />`)}</ul>` : html`<p class="muted">${v.subject === 'Como estaba' ? 'Como estaba cuando empezó su historial' : 'Guardado'}: ${STATUS_NAME[v.site.status]}${v.site.tags.length ? ` · ${v.site.tags.map((t) => `#${t}`).join(' ')}` : ''}</p>`}
+    </li>`)}</ol>`}<//>
+  <//>`;
 }
 
 function useSiteActions(p, st, folders) {
@@ -107,15 +130,18 @@ function useSiteActions(p, st, folders) {
   const visit = (s) => { window.open(s.url, '_blank', 'noopener,noreferrer'); void p.api.post('/pocket/visit', { id: s.id }).then((r) => st.set((d) => ({ ...d, sites: d.sites.map((y) => (y.id === s.id ? r : y)) }))).catch(() => {}); };
   const edit = (s, defaults) => open(SiteForm, { p, site: s, folders: folders(), defaults, onSaved: reload });
   const trash = async (s, back) => { if (await attempt(() => p.api.post('/pocket/trash', { id: s.id, back }), back ? 'Recuperado' : 'En la papelera')) await reload(); };
-  const destroy = async (s) => { if (await confirm({ title: `¿Borrar «${s.title}» para siempre?`, text: s.private ? 'Es privado y no está en git: no se podrá recuperar.' : 'Desaparece de Pocket. Queda en el historial de git de pocket/, por si acaso.', yes: 'Borrar', danger: true }) && await attempt(() => p.api.post('/pocket/delete', { id: s.id }), 'Borrado')) await reload(); };
+  const destroy = async (s) => { if (await confirm({ title: `¿Borrar «${s.title}» para siempre?`, text: s.private ? 'Es privado: se borra también su historial y no se podrá recuperar.' : 'Desaparece de Pocket. Queda en el historial de git de pocket/, por si acaso.', yes: 'Borrar', danger: true }) && await attempt(() => p.api.post('/pocket/delete', { id: s.id }), 'Borrado')) await reload(); };
   const move = (s) => form({ title: `Mover «${s.title}»`, icon: 'folder', submit: 'Mover', fields: [{ name: 'folder', label: 'Carpeta', type: 'select', value: s.folder, options: [{ value: '', label: 'Sin carpeta' }, ...folders().map((f) => ({ value: f, label: f }))] }], onSubmit: async (v) => { await p.api.put('/pocket/sites', { id: s.id, folder: v.folder }); await reload(); } });
+  const past = (s) => open(SiteHistory, { p, site: s, onRestored: reload });
   const menu = (s) => (s.trashed ? [
     { label: 'Recuperar', icon: 'undo', run: () => trash(s, true) },
+    { label: 'Historial', icon: 'history', run: () => past(s) },
     { label: 'Borrar para siempre', icon: 'trash', danger: true, run: () => destroy(s) },
   ] : [
     { label: 'Abrir', icon: 'external', run: () => visit(s) },
     { label: 'Editar', icon: 'edit', run: () => edit(s) },
     { label: 'Mover a otra carpeta', icon: 'folder', run: () => move(s) },
+    { label: 'Historial', icon: 'history', run: () => past(s) },
     ...(s.private ? [{ label: 'Compartir con el equipo', icon: 'users', hint: 'Ahora solo lo ves tú, en este ordenador', run: async () => { if (await confirm(SHARE) && await attempt(() => p.api.put('/pocket/sites', { id: s.id, private: false }), 'Compartido')) await reload(); } }] : []),
     { title: 'Estado' }, ...STATUS.map(([id, name]) => ({ label: name, checked: s.status === id, run: () => patch(s, { status: id }) })),
     '-', { label: 'Copiar el enlace', icon: 'link', run: async () => { await copy(s.url); toast('Enlace copiado'); } },

@@ -1766,6 +1766,20 @@ a.pk-title:hover { color: var(--accent-text); text-decoration: underline; text-u
 .pk-page:hover { background: var(--hover); }
 .pk-page.on { background: var(--accent); color: var(--on-accent); }
 
+.pk-hist { list-style: none; margin: 0; padding: 0; display: grid; }
+.pk-hist > li { position: relative; padding: 0 0 20px 22px; border-left: 2px solid var(--border); margin-left: 5px; }
+.pk-hist > li:last-child { border-color: transparent; padding-bottom: 0; }
+.pk-hist > li::before { content: ''; position: absolute; left: -6px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--border-strong); }
+.pk-hist > li:first-child::before { background: var(--accent); }
+.pk-hist header { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-height: 28px; }
+.pk-hist p { margin: 4px 0 0; }
+.pk-hist ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; font-size: 13.5px; }
+.pk-hist ul li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; overflow-wrap: anywhere; }
+.pk-hist ul b { min-width: 84px; font-weight: 600; } .pk-hist ul .icon { align-self: center; color: var(--text-3); }
+.pk-hist del { color: var(--text-3); } .pk-hist ins { text-decoration: none; }
+.pk-hist ul li.wide { display: grid; gap: 4px; }
+.pk-hist .wide del, .pk-hist .wide ins { padding: 6px 10px; border-radius: 6px; white-space: pre-wrap; background: color-mix(in srgb, var(--ok) 10%, transparent); max-height: 180px; overflow: auto; }
+.pk-hist .wide del { background: color-mix(in srgb, var(--danger) 9%, transparent); }
 .pk-form { display: grid; gap: 14px; }
 .pk-form .field { margin: 0; }
 .pk-two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }

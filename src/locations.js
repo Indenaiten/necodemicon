@@ -45,7 +45,7 @@ export function locations(root) {
     for (const [name, what] of [['Imágenes y ficheros nuevos', 'media'], ['Diagramas nuevos', 'diagrams']]) add('manifest', name, p(defaultFolder(root, what)), true, 'La carpeta que se propone al guardar. Medios reúne lo que haya en cualquier otra');
     const mem = resolvedMemory(root, m)[0];
     add('necodemicon', 'Memoria', mem ? store(root, mem).dir : n('memory'), 'own', 'Lo que la IA aprende del proyecto, con su propio historial');
-    add('necodemicon', 'Contenido privado', n('private'), false, 'Tus notas, sitios y tickets privados: no van a ningún repositorio ni los ve la IA');
+    add('necodemicon', 'Contenido privado', n('private'), false, 'Tus notas, sitios y tickets privados, con su historial: no van a ningún repositorio ni los ve la IA');
     add('necodemicon', 'Sesiones de IA y caché', n('sessions'), false, 'Registro local de este ordenador');
   }
   add('pc', 'Secretos', homePath('secrets'), false, 'Cifrados y fuera de los repositorios');

@@ -92,9 +92,11 @@ Dataview.
 
 ## Historial
 
-**Historial** (el reloj de arriba) lista las versiones de la página, con lo que cambió en cada una. **Volver a esta
+**Historial** (el reloj de arriba) lista las versiones de la página y enseña cómo era cada una. **Volver a esta
 versión** la recupera como un cambio nuevo: lo de después no se pierde. Lo borrado también queda en el git de
 `notebook/`.
+
+Las páginas [privadas](privado.md#historial) tienen el suyo, solo en tu ordenador.
 
 Si la página cambia fuera del dashboard mientras la tienes abierta (la IA, Obsidian, otra pestaña), no se pisa:
 aparece «Ha cambiado fuera de aquí» con **Cargar la de fuera** o **Guardar la mía**.

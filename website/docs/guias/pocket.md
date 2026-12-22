@@ -58,6 +58,8 @@ no ocupan sitio en `pocket/` ni se descargan una y otra vez.
 - Cada sitio se abre en una pestaña nueva (y pasa de «Por ver» a «Explorando»). Su menú lo edita, lo mueve, cambia el
   estado, copia el enlace o el Markdown (`[título](url) — nota`) para la documentación o la IA, y lo manda a la
   papelera. Desde la papelera se recupera o se borra para siempre (aunque sigue en el historial de git de `pocket/`).
+- **Historial**, en el menú de cada sitio: qué cambió en cada versión (estado, etiquetas, notas…) y **Volver a esta**.
+  El de los sitios [privados](privado.md#historial) está solo en tu ordenador.
 - **Estadísticas**: sitios, favoritos, valoración media, visitas, reparto por estado, carpeta y etiqueta, lo guardado
   cada mes y los más visitados y mejor valorados.
 

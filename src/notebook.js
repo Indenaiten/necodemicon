@@ -8,18 +8,18 @@
 //   notebook/adjuntos/                          imágenes y ficheros pegados en las páginas
 //
 // Las páginas privadas llevan «~/» delante en su id y se guardan en .necodemicon/private/notebook/: ni van a git, ni las
-// ve el equipo, ni se enseñan a la IA (por eso hay que pedirlas con `mine`).
+// ve el equipo, ni se enseñan a la IA (por eso hay que pedirlas con `mine`). Su historial son copias al lado (versions.js).
 //
 // Los enlaces entre páginas son [[Título]] (como en Obsidian): al renombrar una página se cambian en todas las demás.
 // Guardar no hace un commit cada vez: se junta lo escrito y se guarda en un commit a los pocos segundos de parar.
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { pipeline } from 'node:stream/promises';
 import YAML from 'yaml';
 import { NecoError, exists, isInside, parseFrontmatter, readText, writeText } from './util.js';
 import { privateDir } from './manifest.js';
 import { commit, hasRepo, ownRepo } from './memory/git.js';
+import * as versions from './versions.js';
 
 export const NOTEBOOK_DIR = 'notebook';
 export const ATTACH_DIR = 'adjuntos';
@@ -34,7 +34,6 @@ const dirOf = (root, id) => (isPrivate(id) ? privateDir(root, NOTEBOOK_DIR) : pa
 /** El id sin la marca de privada: la ruta dentro de su carpeta. */
 const inner = (id) => (isPrivate(id) ? String(id).slice(2) : String(id || ''));
 const posix = (p) => p.split(path.sep).join('/');
-const git = (dir, args) => spawnSync('git', ['-c', 'core.quotepath=false', ...args], { cwd: dir, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
 
 const WELCOME = `---
 icon: 👋
@@ -107,7 +106,9 @@ function write(root, id, data, body) {
   const clean = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && !v.length)));
   const f = fileOf(root, id);
   fs.mkdirSync(path.dirname(f), { recursive: true });
+  if (isPrivate(id)) versions.before(root, f);
   fs.writeFileSync(f, `${Object.keys(clean).length ? `---\n${YAML.stringify(clean, { lineWidth: 0 })}---\n` : ''}${String(body || '').replace(/^\n+/, '')}`);
+  if (isPrivate(id)) versions.soon(root, f);
 }
 
 /** El principio de un Markdown sin sus marcas, para las tarjetas. */
@@ -307,19 +308,21 @@ function shareAttachments(root, id) {
 }
 function moveFiles(root, from, to) {
   const src = fileOf(root, from), dest = fileOf(root, to);
+  if (isPrivate(from)) { versions.now(root, src); versions.move(root, src, dest); versions.move(root, childDir(root, from), childDir(root, to)); }
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   const tmp = `${src}.${process.pid}.tmp`; // dos pasos: en Windows cambiar solo mayúsculas no renombra
   fs.renameSync(src, tmp); fs.renameSync(tmp, dest);
   if (exists(childDir(root, from))) { const t2 = `${childDir(root, from)}.${process.pid}.tmp`; fs.renameSync(childDir(root, from), t2); fs.renameSync(t2, childDir(root, to)); }
 }
 
-/** Borra una página y sus subpáginas (quedan en el historial de git del notebook). → cuántas páginas se fueron. */
+/** Borra una página y sus subpáginas (quedan en el git del notebook; de las privadas se borra también el historial). → cuántas se fueron. */
 export function deletePage(root, id) {
   pageFile(root, id);
   flush(root);
   const n = 1 + allIds(root, true).filter((o) => o.startsWith(`${id}/`)).length;
   fs.rmSync(fileOf(root, id));
   fs.rmSync(childDir(root, id), { recursive: true, force: true });
+  if (isPrivate(id)) { versions.drop(root, fileOf(root, id)); versions.drop(root, childDir(root, id)); }
   done(root, id, `Borra «${titleOf(id)}»${n > 1 ? ` y ${n - 1} subpáginas` : ''}`);
   return n;
 }
@@ -422,31 +425,22 @@ export function search(root, q, { limit = 30, mine } = {}) {
 }
 
 /* ---------- historial ---------- */
-const HASH = /^[0-9a-f]{7,40}$/;
-/** Las versiones de una página (de su git). */
+const relOf = (root, id) => posix(path.relative(dirOf(root), fileOf(root, id)));
+/** Las versiones de una página: de su git o, si es privada, de sus copias. */
 export function history(root, id, limit = 40) {
-  pageFile(root, id);
-  if (isPrivate(id)) return [];
+  const f = pageFile(root, id);
+  if (isPrivate(id)) return versions.list(root, f);
   flush(root);
-  const rel = posix(path.relative(dirOf(root), fileOf(root, id)));
-  const r = git(dirOf(root), ['log', `-${limit}`, '--follow', '--format=%H%x09%aI%x09%an%x09%ae%x09%s', '--', rel]);
-  return r.status === 0 ? r.stdout.split('\n').filter(Boolean).map((l) => { const [hash, date, author, email, ...s] = l.split('\t'); return { hash, date, author, email, subject: s.join('\t') }; }) : [];
+  return versions.gitList(dirOf(root), relOf(root, id), limit);
 }
 /** El contenido de una página en una versión. */
-export function pageAt(root, id, hash) {
-  if (!HASH.test(String(hash))) throw new NecoError('Versión no válida');
-  const rel = posix(path.relative(dirOf(root), fileOf(root, id)));
-  // Con --follow el nombre pudo ser otro: se busca el fichero de esa versión.
-  let r = git(dirOf(root), ['show', `${hash}:${rel}`]);
-  if (r.status !== 0) { const n = git(dirOf(root), ['show', '--name-only', '--format=', hash]).stdout.split('\n').find((f) => f.endsWith('.md') && titleOf(f.slice(0, -3)) === titleOf(id)); if (n) r = git(dirOf(root), ['show', `${hash}:${n}`]); }
-  if (r.status !== 0) throw new NecoError('No se encuentra esa versión');
-  return parseFrontmatter(r.stdout).body;
-}
+export const pageAt = (root, id, hash) => parseFrontmatter(isPrivate(id) ? versions.read(root, pageFile(root, id), hash) : versions.gitRead(dirOf(root), relOf(root, id), hash)).body;
 /** Vuelve a una versión (como un cambio nuevo: lo de después sigue en el historial). */
 export function restore(root, id, hash) {
   const body = pageAt(root, id, hash);
   const p = savePage(root, id, { body });
-  flush(root, `Vuelve «${titleOf(id)}» a la versión ${String(hash).slice(0, 7)}`);
+  if (isPrivate(id)) versions.now(root, fileOf(root, id), 'vuelve');
+  else flush(root, `Vuelve «${titleOf(id)}» a la versión ${String(hash).slice(0, 7)}`);
   return p;
 }
 
