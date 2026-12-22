@@ -171,3 +171,10 @@ export function uniqBy(arr, key) {
 }
 
 export class NecoError extends Error {}
+
+// Ficheros que nunca se leen ni se escriben: pueden llevar secretos o credenciales.
+export const PROTECTED = [
+  /(^|\/)\.env($|\.(?!example$|sample$|template$))/i, /(^|\/)\.envrc$/i, /\.(pem|key|p12|pfx|keystore|jks)$/i,
+  /(^|\/)id_(rsa|dsa|ecdsa|ed25519)(\.|$)/i, /(^|\/)\.(npmrc|netrc|pypirc)$/i,
+  /(^|\/)\.git(\/|$)/, /(^|\/)\.necodemicon\/(secrets|logs|cache)(\/|$)/i,
+];

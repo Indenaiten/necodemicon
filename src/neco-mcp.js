@@ -20,7 +20,7 @@ import { listSecrets, valuesToMask } from './secrets.js';
 import { DIST, hasPlanner, isBuilt, plannerDir } from './planner.js';
 import { record } from './mcp-log.js';
 import { VERSION } from './version.js';
-import { NecoError, exists, isInside } from './util.js';
+import { NecoError, PROTECTED, exists, isInside } from './util.js';
 import { getProfile } from './profile.js';
 import { fetchMeta, listPocket, saveSite } from './pocket.js';
 import * as notebook from './notebook.js';
@@ -32,12 +32,6 @@ const READ_MAX = 256 * 1024;
 
 /* ---------- rutas: dentro del proyecto y sin secretos ---------- */
 
-// Ficheros que nunca se leen ni se escriben: pueden llevar secretos o credenciales.
-const PROTECTED = [
-  /(^|\/)\.env($|\.(?!example$|sample$|template$))/i, /(^|\/)\.envrc$/i, /\.(pem|key|p12|pfx|keystore|jks)$/i,
-  /(^|\/)id_(rsa|dsa|ecdsa|ed25519)(\.|$)/i, /(^|\/)\.(npmrc|netrc|pypirc)$/i,
-  /(^|\/)\.git(\/|$)/, /(^|\/)\.necodemicon\/(secrets|logs|cache)(\/|$)/i,
-];
 // Lo que se cambia desde el dashboard, no escribiendo ficheros: la configuración de Necodemicon y los runtimes.
 const NO_WRITE = [/(^|\/)\.necodemicon(\/|$)/, /(^|\/)runtimes(\/|$)/];
 const HEAVY = new Set(['node_modules', '.git', '.venv', 'venv', '__pycache__', '.next', '.turbo', '.cache', 'target', 'dist', 'build', 'coverage']);

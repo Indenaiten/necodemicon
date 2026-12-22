@@ -13,7 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import YAML from 'yaml';
-import { NecoError, exists, git, isDir, isInside, listDir, parseFrontmatter, readText, readYaml, rmrf, slug, today, writeText, writeYaml } from './util.js';
+import { NecoError, PROTECTED, exists, git, isDir, isInside, listDir, parseFrontmatter, readText, readYaml, rmrf, slug, today, writeText, writeYaml } from './util.js';
 import { DIR, ROOT_WS } from './manifest.js';
 import { BUILTIN_MARKETPLACE, CATALOG_DIR } from './resources.js';
 import { fill, listApps, resolveVars } from './apps.js';
@@ -173,7 +173,8 @@ export function harvest(root, { name, description = '', type = 'component', stac
     const p = path.resolve(root, f);
     if (!isInside(root, p) || posix(path.relative(root, p)).split('/').some((s) => s === '.git' || s === DIR)) throw new NecoError(`${f} no está en el código del proyecto`);
     if (!exists(p) || isDir(p)) throw new NecoError(`No existe el fichero ${f}`);
-    if (/(^|\/)\.env|\.(pem|key|p12)$/i.test(f)) throw new NecoError(`${f} puede llevar contraseñas: no se guarda en el catálogo`);
+    // Lo mismo que protege el MCP: si no, una IA de fuera podría leerlo pasando por el catálogo.
+    if (PROTECTED.some((re) => re.test(posix(path.relative(root, p))))) throw new NecoError(`${f} puede llevar contraseñas: no se guarda en el catálogo`);
     return p;
   });
   const base = ensureCatalog(root), dir = path.join(base, 'components', name);

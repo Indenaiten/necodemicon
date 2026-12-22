@@ -156,7 +156,7 @@ export async function connect(root, id, { url, create } = {}) {
   let to = String(url || '').trim();
   if (create) {
     if (!which('gh')) throw new NecoError('Falta GitHub CLI: instálala en Herramientas y conecta tu cuenta');
-    if (!/^[\w.-]+(\/[\w.-]+)?$/.test(create.name || '')) throw new NecoError('Nombre de repositorio no válido');
+    if (!/^\w[\w.-]*(\/\w[\w.-]*)?$/.test(create.name || '')) throw new NecoError('Nombre de repositorio no válido');
     const r = await new Promise((resolve) => execFile('gh', ['repo', 'create', create.name, create.public ? '--public' : '--private', '--description', `${f.name} de ${loadManifest(root).name || path.basename(root)}`], { encoding: 'utf8', windowsHide: true, timeout: 60000 }, (e, out, err) => resolve({ ok: !e, out: String(out).trim(), err: String(err || e?.message || '') })));
     if (!r.ok) throw new NecoError(/auth login|not logged/i.test(r.err) ? 'Conecta antes tu cuenta de GitHub: Herramientas → GitHub CLI → Conectar cuenta' : /already exists/i.test(r.err) ? `Ya tienes un repositorio que se llama ${create.name}` : explain(r.err));
     to = `${/https:\/\/\S+/.exec(r.out)?.[0] || `https://github.com/${create.name}`}.git`;
