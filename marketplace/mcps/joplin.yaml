@@ -1,4 +1,5 @@
 description: "Joplin: buscar, leer y editar notas (API local de Joplin)."
+category: Productividad
 transport: stdio
 command: uvx
 args: ["--from", "joplin-mcp", "joplin-mcp-server"]

@@ -1,4 +1,5 @@
 description: "SonarQube Server/Cloud: incidencias, métricas, quality gates y análisis de fragmentos."
+category: Código y tickets
 transport: stdio
 command: docker
 args: ["run", "-i", "--rm", "--init", "-e", "SONARQUBE_TOKEN", "-e", "SONARQUBE_ORG", "-e", "SONARQUBE_URL", "-e", "SONARQUBE_READ_ONLY=true", "sonarsource/sonarqube-mcp"]

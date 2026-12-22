@@ -1,4 +1,5 @@
 description: "Webflow: sitios, colecciones del CMS y diseño."
+category: Diseño y contenido
 transport: http
 url: https://mcp.webflow.com/mcp
 requires: "Cuenta de Webflow (OAuth)"

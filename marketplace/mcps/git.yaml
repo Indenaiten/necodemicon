@@ -1,4 +1,5 @@
 description: "Leer y operar repositorios Git locales: log, diff, ramas, commits (servidor de referencia)."
+category: Código y tickets
 transport: stdio
 command: uvx
 args: ["mcp-server-git"]

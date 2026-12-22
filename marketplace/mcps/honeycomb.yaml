@@ -1,4 +1,5 @@
 description: "Honeycomb: consultar telemetría, trazas y SLOs (región US; EU usa mcp.eu1.honeycomb.io)."
+category: Observabilidad
 transport: http
 url: https://mcp.honeycomb.io/mcp
 requires: "Cuenta de Honeycomb"

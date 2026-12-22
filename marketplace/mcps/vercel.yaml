@@ -1,4 +1,5 @@
 description: "Vercel: proyectos, despliegues y registros de build."
+category: Nube y despliegue
 transport: http
 url: https://mcp.vercel.com
 requires: "Cuenta de Vercel (OAuth)"

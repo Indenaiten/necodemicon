@@ -1,4 +1,5 @@
 description: "Descarga páginas web y las convierte a Markdown (servidor de referencia)."
+category: Documentación y búsqueda
 transport: stdio
 command: uvx
 args: ["mcp-server-fetch"]

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { NecoError, exists, walk } from './util.js';
 import { loadManifest } from './manifest.js';
-import { resolveResources } from './resources.js';
+import { allMarketplaces, loadResource, localBase, marketplaceDir, resolveResources } from './resources.js';
 
 const META = new Set(['component.yaml', 'CHANGELOG.md']);
 const asList = (x) => (Array.isArray(x) ? x : []);
@@ -46,6 +46,14 @@ export function getComponent(root, ws, name) {
   const c = listComponents(root, ws).find((x) => x.name === name);
   if (!c) throw new NecoError(`No hay ningún componente "${name}" en el workspace. Añádelo con \`neco add component ${name}\`.`);
   return c;
+}
+
+/** Un componente de uno de los marketplaces del proyecto, aunque no esté añadido (para verlo antes). */
+export function marketComponent(root, ws, source, name) {
+  if (!allMarketplaces(loadManifest(root, ws)).includes(source) && source !== 'local') throw new NecoError('Esa colección no está en el proyecto');
+  const r = /^[\w-]+$/.test(name) && loadResource(source === 'local' ? localBase(root) : marketplaceDir(root, source), 'components', name);
+  if (!r) throw new NecoError(`No existe el componente ${name}`);
+  return { ...describe(r), dir: r.dir };
 }
 
 /**

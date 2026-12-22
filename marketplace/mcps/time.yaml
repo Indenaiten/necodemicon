@@ -1,4 +1,5 @@
 description: "Hora actual y conversión entre zonas horarias (servidor de referencia)."
+category: IA y utilidades
 transport: stdio
 command: uvx
 args: ["mcp-server-time"]

@@ -1,4 +1,5 @@
 description: "Grafana: dashboards, datasources, Prometheus/Loki, alertas e incidentes."
+category: Observabilidad
 transport: stdio
 command: uvx
 args: ["mcp-grafana"]

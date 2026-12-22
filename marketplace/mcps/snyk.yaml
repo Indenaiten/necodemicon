@@ -1,4 +1,5 @@
 description: "Snyk: análisis de seguridad de código, dependencias, contenedores e IaC desde la CLI."
+category: Código y tickets
 transport: stdio
 command: snyk
 args: ["mcp", "-t", "stdio"]

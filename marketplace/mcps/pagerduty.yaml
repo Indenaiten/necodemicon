@@ -1,4 +1,5 @@
 description: "PagerDuty: incidentes, servicios y guardias."
+category: Observabilidad
 transport: http
 url: https://mcp.pagerduty.com/mcp
 requires: "Token de PagerDuty"

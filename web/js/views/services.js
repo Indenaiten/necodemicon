@@ -8,6 +8,7 @@ import { Btn, Copy, Dialog, Empty, Loaded, Log, Menu, Note, PageHead, Tabs, Tag,
 import { href } from '../state.js';
 import { navigate } from '../router.js';
 import { CodeArea } from '../codearea.js';
+import { Logo, textOf, titleOf } from '../pieces.js';
 
 const STATE = { running: ['ok', 'en marcha'], partial: ['warn', 'a medias'], exited: ['', 'parado'], stopped: ['', 'parado'], created: ['', 'creado'], restarting: ['warn', 'reiniciando'], paused: ['warn', 'en pausa'], dead: ['danger', 'caído'], removing: ['warn', 'quitándose'] };
 const CAT_ICON = { 'Bases de datos': 'layers', 'Búsqueda e IA': 'search', 'Colas y mensajería': 'sync', Correo: 'chat', Almacenamiento: 'folder', Identidad: 'shield', Observabilidad: 'chart', Diseño: 'diagram', 'Notas y conocimiento': 'notebook', Traducción: 'globe', Automatización: 'bolt', 'Escritorio remoto': 'users' };
@@ -96,7 +97,7 @@ function ServiceCard({ p, s, docker, again }) {
   ].filter(Boolean);
   return html`<article class=${cx('card svc', on && 'on')}>
     <header>
-      <span class="page-icon"><${Icon} name=${kindIcon} size=${18} /></span>
+      ${s.kind === 'catalog' ? html`<${Logo} id=${s.name} name=${titleOf(s)} />` : html`<span class="page-icon"><${Icon} name=${kindIcon} size=${18} /></span>`}
       <div class="grow"><h2>${s.name}</h2><small class="muted">${kindName}${s.members > 1 ? ` · ${s.members} contenedores` : ''}${s.kind !== 'catalog' ? html` · <span class="mono">${s.file}</span>` : ''}</small></div>
       ${stateTag(s)}
       <${Menu} title=${`Opciones de ${s.name}`} items=${menu} />
@@ -129,7 +130,7 @@ function NewOwn({ p, catalog }) {
 function CatalogTab({ p, d, again }) {
   const [q, setQ] = useState(''), [cat, setCat] = useState('');
   const cats = [...new Set(d.catalog.map((c) => c.category))].sort((a, b) => a.localeCompare(b));
-  const list = d.catalog.filter((c) => (!cat || c.category === cat) && (!q || `${c.name} ${c.description} ${c.category}`.toLowerCase().includes(q.toLowerCase())));
+  const list = d.catalog.filter((c) => (!cat || c.category === cat) && (!q || `${c.name} ${textOf(c)} ${c.category}`.toLowerCase().includes(q.toLowerCase())));
   const add = async (c) => {
     if (c.conflicts.length && !(await confirm({ title: `El puerto ${c.conflicts.map((x) => x.port).join(', ')} está ocupado`, text: `Lo usa ${[...new Set(c.conflicts.map((x) => x.by))].join(', ')}. Si lo añades, no arrancará mientras el otro siga en marcha (o cambia su puerto copiándolo a service/).`, yes: 'Añadir igualmente' }))) return;
     const r = await runIt(p, '/services/add', { name: c.name }, `Añadir ${c.name}`, { autoClose: false });
@@ -142,9 +143,9 @@ function CatalogTab({ p, d, again }) {
       <div class="chips" role="radiogroup" aria-label="Categoría">${['', ...cats].map((c) => html`<button key=${c} type="button" class="chip" role="radio" aria-checked=${cat === c} onClick=${() => setCat(c)}>${c ? html`<${Icon} name=${CAT_ICON[c] || 'server'} size=${13} />${c}` : 'Todas'}</button>`)}</div>
     </div>
     ${list.length === 0 ? html`<${Empty} small icon="search" title="Nada coincide">Prueba con otra palabra o crea un servicio propio.<//>` : html`<div class="svc-grid">${list.map((c) => html`<article key=${c.name} class="card svc-item">
-      <header><span class="page-icon"><${Icon} name=${CAT_ICON[c.category] || 'server'} size=${18} /></span><div class="grow"><h3>${c.name}</h3><small class="muted">${c.category}</small></div>
+      <header><${Logo} id=${c.name} name=${titleOf(c)} /><div class="grow"><h3>${titleOf(c)}</h3><small class="muted">${c.category}</small></div>
         ${c.added ? html`<${Tag} kind="ok" icon="check">añadido<//>` : html`<${Btn} size="sm" kind="primary" icon="plus" disabled=${!d.docker} title=${d.docker ? 'Lo añade al proyecto y lo arranca' : 'Hace falta Docker'} onClick=${() => add(c)}>Añadir<//>`}</header>
-      <p class="small svc-desc">${c.description}</p>
+      <p class="small svc-desc">${textOf(c)}</p>
       <div class="facts">
         ${c.members > 1 && html`<${Tag} icon="layers">${c.members} contenedores<//>`}
         ${c.download && html`<${Tag} icon="download" title="Lo que se descarga la primera vez">${c.download}<//>`}

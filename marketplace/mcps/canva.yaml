@@ -1,4 +1,5 @@
 description: "Canva: crear y editar diseños y recursos de marca."
+category: Diseño y contenido
 transport: http
 url: https://mcp.canva.com/mcp
 requires: "Cuenta de Canva (OAuth)"

@@ -1,4 +1,5 @@
 description: "DeepL: traducir y reformular textos y documentos."
+category: Documentación y búsqueda
 transport: stdio
 command: npx
 args: ["-y", "deepl-mcp-server"]

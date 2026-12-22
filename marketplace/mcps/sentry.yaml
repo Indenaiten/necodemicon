@@ -1,4 +1,5 @@
 description: "Sentry: errores, issues y trazas para depurar con contexto real."
+category: Observabilidad
 transport: http
 url: https://mcp.sentry.dev/mcp
 requires: "Cuenta de Sentry (OAuth)"

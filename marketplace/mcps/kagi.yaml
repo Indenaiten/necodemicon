@@ -1,4 +1,5 @@
 description: "Kagi: búsqueda web y resumen de páginas."
+category: Documentación y búsqueda
 transport: stdio
 command: uvx
 args: ["kagimcp"]

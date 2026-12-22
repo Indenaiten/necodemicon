@@ -20,7 +20,7 @@ import * as sync from '../sync.js';
 import * as tools from '../tools.js';
 import { createTicket, hasPlanner, importPlanner, initPlanner, isBuilt, openPlanner, openTickets, plannerSummary, servePlanner, ticketTypes } from '../planner.js';
 import { DocsServer, buildDocs, contentDir, docSetDir, docSets, docsInfo, initDocs, moveDocs } from '../docs.js';
-import { getComponent, listComponents, storyPage, testComponent } from '../components.js';
+import { getComponent, listComponents, marketComponent, storyPage, testComponent } from '../components.js';
 import { agentInvocation, listPrompts, promptInvocation, shellLine } from '../launch.js';
 import { getSession, listSessions, planner as plannerProject, startSession } from '../sessions.js';
 import { activitySummary, liveSessions, pruneActivity, readActivity } from '../activity.js';
@@ -793,9 +793,10 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   /* ----- lo que no es JSON ----- */
 
   /** Vista previa de un componente en un iframe de origen opaco. */
-  function preview(req, res, [ws, name, file]) {
+  function preview(req, res, [ws, name, file], source) {
     try {
-      const c = getComponent(root, ws, name), self = `http://${req.headers.host}`;
+      // Con `source`, uno de un marketplace que todavía no se ha añadido.
+      const c = source ? marketComponent(root, ws, source, name) : getComponent(root, ws, name), self = `http://${req.headers.host}`;
       const story = /^__(\d+)\.html$/.exec(file), page = story && storyPage(c, Number(story[1]));
       const f = page ? null : safeJoin(c.dir, file);
       if (!page && !exists(f)) { res.writeHead(404); res.end(); return; }
@@ -830,6 +831,8 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
       if (req.method === 'GET') {
         const pv = parts(/^\/api\/workspaces\/([^/]+)\/components\/([^/]+)\/preview\/(.+)$/);
         if (pv) return preview(req, res, pv);
+        const mk = parts(/^\/api\/workspaces\/([^/]+)\/marketplace\/preview\/([^/]+)\/([^/]+)\/(.+)$/);
+        if (mk) return preview(req, res, [mk[0], mk[2], mk[3]], mk[1]);
         const img = parts(/^\/api\/docs\/asset\/(.+)$/);
         if (img) return docsAsset(res, img[0], query.get('set'));
         const appImg = parts(/^\/api\/workspaces\/([^/]+)\/apps\/([^/]+)\/asset\/(.+)$/);

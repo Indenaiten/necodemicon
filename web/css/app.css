@@ -2030,3 +2030,17 @@ textarea.code-text { flex: 1; border: 0 !important; box-shadow: none !important;
 .cat-pick label:hover { background: var(--hover); }
 .cat-pick label b { color: var(--text); font-weight: 600; }
 @media (max-width: 640px) { .cat-frame { height: 300px; } .cat-two { grid-template-columns: 1fr; gap: 0; } .cat-tags { justify-content: flex-start; } }
+
+/* ---------- logos de productos ---------- */
+.logo { flex: none; display: inline-grid; place-items: center; border-radius: 9px; background: color-mix(in srgb, var(--c) 15%, var(--surface-2)); color: var(--c); }
+.logo svg { fill: currentColor; display: block; }
+:root[data-theme='dark'] .logo.dark { color: var(--text); background: var(--surface-3); }
+:root[data-theme='light'] .logo.light { color: color-mix(in srgb, var(--c) 45%, #000); }
+.logo.mono { --c: hsl(var(--h) 55% 60%); font-weight: 750; letter-spacing: -.02em; }
+:root[data-theme='light'] .logo.mono { --c: hsl(var(--h) 60% 36%); }
+.market-card > .comp-view { margin: -14px -14px 12px; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+.market-lead { display: flex; align-items: center; gap: 13px; }
+.market-lead .lead { margin: 0; }
+.market-stage { height: 240px; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.chips.small { margin-block: 2px 12px; }
+.chips.small button { font-size: 12.5px; padding-block: 3px; min-height: 28px; }

@@ -1,4 +1,5 @@
 description: "Storybook: componentes, stories y docs del proyecto para el asistente (addon @storybook/addon-mcp)."
+category: Código y tickets
 transport: http
 url: http://localhost:6006/mcp
 requires: "Storybook en marcha con el addon MCP instalado"

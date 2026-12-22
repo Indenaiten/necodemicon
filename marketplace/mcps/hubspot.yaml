@@ -1,4 +1,5 @@
 description: "HubSpot CRM: contactos, empresas, negocios y tickets."
+category: Negocio y pagos
 transport: http
 url: https://mcp.hubspot.com
 requires: "Cuenta de HubSpot (OAuth)"

@@ -1,4 +1,5 @@
 description: "AWS CloudWatch: métricas, logs y alarmas para investigar incidencias (AWS Labs)."
+category: Observabilidad
 transport: stdio
 command: uvx
 args: ["awslabs.cloudwatch-mcp-server@latest"]

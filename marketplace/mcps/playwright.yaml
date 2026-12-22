@@ -1,4 +1,5 @@
 description: Automatización de navegador para probar aplicaciones web.
+category: Código y tickets
 transport: stdio
 command: npx
 args: ["-y", "@playwright/mcp@latest"]

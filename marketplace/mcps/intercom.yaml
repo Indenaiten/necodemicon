@@ -1,4 +1,5 @@
 description: "Intercom: conversaciones, contactos y artículos de ayuda."
+category: Productividad
 transport: http
 url: https://mcp.intercom.com/mcp
 requires: "Cuenta de Intercom (región US)"

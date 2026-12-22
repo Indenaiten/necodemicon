@@ -1,4 +1,5 @@
 description: "Terraform Registry y HCP Terraform: proveedores, módulos y workspaces (contenedor oficial)."
+category: Nube y despliegue
 transport: stdio
 command: docker
 args: ["run", "-i", "--rm", "-e", "TFE_TOKEN", "hashicorp/terraform-mcp-server"]

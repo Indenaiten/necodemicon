@@ -1,4 +1,5 @@
 description: "Argo CD: aplicaciones, sincronización y estado de despliegues."
+category: Nube y despliegue
 transport: stdio
 command: npx
 args: ["-y", "argocd-mcp@latest", "stdio"]

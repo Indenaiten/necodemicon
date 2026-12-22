@@ -1,4 +1,5 @@
 description: "Supabase: esquemas, SQL, migraciones, logs y Edge Functions."
+category: Bases de datos
 transport: http
 url: https://mcp.supabase.com/mcp
 requires: "Cuenta de Supabase (OAuth). Recomendado ?read_only=true&project_ref=…"

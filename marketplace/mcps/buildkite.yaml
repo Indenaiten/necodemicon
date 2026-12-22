@@ -1,4 +1,5 @@
 description: "Buildkite: pipelines, builds, jobs y logs de CI."
+category: Código y tickets
 transport: http
 url: https://mcp.buildkite.com/mcp
 requires: "Cuenta de Buildkite (OAuth)"

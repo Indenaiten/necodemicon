@@ -1,4 +1,5 @@
 description: "Prisma Postgres: bases de datos, migraciones y consultas alojadas."
+category: Bases de datos
 transport: http
 url: https://mcp.prisma.io/mcp
 requires: "Cuenta de Prisma Data Platform"

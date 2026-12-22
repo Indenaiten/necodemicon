@@ -1,4 +1,5 @@
 description: "Pulumi Cloud: stacks, recursos y despliegues."
+category: Nube y despliegue
 transport: http
 url: https://mcp.ai.pulumi.com/mcp
 requires: "Cuenta de Pulumi"

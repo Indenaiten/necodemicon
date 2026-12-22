@@ -1,4 +1,5 @@
 description: "Sanity: esquemas, documentos y consultas GROQ del CMS."
+category: Diseño y contenido
 transport: http
 url: https://mcp.sanity.io
 requires: "Cuenta de Sanity (OAuth)"

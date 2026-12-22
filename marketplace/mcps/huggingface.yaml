@@ -1,4 +1,5 @@
 description: "Hugging Face Hub: buscar modelos, datasets, Spaces y artículos."
+category: IA y utilidades
 transport: http
 url: https://huggingface.co/mcp
 requires: "Token opcional para funciones con cuenta"

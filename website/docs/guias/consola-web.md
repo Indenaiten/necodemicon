@@ -70,7 +70,7 @@ Tarjetas con el estado del proyecto y acciones directas:
 **Pie**
 - **Terminal**: abre el panel de [terminal integrada](terminal.md).
 - **Diagnóstico**: avisos de la resolución (recursos no encontrados, marketplaces inaccesibles…).
-- **Marketplace**: búsqueda, filtro por tipo, vista previa, añadir, y gestión de marketplaces.
+- **Marketplace**: búsqueda, filtro por tipo y categoría, cada producto con su logo, los componentes con su vista previa en vivo, añadir con un clic y gestión de marketplaces. Los logos son de [Simple Icons](https://simpleicons.org) (CC0) y van incluidos: la página no pide nada a internet. Las marcas son de sus dueños.
 - **Ver config**: editor YAML del manifiesto y vista del manifiesto resuelto.
 - **Ficheros generados**: lo que hay en el runtime, con su contenido.
 - Estado del runtime e **Instalar configuración**, con el log de la instalación en vivo.

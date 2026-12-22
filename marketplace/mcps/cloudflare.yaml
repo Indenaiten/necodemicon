@@ -1,4 +1,5 @@
 description: "Cloudflare: gestionar la cuenta (Workers, DNS, R2…) mediante su API."
+category: Nube y despliegue
 transport: http
 url: https://mcp.cloudflare.com/mcp
 requires: "Cuenta de Cloudflare (OAuth)"

@@ -1,4 +1,5 @@
 description: "n8n: documentación de nodos y ayuda para construir y validar workflows."
+category: Productividad
 transport: stdio
 command: npx
 args: ["-y", "n8n-mcp"]

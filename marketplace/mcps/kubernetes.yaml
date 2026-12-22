@@ -1,4 +1,5 @@
 description: "Kubernetes y OpenShift: recursos, pods, logs y Helm (sin depender de kubectl)."
+category: Nube y despliegue
 transport: stdio
 command: npx
 args: ["-y", "kubernetes-mcp-server@latest", "--read-only"]

@@ -1,4 +1,5 @@
 description: "Todoist: tareas, proyectos y etiquetas (oficial)."
+category: Productividad
 transport: http
 url: https://ai.todoist.net/mcp
 requires: "Cuenta de Todoist (OAuth)"

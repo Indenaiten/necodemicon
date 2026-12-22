@@ -1,4 +1,5 @@
 description: "Box: buscar y leer contenido con los permisos del usuario."
+category: Productividad
 transport: http
 url: https://mcp.box.com
 requires: "Cuenta de Box (OAuth)"

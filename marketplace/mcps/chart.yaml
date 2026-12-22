@@ -1,4 +1,5 @@
 description: "AntV: genera gráficos (barras, líneas, mapas, diagramas…) a partir de datos."
+category: Diseño y contenido
 transport: stdio
 command: npx
 args: ["-y", "@antv/mcp-server-chart"]

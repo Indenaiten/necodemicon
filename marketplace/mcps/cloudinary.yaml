@@ -1,4 +1,5 @@
 description: "Cloudinary: gestión de imágenes y vídeos (subir, buscar, transformar)."
+category: Diseño y contenido
 transport: sse
 url: https://asset-management.mcp.cloudinary.com/sse
 requires: "Cuenta de Cloudinary"

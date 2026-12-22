@@ -1,4 +1,5 @@
 description: "draw.io: crear y editar diagramas desde el asistente."
+category: Diseño y contenido
 transport: stdio
 command: npx
 args: ["-y", "@drawio/mcp"]

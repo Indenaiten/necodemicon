@@ -1,4 +1,5 @@
 description: "Memoria persistente en forma de grafo de conocimiento (servidor de referencia)."
+category: IA y utilidades
 transport: stdio
 command: npx
 args: ["-y", "@modelcontextprotocol/server-memory"]

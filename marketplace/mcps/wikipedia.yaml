@@ -1,4 +1,5 @@
 description: "Wikipedia: buscar artículos, resúmenes y secciones en varios idiomas."
+category: Documentación y búsqueda
 transport: stdio
 command: uvx
 args: ["wikipedia-mcp", "--language", "es"]

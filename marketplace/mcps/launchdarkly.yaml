@@ -1,4 +1,5 @@
 description: "LaunchDarkly: revisar feature flags y entornos."
+category: Nube y despliegue
 transport: http
 url: https://mcp.launchdarkly.com/mcp
 requires: "Cuenta de LaunchDarkly"

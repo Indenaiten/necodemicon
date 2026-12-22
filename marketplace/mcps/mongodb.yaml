@@ -1,4 +1,5 @@
 description: "MongoDB y Atlas: explorar colecciones y consultar datos (solo lectura)."
+category: Bases de datos
 transport: stdio
 command: npx
 args: ["-y", "mongodb-mcp-server@latest", "--readOnly"]

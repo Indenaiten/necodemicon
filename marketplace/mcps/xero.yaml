@@ -1,4 +1,5 @@
 description: "Xero: contabilidad, contactos, facturas y pagos."
+category: Negocio y pagos
 transport: stdio
 command: npx
 args: ["-y", "@xeroapi/xero-mcp-server@latest"]

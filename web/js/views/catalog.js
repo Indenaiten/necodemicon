@@ -1,6 +1,6 @@
 // Catálogo: las piezas probadas del proyecto (interfaz, snippets, apps base y plantillas de documentos), con sus
 // variantes, versiones y los sitios donde se usan. Lo mismo que ve la IA con catalog_search y catalog_use.
-import { html, cx, copy, matches, plural, store, useEffect, useMemo, useRef, useState } from '../lib.js';
+import { html, cx, copy, matches, plural, store, useEffect, useMemo, useState } from '../lib.js';
 import { enc } from '../api.js';
 import { Icon } from '../icons.js';
 import { Btn, Card, Copy, Dialog, Empty, Field, Loaded, Menu, Note, PageHead, Search, Tabs, Tag, attempt, confirm, form, open, runDialog, toast, useLoad } from '../ui.js';
@@ -9,6 +9,7 @@ import { navigate } from '../router.js';
 import { newAppDialog } from '../dialogs.js';
 import { CodeArea } from '../codearea.js';
 import { Diff } from '../diff.js';
+import { Frame } from '../pieces.js';
 import { Markdown } from '../md.js';
 
 const KIND = {
@@ -22,15 +23,7 @@ const Origin = ({ x }) => (x.origin === 'catalog' ? html`<${Tag} kind="ok" title
 
 /* ---------- vista previa ---------- */
 const previewUrl = (p, x, file) => p.api.w.url(`/components/${enc(x.name)}/preview/${String(file).split('/').map(enc).join('/')}`);
-/** Una variante en un iframe sin permisos. Escucha «listo» y le manda el tema y los atributos que se estén probando. */
-function Frame({ p, x, story, dark = false, attrs, tick = 0, ...rest }) {
-  const ref = useRef(), own = x.stories?.length > 0;
-  const send = () => { const w = ref.current?.contentWindow; if (!w || !own) return; w.postMessage({ neco: 'theme', dark }, '*'); if (attrs && Object.keys(attrs).length) w.postMessage({ neco: 'attrs', attrs }, '*'); };
-  const last = useRef(send); last.current = send;
-  useEffect(() => { const on = (e) => { if (e.source === ref.current?.contentWindow && e.data?.neco === 'ready') last.current(); }; addEventListener('message', on); return () => removeEventListener('message', on); }, []);
-  useEffect(send, [dark, attrs]);
-  return html`<iframe key=${`${x.name}/${story}/${tick}`} ref=${ref} sandbox="allow-scripts" src=${previewUrl(p, x, own ? `__${story || 0}.html` : x.preview)} ...${rest} />`;
-}
+const Preview = ({ p, x, story = 0, tick = 0, ...rest }) => html`<${Frame} key=${`${x.name}/${story}/${tick}`} live=${x.stories.length > 0} src=${previewUrl(p, x, x.stories.length ? `__${story}.html` : x.preview)} ...${rest} />`;
 const SIZES = [['', 'Ancho', 'Todo el ancho'], ['768px', 'Tableta', '768 píxeles'], ['375px', 'Móvil', '375 píxeles']];
 function Stage({ p, x }) {
   const [story, setStory] = useState(0), [size, setSize] = useState(''), [tick, setTick] = useState(0), [attrs, setAttrs] = useState({});
@@ -45,7 +38,7 @@ function Stage({ p, x }) {
       ${x.stories.length > 0 && html`<${Btn} size="sm" icon=${dark ? 'moon' : 'sun'} title=${dark ? 'Verlo en claro' : 'Verlo en oscuro'} aria-label="Cambiar el fondo" onClick=${() => setDark(!dark)} />`}
       <${Btn} size="sm" icon="refresh" title="Volver a cargar" aria-label="Volver a cargar" onClick=${() => { setAttrs({}); setTick(tick + 1); }} />
     </div>
-    <div class=${cx('cat-frame', dark && x.stories.length > 0 && 'dark')}><div style=${size ? `width:${size};max-width:100%` : 'width:100%'}><${Frame} p=${p} x=${x} story=${story} dark=${dark} attrs=${attrs} tick=${tick} title=${`Vista previa de ${x.name}`} /></div></div>
+    <div class=${cx('cat-frame', dark && x.stories.length > 0 && 'dark')}><div style=${size ? `width:${size};max-width:100%` : 'width:100%'}><${Preview} p=${p} x=${x} story=${story} dark=${dark} attrs=${attrs} tick=${tick} title=${`Vista previa de ${x.name}`} /></div></div>
     ${s?.description && html`<p class="muted small cat-note">${s.description}</p>`}
     ${x.controls?.length > 0 && html`<div class="cat-controls"><h3 class="sub">Pruébalo</h3><div class="cat-fields">${x.controls.map((c) => html`<${Field} key=${c.name} f=${{ name: c.name, label: c.label, optional: false, type: c.type === 'boolean' ? 'checkbox' : c.type, options: c.options }} value=${value(c)} set=${(v) => set(c.name, v)} values=${attrs} />`)}</div></div>`}
   </section>`;
@@ -223,7 +216,7 @@ function Files({ p, x, files, reload }) {
 function PieceCard({ p, x, reload }) {
   const visual = x.kind === 'component', light = document.documentElement.dataset.theme === 'light';
   return html`<article class=${cx('comp', !visual && 'plain')}>
-    ${visual && html`<div class=${cx('comp-view', !light && x.stories.length > 0 && 'dark')}>${x.stories.length || x.preview ? html`<${Frame} p=${p} x=${x} story=${0} dark=${!light} loading="lazy" scrolling="no" tabindex="-1" title=${`Vista previa de ${x.name}`} />` : html`<span class="comp-none"><${Icon} name="cube" size=${26} />Sin vista previa</span>`}</div>`}
+    ${visual && html`<div class=${cx('comp-view', !light && x.stories.length > 0 && 'dark')}>${x.stories.length || x.preview ? html`<${Preview} p=${p} x=${x} story=${0} dark=${!light} loading="lazy" scrolling="no" tabindex="-1" title=${`Vista previa de ${x.name}`} />` : html`<span class="comp-none"><${Icon} name="cube" size=${26} />Sin vista previa</span>`}</div>`}
     <div class="comp-body"><h3>${!visual && html`<${Icon} name=${KIND[x.kind].icon} size=${17} />`}<a href=${pieceHref(x)}>${x.title || x.name}</a><small class="cat-version">${x.version}</small></h3><p>${x.description}</p>
       <div class="facts"><${Origin} x=${x} />${x.outdated > 0 ? html`<${Tag} kind="warn">${plural(x.outdated, 'copia por actualizar', 'copias por actualizar')}<//>` : x.uses > 0 && html`<${Tag} icon="check">en uso<//>`}${!visual && x.stack.slice(0, 3).map((s) => html`<${Tag} key=${s}>${s}<//>`)}</div></div>
     ${!visual && html`<footer><${Btn} size="sm" icon=${x.kind === 'snippet' ? 'download' : 'plus'} onClick=${() => usePiece(p, x, reload)}>${{ snippet: 'Usar', app: 'Crear una app', document: 'Crear documento' }[x.kind]}<//></footer>`}

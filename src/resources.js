@@ -209,7 +209,8 @@ export function catalog(root, m, { q = '', kind = '', refresh = false } = {}) {
       if (kind && kind !== k) continue;
       for (const name of listNames(s.dir, k)) {
         const r = loadResource(s.dir, k, name);
-        items.push({ kind: k, name, description: r?.description || '', source: s.ref });
+        const d = r?.data || {};
+        items.push({ kind: k, name, description: r?.description || '', source: s.ref, category: d.category, requires: d.requires, license: d.license, info: d.info, ...(k === 'components' ? { type: d.type === 'snippet' ? 'snippet' : 'component', stories: Array.isArray(d.stories) ? d.stories.length : 0, preview: d.preview || null } : {}) });
       }
     }
     if (!kind || kind === 'templates') {

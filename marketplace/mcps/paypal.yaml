@@ -1,4 +1,5 @@
 description: "PayPal: facturas, pedidos y transacciones (mejor en sandbox)."
+category: Negocio y pagos
 transport: http
 url: https://mcp.paypal.com/mcp
 requires: "Cuenta de PayPal"

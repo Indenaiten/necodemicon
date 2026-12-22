@@ -1,4 +1,5 @@
 description: "Square: API de comercio (pagos, catálogo, clientes)."
+category: Negocio y pagos
 transport: http
 url: https://mcp.squareup.com/mcp
 requires: "Cuenta de Square (OAuth)"

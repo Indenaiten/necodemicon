@@ -1,4 +1,5 @@
 description: "Anytype: objetos, espacios y tipos mediante su API local."
+category: Productividad
 transport: stdio
 command: npx
 args: ["-y", "@anyproto/anytype-mcp"]

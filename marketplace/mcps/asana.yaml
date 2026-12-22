@@ -1,4 +1,5 @@
 description: "Asana: tareas, proyectos y portfolios (servidor V2)."
+category: Productividad
 transport: http
 url: https://mcp.asana.com/v2/mcp
 requires: "Cuenta de Asana (OAuth)"

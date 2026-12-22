@@ -1,4 +1,5 @@
 description: "incident.io: alertas, incidentes y guardias."
+category: Observabilidad
 transport: http
 url: https://mcp.incident.io/mcp
 requires: "Cuenta de incident.io"

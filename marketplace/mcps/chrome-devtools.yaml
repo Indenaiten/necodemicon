@@ -1,4 +1,5 @@
 description: "Chrome DevTools: inspeccionar, depurar y medir rendimiento de páginas en Chrome."
+category: Código y tickets
 transport: stdio
 command: npx
 args: ["-y", "chrome-devtools-mcp@latest"]

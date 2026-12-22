@@ -1,4 +1,5 @@
 description: "AWS IAM: consultar usuarios, roles y políticas (AWS Labs, solo lectura)."
+category: Nube y despliegue
 transport: stdio
 command: uvx
 args: ["awslabs.iam-mcp-server@latest", "--readonly"]

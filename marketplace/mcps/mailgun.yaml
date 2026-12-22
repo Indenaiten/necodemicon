@@ -1,4 +1,5 @@
 description: "Mailgun: envíos, dominios, plantillas y entregabilidad."
+category: Negocio y pagos
 transport: stdio
 command: npx
 args: ["-y", "@mailgun/mcp-server"]

@@ -1,4 +1,5 @@
 description: "GitHub: repos, issues, pull requests, Actions y seguridad (servidor remoto oficial)."
+category: Código y tickets
 transport: http
 url: https://api.githubcopilot.com/mcp/
 requires: "OAuth de GitHub o token en cabecera Authorization"

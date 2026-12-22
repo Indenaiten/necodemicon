@@ -1,4 +1,5 @@
 description: "Stripe: clientes, pagos, productos y documentación de la API."
+category: Negocio y pagos
 transport: http
 url: https://mcp.stripe.com
 requires: "Cuenta de Stripe (OAuth); usa claves restringidas o modo test"

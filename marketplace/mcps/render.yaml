@@ -1,4 +1,5 @@
 description: "Render: estado de servicios, despliegues, logs y métricas."
+category: Nube y despliegue
 transport: http
 url: https://mcp.render.com/mcp
 requires: "API key de Render en cabecera Authorization"

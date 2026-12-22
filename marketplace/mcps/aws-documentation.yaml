@@ -1,4 +1,5 @@
 description: "Documentación oficial de AWS: buscar y leer páginas (AWS Labs)."
+category: Documentación y búsqueda
 transport: stdio
 command: uvx
 args: ["awslabs.aws-documentation-mcp-server@latest"]

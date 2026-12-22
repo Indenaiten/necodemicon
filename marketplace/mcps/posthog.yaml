@@ -1,4 +1,5 @@
 description: "PostHog: eventos, insights, feature flags y errores de producto."
+category: Observabilidad
 transport: http
 url: https://mcp.posthog.com/mcp
 requires: "API key personal de PostHog"
