@@ -1,7 +1,7 @@
 // El botón «En marcha» de la barra superior y su panel: tareas, terminales y servicios que están funcionando, para verlos,
 // entrar en ellos o pararlos. Las tareas terminadas se quedan debajo, con su salida.
-import { html, useEffect, cx, ago } from './lib.js';
-import { get, stream } from './api.js';
+import { html, useEffect, cx, ago, LOCAL } from './lib.js';
+import { get, post, stream } from './api.js';
 import { Icon } from './icons.js';
 import { Btn, Dialog, Tag, attempt, open, runView, toast, useLoad } from './ui.js';
 import { cancelTask, clearTasks, followTask, loadTasks, running, setPanel, tasks, whenTaskEnds } from './tasks.js';
@@ -35,13 +35,21 @@ function Services({ close }) {
     <div class="grow task-main"><b>${name(s)}</b><small class="muted">${s.scope === 'global' ? 'Global' : 'De este proyecto'}${s.containers?.length > 1 ? ` · ${s.running || 0} de ${s.containers.length} contenedores` : ''}${s.ports?.length ? ` · ${s.ports.slice(0, 3).join(', ')}` : ''}</small></div>
     ${s.url && html`<${Btn} size="sm" icon="external" href=${s.url} target="_blank" title="Abrir" aria-label=${`Abrir ${name(s)}`} />`}<${Btn} size="sm" icon="terminal" title="Entrar en su terminal" aria-label=${`Terminal de ${name(s)}`} onClick=${() => { close(); void enterService(s); }} /><${Btn} size="sm" icon="stop" title="Parar" aria-label=${`Parar ${name(s)}`} onClick=${() => stop(s)} /></li>`)}</ul></section>`;
 }
+/** Las webs de documentación del proyecto que están arrancadas. */
+function Docs({ base }) {
+  const st = useLoad(() => get(`${base}/docs/web`), [base]), up = Object.entries(st.data || {}).filter(([, w]) => ['installing', 'starting', 'running'].includes(w.state));
+  return up.length > 0 && html`<section><h3 class="task-h">Webs de documentación</h3><ul class="tasks">${up.map(([id, w]) => html`<li key=${id} class="task"><span class="task-ico"><i class=${cx('dot', w.state === 'running' ? 'dot-ok' : 'dot-warn')} /></span>
+    <div class="grow task-main"><b>${w.name}</b><small class="muted">${w.tool}${w.url ? ` · ${w.url}` : ' · arrancando…'}</small></div>
+    ${w.url && LOCAL && html`<${Btn} size="sm" icon="external" href=${w.url} target="_blank" title="Abrir" aria-label=${`Abrir ${w.name}`} />`}<${Btn} size="sm" icon="stop" title="Parar" aria-label=${`Parar ${w.name}`} onClick=${async () => { await attempt(() => post(`${base}/docs/stop`, { set: id })); await st.reload(); }} /></li>`)}</ul></section>`;
+}
 function Panel({ close }) {
-  const { list } = tasks.use(), live = running(list), past = list.filter((t) => t.ended), { tabs } = term.use(), terms = tabs.filter((t) => !t.exited);
+  const { list } = tasks.use(), live = running(list), past = list.filter((t) => t.ended), { tabs, base } = term.use(), terms = tabs.filter((t) => !t.exited);
   useEffect(() => { void loadTasks(); }, []);
   return html`<${Dialog} title="En marcha" icon="activity" side width=${480} onClose=${() => close()} foot=${past.length > 0 && html`<span class="grow" /><${Btn} kind="ghost" icon="trash" onClick=${() => attempt(() => clearTasks())}>Limpiar las terminadas<//>`}>
     <div class="running">
       <section><h3 class="task-h">Tareas</h3>${live.length ? html`<ul class="tasks">${live.map((t) => html`<${Row} key=${t.id} t=${t} close=${close} />`)}</ul>` : html`<p class="muted small">Ninguna ahora mismo. Las instalaciones, las descargas y todo lo que tarda sigue aquí aunque cierres su panel.</p>`}</section>
       ${terms.length > 0 && html`<section><h3 class="task-h">Terminales</h3><ul class="tasks">${terms.map((t) => html`<li key=${t.id} class="task"><span class="task-ico"><${Icon} name="terminal" size=${16} /></span><button type="button" class="grow task-main" onClick=${() => { close(); showTerminal(t); }}><b>${t.title}</b><small class="muted">${t.command || 'Abierta'}</small></button><${Btn} size="sm" icon="x" title="Cerrar" aria-label=${`Cerrar ${t.title}`} onClick=${() => closeTerminal(t.id)} /></li>`)}</ul></section>`}
+      ${base.startsWith('/p/') && html`<${Docs} base=${base} />`}
       <${Services} close=${close} />
       ${past.length > 0 && html`<section><h3 class="task-h">Terminadas</h3><ul class="tasks">${past.map((t) => html`<${Row} key=${t.id} t=${t} close=${close} />`)}</ul></section>`}
     </div>

@@ -72,12 +72,12 @@ export function necoEnv(extra = {}) {
  * Dónde está un comando en el PATH: todas las rutas, en orden. Mirando las carpetas y no con `where`/`which`, que son
  * otro programa (en Windows, 50 ms parado cada vez).
  */
-export function whichAll(cmd) {
+export function whichAll(cmd, env = process.env) {
   const win = process.platform === 'win32';
-  const key = win ? Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH') || 'PATH' : 'PATH';
+  const key = win ? Object.keys(env).find((k) => k.toUpperCase() === 'PATH') || 'PATH' : 'PATH';
   const names = !win ? [cmd] : [...(path.extname(cmd) ? [cmd] : []), `${cmd}.exe`, `${cmd}.cmd`, `${cmd}.bat`, `${cmd}.com`];
   const out = [];
-  for (const dir of new Set((process.env[key] || '').split(path.delimiter).map((d) => d.replace(/^"|"$/g, '').replace(/(?<=[^:\\/])[\\/]+$/, '')))) {
+  for (const dir of new Set((env[key] || '').split(path.delimiter).map((d) => d.replace(/^"|"$/g, '').replace(/(?<=[^:\\/])[\\/]+$/, '')))) {
     if (!dir) continue;
     for (const name of names) {
       const f = path.join(dir, name);

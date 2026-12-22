@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import YAML from 'yaml';
-import { KINDS, KIND_SINGULAR, NecoError, listDir, readText, exists } from './util.js';
+import { count, KINDS, KIND_SINGULAR, NecoError, listDir, readText, exists } from './util.js';
 import { layoutInfo, migrateLayout } from './layout.js';
 import { findProjectRoot, requireProjectRoot, wsId, wsLabel, initProject, loadManifest, listWorkspaces, createWorkspace, runtimeDir, ASSISTANT_IDS, ROOT_WS, defaultAssistant } from './manifest.js';
 import { resolveResources, catalog, previewItem, addGlobalMarketplace, removeGlobalMarketplace, globalMarketplaces } from './resources.js';
@@ -85,7 +85,9 @@ ${c.b('Necodemicon')}
   decide list                  Decisiones del proyecto (docs/decisions o la memoria de decisiones)
   doc [list] | search <texto> | show <página>   Las páginas de la documentación (docs/)
   doc new "Título" [--in carpeta] [--template rfc|reunion|incidente…]
-  docs init | start | build | move   Su web, con Docusaurus
+  docs list                    Todas las documentaciones: la del proyecto y las de sus repositorios y apps
+  docs init | move             La web del proyecto, con Docusaurus
+  docs start | build [carpeta] [--port 3000]   Arranca o genera una (Docusaurus, VitePress, Starlight, MkDocs, Storybook…)
   code [--no-open]             VS Code en el navegador para el proyecto (lo descarga si no está)
 
 ${c.b('Invocar')}  (lo que ya existe, listo para usar)
@@ -494,11 +496,14 @@ export async function main(argv) {
       return;
     }
     case 'docs': {
-      const [sub = 'start'] = rest;
-      if (sub === 'init') console.log(`${c.g('✔')} Documentación creada en ${docs.initDocs(root, loadManifest(root, ws).name)}`);
-      else if (sub === 'start' || sub === 'build') process.exitCode = docs.runDocs(root, sub);
+      const [sub = 'start', id = ''] = rest;
+      if (sub === 'list') {
+        const l = docs.docSets(root).map((s) => ({ id: s.id, name: s.name, folder: s.dir, pages: s.pages.length, tool: s.site?.toolName || null, installed: s.site?.installed, built: s.site?.built }));
+        out(l, () => { for (const s of l) console.log(`  ${s.name.padEnd(26)} ${count(s.pages, 'página').padEnd(13)} ${(s.tool || 'sin web').padEnd(12)} ${c.d(s.id && s.id !== s.folder ? s.id : s.folder)}`); });
+      } else if (sub === 'init') console.log(`${c.g('✔')} Documentación creada en ${docs.initDocs(root, loadManifest(root, ws).name)}`);
+      else if (sub === 'start' || sub === 'build') process.exitCode = docs.runDocs(root, sub, id, { port: Number(opts.port) || undefined });
       else if (sub === 'move') console.log(`${c.g('✔')} Documentación movida a ${docs.moveDocs(root, loadManifest(root, ws).name)}`);
-      else throw new NecoError('Uso: neco docs init | start | build | move');
+      else throw new NecoError('Uso: neco docs list | init | start [carpeta] | build [carpeta] | move');
       return;
     }
     case 'agent': case 'agents': case 'prompt': case 'prompts': {

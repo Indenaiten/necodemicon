@@ -19,7 +19,7 @@ import { addDecision, addMemory, commitMemory, decisionStore, findStore, getSyst
 import * as sync from '../sync.js';
 import * as tools from '../tools.js';
 import { createTicket, flushPlanner, hasPlanner, importPlanner, initPlanner, isBuilt, openPlanner, openTickets, plannerSummary, servePlanner, ticketTypes } from '../planner.js';
-import { DocsServer, buildDocs, contentDir, docSetDir, docSets, docsInfo, initDocs, moveDocs } from '../docs.js';
+import { DocsServers, buildDocs, contentDir, describeSet, docSetDir, docSets, docsInfo, initDocs, moveDocs } from '../docs.js';
 import { getComponent, listComponents, marketComponent, storyPage, testComponent } from '../components.js';
 import { agentInvocation, listPrompts, promptInvocation, shellLine } from '../launch.js';
 import { getSession, listSessions, planner as plannerProject, startSession } from '../sessions.js';
@@ -57,21 +57,16 @@ import { pruneLog } from '../mcp-log.js';
 import * as media from '../media.js';
 import * as pocket from '../pocket.js';
 import * as notebook from '../notebook.js';
+import { pageTitle } from '../memory/links.js';
 import * as openapi from '../openapi.js';
 import { settings } from '../home.js';
 import { VERSION } from '../version.js';
-import { KINDS, NecoError, exists, git, listDir, parseFrontmatter, readText, writeText } from '../util.js';
+import { KINDS, NecoError, exists, git, listDir, readText, writeText } from '../util.js';
 import { track } from '../tasks.js';
 import { MIME, createRouter, json, safeJoin, sendFile, streamRun } from './http.js';
 import { offload } from './offload.js';
 
 const NECO = path.join(PKG_ROOT, 'bin', 'neco.js');
-
-/** Título de una página: el del frontmatter, el primer encabezado o el nombre del fichero. */
-function pageTitle(file, text) {
-  const { data, body } = parseFrontmatter(text);
-  return String(data.title || /^#\s+(.+)$/m.exec(body)?.[1] || path.basename(file).replace(/\.mdx?$/, ''));
-}
 
 export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet }) {
   const base = `/p/${id}`;
@@ -79,7 +74,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   // VS Code se sirve a través de este servidor: mismo origen, así se puede incrustar.
   const code = new CodeServer(root, { basePath: `${base}/code` });
   const ocweb = new OpencodeWeb();
-  const docsWeb = new DocsServer(root);
+  const docsWeb = new DocsServers(root);
   let plannerServer = null;
   const closePlanner = () => { plannerServer?.then((p) => { p.server.closeAllConnections(); p.server.close(); }).catch(() => {}); plannerServer = null; };
 
@@ -133,7 +128,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('GET', '/api/layout', () => layoutInfo(root));
   route('POST', '/api/layout', (_, __, ___, res) => {
     // Lo que tenga esas carpetas abiertas, fuera: Windows no deja moverlas.
-    code.stop(); docsWeb.stop(); closePlanner();
+    code.stop(); docsWeb.stopAll(); closePlanner();
     return streamRun(res, async (onOutput) => { const r = migrateLayout(root, { onLog: (_level, msg) => onOutput(`${msg}\n`) }); applyConfig(ROOT_WS); return { ok: true, ...r }; }, { title: 'Actualizar la estructura', icon: 'folder' });
   });
   route('POST', '/api/open', (_, b) => { const p = !b.path || b.path === '.' ? root : safeJoin(root, b.path); if (!exists(p)) throw new NecoError(`No existe ${b.path}`); ops.openUrl(fs.statSync(p).isDirectory() ? p : path.dirname(p)); return { ok: true }; });
@@ -734,15 +729,15 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   /* ----- documentación ----- */
   // `set`: el conjunto de documentación (ver docSets); sin él, la de docs/.
   const docFile = (p, set) => { if (!/\.mdx?$/.test(p || '')) throw new NecoError('Las páginas son ficheros .md'); return safeJoin(docSetDir(root, set), p); };
-  const titlesOf = (dir, pages) => Object.fromEntries(pages.map((p) => [p, pageTitle(p, readText(path.join(dir, p), ''))]));
   route('GET', '/api/docs', () => {
-    const info = docsInfo(root);
-    const sets = docSets(root).map((s) => (s.main ? { ...s, pages: info.pages } : { ...s, titles: titlesOf(path.join(root, s.dir), s.pages) }));
-    return { ...info, web: docsWeb.info(), titles: titlesOf(contentDir(root), info.pages), sets };
+    const info = docsInfo(root), web = docsWeb.list();
+    const sets = docSets(root).map((s) => { const pages = s.main ? info.pages : s.pages; return { ...s, pages, ...describeSet(path.join(root, s.dir), pages), web: web[s.id] || { state: 'stopped' } }; });
+    return { ...info, sets };
   });
-  route('GET', '/api/docs/web', () => docsWeb.info());
+  // Las webs en marcha; con `set`, una y su registro entero.
+  route('GET', '/api/docs/web', (_, __, q) => (q.has('set') ? docsWeb.info(q.get('set'), 400) : docsWeb.list()));
   route('POST', '/api/docs/init', () => ({ path: rel(initDocs(root, projectName())) }));
-  route('POST', '/api/docs/move', () => { docsWeb.stop(); return { path: rel(moveDocs(root, projectName())) }; });
+  route('POST', '/api/docs/move', () => { docsWeb.stop(''); return { path: rel(moveDocs(root, projectName())) }; });
   route('GET', '/api/docs/file', (_, __, q) => ({ path: q.get('path'), content: readText(docFile(q.get('path'), q.get('set')), '') }));
   route('PUT', '/api/docs/file', (_, b, q) => { const f = docFile(q.get('path'), q.get('set')); if (b.create && exists(f)) throw new NecoError(`Ya existe ${q.get('path')}`); writeText(f, b.content ?? ''); return { ok: true }; });
   route('DELETE', '/api/docs/file', (_, __, q) => {
@@ -752,9 +747,9 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
     fs.renameSync(from, to);
     return { ok: true };
   });
-  route('POST', '/api/docs/start', () => docsWeb.start());
-  route('POST', '/api/docs/stop', () => { docsWeb.stop(); return docsWeb.info(); });
-  route('POST', '/api/docs/build', (_, __, ___, res) => streamRun(res, async (onOutput) => ({ ok: true, path: await buildDocs(root, (l) => onOutput('stdout', l)) })));
+  route('POST', '/api/docs/start', (_, b) => docsWeb.start(b.set || ''));
+  route('POST', '/api/docs/stop', (_, b) => { docsWeb.stop(b.set || ''); return docsWeb.info(b.set || ''); });
+  route('POST', '/api/docs/build', (_, b, __, res) => streamRun(res, async (onOutput) => ({ ok: true, path: await buildDocs(root, (l) => onOutput('stdout', l), b.set || '') }), { title: 'Generar la web de la documentación', icon: 'docs' }));
 
   /* ----- componentes ----- */
   route('GET', '/api/workspaces/:ws/components', ({ ws }) => listComponents(root, ws).map(({ dir, ...c }) => c));
@@ -1029,7 +1024,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
       socket.on('error', () => up.destroy());
     },
     close() {
-      code.stop(); ocweb.stopAll(); docsWeb.stop();
+      code.stop(); ocweb.stopAll(); docsWeb.stopAll();
       closePlanner();
     },
   };

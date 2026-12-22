@@ -26,7 +26,8 @@ const LONG = /^(dev|start|serve|watch|preview|storybook)(\b|[:_-])|[:_-](dev|wat
 // Los ganchos del ciclo de vida de npm no se lanzan a mano.
 const NPM_HOOKS = /^(pre|post)?(install|prepare|publish|prepublishOnly|prepack|postpack|uninstall|version|shrinkwrap)$/;
 
-function runnerOf(dir, pkg) {
+/** El gestor de paquetes que usa una carpeta: lo dice su package.json o su lockfile. */
+export function runnerOf(dir, pkg) {
   const pm = String(pkg.packageManager || '').split('@')[0];
   if (['pnpm', 'yarn', 'bun', 'npm'].includes(pm)) return pm;
   if (exists(path.join(dir, 'pnpm-lock.yaml'))) return 'pnpm';
