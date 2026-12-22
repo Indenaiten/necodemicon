@@ -3,9 +3,9 @@ import { api } from '../api'
 import { BarChart, ChartCard, HBars, SERIES } from '../charts'
 import { HistoryValue } from '../issue'
 import { I } from '../icons'
-import { fmtDate, relTime, useLookups, useParam, useProject, useRouter } from '../state'
+import { fmtDate, managed, relTime, useLookups, useParam, useProject, useRouter } from '../state'
 import { AgentBadge, Avatar, Empty, PriorityIcon, Progress, StatusPill, TypeIcon } from '../ui'
-import type { HistoryEntry } from '../../../src/types'
+import type { HistoryEntry, TeamMember } from '../../../src/types'
 import { sprintVerbs, verbs } from './Activity'
 
 type Brief = { id: string; title: string; type: string; status: string; priority: string; due?: string; points?: number; resolved?: string; updated: string }
@@ -49,7 +49,9 @@ export function Profile({ id }: { id?: string }) {
         <div className="spinner" />
       </div>
     )
-  const first = d.member.name.split(/\s+/)[0]
+  // El nombre, el papel y el correo, los de Necodemicon.
+  const person: TeamMember = L.member.get(d.member.id) ?? d.member
+  const first = person.name.split(/\s+/)[0]
   const filter = (q: string) => go('/issues?q=' + encodeURIComponent(q))
   const kpis: [string, number | string, string | null, string?][] = [
     ['Abiertas', d.totals.open, `assignee:${who} is:open`],
@@ -76,17 +78,18 @@ export function Profile({ id }: { id?: string }) {
       <div className="profile-head">
         <Avatar id={d.member.id} size={64} />
         <div className="grow">
-          <h1>{d.me ? 'Mi perfil' : d.member.name}</h1>
+          <h1>{d.me && !managed ? 'Mi perfil' : person.name}</h1>
           <p className="view-sub">
-            {d.me ? d.member.name + ' · ' : ''}@{d.member.id}
-            {d.member.email ? ' · ' + d.member.email : ''}
+            {managed
+              ? [person.role, person.github && '@' + person.github, person.email, d.me && 'eres tú'].filter(Boolean).join(' · ')
+              : `${d.me ? d.member.name + ' · ' : ''}@${d.member.id}${d.member.email ? ' · ' + d.member.email : ''}`}
           </p>
         </div>
         <div className="view-actions">
           <button type="button" className="btn" onClick={() => filter(`assignee:${who} is:open`)}>
             <I.list size={15} /> Ver en la lista
           </button>
-          {d.me && (
+          {d.me && !managed && (
             <button type="button" className="btn" onClick={() => go('/settings/members')}>
               <I.user size={15} /> Editar datos
             </button>

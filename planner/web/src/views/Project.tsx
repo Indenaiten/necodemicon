@@ -6,7 +6,7 @@ import { api } from '../api'
 import { useCounts, useIssues } from '../data'
 import { I } from '../icons'
 import { repoWebUrl, RepoUse } from '../repos'
-import { fmtDate, today, useParam, useProject, useRouter } from '../state'
+import { fmtDate, inTeam, managed, today, useParam, useProject, useRouter } from '../state'
 import { Avatar, Empty, Menu, Progress, useConfirm } from '../ui'
 import { CompleteSprint } from './Board'
 import { SprintForm } from './Backlog'
@@ -229,8 +229,6 @@ export function SprintsPage({ onCreate }: { onCreate: (d: Partial<Issue>) => voi
 }
 
 export function TeamPage({ inSettings }: { inSettings?: boolean }) {
-  // Dentro de Necodemicon el equipo es uno solo, el del proyecto.
-  const managed = document.documentElement.dataset.standalone === 'true'
   const P = useProject()
   const { go } = useRouter()
   const [edit, setEdit] = useState(false)
@@ -249,12 +247,12 @@ export function TeamPage({ inSettings }: { inSettings?: boolean }) {
     <Frame
       inSettings={inSettings}
       title="Equipo"
-      sub={`Personas del proyecto y su trabajo pendiente. Tú eres ${P.user}.${managed ? ' El equipo es el mismo que el de Necodemicon: se cambia en el perfil del proyecto.' : ''}`}
+      sub={`Personas del proyecto y su trabajo pendiente. Tú eres ${P.user}.${managed ? ' Es el equipo del proyecto en Necodemicon, con sus fotos: se cambia en el perfil del proyecto.' : ''}`}
       actions={managed ? undefined : <EditToggle open={edit} onToggle={() => setEdit(!edit)} label="Editar personas" />}
     >
       {edit && <Settings tab="members" embedded />}
       <div className="card-grid">
-        {P.config.members.map((m) => (
+        {inTeam(P.config).map((m) => (
           <article key={m.id} className={'person-card' + (m.id === P.me ? ' me' : '')}>
             <header>
               <Avatar id={m.id} size={40} />
@@ -263,7 +261,7 @@ export function TeamPage({ inSettings }: { inSettings?: boolean }) {
                   {m.name}
                   {m.id === P.me && <span className="pill-soft">Tú</span>}
                 </h3>
-                <span className="muted small ellipsis">{m.email ?? m.id}</span>
+                <span className="muted small ellipsis" title={m.email}>{[m.role, m.github && '@' + m.github].filter(Boolean).join(' · ') || m.email || m.id}</span>
               </div>
             </header>
             <div className="stats">

@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { getTeam, mergeMembers, projectActivity, removeMember, saveMember } from '../src/team.js';
+import { getTeam, mergeMembers, plannerMembers, projectActivity, removeMember, saveMember } from '../src/team.js';
+import { saveMe } from '../src/me.js';
 import { detectStack } from '../src/stack.js';
 import { initProject, readRaw, ROOT_WS } from '../src/manifest.js';
 import { avatarFile, getProfile, removeAvatar, saveProfile, setAvatar, webOf } from '../src/profile.js';
@@ -84,4 +85,23 @@ test('equipo: editar a quien se detecta, ocultarlo, unir dos correos y tecnolog�
   fs.writeFileSync(path.join(root, 'apps', 'web', 'package.json'), JSON.stringify({ dependencies: { react: '1' }, devDependencies: { typescript: '5' } }));
   fs.writeFileSync(path.join(root, 'compose.yaml'), 'services:\n  db:\n    image: docker.io/library/postgres:16\n');
   assert.deepEqual(detectStack([root]).sort(), ['Docker', 'PostgreSQL', 'React', 'TypeScript']);
+});
+
+test('equipo: el planner enseña a las mismas personas, con su papel y mi foto', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'neco-team-'));
+  initProject(root, { name: 'Equipo' });
+  const g = (...a) => spawnSync('git', a, { cwd: root, encoding: 'utf8' });
+  if (!fs.existsSync(path.join(root, '.git'))) g('init');
+  g('config', 'user.name', 'Ana Gil'); g('config', 'user.email', 'ana@x.io');
+  saveMember(root, getTeam(root).find((p) => p.me).id, { role: 'Backend' });
+  saveMember(root, null, { name: 'Luis', role: 'Diseño', github: 'luisg' });
+  saveMe({ photo: PNG });
+  const list = plannerMembers(root, [{ id: 'ana', name: 'Anita', email: 'ana@x.io', color: '#fff', avatar: 'vieja.png' }, { id: 'ana-gil', name: 'Ana Gil' }, { id: 'pepe', name: 'Pepe' }]);
+  const by = (id) => list.find((m) => m.id === id);
+  assert.deepEqual([by('ana-gil').name, by('ana-gil').role, by('ana-gil').me, !!by('ana-gil').out], ['Ana Gil', 'Backend', true, false]);
+  assert.match(by('ana-gil').photo, /^me\?v=\d+$/);
+  assert.deepEqual([by('ana').name, by('ana').out, by('ana').me, by('ana').avatar], ['Ana Gil', true, undefined, undefined], 'el otro nombre de la misma persona se ve igual, pero no se ofrece dos veces');
+  assert.deepEqual([by('luis').fresh, by('luis').photo, by('luis').role], [true, undefined, 'Diseño'], 'sin activarlas, no se piden fotos a GitHub');
+  assert.equal(by('pepe').out, true);
+  assert.equal(new Set(list.map((m) => m.id)).size, list.length);
 });

@@ -4,9 +4,9 @@ import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { Emblem } from './appearance'
 import { I, PriorityGlyph, TypeGlyph } from './icons'
-import { useLookups, useProject, useToast } from './state'
+import { inTeam, useLookups, useProject, useToast } from './state'
 import { calloutOf, calloutsOf, langName, normLang } from './callouts'
-import type { Issue, Member } from '../../src/types'
+import type { Issue, TeamMember } from '../../src/types'
 
 // ───────────── Personas ─────────────
 const palette = ['#2f6fed', '#d6457a', '#1f9d6b', '#d97706', '#7c3aed', '#0e7490', '#b91c1c', '#4d7c0f']
@@ -21,6 +21,7 @@ export const initials = (name: string) =>
 
 export function Avatar({ id, size = 24, title }: { id?: string; size?: number; title?: boolean }) {
   const { member } = useLookups()
+  const [bad, setBad] = useState('')
   if (!id)
     return (
       <span className="avatar avatar-empty" style={{ width: size, height: size }} title={title ? 'Sin asignar' : undefined}>
@@ -33,12 +34,15 @@ export function Avatar({ id, size = 24, title }: { id?: string; size?: number; t
         <Emblem size={size * 0.78} />
       </span>
     )
-  const m: Member = member.get(id) ?? { id, name: id }
-  if (m.avatar)
+  const m: TeamMember = member.get(id) ?? { id, name: id }
+  // La foto que tiene en Necodemicon; en un tablero suelto, la suya de avatars/.
+  const src = m.photo ? '/api/people/' + m.photo : m.avatar ? '/api/avatars/' + encodeURIComponent(m.avatar) : ''
+  if (src && src !== bad)
     return (
       <img
         className="avatar avatar-img"
-        src={'/api/avatars/' + encodeURIComponent(m.avatar)}
+        src={src}
+        onError={() => setBad(src)}
         alt={title ? m.name : ''}
         title={title ? m.name : undefined}
         width={size}
@@ -633,7 +637,7 @@ export function MarkdownEditor({
     () => ({
       onUpload: onUpload && (async (f: File[]) => (await onUpload(f).catch((e) => (toast((e as Error).message, 'error'), []))) as string[]),
       pickFile,
-      people: P.config.members,
+      people: inTeam(P.config),
       callouts: calloutsOf(P.config),
       issues: () => P.issues,
       resolve: resolveUrl,
@@ -907,7 +911,7 @@ export const useOptions = () => {
       priority: config.priorities.map<Option>((p) => ({ value: p.id, label: p.name, icon: <PriorityGlyph icon={p.icon} color={p.color} /> })),
       member: [
         { value: '', label: 'Sin asignar', icon: <Avatar size={20} /> },
-        ...config.members.map<Option>((m) => ({ value: m.id, label: m.name, icon: <Avatar id={m.id} size={20} />, hint: m.email })),
+        ...inTeam(config).map<Option>((m) => ({ value: m.id, label: m.name, icon: <Avatar id={m.id} size={20} />, hint: m.role ?? m.email })),
       ],
       sprint: [
         { value: '', label: 'Backlog (sin sprint)', icon: <I.inbox size={15} /> },

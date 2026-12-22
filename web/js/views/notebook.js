@@ -11,6 +11,7 @@ import { BlockEditor } from '../blocks.js';
 import { GraphView } from '../graph.js';
 import { Markdown } from '../md.js';
 import { Tickets } from '../tickets.js';
+import { Photo } from '../people.js';
 import { RemoteButton } from '../remotes.js';
 
 const TYPE_ICON = { text: 'type', number: 'ol', select: 'down', multi: 'tag', date: 'clock', checkbox: 'check', url: 'link' };
@@ -215,7 +216,7 @@ function History({ close, p, id, onRestored }) {
   return html`<${Dialog} icon="history" title=${`Historial de ${titleOf(id)}`} width=${980} onClose=${close} class="nb-history"
       foot=${html`<small class="muted">Volver a una versión crea un cambio nuevo: lo de después sigue aquí.</small><span class="grow" /><${Btn} kind="ghost" onClick=${() => close()}>Cerrar<//><${Btn} kind="primary" icon="undo" busy=${busy} disabled=${!sel || sel === st.data?.[0]?.hash} onClick=${restore}>Volver a esta versión<//>`}>
     <${Loaded} from=${st} rows=${4}>${(list) => (list.length ? html`<div class="nb-hist">
-      <ul class="nb-hist-list">${list.map((v, i) => html`<li key=${v.hash}><button type="button" class=${cx(sel === v.hash && 'on')} onClick=${() => setSel(v.hash)}><b>${i === 0 ? 'Ahora' : ago(v.date)}</b><small>${new Date(v.date).toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' })}</small><small class="muted">${v.subject}</small></button></li>`)}</ul>
+      <ul class="nb-hist-list">${list.map((v, i) => html`<li key=${v.hash}><button type="button" class=${cx(sel === v.hash && 'on')} onClick=${() => setSel(v.hash)}><b>${i === 0 ? 'Ahora' : ago(v.date)}</b><small>${new Date(v.date).toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' })}</small><small class="nb-hist-who"><${Photo} name=${v.author} email=${v.email} size=${18} />${v.author}</small><small class="muted">${v.subject}</small></button></li>`)}</ul>
       <div class="nb-hist-view">${body == null ? html`<${Spinner} />` : body.trim() ? html`<${Markdown} text=${body} />` : html`<p class="muted">Página vacía en esta versión.</p>`}</div>
     </div>` : html`<${Empty} small icon="history" title="Aún sin historial">Los cambios se guardan en el git del notebook unos segundos después de escribir.<//>`)}<//>
   <//>`;

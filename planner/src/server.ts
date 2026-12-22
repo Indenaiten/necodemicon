@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { DEFAULT_ATTACHMENT_LIMIT_MB } from './types.js'
+import { DEFAULT_ATTACHMENT_LIMIT_MB, type Member, type TeamMember } from './types.js'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
@@ -66,6 +66,9 @@ export type AiBridge = {
   /** Lo que se puede enlazar del proyecto, y qué es cada enlace. */
   searchRefs?: (q: string, kind: string) => unknown | Promise<unknown>
   resolveRefs?: (ids: string[]) => unknown | Promise<unknown>
+  /** Las personas del tablero, con el nombre, el papel y la foto que tienen en Necodemicon, y el fichero de una foto. */
+  members?: (list: Member[]) => TeamMember[] | Promise<TeamMember[]>
+  photo?: (who: string) => string | null | Promise<string | null>
 }
 
 export function createServer(o: { root?: string; assets?: string; standalone?: boolean; ai?: AiBridge } = {}) {
@@ -146,6 +149,18 @@ export function createServer(o: { root?: string; assets?: string; standalone?: b
     return project
   }
   const need = () => project ?? fail(409, 'No hay ningún proyecto abierto.')
+  // El equipo es el de Necodemicon: se le pregunta como mucho cada 15 segundos, o cuando avisa de que ha cambiado.
+  let team: { key: string; at: number; list: Promise<TeamMember[] | null> } | undefined
+  const withTeam = async (p: Project) => {
+    const config = p.config()
+    if (!o.ai?.members) return { config, mine: undefined }
+    const key = JSON.stringify(config.members)
+    if (team?.key !== key || Date.now() - team.at > 15_000) team = { key, at: Date.now(), list: Promise.resolve(o.ai.members(config.members)).catch(() => null) }
+    const members = await team.list
+    const mine = members?.find((m) => m.me)
+    if (mine && !process.env.NECO_USER) p.as = mine.id
+    return { config: members ? { ...config, members } : config, mine }
+  }
 
   const server = http.createServer(async (req, res) => {
     const send = (status: number, body: unknown) => {
@@ -349,11 +364,12 @@ export function createServer(o: { root?: string; assets?: string; standalone?: b
         }
         if (a === 'project' && m === 'GET') {
           const count = p.index ? Math.max(p.index.count(), p.index.files) : undefined
+          const { config, mine } = await withTeam(p)
           return send(200, {
             root: p.root,
-            config: p.config(),
+            config,
             me: p.me(),
-            user: p.user,
+            user: mine?.name ?? p.user,
             count,
             large: !!p.index && (count ?? 0) > LARGE,
             indexing: p.index?.building ? p.index.progress : undefined,
@@ -361,7 +377,10 @@ export function createServer(o: { root?: string; assets?: string; standalone?: b
         }
         if (a === 'config' && m === 'PUT') {
           const { config, renames } = await body()
-          return send(200, p.saveConfig(config, renames))
+          // Las personas se cambian en Necodemicon; lo que manda la web lleva además su foto y su papel.
+          if (o.ai?.members) config.members = p.config().members
+          p.saveConfig(config, renames)
+          return send(200, (await withTeam(p)).config)
         }
         if (a === 'profile' && m === 'GET') {
           try {
@@ -642,7 +661,12 @@ export function createServer(o: { root?: string; assets?: string; standalone?: b
           if (m === 'PUT') return send(200, p.setAppearanceImage(b, await raw(4 * 1024 * 1024)))
           if (m === 'DELETE') return send(200, p.setAppearanceImage(b, null))
         }
+        if (a === 'people' && b && (m === 'GET' || m === 'HEAD')) {
+          const photo = await o.ai?.photo?.(b)
+          return photo ? sendImage(photo) : fail(404, 'Sin foto.')
+        }
         if (a === 'avatars') {
+          if (o.ai?.members && m !== 'GET' && m !== 'HEAD') fail(409, 'La foto de cada persona es la que tiene en Necodemicon.')
           if (b && (m === 'GET' || m === 'HEAD')) return sendImage(p.avatarPath(b))
           if (b && m === 'PUT') return send(200, p.setAvatar(b, await raw(2 * 1024 * 1024)))
           if (b && m === 'DELETE') return send(200, p.setAvatar(b, null))
@@ -683,6 +707,10 @@ export function createServer(o: { root?: string; assets?: string; standalone?: b
       if (!res.headersSent) send(status, { ...(e instanceof Problem ? e.extra : {}), error: (e as Error).message })
       else res.end()
     }
+  })
+  server.on('team', () => {
+    team = undefined
+    broadcast('change', ['necodemicon.yaml'])
   })
   server.on('close', () => {
     watcher?.close()

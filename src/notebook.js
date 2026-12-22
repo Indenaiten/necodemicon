@@ -429,8 +429,8 @@ export function history(root, id, limit = 40) {
   if (isPrivate(id)) return [];
   flush(root);
   const rel = posix(path.relative(dirOf(root), fileOf(root, id)));
-  const r = git(dirOf(root), ['log', `-${limit}`, '--follow', '--format=%H%x09%aI%x09%s', '--', rel]);
-  return r.status === 0 ? r.stdout.split('\n').filter(Boolean).map((l) => { const [hash, date, ...s] = l.split('\t'); return { hash, date, subject: s.join('\t') }; }) : [];
+  const r = git(dirOf(root), ['log', `-${limit}`, '--follow', '--format=%H%x09%aI%x09%an%x09%ae%x09%s', '--', rel]);
+  return r.status === 0 ? r.stdout.split('\n').filter(Boolean).map((l) => { const [hash, date, author, email, ...s] = l.split('\t'); return { hash, date, author, email, subject: s.join('\t') }; }) : [];
 }
 /** El contenido de una página en una versión. */
 export function pageAt(root, id, hash) {

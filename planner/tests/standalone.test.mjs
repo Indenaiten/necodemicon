@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createDemo } from '../dist/demo.js'
 import { createServer } from '../dist/server.js'
+import { flushCommits } from '../dist/commits.js'
 
 test('planner independiente, ficha persistente y navegación móvil', async t => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'neco-standalone-'))
@@ -143,4 +144,40 @@ test('planner independiente, ficha persistente y navegación móvil', async t =>
       assert.deepEqual(overflows, [])
     } finally { await browser.close() }
   })
+})
+
+test('dentro de Necodemicon, las personas y sus fotos son las suyas', async t => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'neco-team-'))
+  process.env.NECO_HOME = path.join(temp, 'home')
+  delete process.env.NECO_USER
+  const root = createDemo(path.join(temp, 'demo')), photo = path.join(temp, 'photo.png')
+  fs.writeFileSync(photo, 'png')
+  let role = 'Backend', asked = 0
+  const ai = { info: () => ({}), work: () => ({}), photo: who => who === 'me' ? photo : null, members: list => (asked++, list.map((m, i) => ({ id: m.id, name: i ? m.name : 'Otro Nombre', role, ...(i ? { out: i > 1 } : { me: true, photo: 'me?v=1' }) }))) }
+  const server = createServer({ root, standalone: true, ai })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  t.after(async () => {
+    server.closeAllConnections()
+    await new Promise(resolve => server.close(resolve))
+    await flushCommits(root)
+    fs.rmSync(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  })
+  const base = 'http://127.0.0.1:' + server.address().port, file = path.join(root, 'necodemicon.yaml')
+  const project = async () => (await fetch(base + '/api/project')).json()
+  const first = await project(), mine = first.config.members[0]
+  assert.deepEqual([first.me, first.user, mine.photo, mine.avatar], [mine.id, 'Otro Nombre', 'me?v=1', undefined])
+  await project()
+  assert.equal(asked, 1, 'no se vuelve a preguntar en cada recarga')
+  role = 'Diseño'
+  server.emit('team')
+  assert.equal((await project()).config.members[0].role, 'Diseño')
+  assert.equal(await (await fetch(base + '/api/people/me?v=1')).text(), 'png')
+  assert.equal((await fetch(base + '/api/people/nadie')).status, 404)
+  assert.equal((await fetch(base + '/api/avatars/' + mine.id, { method: 'PUT', body: 'x' })).status, 409)
+  // Guardar otro ajuste desde la web no escribe en el tablero las fotos ni los papeles.
+  const put = await fetch(base + '/api/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ config: { ...first.config, name: 'Renombrado' } }) })
+  assert.equal((await put.json()).members[0].name, 'Otro Nombre')
+  const text = fs.readFileSync(file, 'utf8')
+  assert.match(text, /Renombrado/)
+  assert.doesNotMatch(text, /Otro Nombre|photo:|role:/)
 })

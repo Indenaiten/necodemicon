@@ -10,6 +10,8 @@ import { allRepoDirs } from './repos.js';
 import { NecoError, exists, git, readYaml, slug } from './util.js';
 import { hasPlanner, openPlanner } from './planner.js';
 import { saveProfile } from './profile.js';
+import { settings } from './home.js';
+import { getMe } from './me.js';
 
 const BOT = /\[bot\]|^(necodemicon|dependabot|renovate|github-actions|semantic-release)/i;
 const NOREPLY = /^(?:\d+\+)?([a-z\d][a-z\d-]*)@users\.noreply\.github\.com$/i;
@@ -114,6 +116,27 @@ export function projectActivity(root, { weeks = 26 } = {}) {
   }
   recent.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   return { days, total: seen.size, people, repos: Object.entries(repos).map(([name, commits]) => ({ name, commits })).sort((a, b) => b.commits - a.commits), recent: recent.slice(0, 20) };
+}
+
+const hue = (n) => [...String(n)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 11);
+/** Los colores que tiene en el dashboard quien no tiene foto (los mismos que .pf-person). */
+const ink = (name) => { const h = hue(name); return `linear-gradient(135deg, hsl(${h} 58% 52%), hsl(${h + 40} 56% 40%))`; };
+/**
+ * Las personas del tablero, como se ven en Necodemicon: con su nombre, su papel y su foto (la de «Mi perfil» para quien usa
+ * este ordenador). `out`: tiene tickets pero no está en el equipo, o es otro nombre de alguien que sí. `fresh`: aún no está
+ * en el tablero (ver syncPlannerTeam). La foto es la parte final de su dirección: `me?v=…` o el usuario de GitHub.
+ */
+export function plannerMembers(root, members) {
+  const mine = getMe(), github = settings().githubPhotos, left = new Set(members), out = [];
+  for (const t of getTeam(root)) {
+    const mails = t.emails.map(fold), names = members.filter((m) => m.id === t.id || fold(m.name) === fold(t.name) || (m.email && mails.includes(fold(m.email))));
+    const user = t.github || (t.me && mine.github) || undefined, main = names.find((m) => m.id === t.id) || names[0];
+    const look = { name: t.name, email: t.email, role: t.role, github: user, color: ink(t.name), ...(t.me ? { me: true } : {}), photo: t.me && mine.photo ? `me?v=${mine.photo}` : github && user ? encodeURIComponent(user) : undefined };
+    out.push({ id: main?.id || t.id, ...look, ...(main ? {} : { fresh: true }) });
+    for (const m of names) { left.delete(m); if (m !== main) out.push({ id: m.id, ...look, me: undefined, out: true }); }
+  }
+  for (const m of left) out.push({ id: m.id, name: m.name, email: m.email, color: ink(m.name), out: true });
+  return out;
 }
 
 /** Pasa el equipo a las personas del planner. No quita a quien ya esté: puede tener tickets asignados. */

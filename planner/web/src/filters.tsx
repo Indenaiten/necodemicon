@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { I } from './icons'
 import { hasTerm, matcher, parseQuery, toggleTerm } from './query'
-import { useParam, useProject } from './state'
+import { inTeam, useParam, useProject } from './state'
 import { Avatar, Kbd, Modal, Picker, Popover, useOptions, type Option } from './ui'
 import { api } from './api'
 import type { Issue } from '../../src/types'
@@ -22,7 +22,7 @@ export function FilterBar({ q, setQ, extra, count }: { q: string; setQ: (v: stri
   const [pick, setPick] = useState<{ el: HTMLElement; key: string } | null>(null)
   const [views, setViews] = useState<HTMLElement | null>(null)
   const terms = parseQuery(q)
-  const people = config.members.slice(0, 8)
+  const people = inTeam(config).slice(0, 8)
   const toggle = (key: string, value: string) => setQ(toggleTerm(q, key, value) || null)
   const options: Record<string, Option[]> = {
     type: opts.type,

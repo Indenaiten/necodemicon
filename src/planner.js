@@ -11,6 +11,7 @@ import { resolveResources } from './resources.js';
 import { openNecoTerminal } from './external.js';
 import { NecoError, exists, listDir, readText, readYaml, parseFrontmatter, writeText } from './util.js';
 import { ownRepo } from './memory/git.js';
+import { settings } from './home.js';
 
 export const DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'planner', 'dist');
 const CONFIG = 'necodemicon.yaml';
@@ -86,23 +87,32 @@ export async function runPlanner(root, argv, name) {
  * Servidor web del planner en 127.0.0.1 con la integración de IA de Necodemicon
  * (botón «Trabajar con IA» en cada ticket). Si el puerto pedido está ocupado, usa uno libre.
  * `onWork(datos)`: abre la sesión en la terminal del dashboard; si no la abre, se usa una ventana aparte.
+ * `people(miembros)`: las personas del tablero con lo que sabe de ellas Necodemicon (ver plannerMembers en team.js).
  */
-export async function servePlanner(root, { workspace = 'root', port = 0, onWork, link } = {}) {
+export async function servePlanner(root, { workspace = 'root', port = 0, onWork, link, people } = {}) {
   requireBuilt();
   if (!hasPlanner(root)) throw new NecoError('Este proyecto aún no tiene planner. Créalo con `neco planner status`.');
   const { createServer } = await load('server.js');
   // standalone: solo este tablero. Los proyectos se eligen en el dashboard de Necodemicon.
-  const server = createServer({ root: plannerDir(root), standalone: true, ai: aiBridge(root, workspace, onWork, link) });
+  const server = createServer({ root: plannerDir(root), standalone: true, ai: aiBridge(root, workspace, onWork, link, people || (async (list) => (await import('./team.js')).plannerMembers(root, list))) });
+  const { changes } = await import('./me.js'), again = () => server.emit('team');
+  changes.on('profile', again);
+  server.once('close', () => changes.off('profile', again));
   const listen = (p) => new Promise((resolve, reject) => { server.once('error', reject); server.listen(p, '127.0.0.1', resolve); });
   await listen(port).catch((e) => (port && e.code === 'EADDRINUSE' ? listen(0) : Promise.reject(e)));
   return { server, url: `http://127.0.0.1:${server.address().port}/` };
 }
 
 /** Lo que el planner necesita para abrir sesiones de IA sobre sus tickets y enlazarlos con el resto del proyecto. */
-function aiBridge(root, ws, onWork, link) {
+function aiBridge(root, ws, onWork, link, people) {
   // El planner no sabe dónde está el dashboard: las cosas del proyecto le llegan ya con su dirección.
   const linked = (list) => list.map((r) => (r.url || r.missing || !r.view ? r : { ...r, url: link?.(r.view) }));
   return {
+    members: people,
+    async photo(who) {
+      const me = await import('./me.js');
+      return who === 'me' ? me.photoFile() : settings().githubPhotos ? me.githubAvatar(who) : null;
+    },
     // Se carga aquí porque refs.js también usa este módulo.
     async searchRefs(q, kind) { const r = await import('./refs.js'); return { kinds: r.REF_KINDS, items: linked(r.searchRefs(root, ws, { q, kind })) }; },
     async resolveRefs(ids) { return linked((await import('./refs.js')).resolveRefs(root, ws, ids)); },

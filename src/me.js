@@ -2,6 +2,7 @@
 // proyecto (quién es, qué le gusta, cómo quiere que le hablen). Vive en ~/.necodemicon/me, fuera de cualquier repositorio:
 // ni se comparte con el equipo ni sale por el MCP remoto. Las contraseñas están aparte y cifradas (vault.js).
 import crypto from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,6 +14,8 @@ import { allRepoDirs } from './repos.js';
 import { NecoError, exists, git } from './util.js';
 
 const dir = (...p) => homePath('me', ...p);
+/** Avisa ('profile') cuando cambia mi perfil: el planner abierto enseña la foto nueva. */
+export const changes = new EventEmitter().setMaxListeners(0);
 const PRIVATE = { mode: 0o600 };
 function read(file, fallback) { try { return JSON.parse(fs.readFileSync(dir(file), 'utf8')) ?? fallback; } catch { return fallback; } }
 function write(file, data) {
@@ -52,6 +55,7 @@ export function saveMe(patch = {}) {
   if (p.github) { p.github = p.github.replace(/^@/, ''); if (!/^[a-z\d](?:[a-z\d-]{0,38})$/i.test(p.github)) throw new NecoError(`«${p.github}» no es un usuario de GitHub`); }
   if (patch.photo === null) dropImage(dir(), 'photo'); else if (patch.photo) saveImage(dir(), 'photo', patch.photo);
   write('profile.json', p);
+  changes.emit('profile');
   return getMe();
 }
 /** El nombre y el correo con los que git firma los commits en este ordenador. */

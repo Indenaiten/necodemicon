@@ -13,9 +13,12 @@ export const meHref = (tab = '') => { const r = currentRoute(); return r.scope =
 export const initials = (n) => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 export const hue = (n) => [...String(n)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 11);
 
-/** La foto de una persona. `mine`: es la de quien usa este ordenador. Las de GitHub, solo si se han activado en Mi perfil. */
-export function Photo({ name, github, mine, size = 40, class: cls }) {
+/** ¿Es quien usa este ordenador? Por el nombre o el correo con el que firma los commits. */
+const isMe = (m, name, email) => !!m && ((email && email.toLowerCase() === m.git?.email?.toLowerCase()) || (!!name && [m.git?.name, m.name].includes(name)));
+/** La foto de una persona. `mine`: es la de quien usa este ordenador (sin él, se mira por su nombre y su correo). Las de GitHub, solo si se han activado en Mi perfil. */
+export function Photo({ name, email, github, mine, size = 40, class: cls }) {
   const s = hub.use().data?.settings, m = me.use().data;
+  mine ??= isMe(m, name, email);
   const src = mine && m?.photo ? `/api/hub/me/photo?v=${m.photo}` : github && s?.githubPhotos ? `/api/hub/github/${encodeURIComponent(github)}` : null;
   const [bad, setBad] = useState(null);
   useEffect(() => { if (src && bad && bad !== src) setBad(null); }, [src]);

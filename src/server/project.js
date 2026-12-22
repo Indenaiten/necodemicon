@@ -112,7 +112,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('GET', '/api/profile', () => profile.getProfile(root));
   route('PUT', '/api/profile', async (_, b) => { const r = profile.saveProfile(root, b); if (b.team) await syncPlannerTeam(root).catch(() => {}); return r; });
   route('GET', '/api/team', (_, __, q) => offload('team', 'getTeam', root, { all: q.get('all') === '1' }));
-  const team = async (fn, ...a) => { const r = await offload('team', fn, root, ...a); await syncPlannerTeam(root).catch(() => {}); return r; };
+  const team = async (fn, ...a) => { const r = await offload('team', fn, root, ...a); await syncPlannerTeam(root).catch(() => {}); plannerServer?.then((p) => p.server.emit('team'), () => {}); return r; };
   route('POST', '/api/team', (_, b) => team('saveMember', null, b));
   route('PUT', '/api/team/:who', ({ who }, b) => team('saveMember', who, b));
   route('DELETE', '/api/team/:who', ({ who }) => team('removeMember', who));
@@ -471,12 +471,16 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   // Los tickets que tratan de algo del proyecto (una página, una app, un servicio…).
   route('GET', '/api/refs/tickets', (_, __, q) => ticketsFor(root, q.get('ref') || ''));
   route('POST', '/api/refs/tickets', async (_, b) => ({ refs: await changeRefs(root, b.ticket, { add: b.add ? [b.add] : [], remove: b.remove ? [b.remove] : [] }) }));
+  // Las personas del planner son las del proyecto. Quien aún no esté en el tablero se añade, para poder asignarle tickets.
+  const people = async (list) => {
+    const r = await offload('team', 'plannerMembers', root, list);
+    if (r.some((m) => m.fresh)) await syncPlannerTeam(root).catch(() => {});
+    return r;
+  };
   const startPlanner = async (origin) => {
-    // Las personas del planner son las del proyecto.
-    if (!plannerServer) await syncPlannerTeam(root).catch(() => {});
     if (origin) plannerLink = (view) => `${origin}${base}/${encodeURIComponent(workspace)}/${view}`;
     const onWork = async (b) => (settings().launchMode === 'external' ? null : { ok: true, terminal: (await openWork(workspace, b)).id });
-    plannerServer ||= servePlanner(root, { workspace, onWork, link: (view) => plannerLink?.(view) }).catch((e) => { plannerServer = null; throw e; });
+    plannerServer ||= servePlanner(root, { workspace, onWork, link: (view) => plannerLink?.(view), people }).catch((e) => { plannerServer = null; throw e; });
     return (await plannerServer).url;
   };
   route('POST', '/api/planner/open', async (_p, _b, _q, res) => {

@@ -13,7 +13,7 @@ import { matcher, parseQuery } from './query.js'
 import { emptyValue, fieldText, normalizeFieldValue } from './fields.js'
 import { snippet } from './snippet.js'
 import { TEMPLATE_GALLERY } from './templates-gallery.js'
-import type { CommentHit, PersonHit, SearchResult, Task, Attachment, Comment, Config, HistoryEntry, Issue, IssueDetail, Link, Sprint, Template } from './types.js'
+import type { CommentHit, PersonHit, SearchResult, Task, Attachment, Comment, Config, HistoryEntry, Issue, IssueDetail, Link, Member, Sprint, Template } from './types.js'
 
 /*
  Formato en disco (todo texto, pensado para Git):
@@ -239,6 +239,15 @@ export function privateRootOf(root: string) {
   const up = path.dirname(root)
   const neco = path.basename(up) === '.necodemicon' ? up : path.join(up, '.necodemicon')
   return fs.existsSync(neco) ? path.join(neco, 'private', 'planner') : path.join(root, '.neco', 'private')
+}
+
+/** El correo con el que se firman los commits, en minúsculas. */
+function gitEmail(cwd: string) {
+  try {
+    return execFileSync('git', ['config', 'user.email'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000 }).trim().toLowerCase()
+  } catch {
+    return ''
+  }
 }
 
 export const isProject = (dir: string) => fs.existsSync(path.join(dir, CONFIG_FILE))
@@ -960,6 +969,9 @@ export class Project {
   /** Miembro que corresponde al usuario actual (por id, nombre o email). */
   /** Agente de IA que actúa sobre el proyecto (sus cambios quedan firmados como suyos, no de la persona). */
   agent?: { id: string; name: string }
+  /** Quién es esta persona en el equipo, cuando lo dice Necodemicon. */
+  as?: string
+  private email?: string
   /** Los tickets privados no se enseñan a los agentes (ni a quien pregunta por el MCP). */
   hidePrivate = false
   /** Hace que las acciones se registren como del agente `name` (por ejemplo «Claude Code»). */
@@ -975,9 +987,16 @@ export class Project {
   }
   /** La persona del equipo (aunque actúe un agente en su nombre). */
   human() {
+    const members = this.config().members
+    if (this.as && members.some((m) => m.id === this.as)) return this.as
     const u = this.user.toLowerCase()
-    const m = this.config().members.find((m) => m.id === slug(this.user) || m.name.toLowerCase() === u || m.email?.toLowerCase() === u)
+    const m = members.find((m) => m.id === slug(this.user) || m.name.toLowerCase() === u || m.email?.toLowerCase() === u) ?? this.byEmail(members)
     return m?.id ?? slug(this.user)
+  }
+  /** Con otro nombre en el equipo que en git: el correo de los commits es el mismo. */
+  private byEmail(members: Member[]) {
+    this.email ??= process.env.NECO_USER ? '' : gitEmail(this.root)
+    return this.email ? members.find((m) => m.email?.toLowerCase() === this.email) : undefined
   }
 
   // ───────────── Issues ─────────────

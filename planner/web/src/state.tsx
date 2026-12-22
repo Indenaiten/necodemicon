@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { boardKey } from '../../src/boards'
 import { api } from './api'
-import type { Config, GitStatus, Issue, Sprint, Template } from '../../src/types'
+import type { Config, GitStatus, Issue, Sprint, TeamMember, Template } from '../../src/types'
 
 // ───────────── Router mínimo (history API) ─────────────
 export type Route = { path: string; params: URLSearchParams }
@@ -248,13 +248,17 @@ export function ProjectProvider({ children, onMissing }: { children: ReactNode; 
 }
 
 // ───────────── Utilidades de presentación ─────────────
+/** El tablero es de un proyecto de Necodemicon: su equipo y sus fotos se gestionan allí. */
+export const managed = document.documentElement.dataset.standalone === 'true'
+/** Quienes están en el equipo. En `members` hay además quien ya no está, para que sus tickets sigan con su nombre. */
+export const inTeam = (c: Config) => (c.members as TeamMember[]).filter((m) => !m.out)
 export function useLookups() {
   const { config } = useProject()
   return useMemo(() => {
     const status = new Map(config.statuses.map((s) => [s.id, s]))
     const type = new Map(config.types.map((s) => [s.id, s]))
     const priority = new Map(config.priorities.map((s) => [s.id, s]))
-    const member = new Map(config.members.map((s) => [s.id, s]))
+    const member = new Map((config.members as TeamMember[]).map((s) => [s.id, s]))
     const label = new Map(config.labels.map((s) => [s.id, s]))
     return {
       status,

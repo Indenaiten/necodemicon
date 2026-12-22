@@ -10,6 +10,7 @@ import { assistantField } from '../dialogs.js';
 import { Markdown } from '../md.js';
 import { Editor } from '../editor.js';
 import { byDate, byName, useList } from '../list.js';
+import { Photo } from '../people.js';
 
 /** Una lista en filas con su barra de buscar, filtrar y ordenar. */
 function Rows({ id, items, opts, children }) {
@@ -64,8 +65,7 @@ function dayLabel(iso) {
   return d.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' });
 }
 const hour = (iso) => new Date(iso).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
-const initials = (name = '') => name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || '?';
-const Person = ({ name, size = 28 }) => html`<span class="mark mark-text" title=${name} style=${`--c:#8e83a5;width:${size}px;height:${size}px;font-size:${Math.round(size * 0.38)}px`}>${initials(name)}</span>`;
+const Person = ({ name, size = 28 }) => html`<span title=${name}><${Photo} name=${name || '?'} size=${size} /></span>`;
 function says(e) {
   if (e.event === 'tool') return html`usó <b class="mono">${e.tool}</b>`;
   if (e.event === 'prompt') return 'recibió un mensaje';

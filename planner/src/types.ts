@@ -30,6 +30,8 @@ export type Repo = {
   color: string
 }
 export type Member = { id: string; name: string; email?: string; color?: string; /** Archivo dentro de avatars/ */ avatar?: string }
+/** Una persona como la enseña Necodemicon: el equipo es suyo, y esto se añade al servir el tablero (no se guarda en él). */
+export type TeamMember = Member & { role?: string; github?: string; me?: boolean; /** Final de su dirección: /api/people/… */ photo?: string; /** Tiene tickets, pero no está en el equipo. */ out?: boolean; fresh?: boolean }
 export type FieldType =
   | 'text'
   | 'textarea'
