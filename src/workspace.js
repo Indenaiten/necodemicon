@@ -242,10 +242,13 @@ export function todos(root, ws, { app } = {}) {
   const items = [];
   const apps = [];
   let truncated = false;
-  for (const a of appList(root, ws)) {
+  const all = appList(root, ws);
+  for (const a of all) {
     if (app && a.id !== app) continue;
     if (!exists(a.dir)) continue;
-    const found = grepTodos(a.dir, max);
+    // Una app dentro de otra (las del proyecto) cuenta sus líneas ella; la de fuera, no.
+    const inner = all.filter((b) => b !== a && b.dir.startsWith(a.dir + path.sep)).map((b) => `${posix(path.relative(a.dir, b.dir))}/`);
+    const found = grepTodos(a.dir, max).filter((t) => !inner.some((d) => t.file.startsWith(d)));
     if (found.length >= max) truncated = true;
     const base = posix(path.relative(root, a.dir));
     for (const t of found) items.push({ app: a.id, appName: a.name, ...t, path: base && base !== '.' ? `${base}/${t.file}` : t.file });

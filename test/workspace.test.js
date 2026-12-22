@@ -104,4 +104,5 @@ test('workspace: apps, resumen, CHANGELOG nuevo, docs relacionadas y TODOs', asy
   assert.equal(t.items[0].text, 'validar el código postal');
   assert.ok(!t.items.some((x) => x.path.includes('node_modules')), 'se salta las dependencias');
   assert.equal(t.kinds.TODO, 1);
+  assert.deepEqual(todos(root, ROOT_WS).items.map((x) => x.app), ['web', 'web', 'web', 'web'], 'los de una app no salen otra vez en el proyecto');
 });
