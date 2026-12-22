@@ -23,6 +23,7 @@ import { VERSION } from './version.js';
 import { NecoError, exists, isInside } from './util.js';
 import { getProfile } from './profile.js';
 import { fetchMeta, listPocket, saveSite } from './pocket.js';
+import * as notebook from './notebook.js';
 
 export const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const READ_MAX = 256 * 1024;
@@ -272,6 +273,25 @@ function ownTools(root) {
       inputSchema: obj({ title: S('Nombre corto'), decision: S('Qué se decidió'), context: S('Por qué hubo que decidir'), consequences: S('Qué implica y qué se descartó') }, ['title', 'decision']),
       write: true,
       run: (a) => addDecision(root, ROOT_WS, { title: a.title, text: a.decision, context: a.context, consequences: a.consequences }),
+    },
+    {
+      name: 'notebook_search', annotations: R,
+      description: 'Busca en el notebook del proyecto (notas, decisiones, guías, reuniones, bases de datos de tareas…) por título y contenido. Sin texto, lista todas las páginas.',
+      inputSchema: obj({ query: S('Palabras a buscar') }),
+      run: (a) => (a.query ? { results: notebook.search(root, a.query) } : { pages: (function all(n) { return n.flatMap((x) => [{ id: x.id, title: x.title, database: x.db || undefined }, ...all(x.children)]); })(notebook.tree(root).pages) }),
+    },
+    {
+      name: 'notebook_read', annotations: R,
+      description: 'Lee una página del notebook: su Markdown, sus subpáginas, quién la enlaza y, si es una base de datos, sus columnas y filas.',
+      inputSchema: obj({ id: S('Id de la página: su ruta sin .md, p. ej. «Arquitectura/Base de datos»') }, ['id']),
+      run: (a) => { const p = notebook.getPage(root, a.id); return { id: p.id, title: p.title, body: p.body, children: p.children.map((c) => c.id), backlinks: p.backlinks.map((b) => b.id), row: p.row ? { database: p.row.database, values: p.row.values } : undefined, database: p.database ? { properties: p.database.properties, rows: p.database.rows.map((r) => ({ id: r.id, title: r.title, values: r.values })) } : undefined }; },
+    },
+    {
+      name: 'notebook_write', annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+      description: 'Crea una página del notebook (con parent para que sea una subpágina o una fila de una base de datos) o, con id, sustituye su contenido. El contenido es Markdown; enlaza otras páginas con [[Título]].',
+      inputSchema: obj({ id: S('Página que se cambia (si ya existe)'), title: S('Título de la página nueva'), parent: S('Página dentro de la que se crea'), body: S('Contenido en Markdown'), values: { type: 'object', description: 'Valores de las columnas, si es una fila de una base de datos' } }),
+      write: true,
+      run: (a) => { const p = a.id ? notebook.savePage(root, a.id, { body: a.body, values: a.values }) : notebook.createPage(root, { title: a.title, parent: a.parent || '', body: a.body || '', values: a.values }); notebook.flush(root); return { id: p.id, title: p.title }; },
     },
     {
       name: 'pocket_search', annotations: R,

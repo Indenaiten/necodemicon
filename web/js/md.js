@@ -15,6 +15,7 @@ function inline(src, ctx) {
   const keep = [];
   const hold = (s) => `\u0001${keep.push(s) - 1}\u0001`;
   let t = src.replace(/(`+)([\s\S]*?[^`])\1(?!`)/g, (_, __, c) => hold(`<code>${esc(c.trim())}</code>`));
+  t = t.replace(/\\([\\`*_{}[\]()#+\-.!|>~])/g, (_, ch) => hold(esc(ch)));
   t = t.replace(/!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"([^"]*)")?\s*\)/g, (all, alt, src2) => { const u = ctx.image(src2); return u ? hold(`<img src="${esc(u)}" alt="${esc(alt)}" loading="lazy">`) : hold(`<span class="muted">[imagen: ${esc(alt || src2)}]</span>`); });
   t = t.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, to, label) => hold(`<a href="#" data-ref="${esc(to.trim())}">${esc(label || to)}</a>`));
   t = t.replace(/\[([^\]]+)\]\(\s*<?([^)\s>]*)>?(?:\s+"[^"]*")?\s*\)/g, (_, label, to) => hold(link(to, inline(label, ctx))));

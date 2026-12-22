@@ -158,6 +158,11 @@ Actividad de la IA
   activity on | off            Pone o quita los hooks de actividad de los asistentes
   mcp verify [nombre]          Comprueba que los MCP del proyecto conectan
 
+${c.b('Notebook')} ${c.d('(notas del proyecto, en notebook/ con su git)')}
+  notebook [list]              Las páginas, anidadas
+  notebook search <texto>      Busca en títulos y contenido
+  notebook new "Título" [--parent P] [--db]   Página nueva (o base de datos)
+
 ${c.b('Pocket')} ${c.d('(sitios web guardados, en pocket/ con su git)')}
   pocket [list] [texto] [--tag T] [--folder F]   Lista o busca
   pocket add <url> [--title T] [--folder F] [--tags a,b] [--notes N]
@@ -746,6 +751,7 @@ export async function main(argv) {
     }
     case 'memory': case 'mem': return memoryCmd(root, ws, rest, opts, out);
     case 'pocket': return pocketCmd(root, rest, opts, out);
+    case 'notebook': case 'nb': return notebookCmd(root, rest, opts, out);
     case 'sync': return syncCmd(root, rest, opts, out);
     case 'tools': case 'tool': return toolsCmd(root, ws, rest, opts, out);
     case 'secrets': case 'secret': return secretsCmd(root, rest, opts, out);
@@ -764,6 +770,25 @@ export async function main(argv) {
     default:
       throw new NecoError(`Comando desconocido: ${cmd}. Usa \`neco help\`.`);
   }
+}
+
+async function notebookCmd(root, [sub, ...args], opts, out) {
+  const nb = await import('./notebook.js');
+  if (sub === 'search') {
+    const r = nb.search(root, args.join(' '));
+    out(r, (l) => { if (!l.length) console.log(c.d('Nada')); l.forEach((x) => console.log(`  ${c.b(x.id)}  ${c.d(x.snippet.slice(0, 90))}`)); });
+    return;
+  }
+  if (sub === 'new') {
+    const p = nb.createPage(root, { title: args.join(' '), parent: opts.parent || '', database: !!opts.db });
+    out(p, () => console.log(`${c.g('✔')} ${p.database ? 'Base de datos' : 'Página'} ${c.b(p.id)} en notebook/${p.id}.md`));
+    return;
+  }
+  if (sub && sub !== 'list') throw new NecoError('Uso: neco notebook [list] | search <texto> | new "Título" [--parent P] [--db]');
+  nb.ensureNotebook(root);
+  const t = nb.tree(root);
+  const print = (nodes, d) => nodes.forEach((n) => { console.log(`  ${'  '.repeat(d)}${n.icon ? `${n.icon} ` : ''}${c.b(n.title)}${n.db ? c.c(` [base de datos · ${n.rows} filas]`) : ''}`); print(n.children, d + 1); });
+  out(t.pages, () => print(t.pages, 0));
 }
 
 async function pocketCmd(root, [sub, ...args], opts, out) {

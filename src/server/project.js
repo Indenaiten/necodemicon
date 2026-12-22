@@ -40,6 +40,7 @@ import * as wsp from '../workspace.js';
 import * as profile from '../profile.js';
 import * as media from '../media.js';
 import * as pocket from '../pocket.js';
+import * as notebook from '../notebook.js';
 import { settings } from '../home.js';
 import { VERSION } from '../version.js';
 import { KINDS, NecoError, exists, git, listDir, parseFrontmatter, readText, writeText } from '../util.js';
@@ -488,6 +489,23 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('PUT', '/api/workspaces/:ws/apps/:id/docs', ({ ws, id }, b) => { wsp.linkDocs(root, ws, id, b.dir || null); return { ok: true }; });
   route('GET', '/api/workspaces/:ws/todos', ({ ws }, _, q) => offload('workspace', 'todos', root, ws, { app: q.get('app') || undefined }));
   // Abre un fichero del proyecto en el VS Code de escritorio, en su línea (code -g).
+  /* ----- notebook ----- */
+  route('GET', '/api/notebook', () => { notebook.ensureNotebook(root); return notebook.tree(root); });
+  route('GET', '/api/notebook/page', (_, __, q) => notebook.getPage(root, q.get('id')));
+  route('PUT', '/api/notebook/page', (_, b) => notebook.savePage(root, b.id, b));
+  route('POST', '/api/notebook/pages', (_, b) => notebook.createPage(root, b));
+  route('POST', '/api/notebook/rename', (_, b) => notebook.renamePage(root, b.id, b.title));
+  route('POST', '/api/notebook/move', (_, b) => notebook.movePage(root, b.id, b.parent || ''));
+  route('POST', '/api/notebook/duplicate', (_, b) => notebook.duplicatePage(root, b.id));
+  route('DELETE', '/api/notebook/page', (_, __, q) => ({ removed: notebook.deletePage(root, q.get('id')) }));
+  route('PUT', '/api/notebook/database', (_, b) => notebook.saveDatabase(root, b.id, b));
+  route('POST', '/api/notebook/make-database', (_, b) => notebook.makeDatabase(root, b.id));
+  route('GET', '/api/notebook/search', (_, __, q) => notebook.search(root, q.get('q')));
+  route('GET', '/api/notebook/graph', () => notebook.graph(root));
+  route('GET', '/api/notebook/history', (_, __, q) => notebook.history(root, q.get('id')));
+  route('GET', '/api/notebook/version', (_, __, q) => ({ body: notebook.pageAt(root, q.get('id'), q.get('hash')) }));
+  route('POST', '/api/notebook/restore', (_, b) => notebook.restore(root, b.id, b.hash));
+
   /* ----- pocket: sitios web guardados ----- */
   route('GET', '/api/pocket', () => pocket.listPocket(root));
   route('POST', '/api/pocket/sites', (_, b) => pocket.saveSite(root, b));
@@ -760,6 +778,11 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
         if (img) return docsAsset(res, img[0], query.get('set'));
         const appImg = parts(/^\/api\/workspaces\/([^/]+)\/apps\/([^/]+)\/asset\/(.+)$/);
         if (appImg) return appAsset(res, ...appImg);
+        if (pathname === '/api/notebook/file') {
+          let f;
+          try { f = notebook.attachmentPath(root, query.get('path')); } catch { res.writeHead(404); res.end(); return undefined; }
+          return sendFile(res, f, { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" });
+        }
         if (pathname === '/api/pocket/image') {
           const f = await pocket.siteImage(root, query.get('id'), query.get('kind') === 'icon' ? 'icon' : 'image').catch(() => null);
           if (!f) { res.writeHead(404, { 'cache-control': 'max-age=3600' }); res.end(); return undefined; }
@@ -779,6 +802,11 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
         }
       }
       // Las subidas llegan tal cual (no en JSON) para que quepan vídeos.
+      if (req.method === 'PUT' && pathname === '/api/notebook/upload') {
+        try { json(res, 200, await notebook.upload(root, req, query.get('name'))); }
+        catch (e) { json(res, e instanceof NecoError ? 400 : 500, { error: e.message }); }
+        return undefined;
+      }
       if (req.method === 'PUT' && pathname === '/api/media/upload') {
         try { json(res, 200, await media.upload(root, req, { folder: query.get('folder') || '', name: query.get('name') })); }
         catch (e) { json(res, e instanceof NecoError ? 400 : 500, { error: e.message }); }

@@ -57,6 +57,7 @@ Tarjetas con el estado del proyecto y acciones directas:
 - **Workspace**: el proyecto y sus apps, cada una con su README, CHANGELOG, git (cambios, historial, ramas), TODOs y documentación. Las apps salen también en la barra lateral. Ver [Workspace](workspace.md).
 - **TODOs**: los `TODO`, `FIXME`, `BUG`, `HACK`… de todas las apps, para abrirlos en su línea o pasárselos a la IA.
 - **Medios**: capturas de pantalla con anotaciones, la galería de `media/`, convertir y comprimir imágenes, y diagramas de draw.io en `diagrams/`. Ver [Medios](medios.md).
+- **Notebook**: las notas del proyecto, con un editor de bloques al estilo de Notion, bases de datos con tabla y tablero, enlaces `[[…]]`, grafo e historial, en `notebook/` con su git. Ver [Notebook](notebook.md).
 - **Pocket**: los sitios web del proyecto (documentación, referencias, inspiración…), con carpetas, etiquetas, estado, valoración y notas, en `pocket/` con su git. Ver [Pocket](pocket.md).
 - **Memoria**: tarjetas por memoria, explorador de páginas y fuentes con editor, añadir fuentes, lint y búsqueda.
 - **Recursos**: plantillas activas y una tabla por tipo (agentes, skills, reglas, hooks, prompts, MCPs, herramientas, componentes). Los recursos de plantilla llevan la etiqueta `TEMPLATE`. Desde cada tabla se puede añadir, quitar, crear un recurso local y, en MCPs, verificar la conexión.
