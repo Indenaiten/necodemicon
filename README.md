@@ -93,7 +93,7 @@ neco work TIEN-1 --pr
 |---|---|
 | **Planner** | Tablero, épicas, sprints y tickets en Markdown. Del ticket a la pull request, en su branch |
 | **Workspace y Git** | Las apps con su README, su changelog y sus TODOs, y todas las branches de todos los repositorios en una página |
-| **Editor y terminal** | VS Code y terminales de verdad en el navegador, abajo, a un lado, a pantalla completa o en su pestaña. También desde el móvil |
+| **Editor y terminal** | VS Code y terminales de verdad en el navegador, abajo, arriba, a un lado, a pantalla completa o en su pestaña. También desde el móvil, con sus teclas |
 | **Catálogo** | Piezas probadas, con versiones, que tú y la IA reutilizáis. Las copias se actualizan sin perder tus cambios |
 | **API** | Especificaciones OpenAPI navegables, con pruebas y un editor visual |
 

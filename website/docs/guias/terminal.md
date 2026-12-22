@@ -1,6 +1,6 @@
 ---
 title: Terminal y VS Code
-description: Terminales de verdad y VS Code dentro del dashboard, donde mejor te venga (abajo, a un lado, a pantalla completa o en su pestaña).
+description: Terminales de verdad y VS Code dentro del dashboard, donde mejor te venga (abajo, arriba, a un lado, a pantalla completa o en su pestaña).
 ---
 
 # Terminal y VS Code
@@ -26,10 +26,13 @@ Desde la ficha de una app, **Terminal aquí** la abre en su carpeta. También se
 
 Con el botón de disposición eliges:
 
-- **Abajo**, como panel. Arrastra su borde para cambiar el alto.
+- **Abajo** o **arriba**, como panel. Arrastra su borde para cambiar el alto.
 - **En una columna** a la derecha, con su ancho.
 - **A pantalla completa**.
 - **En una pestaña nueva** del navegador, para llevarla a otro monitor.
+
+En una pantalla estrecha, estos botones pasan a un menú. El botón **T** (o ese mismo menú) cambia el tamaño de la letra y
+copia lo que se ve.
 
 Se recuerda para la próxima vez. Ocultarla no cierra nada: las terminales siguen, y se ven en **En marcha**, en la cabecera.
 
@@ -39,7 +42,8 @@ Se recuerda para la próxima vez. Ocultarla no cierra nada: las terminales sigue
 - `Ctrl+C` copia si hay algo seleccionado; si no, interrumpe el programa. `Ctrl+V` pega.
 - `neco` funciona dentro aunque no lo tengas en el `PATH`, y las versiones de [Tecnologías](tecnologias.md) también.
 - Hasta 32 abiertas a la vez. Al parar Necodemicon se cierran todas.
-- Desde el móvil funciona igual. Ver [Entrar desde otro dispositivo](otro-dispositivo.md).
+- La misma terminal puede estar abierta en varias pantallas. Se ajusta a la última que uses; en las demás aparece **Ajustar aquí**.
+- En el móvil tiene teclas propias (Esc, Tab, Ctrl, flechas…) y se maneja con el dedo. Ver [La terminal, desde el móvil](otro-dispositivo.md#la-terminal-desde-el-móvil).
 
 :::note[Modo básico]
 La terminal usa un pseudo-terminal (`@lydell/node-pty`), que hace falta para las interfaces a pantalla completa de los asistentes. Si no se pudo instalar, el panel dice «modo básico (sin PTY)»: vale para comandos sencillos, y los asistentes conviene abrirlos en una terminal del sistema.

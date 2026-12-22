@@ -1,10 +1,10 @@
 // Necodemicon: armazón del dashboard (barra lateral, barra superior, terminal) y rutas.
-import { html, render, useEffect, useRef, useState, useErrorBoundary, cx, store$, plural } from './lib.js';
+import { html, render, useEffect, useRef, useState, useErrorBoundary, useMedia, cx, store$, plural } from './lib.js';
 import { Emblem, Icon, ProjectIcon, AssistantMark } from './icons.js';
 import { Btn, Dialogs, Empty, Kbd, Menu, Note, Skeleton, Toasts, attempt, closeDialogs, form } from './ui.js';
 import { helpHref, OWN_APPS, appOf, currentRoute, navigate, plannerUrl, projectHref, useRoute } from './router.js';
 import { apply, apps, checkUpdate, closeProject, defaultAssistant, hub, launch, loadApps, loadAssistants, loadGit, loadHub, loadMcpPending, loadPending, openFolder, openProject, project, refresh, saveSettings, settings } from './state.js';
-import { TerminalDrawer, dockTerminal, newTerminal, terminalInTab, setScope, term, toggleTerminal } from './terminal.js';
+import { TerminalDrawer, dockTerminal, newTerminal, terminalInTab, setScope, term, toggleTerminal, usePlace } from './terminal.js';
 import { Frames, dropOtherFrames } from './frames.js';
 import { openPalette } from './palette.js';
 import { newAppDialog, newDecision, newDoc, newNote, newResource, newSite, newTicket, openFolderAsProject } from './dialogs.js';
@@ -56,7 +56,6 @@ function Guarded({ children }) {
 
 /* ---------- barra lateral ---------- */
 const narrow = matchMedia('(max-width: 760px)');
-function useMedia(mq) { const [on, set] = useState(mq.matches); useEffect(() => { const f = () => set(mq.matches); mq.addEventListener('change', f); return () => mq.removeEventListener('change', f); }, []); return on; }
 
 const hubAvatar = (p) => (p.avatar ? `/api/hub/avatar/${encodeURIComponent(p.id)}?v=${p.avatar}` : null);
 
@@ -214,6 +213,7 @@ function commands(route) {
     everyone, !single && { group: 'Acciones', label: 'Nuevo proyecto', icon: 'plus', run: () => navigate('/new') },
     !single && { group: 'Acciones', label: 'Invocar un proyecto desde su repositorio', icon: 'wand', words: 'summon recrear clonar manifiesto', run: () => navigate('/new?from=summon') },
     !single && { group: 'Acciones', label: 'Abrir una carpeta como proyecto', icon: 'folderOpen', run: openFolderAsProject }, { group: 'Acciones', label: 'Nueva terminal', icon: 'terminal', run: () => newTerminal(route.scope === 'project' ? { cwd: 'root', workspace: route.ws } : {}) },
+    { group: 'Acciones', label: 'Terminal abajo', icon: 'dockBottom', run: () => dockTerminal('bottom') }, { group: 'Acciones', label: 'Terminal arriba', icon: 'dockTop', run: () => dockTerminal('top') },
     { group: 'Acciones', label: 'Terminal en una columna a la derecha', icon: 'dockSide', run: () => dockTerminal('side') }, { group: 'Acciones', label: 'Terminal a pantalla completa', icon: 'max', run: () => dockTerminal('full') }, { group: 'Acciones', label: 'Terminal en una pestaña nueva', icon: 'external', run: () => terminalInTab(route.scope === 'project' ? route : null) },
     { group: 'Ir a', label: 'En marcha: tareas, terminales y servicios', icon: 'activity', words: 'segundo plano instalaciones descargas progreso', run: openTasks },
     { group: 'Acciones', label: 'Terminal de un servicio', icon: 'terminal', words: 'docker contenedor exec máquina', run: () => pickContainer() },
@@ -260,7 +260,7 @@ function OwnApp({ route, p, name, down, search, children }) {
 
 /* ---------- aplicación ---------- */
 function App() {
-  const route = useRoute(), h = hub.use(), p = project.use(), down = useServer(), small = useMedia(narrow);
+  const route = useRoute(), h = hub.use(), p = project.use(), down = useServer(), small = useMedia(narrow), place = usePlace();
   const [mini, setMiniState] = useState(store$.get('neco-mini') === '1'), [drawer, setDrawer] = useState(false);
   const setMini = (v) => { setMiniState(v); store$.set('neco-mini', v ? '1' : null); };
   const inProject = route.scope === 'project';
@@ -319,7 +319,7 @@ function App() {
   return html`<div class=${cx('app', mini && !small && 'mini')}>
     <${Sidebar} route=${route} mini=${mini && !small} setMini=${setMini} drawer=${drawer} close=${() => setDrawer(false)} />
     ${drawer && html`<div class="scrim" onClick=${() => setDrawer(false)} />`}
-    <div class=${cx('shell-main', t.open && t.dock === 'side' && !small && 'term-side')} style=${`--term-w:${t.width}px`}>
+    <div class=${cx('shell-main', t.open && place === 'side' && 'term-side')} style=${`--term-w:${t.width}px`}>
       <${Topbar} route=${route} openMenu=${() => setDrawer(true)} search=${search} />
       ${down && html`<div class="down"><${Note} kind="error" title="Necodemicon se ha cerrado.">Vuelve a abrirlo con <code>${single ? 'neco start' : 'neco'}</code> en una terminal: esta página se conecta sola.<//></div>`}
       <div class="stage"><main class="view" tabindex="-1">${body}</main><${Frames} /></div>

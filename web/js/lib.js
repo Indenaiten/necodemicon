@@ -1,6 +1,6 @@
 // Preact + htm en un solo módulo: componentes sin paso de compilación. Lo sirve el dashboard desde node_modules.
 export { html, h, render, createContext, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useContext, useReducer, useErrorBoundary } from '/vendor/htm/preact/standalone.module.js';
-import { useEffect, useReducer, useRef } from '/vendor/htm/preact/standalone.module.js';
+import { useEffect, useReducer, useRef, useState } from '/vendor/htm/preact/standalone.module.js';
 
 /** ¿Se está viendo en el propio ordenador? Desde otro (móvil, subdominio) no se llega a las direcciones de localhost. */
 export const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
@@ -33,6 +33,9 @@ export function useAlive() {
   useEffect(() => () => { alive.current = false; }, []);
   return alive;
 }
+
+/** Una media query dentro de un componente: vuelve a pintar cuando cambia. */
+export function useMedia(mq) { const [on, set] = useState(mq.matches); useEffect(() => { const f = () => set(mq.matches); f(); mq.addEventListener('change', f); return () => mq.removeEventListener('change', f); }, []); return on; }
 
 export const cx = (...names) => names.filter(Boolean).join(' ');
 export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

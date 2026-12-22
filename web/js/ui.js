@@ -143,7 +143,8 @@ export function Menu({ label, icon = 'more', items, children, kind = '', size = 
       const all = [...pop.current.querySelectorAll('[role^=menuitem]:not([disabled])')];
       all[(all.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus();
     };
-    const gone = () => close();
+    // En un móvil, al abrirlo se cierra el teclado y cambia el alto: se recoloca. Si cambia el ancho, se cierra.
+    const wide = innerWidth, gone = () => (innerWidth === wide ? setAt({}) : close());
     document.addEventListener('pointerdown', out, true);
     document.addEventListener('keydown', key, true);
     addEventListener('resize', gone);
@@ -180,7 +181,7 @@ export function Menu({ label, icon = 'more', items, children, kind = '', size = 
         if (it.title) return html`<div key=${i} class="menu-title">${it.title}</div>`;
         if (it.render) return html`<div key=${i}>${it.render(close)}</div>`;
         const inner = html`${it.mark || (it.icon && html`<${Icon} name=${it.icon} size=${16} />`)}<span class="grow">${it.label}${it.hint && html`<small>${it.hint}</small>`}</span>${it.checked && html`<${Icon} name="check" size=${15} />`}${it.kbd && html`<${Kbd}>${it.kbd}<//>`}`;
-        return it.href && !it.disabled ? html`<a key=${i} role="menuitem" href=${it.href} target=${it.target} rel=${it.target ? 'noopener' : undefined} onClick=${() => close()}>${inner}</a>`
+        return it.href && !it.disabled ? html`<a key=${i} role="menuitem" href=${it.href} target=${it.target} rel=${it.target ? 'noopener' : undefined} onClick=${() => { close(); it.run?.(); }}>${inner}</a>`
           : html`<button key=${i} type="button" role="menuitem" class=${cx(it.danger && 'danger')} disabled=${it.disabled} title=${it.why} onClick=${() => { close(); void attempt(async () => { await it.run(); }); }}>${inner}</button>`;
       })}
     </div>`}`;

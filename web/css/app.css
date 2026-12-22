@@ -27,6 +27,7 @@
 /* ───────── Base ───────── */
 *, ::before, ::after { box-sizing: border-box; }
 html, body, #app { height: 100%; margin: 0; }
+#app { height: calc(100% - var(--kb, 0px)); }
 body { font: 14px/1.5 var(--font); color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; overflow: hidden; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; padding: 0; text-align: inherit; }
@@ -368,14 +369,16 @@ img.project-icon { object-fit: cover; background: var(--surface-3); }
 .palette-group { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-3); padding: 9px 10px 3px; }
 
 /* ───────── Terminal: siempre oscura, como los programas que se abren en ella ───────── */
-.term { height: var(--term-h); flex: none; display: flex; flex-direction: column; position: relative; background: #0d0a14; color: #d8cfe8; border-top: 1px solid var(--border-strong); z-index: 15; }
-.term.full { position: absolute; inset: 52px 0 0; height: auto; }
-.term.in-tab { flex: 1; height: auto; min-height: 0; border-top: 0; }
-.shell-main.term-side { display: grid; grid-template-columns: minmax(0, 1fr) min(var(--term-w), 70%); grid-template-rows: auto auto minmax(0, 1fr); }
+.term { height: var(--term-h); max-height: calc(100% - 54px); flex: none; display: flex; flex-direction: column; position: relative; background: #0d0a14; color: #d8cfe8; border-top: 1px solid var(--border-strong); z-index: 15; }
+.term.full { position: absolute; inset: 52px 0 0; height: auto; max-height: none; }
+.term.top { order: -1; border-top: 0; border-bottom: 1px solid var(--border-strong); } .shell-main > :is(.topbar, .down) { order: -2; }
+.term.top .term-resize { inset: auto 0 -4px; }
+.term.in-tab { flex: 1; height: auto; max-height: none; min-height: 0; border-top: 0; }
+.shell-main.term-side { display: grid; grid-template-columns: minmax(min(320px, 46%), 1fr) minmax(0, var(--term-w)); grid-template-rows: auto auto minmax(0, 1fr); }
 .term-side > .topbar, .term-side > .down { grid-column: 1 / -1; }
 .term-side > .down { grid-row: 2; }
 .term-side > .stage { grid-area: 3 / 1; }
-.term-side > .term { grid-area: 3 / 2; height: auto; min-width: 0; border-top: 0; border-left: 1px solid var(--border-strong); }
+.term-side > .term { grid-area: 3 / 2; height: auto; max-height: none; min-width: 0; border-top: 0; border-left: 1px solid var(--border-strong); }
 .term-side .term-resize { inset: 0 auto 0 -4px; width: 8px; height: auto; cursor: ew-resize; }
 .term-side .term-resize:hover, .term-side .term-resize:focus-visible { background: linear-gradient(#5ee87a, #5ee87a) center / 2px 100% no-repeat; }
 .resizing-x { cursor: ew-resize; user-select: none; } .resizing-x iframe { pointer-events: none; }
@@ -396,9 +399,16 @@ img.project-icon { object-fit: cover; background: var(--surface-3); }
 .term-tab .x { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; }
 .term-tab .x:hover { background: rgba(255, 255, 255, .12); }
 .term-body { flex: 1; min-height: 0; position: relative; }
-.term-pane { position: absolute; inset: 7px 4px 4px 12px; }
+.term-pane { position: absolute; inset: 7px 2px 4px 12px; overflow: hidden; touch-action: none; }
 .term-pane .xterm { height: 100%; }
 .term-pane .xterm-viewport { background: transparent !important; }
+.term-font { display: flex; align-items: center; gap: 4px; padding: 2px 4px 2px 9px; } .term-font output { min-width: 22px; text-align: center; color: var(--text-2); font-variant-numeric: tabular-nums; } .term-font .icon-btn { font-weight: 600; font-size: 13px; }
+/* Por encima, sin quitar alto: si encogiera la terminal, contaría como un cambio de tamaño. */
+.term-away { flex: none; position: relative; z-index: 1; height: 36px; margin-top: -36px; padding: 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #211a2d; color: #b9add0; font-size: 12.5px; text-align: left; border-top: 1px solid #2e2540; } .term-away b { color: #5ee87a; font-weight: 600; }
+/* Las teclas que no tiene el teclado de un móvil. */
+.term-keys { display: flex; gap: 4px; flex: none; padding: 5px 6px; overflow-x: auto; scrollbar-width: none; background: #150f1e; border-top: 1px solid #2e2540; touch-action: pan-x; user-select: none; -webkit-user-select: none; }
+.term-keys button { flex: 1 0 auto; text-align: center; min-width: 36px; height: 36px; padding: 0 8px; border-radius: 7px; background: #241c33; color: #d8cfe8; font-size: 13px; font-weight: 550; -webkit-touch-callout: none; }
+.term-keys button:active { background: #3a2e52; } .term-keys button.on { background: #5ee87a; color: #0d0a14; }
 .term-empty { position: absolute; inset: 42px 0 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 0 14px; text-align: center; color: #9488ab; }
 .term-empty .actions { justify-content: center; }
 .term-empty .btn { background: #211a2d; border-color: #42365c; color: #ede7f7; }
@@ -870,8 +880,15 @@ b.del { color: var(--danger); font-weight: 600; }
   .topbar { padding: 8px 10px; gap: 5px; }
   .dialog { margin-top: 12px; }
   .dialog-box { max-height: calc(100vh - 24px); }
-  .term.full { inset: 50px 0 0; } .term-docks { display: none; }
 }
+/* En una pantalla pequeña, «completa» es entera: la barra de la propia terminal ya permite moverla y ocultarla. */
+@media (max-width: 760px), (max-height: 480px) {
+  .term.full { inset: 0; z-index: 24; border-top: 0; }
+  .term-bar { padding: 4px 6px 0; } .term-tab > button span { max-width: 130px; } .term-tabs { min-width: 0; }
+  .term-pane { inset: 5px 0 2px 7px; }
+  .own-app.is-terminal .own-bar { height: 44px; }
+}
+@media (max-height: 480px) { .own-app.is-terminal .own-bar { display: none; } }
 /* La barra superior pierde primero el buscador escrito, luego los nombres de los botones y al final el del asistente. */
 .topbar { container: topbar / inline-size; }
 @container topbar (max-width: 860px) {
@@ -2611,8 +2628,13 @@ textarea.code-text { flex: 1; border: 0 !important; box-shadow: none !important;
 @media (pointer: coarse) {
   .btn-sm { min-height: 34px; padding-inline: 11px; }
   .icon-btn, .icon-btn.sm { width: 36px; height: 36px; }
+  .term-bar .icon-btn { margin-bottom: 2px; } .term-tab > button:first-child { min-height: 36px; } .term-tab .x { width: 30px; height: 30px; }
+  .term .term-resize { height: 22px; inset: -11px 0 auto; background: linear-gradient(#5d4f78, #5d4f78) center / 44px 4px no-repeat; } .term.top .term-resize { inset: auto 0 -11px; }
+  .term-side .term .term-resize { inset: 0 auto 0 -11px; width: 22px; height: auto; background-size: 4px 44px; }
+  /* Con menos de 16 px, un iPhone amplía la página al tocar para escribir. */
+  .term .xterm-helper-textarea { font-size: 16px; }
   .nav { height: 40px; } .nav-sub .nav { height: 36px; }
-  .menu button, .menu a { min-height: 40px; }
+  .menu > [role], .menu-item { min-height: 40px; }
   .seg button, .lbar .seg button { min-height: 34px; }
 }
 @media (hover: none) {

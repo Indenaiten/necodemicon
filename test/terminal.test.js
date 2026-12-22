@@ -8,6 +8,7 @@ import { initProject } from '../src/manifest.js';
 import { install } from '../src/install.js';
 import * as ops from '../src/ops.js';
 import { startServer } from '../src/server.js';
+import { Recording } from '../src/terminal.js';
 import { detectAssistant } from '../src/harness.js';
 import { fakeBin } from './fixtures/fake-bin.js';
 
@@ -68,6 +69,55 @@ test('terminal integrada: shell real por WebSocket con eco y reconexión con his
   assert.equal((await api('GET', '/api/terminals')).data.length, 1);
   assert.equal((await api('DELETE', `/api/terminals/${t.id}`)).status, 200);
   assert.equal((await api('GET', '/api/terminals')).data.length, 0);
+});
+
+test('lo grabado se repite con el tamaño que tenía cada tramo', () => {
+  const r = new Recording({ cols: 150, rows: 40 });
+  assert.equal(r.resize(120, 30), true, 'sin nada escrito, cambia el tramo en vez de abrir otro');
+  r.write('ancho');
+  assert.equal(r.resize(120, 30), false);
+  r.resize(56, 49); r.write('estrecho'); r.resize(80, 24);
+  assert.deepEqual(r.replay(), [{ cols: 120, rows: 30, data: 'ancho' }, { cols: 56, rows: 49, data: 'estrecho' }]);
+  assert.deepEqual(r.size, { cols: 80, rows: 24 });
+  for (let i = 0; i < 200; i++) { r.resize(50 + i, 20); r.write(String(i % 10)); }
+  assert.ok(r.parts.length <= 40);
+  assert.equal(r.parts.map((p) => p.data).join('').length, r.length);
+});
+
+test('al olvidar lo más antiguo se conservan los modos del programa y no se corta una secuencia', () => {
+  const r = new Recording({ cols: 80, rows: 24, max: 1000 });
+  r.write('\x1b[?1049h\x1b[?1002;1006h\x1b[?25l\x1b[?2004h');
+  assert.equal(r.fullScreen, true);
+  for (let i = 0; i < 300; i++) r.write(`\x1b[${i % 24};1Hfila ${i}`);
+  assert.ok(r.length <= 1200);
+  assert.equal(r.fullScreen, true);
+  const [first] = r.replay();
+  assert.match(first.data, /^\x1b\[\?1049h\x1b\[\?1002h\x1b\[\?1006h\x1b\[\?25l\x1b\[\?2004h\x1b\[\d+;1Hfila/);
+  r.write('\x1b[?1049l\x1b[?25h');
+  assert.equal(r.fullScreen, false);
+});
+
+test('la terminal tiene un solo tamaño: manda la última pantalla y las demás se enteran', async () => {
+  const { s, api, info } = await boot();
+  const { data: t } = await api('POST', '/api/terminals', { cwd: 'root', cols: 100, rows: 30 });
+  const screen = async () => {
+    const ws = connect(s.port, t.id, { token: info.terminal.token }), got = [];
+    ws.on('message', (raw) => { const m = JSON.parse(String(raw)); if (m.type === 'size' || m.type === 'hello') got.push(`${m.cols}x${m.rows}`); if (m.type === 'ready') got.ready = true; });
+    await new Promise((r) => ws.on('open', r));
+    return { ws, got, until: async (size) => { for (let i = 0; i < 200 && got.at(-1) !== size; i++) await new Promise((r) => setTimeout(r, 25)); assert.equal(got.at(-1), size); } };
+  };
+  const pc = await screen(), phone = await screen();
+  await pc.until('100x30');
+  pc.ws.send(JSON.stringify({ type: 'resize', cols: 150, rows: 40 }));
+  await phone.until('150x40');
+  phone.ws.send(JSON.stringify({ type: 'resize', cols: 56, rows: 9999 }));
+  await pc.until('56x200');
+  // Quien llega después repite lo de antes y acaba con el tamaño de ahora.
+  const late = await screen();
+  await late.until('56x200');
+  assert.equal(late.got.ready, true, 'avisa de dónde acaba lo repetido');
+  for (const x of [pc, phone, late]) x.ws.close();
+  await api('DELETE', `/api/terminals/${t.id}`);
 });
 
 test('el WebSocket exige token y origen propio', async () => {

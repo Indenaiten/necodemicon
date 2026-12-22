@@ -71,7 +71,13 @@ La propia página lo dice cuando entras desde fuera.
 
 ## La terminal, desde el móvil
 
-- Pulsa **Terminal** y, en su menú, **A pantalla completa** o **En una pestaña nueva**.
+- Pulsa **Terminal**: se abre a pantalla completa. El botón que hay junto al de ocultar la pone **Abajo**, **Arriba** o
+  **En una pestaña nueva**; con el móvil girado, también **En una columna a la derecha**.
+- Arrastra con el dedo para ver lo anterior, y pellizca para cambiar el tamaño de la letra.
+- Debajo están las teclas que no tiene el teclado del móvil: Esc, Tab, Ctrl (vale para la siguiente que escribas), flechas,
+  `^C` y **Pegar**. Pegar necesita entrar por `https`.
+- Para copiar, **Copiar lo que se ve** en ese mismo menú.
+- Si la tienes abierta también en el ordenador, se ajusta a la pantalla que estés usando.
 - Las terminales viven en el ordenador: si pierdes la conexión, al volver siguen donde estaban.
 - Una sesión larga con la IA se deja trabajando y se mira después en la [Oficina](actividad.md).
 
