@@ -140,7 +140,9 @@ export function startServer({ root = null, workspace = 'root', single = false, p
     // La interfaz: un fichero de web/ o, para cualquier otra ruta, la aplicación.
     const f = path.join(WEB, path.normalize(decodeURIComponent(url.pathname)));
     if (f.startsWith(WEB + path.sep) && exists(f) && fs.statSync(f).isFile()) { sendFile(res, f, { 'cache-control': 'no-cache' }); return; }
-    if (MIME[path.extname(url.pathname).toLowerCase()]) { res.writeHead(404); res.end(); return; }
+    // Un fichero que no está es un 404, salvo que sea alguien abriendo o recargando una página: hay direcciones que
+    // acaban como un fichero (…/docs/pagos.md, …/openapi/tienda.yaml) y son de la aplicación.
+    if (MIME[path.extname(url.pathname).toLowerCase()] && !/text\/html/.test(req.headers.accept || '')) { res.writeHead(404); res.end(); return; }
     sendFile(res, path.join(WEB, 'index.html'), { 'cache-control': 'no-cache' });
   });
 

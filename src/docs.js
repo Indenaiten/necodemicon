@@ -242,7 +242,7 @@ export function describeSet(dir, pages) {
     titles[f] = pageTitle(f, text);
     dates[f] = Math.round(fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs || 0);
     modified = Math.max(modified, dates[f]);
-    if (!about && first(f) === 0) about = firstParagraph(text);
+    if (!about && first(f) === 0 && !/^>\s*(Índice g|G)enerado por /m.test(text)) about = firstParagraph(text);
   }
   return { titles, dates, about, modified: modified ? new Date(modified).toISOString() : null };
 }

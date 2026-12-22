@@ -18,7 +18,7 @@ import { describeEngine, engineAction, engineStatus } from '../memory/engines.js
 import { addDecision, addMemory, commitMemory, decisionStore, findStore, getSystem, listDecisions, listSystems, memoryInfo, removeMemory } from '../memory/index.js';
 import * as sync from '../sync.js';
 import * as tools from '../tools.js';
-import { createTicket, flushPlanner, hasPlanner, importPlanner, initPlanner, isBuilt, openPlanner, openTickets, plannerSummary, servePlanner, ticketTypes } from '../planner.js';
+import { createTicket, flushPlanner, hasPlanner, importPlanner, initPlanner, isBuilt, openPlanner, openTickets, plannerSummary, servePlanner, ticketTitles, ticketTypes } from '../planner.js';
 import { DocsServers, buildDocs, contentDir, describeSet, docSetDir, docSets, docsInfo, initDocs, moveDocs } from '../docs.js';
 import { getComponent, listComponents, marketComponent, storyPage, testComponent } from '../components.js';
 import { agentInvocation, listPrompts, promptInvocation, shellLine } from '../launch.js';
@@ -61,7 +61,7 @@ import { pageTitle } from '../memory/links.js';
 import * as openapi from '../openapi.js';
 import { settings } from '../home.js';
 import { VERSION } from '../version.js';
-import { KINDS, NecoError, exists, git, listDir, readText, writeText } from '../util.js';
+import { KINDS, NecoError, exists, git, listDir, readText, writeText, readYaml } from '../util.js';
 import { track } from '../tasks.js';
 import { MIME, createRouter, json, safeJoin, sendFile, streamRun } from './http.js';
 import { offload } from './offload.js';
@@ -174,9 +174,9 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
     const [detected, repo] = await Promise.all([detectAssistants(), gitState(root)]);
     const docs = docsInfo(root), decisions = listDecisions(root, ws), sessions = listSessions(root, { limit: 6 });
     return {
-      name: m.name, description: m.description, root,
+      name: m.name, description: m.description, tagline: readYaml(configDir(root, 'profile.yaml'), {})?.tagline || '', root,
       assistants: detected.map((a) => ({ id: a.id, name: a.name, installed: a.installed, version: a.version, account: a.account, active: m.assistants.includes(a.id), default: a.id === defaultAssistant(m) })),
-      planner: plannerSummary(root), tickets: hasPlanner(root) && isBuilt() ? (await openTickets(root, 6)) : [],
+      planner: plannerSummary(root), tickets: hasPlanner(root) && isBuilt() ? (await openTickets(root, 6, { next: true })) : [],
       docs: { created: docs.created, pages: docs.pages.length, content: docs.content }, decisions: decisions.items.slice(0, 4),
       memory: memory.map((cfg) => { try { return memoryInfo(root, cfg); } catch { return { name: cfg.name, system: cfg.system }; } })[0] || null,
       resources: Object.fromEntries(KINDS.map((k) => [k, resources[k].filter((r) => !r.missing && (k === 'mcps' || !r.builtin)).length])), templates: (m.templates || []).length,
@@ -426,7 +426,8 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('GET', '/api/usage', (_, __, q) => {
     const days = Number(q.get('days') || 0);
     const since = days ? new Date(Date.now() - days * 864e5).toISOString() : '';
-    return summarize(listSessions(root, { limit: 100000 }).filter((s) => !since || s.started >= since));
+    const sum = summarize(listSessions(root, { limit: 100000 }).filter((s) => !since || s.started >= since));
+    return { ...sum, titles: ticketTitles(root, Object.keys(sum.byIssue)) };
   });
   // Ramas y PR de los tickets. Con ?refresh=1 consulta gh y pasa a «Hecho» los tickets fusionados.
   route('GET', '/api/workspaces/:ws/prs', ({ ws }, _, q) => (q.get('refresh') === '1' ? offload('sessions', 'syncTicketPrs', root, ws) : listRecords(root).map((r) => ({ issue: r.issue, title: r.title, branch: r.branch, prs: r.prs, updated: r.updated }))));

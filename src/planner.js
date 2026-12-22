@@ -51,12 +51,25 @@ export async function openPlanner(root, agent) {
 /** Espera a que se guarden en git los cambios del tablero que estén en cola. */
 export async function flushPlanner(root) { if (isBuilt() && hasPlanner(root)) await (await load('commits.js')).flushCommits(plannerDir(root)); }
 
-/** Tickets abiertos, los más recientes primero. */
-export async function openTickets(root, limit = 100) {
+/** Los tickets abiertos, los tocados hace menos primero. Con `next`, los que tocan ahora: sin épicas, los que están en marcha y los tuyos por delante. */
+export async function openTickets(root, limit = 100, { next = false } = {}) {
   const { p } = await openPlanner(root);
   const cfg = p.config();
   const status = new Map(cfg.statuses.map((s) => [s.id, s]));
-  return p.search('is:open', { sort: 'updated', order: 'desc', limit }).items.map((i) => ({ id: i.id, title: i.title, type: i.type, status: status.get(i.status)?.name || i.status, category: status.get(i.status)?.category || 'todo', color: status.get(i.status)?.color }));
+  let list = p.search('is:open', { sort: 'updated', order: 'desc', limit: next ? 500 : limit }).items;
+  const people = new Map(cfg.members.map((m) => [m.id, m.name])), me = p.me();
+  if (next) {
+    const epic = new Set(cfg.types.filter((t) => t.kind === 'epic').map((t) => t.id)), first = new Map(cfg.statuses.map((s, i) => [s.id, i])), rank = new Map(cfg.priorities.map((x, i) => [x.id, i]));
+    const doing = (i) => (status.get(i.status)?.category === 'doing' ? 0 : 1), mine = (i) => (i.assignee === me ? 0 : i.assignee ? 2 : 1), open = list.filter((i) => !epic.has(i.type));
+    list = (open.length ? open : list).sort((a, b) => doing(a) - doing(b) || mine(a) - mine(b) || (first.get(b.status) ?? 0) - (first.get(a.status) ?? 0) || (rank.get(a.priority) ?? 99) - (rank.get(b.priority) ?? 99)).slice(0, limit);
+  }
+  return list.map((i) => ({ id: i.id, title: i.title, mine: i.assignee === me, who: people.get(i.assignee) || null, type: i.type, status: status.get(i.status)?.name || i.status, category: status.get(i.status)?.category || 'todo', color: status.get(i.status)?.color }));
+}
+
+/** Los títulos de unos tickets, leídos de sus ficheros: { 'WEB-1': 'Arreglar…' }. */
+export function ticketTitles(root, ids) {
+  const dir = path.join(plannerDir(root), 'issues');
+  return Object.fromEntries(ids.filter((id) => /^[A-Z][A-Z0-9_]*-\d+$/.test(id)).map((id) => [id, parseFrontmatter(readText(path.join(dir, `${id}.md`), '')).data.title]).filter(([, t]) => t));
 }
 
 /** Tipos que se pueden crear sueltos (las subtareas necesitan un ticket padre). */
