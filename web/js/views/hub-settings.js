@@ -1,4 +1,4 @@
-// Lo que es de este equipo: marketplaces para todos los proyectos, preferencias y novedades.
+// Lo que es de este ordenador: marketplaces para todos los proyectos, preferencias y novedades.
 import { html, useState, ago, plural } from '../lib.js';
 import { get, post, del } from '../api.js';
 import { Icon } from '../icons.js';
@@ -15,7 +15,7 @@ export function marketplaces() {
   const add = async (value) => { if (value.trim() && await attempt(() => post('/api/hub/marketplaces', { ref: value }), 'Marketplace añadido')) { setRef(''); await list.reload(); } };
   return html`<div class="page">
     <${PageHead} title="Marketplaces" icon="store" desc="Colecciones de agentes, skills, reglas y plantillas que quieres tener en todos tus proyectos." />
-    <${Card} icon="store" title="Añadir una colección" desc="Una carpeta de este equipo o un repositorio con la misma estructura que el marketplace de Necodemicon.">
+    <${Card} icon="store" title="Añadir una colección" desc="Una carpeta de este ordenador o un repositorio con la misma estructura que el marketplace de Necodemicon.">
       <form class="path-bar" onSubmit=${(e) => { e.preventDefault(); void add(ref); }}><input class="mono" value=${ref} placeholder="github:org/repo, una dirección de git o una carpeta" aria-label="Origen del marketplace" onInput=${(e) => setRef(e.target.value)} /><${Btn} icon="folder" onClick=${async () => { const f = await pickFolder({ title: 'Carpeta del marketplace' }); if (f) await add(f); }}>Carpeta…<//><${Btn} kind="primary" type="submit" disabled=${!ref.trim()} onClick=${() => add(ref)}>Añadir<//></form>
     <//>
     <${Card} icon="layers" title="Los tuyos">
@@ -33,14 +33,14 @@ export function settings() {
   const { data, update } = hub.use(), s = data.settings;
   const places = useLoad(() => get('/api/hub/locations'), []);
   return html`<div class="page">
-    <${PageHead} title="Ajustes" icon="settings" desc="Preferencias de este equipo. Las de cada proyecto están dentro del proyecto." />
+    <${PageHead} title="Ajustes" icon="settings" desc="Preferencias de este ordenador. Las de cada proyecto están dentro del proyecto." />
     <${Appearance} s=${s} />
     <${Card} icon="bot" title="Trabajo">
       <div class="setting"><div class="grow"><b>Dónde se abren los asistentes</b><small>En la terminal del dashboard o en una ventana de tu sistema.</small></div><${Seg} label="Dónde se abren los asistentes" value=${s.launchMode} options=${[{ id: 'integrated', name: 'Aquí', icon: 'terminal' }, { id: 'external', name: 'Otra ventana', icon: 'external' }]} onChange=${(launchMode) => attempt(() => saveSettings({ launchMode }))} /></div>
       <div class="setting"><div class="grow"><b>Aplicar los cambios al momento</b><small>Al tocar recursos o ajustes, los asistentes los ven sin pulsar nada. Si lo apagas, aparece un botón arriba.</small></div><${Switch} label="Aplicar los cambios al momento" checked=${s.autoApply} onChange=${(autoApply) => attempt(() => saveSettings({ autoApply }))} /></div>
       <div class="setting"><div class="grow"><b>Carpeta para proyectos nuevos</b><small class="mono">${data.projectsDir}</small></div><${Btn} icon="folder" onClick=${async () => { const dir = await pickFolder({ title: 'Carpeta para proyectos nuevos', start: data.projectsDir }); if (dir) { await saveSettings({ projectsDir: dir }); hub.set((x) => ({ data: { ...x.data, projectsDir: dir } })); } }}>Cambiar…<//></div>
     <//>
-    <${Card} icon="folder" title="Lo que se guarda en este equipo" desc=${html`Está en <code>${data.home}</code>, fuera de tus proyectos y de la carpeta del programa, que se sustituye al actualizar.`} actions=${html`<${Btn} icon="folderOpen" onClick=${() => post('/api/hub/home/open', {})}>Abrir<//>`}><${Loaded} from=${places} rows=${3} height=${48}>${(d) => html`<${LocationRows} items=${d.items} />`}<//><//>
+    <${Card} icon="folder" title="Lo que se guarda en este ordenador" desc=${html`Está en <code>${data.home}</code>, fuera de tus proyectos y de la carpeta del programa, que se sustituye al actualizar.`} actions=${html`<${Btn} icon="folderOpen" onClick=${() => post('/api/hub/home/open', {})}>Abrir<//>`}><${Loaded} from=${places} rows=${3} height=${48}>${(d) => html`<${LocationRows} items=${d.items} />`}<//><//>
     <${Card} icon="info" title=${`Necodemicon ${data.version}`} actions=${html`<${Btn} icon="refresh" onClick=${checkUpdate}>Buscar actualizaciones<//>`}>
       <${UpdateBanner} />
       ${update?.state === 'current' && html`<${Note} kind="ok">Tienes la última versión.<//>`}

@@ -59,7 +59,7 @@ function Sources({ close, onChange }) {
     <p class="intro">De dónde salen los recursos. Puedes añadir la de tu equipo: una carpeta o un repositorio con la misma estructura.</p>
     <ul class="rows">${list.map((x) => html`<li key=${x}><${Icon} name=${x === 'builtin' ? 'star' : /^(github:|https?:|git@|ssh:)/.test(x) ? 'cloud' : 'folder'} class=${x === 'builtin' ? 'accent' : ''} /><div class="grow"><b class=${x === 'builtin' ? '' : 'mono'}>${x === 'builtin' ? 'Necodemicon' : x}</b><small>${x === 'builtin' ? 'La que viene de serie' : own.includes(x) ? 'De este proyecto' : 'De todos tus proyectos'}</small></div>${x !== 'builtin' && own.includes(x) && html`<${Btn} size="sm" icon="trash" title="Quitar" aria-label=${`Quitar ${x}`} onClick=${() => remove(x)} />`}</li>`)}</ul>
     <div class="path-bar"><input class="mono" value=${ref} placeholder="github:org/repo, una dirección de git o una carpeta" aria-label="Origen de la colección" onInput=${(e) => setRef(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter' && ref.trim()) void save(ref); }} /><${Btn} icon="folder" title="Elegir una carpeta" aria-label="Elegir una carpeta" onClick=${async () => { const f = await pickFolder({ title: 'Carpeta de la colección' }); if (f) await save(f); }} /><${Btn} kind="primary" disabled=${!ref.trim()} onClick=${() => save(ref)}>Añadir<//></div>
-    <p class="muted small">Para tener una colección en todos tus proyectos, añádela en <a href="/marketplaces">Marketplaces de este equipo</a>.</p>
+    <p class="muted small">Para tener una colección en todos tus proyectos, añádela en <a href="/marketplaces">Marketplaces de este ordenador</a>.</p>
   <//>`;
 }
 

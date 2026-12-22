@@ -12,7 +12,7 @@ export const CATALOG_DIR = 'catalog';
 
 const globalFile = () => homePath('marketplaces.yaml');
 
-/** Marketplaces de este equipo: se ofrecen en todos los proyectos y al crear apps con `neco create`. */
+/** Marketplaces de este ordenador: se ofrecen en todos los proyectos y al crear apps con `neco create`. */
 export function globalMarketplaces() {
   const v = readYaml(globalFile(), []);
   return Array.isArray(v) ? v.map(String) : [];
@@ -193,7 +193,7 @@ export function necodemiconMcp(m, mcps = []) {
   };
 }
 
-/** Los del proyecto y los de este equipo. */
+/** Los del proyecto y los de este ordenador. */
 export const allMarketplaces = (m) => [...new Set([...(m.marketplace || []), ...globalMarketplaces()])];
 
 /** Everything available to add: local resources + marketplaces + templates. */

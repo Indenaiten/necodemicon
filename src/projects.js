@@ -1,4 +1,4 @@
-// Proyectos de este equipo: la lista (~/.necodemicon/projects.json), el resumen de cada uno, el explorador de
+// Proyectos de este ordenador: la lista (~/.necodemicon/projects.json), el resumen de cada uno, el explorador de
 // carpetas y el alta de proyectos nuevos. Lo usan la pantalla de proyectos del dashboard y `neco init`.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -268,7 +268,7 @@ export async function createProject({ dir, name, description, assistants, templa
   let ownRepo = false;
   if (withGit && !git(root, ['rev-parse', '--is-inside-work-tree']).ok) {
     ownRepo = gitInit(root);
-    if (ownRepo) step('Repositorio git creado (rama main)');
+    if (ownRepo) step('Repositorio git creado (branch main)');
     else warn('No se pudo crear el repositorio git: ¿está git instalado?');
   }
   // A partir de aquí el proyecto ya existe: si falla algo opcional se avisa y se sigue, para no dejarlo a medias.

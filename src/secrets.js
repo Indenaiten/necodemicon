@@ -145,7 +145,7 @@ export function secretValues(root, names) {
 
 /**
  * Todos los valores, para taparlos en lo que se le enseña a una IA. Si el almacén del proyecto no responde, se siguen
- * tapando al menos los de este equipo.
+ * tapando al menos los de este ordenador.
  */
 export function valuesToMask(root) {
   let vals = {};
@@ -163,7 +163,7 @@ export function backendStatus(root) {
 }
 /**
  * Cambia el almacén del proyecto. Con `migrate`, los secretos del proyecto pasan del almacén anterior al nuevo
- * (se leen y se escriben de proceso a proceso: nunca salen de este equipo ni se enseñan).
+ * (se leen y se escriben de proceso a proceso: nunca salen de este ordenador ni se enseñan).
  */
 export function switchBackend(root, cfg, { migrate = false } = {}) {
   const before = backendConfig(root);

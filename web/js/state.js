@@ -1,11 +1,11 @@
-// Estado de la aplicación: este equipo (proyectos, asistentes, preferencias) y el proyecto abierto.
+// Estado de la aplicación: este ordenador (proyectos, asistentes, preferencias) y el proyecto abierto.
 import { store } from './lib.js';
 import { get, post, put, stream, projectApi } from './api.js';
 import { attempt, confirm, fail, runDialog, toast } from './ui.js';
 import { navigate, projectHref } from './router.js';
 import { newTerminal, setScope, showTerminal, termSize } from './terminal.js';
 
-/* ---------- este equipo ---------- */
+/* ---------- este ordenador ---------- */
 export const hub = store({ data: null, error: null, git: {}, mcpPending: {}, assistants: null, updates: {}, update: null });
 
 export async function loadHub() {
@@ -47,7 +47,7 @@ export async function manageAssistant(a, action) {
   await Promise.all([loadAssistants(), project.get().id && refresh()]);
   return !!r?.ok;
 }
-export const uninstallAssistant = async (a) => (await confirm({ title: `¿Desinstalar ${a.name}?`, text: 'Se quita de este equipo. Tus proyectos y tu cuenta no se tocan, y puedes volver a instalarlo cuando quieras.', yes: 'Desinstalar', danger: true })) && manageAssistant(a, 'uninstall');
+export const uninstallAssistant = async (a) => (await confirm({ title: `¿Desinstalar ${a.name}?`, text: 'Se quita de este ordenador. Tus proyectos y tu cuenta no se tocan, y puedes volver a instalarlo cuando quieras.', yes: 'Desinstalar', danger: true })) && manageAssistant(a, 'uninstall');
 /** Abre una terminal para iniciar sesión en la cuenta del asistente. */
 export const connectAccount = (a) => attempt(async () => showTerminal(await post(`/api/hub/assistants/${a.id}/login`, { project: project.get().id || undefined, ...termSize() })));
 

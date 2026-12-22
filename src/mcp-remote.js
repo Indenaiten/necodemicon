@@ -6,7 +6,7 @@
 //
 // Para entrar hace falta OAuth 2.1 con PKCE (lo que usan ChatGPT, Claude y Gemini) o un token personal creado en el
 // dashboard (para los clientes que mandan una cabecera Authorization). Cada conexión nueva se aprueba en el
-// dashboard, en este equipo: la página pública solo enseña un código para reconocerla. Lo aprobado se revoca cuando
+// dashboard, en este ordenador: la página pública solo enseña un código para reconocerla. Lo aprobado se revoca cuando
 // se quiera. Los tokens caducan (1 h), los de refresco se renuevan en cada uso y reutilizar uno viejo revoca la
 // conexión entera. Se guardan solo sus huellas SHA-256, en ~/.necodemicon/mcp/remote.json.
 import fs from 'node:fs';

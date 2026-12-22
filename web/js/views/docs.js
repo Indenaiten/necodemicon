@@ -39,7 +39,7 @@ function Web({ p, d, reload }) {
   return html`<div class="docs-web">
     ${w.state === 'running' ? html`<${Tag} kind="ok" icon="check">web en marcha<//><a class="btn btn-sm" href=${w.url} target="_blank" rel="noopener"><${Icon} name="external" size=${15} /><span>Abrir la web</span></a><${Btn} size="sm" kind="ghost" icon="stop" onClick=${async () => { await p.api.post('/docs/stop'); await reload(); }}>Parar<//>`
       : busy ? html`<${Spinner} label=${w.state === 'installing' ? 'Instalando Docusaurus (la primera vez tarda)…' : 'Arrancando la web…'} />`
-      : html`<${Btn} size="sm" icon="play" title="Docusaurus en este equipo, con recarga al guardar" onClick=${async () => { await attempt(() => p.api.post('/docs/start')); await reload(); }}>Ver como web<//>`}
+      : html`<${Btn} size="sm" icon="play" title="Docusaurus en este ordenador, con recarga al guardar" onClick=${async () => { await attempt(() => p.api.post('/docs/start')); await reload(); }}>Ver como web<//>`}
     <${Btn} size="sm" kind="ghost" icon="download" title="HTML estático para publicarlo donde quieras" onClick=${build}>Generar<//>
     ${w.state === 'error' && html`<${Note} kind="error" title="La web no ha arrancado.">${w.log.slice(-3).join(' ')}<//>`}
   </div>`;

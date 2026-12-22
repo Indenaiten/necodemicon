@@ -144,17 +144,17 @@ export const actions = {
   'cherry-pick': (d, b) => out(d, ['cherry-pick', safeRef(need(b.hash, 'el commit'))]),
   revert: (d, b) => out(d, ['revert', '--no-edit', safeRef(need(b.hash, 'el commit'))]),
   checkout: (d, b) => {
-    const name = safeRef(need(b.name, 'la rama'));
+    const name = safeRef(need(b.name, 'la branch'));
     // Rama remota → rama local que la sigue.
     if (b.remote) return out(d, ['switch', '--track', name]);
     return out(d, ['switch', ...(b.create ? ['-c'] : []), name, ...(b.create && b.from ? [safeRef(b.from)] : [])]);
   },
   'branch-create': (d, b) => out(d, ['branch', safeRef(need(b.name, 'el nombre')), ...(b.from ? [safeRef(b.from)] : [])]),
-  'branch-rename': (d, b) => out(d, ['branch', '-m', safeRef(need(b.from, 'la rama')), safeRef(need(b.to, 'el nombre nuevo'))]),
-  'branch-delete': (d, b) => out(d, ['branch', b.force ? '-D' : '-d', safeRef(need(b.name, 'la rama'))]),
-  'branch-delete-remote': (d, b) => { const [remote, ...rest] = safeRef(need(b.name, 'la rama')).split('/'); return run(d, ['push', remote, '--delete', rest.join('/')]).err; },
-  merge: (d, b) => out(d, ['merge', '--no-edit', ...(b.noFf ? ['--no-ff'] : []), safeRef(need(b.name, 'la rama'))]),
-  rebase: (d, b) => out(d, ['rebase', '--autostash', safeRef(need(b.onto, 'la rama base'))]),
+  'branch-rename': (d, b) => out(d, ['branch', '-m', safeRef(need(b.from, 'la branch')), safeRef(need(b.to, 'el nombre nuevo'))]),
+  'branch-delete': (d, b) => out(d, ['branch', b.force ? '-D' : '-d', safeRef(need(b.name, 'la branch'))]),
+  'branch-delete-remote': (d, b) => { const [remote, ...rest] = safeRef(need(b.name, 'la branch')).split('/'); return run(d, ['push', remote, '--delete', rest.join('/')]).err; },
+  merge: (d, b) => out(d, ['merge', '--no-edit', ...(b.noFf ? ['--no-ff'] : []), safeRef(need(b.name, 'la branch'))]),
+  rebase: (d, b) => out(d, ['rebase', '--autostash', safeRef(need(b.onto, 'la branch base'))]),
   abort: (d) => { const op = opInProgress(d); if (!op) throw new NecoError('No hay ninguna operación en curso'); return out(d, [op, '--abort']); },
   continue: (d) => { const op = opInProgress(d); if (!op) throw new NecoError('No hay ninguna operación en curso'); return out(d, [op, '--continue']); },
   skip: (d) => { const op = opInProgress(d); if (op !== 'rebase' && op !== 'cherry-pick') throw new NecoError('Solo se puede saltar en rebase o cherry-pick'); return out(d, [op, '--skip']); },
@@ -170,7 +170,7 @@ export const actions = {
     const st = status(d);
     const args = ['push'];
     if (b.force) args.push('--force-with-lease');
-    if (!st.upstream) args.push('--set-upstream', b.remote || st.remotes[0]?.name || 'origin', need(st.branch, 'la rama'));
+    if (!st.upstream) args.push('--set-upstream', b.remote || st.remotes[0]?.name || 'origin', need(st.branch, 'la branch'));
     else if (b.remote) args.push(b.remote, st.branch);
     const r = run(d, args);
     return [r.out, r.err].filter(Boolean).join('\n') || 'Push completado';
@@ -188,7 +188,7 @@ export const actions = {
     if (r.status !== 0) throw new NecoError((r.stderr || r.stdout).trim());
     return (r.stdout + r.stderr).trim();
   },
-  init: (d) => { if (!gitInit(d)) throw new NecoError('No se pudo crear el repositorio (¿está git instalado?)'); return 'Repositorio creado con la rama main'; },
+  init: (d) => { if (!gitInit(d)) throw new NecoError('No se pudo crear el repositorio (¿está git instalado?)'); return 'Repositorio creado con la branch main'; },
 };
 
 function rebaseAutosquash(d, full) {

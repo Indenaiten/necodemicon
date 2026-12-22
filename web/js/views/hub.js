@@ -27,8 +27,8 @@ async function relocate(p) {
 
 function Git({ g }) {
   if (!g) return null;
-  return html`<span class="meta mono" title=${[g.branch && `Rama ${g.branch}`, g.changes && plural(g.changes, 'cambio sin confirmar', 'cambios sin confirmar'), g.ahead && `${g.ahead} por subir`, g.behind && `${g.behind} por bajar`].filter(Boolean).join(' · ')}>
-    <${Icon} name="branch" size=${13} />${g.branch || 'sin rama'}${g.changes > 0 && html`<b class="warn">${g.changes}</b>`}${g.ahead > 0 && html`<b>↑${g.ahead}</b>`}${g.behind > 0 && html`<b>↓${g.behind}</b>`}</span>`;
+  return html`<span class="meta mono" title=${[g.branch && `Branch ${g.branch}`, g.changes && plural(g.changes, 'cambio sin commit', 'cambios sin commit'), g.ahead && `${g.ahead} sin push`, g.behind && `${g.behind} para pull`].filter(Boolean).join(' · ')}>
+    <${Icon} name="branch" size=${13} />${g.branch || 'sin branch'}${g.changes > 0 && html`<b class="warn">${g.changes}</b>`}${g.ahead > 0 && html`<b>↑${g.ahead}</b>`}${g.behind > 0 && html`<b>↓${g.behind}</b>`}</span>`;
 }
 
 function ProjectCard({ p, g, editor }) {
@@ -60,7 +60,7 @@ function AssistantStrip({ list, updates }) {
   if (!list) return null;
   const none = !list.some((a) => a.installed), oc = list.find((a) => a.id === 'opencode');
   if (none) return html`<section class="callout"><${Mage} size=${92} /><div class="grow"><h2>Te falta un asistente</h2><p>Necodemicon prepara el proyecto; quien programa es un asistente de IA. Instala uno desde aquí: OpenCode es de código abierto y funciona con cualquier modelo.</p></div><div class="actions"><${Btn} kind="primary" icon="download" onClick=${() => manageAssistant(oc, 'install')}>Instalar OpenCode<//><${Btn} href="/assistants">Ver todos<//></div></section>`;
-  return html`<section class="strip" aria-label="Asistentes de este equipo">${list.map((a) => html`
+  return html`<section class="strip" aria-label="Asistentes de este ordenador">${list.map((a) => html`
     <div key=${a.id} class=${cx('strip-item', !a.installed && 'off')}><${AssistantMark} id=${a.id} size=${30} /><div class="grow"><b>${a.name}</b><small>${a.installed ? `v${a.version}` : a.broken ? 'No responde' : 'Sin instalar'}</small></div>
       ${!a.installed ? html`<${Btn} size="sm" onClick=${() => manageAssistant(a, 'install')}>Instalar<//>` : updates[a.id]?.outdated ? html`<${Btn} size="sm" title=${`Versión ${updates[a.id].latest}`} onClick=${() => manageAssistant(a, 'update')}>Actualizar<//>` : html`<${Icon} name="check" size=${16} class="ok" />`}</div>`)}
   </section>`;
@@ -95,7 +95,7 @@ export function projects() {
       <div class="grow">
         <p class="kicker">Necodemicon · Invoca orden en el caos</p>
         <h1>${all.length ? 'Tus proyectos' : 'Invoca tu primer proyecto'}</h1>
-        <p class="lead">${all.length ? html`${plural(all.length, 'proyecto')}${busy ? ` · ${busy} con cambios sin confirmar` : ''}. Elige uno para seguir donde lo dejaste.` : 'Planner, asistentes de IA, memoria y documentación en una sola carpeta, listos para trabajar.'}</p>
+        <p class="lead">${all.length ? html`${plural(all.length, 'proyecto')}${busy ? ` · ${busy} con cambios sin commit` : ''}. Elige uno para seguir donde lo dejaste.` : 'Planner, asistentes de IA, memoria y documentación en una sola carpeta, listos para trabajar.'}</p>
         <div class="actions"><${Btn} kind="primary" size="lg" icon="plus" href="/new">Nuevo proyecto<//><${Btn} size="lg" icon="folderOpen" onClick=${openFolderAsProject}>Abrir carpeta<//><${Btn} size="lg" kind="ghost" icon="search" onClick=${scan}>Buscar en mi equipo<//></div>
       </div>
     </section>

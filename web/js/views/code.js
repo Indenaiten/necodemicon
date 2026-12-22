@@ -33,11 +33,21 @@ function openTab(id, url) {
   return tabs[id];
 }
 
+/** La misma dirección de VS Code, pero con otra carpeta del proyecto abierta. */
+function inFolder(url, root, dir) {
+  if (!url || !dir) return url;
+  const abs = `/${String(root).replace(/\\/g, '/').replace(/^\/|\/$/g, '')}/${dir}`;
+  const [base, query = ''] = url.split('?'), q = new URLSearchParams(query);
+  q.set('folder', abs);
+  return `${base}?${q}`;
+}
+
 export function code({ p, route }) {
   const st = useLoad(() => p.api.get('/code'), [p.id]), key = `code:${p.id}`, s = st.data;
   // ?open=<ruta>&line=<n>: abre ese fichero (desde los TODO, la actividad…).
-  const open = route?.query.get('open'), line = route?.query.get('line');
-  const url = s?.state === 'running' ? withFile(s.url, p.info?.root, open, line) : null;
+  // ?folder=<ruta>: abre solo esa carpeta (una app del workspace).
+  const file = route?.query.get('open'), folder = route?.query.get('folder'), line = route?.query.get('line'), open = file || folder;
+  const url = s?.state === 'running' ? withFile(inFolder(s.url, p.info?.root, folder), p.info?.root, file, line) : null;
   const [where, setWhere] = useState(() => store$.get(WHERE, 'here'));
   const pending = useRef(null); // la pestaña abierta mientras arranca: va a VS Code cuando esté listo
   const choose = (w) => { store$.set(WHERE, w); setWhere(w); };
@@ -61,12 +71,12 @@ export function code({ p, route }) {
   const inside = () => { choose('here'); tabs[p.id]?.close(); if (!running) start(); };
   const ToDesktop = html`<${Btn} size="sm" kind="ghost" icon="code" onClick=${() => desktop(p.id)}>Abrir el de escritorio<//>`;
 
-  if (here) return html`<div class="page full framed"><div class="frame-bar"><b>VS Code</b><span class="muted small grow">El de tu equipo, con tus extensiones, en el navegador</span><${Btn} size="sm" kind="ghost" icon="external" onClick=${inTab}>En una pestaña nueva<//>${ToDesktop}<${Btn} size="sm" kind="ghost" icon="stop" onClick=${stop}>Cerrar<//></div><div class="frame-slot" ref=${slot} /></div>`;
+  if (here) return html`<div class="page full framed"><div class="frame-bar"><b>VS Code</b><span class="muted small grow">${folder ? html`<code>${folder}</code>` : 'El de tu ordenador, con tus extensiones, en el navegador'}</span>${folder && html`<${Btn} size="sm" kind="ghost" icon="home" href=${href('code')}>Todo el proyecto<//>`}<${Btn} size="sm" kind="ghost" icon="external" onClick=${inTab}>En una pestaña nueva<//>${ToDesktop}<${Btn} size="sm" kind="ghost" icon="stop" onClick=${stop}>Cerrar<//></div><div class="frame-slot" ref=${slot} /></div>`;
   return html`<div class="page"><${PageHead} title="Editor" icon="code" desc="Edita el código sin salir del dashboard, en una pestaña aparte o en tu VS Code." />
     <${Loaded} from=${st} rows=${2} height=${120}>${() => html`
       ${BUSY[s.state] ? html`<div class="card"><${Spinner} label=${BUSY[s.state]} />${s.log.length > 0 && html`<${Log} lines=${s.log.map((line) => ({ line }))} />`}</div>`
         : running ? html`<${Empty} vortex title="VS Code está abierto en otra pestaña" actions=${html`<${Btn} kind="primary" icon="external" onClick=${() => openTab(p.id, url)}>Ir a la pestaña<//><${Btn} icon="code" onClick=${inside}>Abrirlo aquí<//><${Btn} kind="ghost" icon="stop" onClick=${stop}>Cerrar VS Code<//>`}>Sigue arrancado hasta que lo cierres. Si cerraste la pestaña, vuelve a abrirla desde aquí.<//>`
-        : html`<${Empty} vortex title="VS Code en el navegador" actions=${html`<${Btn} kind=${where === 'here' ? 'primary' : undefined} icon="play" onClick=${inside}>Abrir aquí<//><${Btn} kind=${where === 'tab' ? 'primary' : undefined} icon="external" onClick=${inTab}>En una pestaña nueva<//><${Btn} kind="ghost" icon="code" onClick=${() => desktop(p.id)}>VS Code de escritorio<//>`}>El servidor oficial de VS Code (code serve-web)${s.cli ? '' : ', que se descarga la primera vez en la carpeta de Necodemicon de este equipo'}: dentro del dashboard o en una pestaña aparte, y se recuerda lo que elijas. Solo se puede abrir desde este equipo.<//>`}
+        : html`<${Empty} vortex title="VS Code en el navegador" actions=${html`<${Btn} kind=${where === 'here' ? 'primary' : undefined} icon="play" onClick=${inside}>Abrir aquí<//><${Btn} kind=${where === 'tab' ? 'primary' : undefined} icon="external" onClick=${inTab}>En una pestaña nueva<//><${Btn} kind="ghost" icon="code" onClick=${() => desktop(p.id)}>VS Code de escritorio<//>`}>El servidor oficial de VS Code (code serve-web)${s.cli ? '' : ', que se descarga la primera vez en la carpeta de Necodemicon de este ordenador'}: dentro del dashboard o en una pestaña aparte, y se recuerda lo que elijas. Solo se puede abrir desde este ordenador.<//>`}
       ${s.state === 'error' && html`<${Note} kind="error" title="VS Code no ha arrancado."><${Log} lines=${s.log.map((line) => ({ line }))} /><//>`}`}<//>
   </div>`;
 }

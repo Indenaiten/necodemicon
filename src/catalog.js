@@ -19,7 +19,7 @@ import { BUILTIN_MARKETPLACE, CATALOG_DIR } from './resources.js';
 import { fill, listApps, resolveVars } from './apps.js';
 import { getComponent, listComponents, newComponent } from './components.js';
 import { commit, hasRepo, initRepo } from './memory/git.js';
-import { appList } from './workspace.js';
+import { appList, parseChangelog } from './workspace.js';
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,59}$/;
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/;
@@ -102,8 +102,9 @@ export function detail(root, ws, id) {
   if (!piece) throw new NecoError('Esa pieza ya no está');
   const [kind, name] = id.split(':');
   const dir = kind === 'component' ? getComponent(root, ws, name).dir : kind === 'app' ? listApps({ cwd: root }).find((a) => a.name === name).dir : null;
+  const text = (dir && readText(path.join(dir, 'CHANGELOG.md'), '')) || '';
   return {
-    ...piece, changelog: (dir && readText(path.join(dir, 'CHANGELOG.md'), '')) || '',
+    ...piece, changelog: text, history: text ? parseChangelog(text) : null,
     body: kind === 'document' ? listDocuments(root).find((d) => d.name === name).body : undefined,
     unreleased: piece.editable ? unreleased(root, id) : null, usages: uses.filter((u) => u.piece === id),
   };

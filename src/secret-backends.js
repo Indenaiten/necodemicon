@@ -1,6 +1,6 @@
 // Dónde guarda un proyecto sus secretos. Lo elige el proyecto (manifiesto root, `secrets.backend`) y lo comparte el equipo:
 //
-//  · necodemicon  cifrados en este equipo (~/.necodemicon/secrets, AES-256-GCM). Lo de siempre: cero configuración.
+//  · necodemicon  cifrados en este ordenador (~/.necodemicon/secrets, AES-256-GCM). Lo de siempre: cero configuración.
 //  · sops         un fichero cifrado en el repositorio (secrets.enc.yaml) con SOPS y claves age: cada persona del equipo
 //                 tiene su clave y los secretos viajan con git. Los nombres se leen sin descifrar.
 //  · pass         el gestor de contraseñas de Unix con GPG (o gopass, compatible y también para Windows).
@@ -267,7 +267,7 @@ const openbao = {
 };
 
 export const BACKENDS = {
-  necodemicon: { name: 'Necodemicon', tools: [], fields: [], about: 'Cifrados en este equipo (AES-256-GCM, en tu carpeta personal). Sin instalar nada; cada persona guarda los suyos.' },
+  necodemicon: { name: 'Necodemicon', tools: [], fields: [], about: 'Cifrados en este ordenador (AES-256-GCM, en tu carpeta personal). Sin instalar nada; cada persona guarda los suyos.' },
   sops, pass, infisical, openbao,
 };
 export const backendOf = (root) => { const cfg = backendConfig(root); return { cfg, b: BACKENDS[cfg.backend] || BACKENDS.necodemicon }; };

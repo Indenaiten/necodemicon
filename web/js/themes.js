@@ -47,7 +47,7 @@ const Swatch = ({ t }) => html`<div class="th-swatch" aria-hidden="true">${['lig
 function Gallery({ st, current, onEdit }) {
   const use = (t) => attempt(async () => { const r = await put('/api/hub/theme', { id: t.id }); window.necoTheme.skin(r.skin.css); hub.set((s) => ({ data: { ...s.data, settings: { ...s.data.settings, skin: t.id }, skin: r.skin } })); await st.reload(); });
   const remove = async (t) => {
-    if (!await confirm({ title: `¿Eliminar el tema ${t.name}?`, text: 'Se borra su fichero de este equipo. Si lo estás usando, vuelves al Arcano.', yes: 'Eliminar', danger: true })) return;
+    if (!await confirm({ title: `¿Eliminar el tema ${t.name}?`, text: 'Se borra su fichero de este ordenador. Si lo estás usando, vuelves al Arcano.', yes: 'Eliminar', danger: true })) return;
     const r = await attempt(() => del(`/api/hub/themes/${encodeURIComponent(t.id)}`), 'Tema eliminado');
     if (r) { window.necoTheme.skin(r.skin.css); await st.reload(); }
   };
@@ -140,7 +140,7 @@ export function Appearance({ s }) {
     }, (x) => `Tema «${x.theme.name}» añadido y en uso`);
     if (r) { window.necoTheme.skin(r.skin.css); hub.set((x) => ({ data: { ...x.data, settings: { ...x.data.settings, skin: r.theme.id }, skin: r.skin } })); await st.reload(); }
   };
-  return html`<${Card} icon="sun" title="Aspecto" desc="El modo y los colores del dashboard en este equipo."
+  return html`<${Card} icon="sun" title="Aspecto" desc="El modo y los colores del dashboard en este ordenador."
       actions=${html`<${Btn} size="sm" icon="upload" onClick=${() => file.current.click()}>Subir tema<//><${Btn} size="sm" icon="plus" onClick=${() => edit(null)} disabled=${!st.data}>Crear tema<//>`}>
     <input ref=${file} type="file" accept=".json,application/json" hidden onChange=${(e) => { void upload(e.target.files[0]); e.target.value = ''; }} />
     <div class="setting"><div class="grow"><b>Modo</b><small>De noche, de día o el que use tu sistema.</small></div><${Seg} label="Modo" value=${s.theme} options=${[{ id: 'dark', name: 'Oscuro', icon: 'moon' }, { id: 'light', name: 'Claro', icon: 'sun' }, { id: 'auto', name: 'Sistema', icon: 'settings' }]} onChange=${(theme) => attempt(() => saveSettings({ theme }))} /></div>

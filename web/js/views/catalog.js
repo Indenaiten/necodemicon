@@ -1,9 +1,9 @@
 // Catálogo: las piezas probadas del proyecto (interfaz, snippets, apps base y plantillas de documentos), con sus
 // variantes, versiones y los sitios donde se usan. Lo mismo que ve la IA con catalog_search y catalog_use.
-import { html, cx, copy, matches, plural, store, useEffect, useMemo, useState } from '../lib.js';
+import { html, cx, copy, matches, plural, store, useEffect, useState } from '../lib.js';
 import { enc } from '../api.js';
 import { Icon } from '../icons.js';
-import { Btn, Card, Copy, Dialog, Empty, Field, Loaded, Menu, Note, PageHead, Search, Tabs, Tag, attempt, confirm, form, open, runDialog, toast, useLoad } from '../ui.js';
+import { Btn, Copy, Dialog, Empty, Field, Loaded, Menu, Note, PageHead, Search, Tabs, Tag, attempt, confirm, form, open, runDialog, toast, useLoad } from '../ui.js';
 import { changed, href, openFolder } from '../state.js';
 import { navigate } from '../router.js';
 import { newAppDialog } from '../dialogs.js';
@@ -13,6 +13,8 @@ import { Frame } from '../pieces.js';
 import { Markdown } from '../md.js';
 import { Tickets } from '../tickets.js';
 import { RemoteButton } from '../remotes.js';
+import { ChangelogView } from '../app-changelog.js';
+import { Row, byName, useList } from '../list.js';
 
 const KIND = {
   component: { name: 'Interfaz', one: 'elemento de interfaz', icon: 'cube', what: 'Elementos de interfaz con vista previa, para no rehacer botones, tablas o diálogos en cada app.' },
@@ -134,9 +136,9 @@ function UpdateDialog({ p, u, close }) {
   const st = useLoad(() => p.api.w.get(`/catalog/uses/${enc(u.id)}/update${replace ? '?replace=1' : ''}`), [u.id, replace]);
   const d = st.data;
   const apply = async () => { setBusy(true); try { const r = await p.api.w.post(`/catalog/uses/${enc(u.id)}/update`, { replace, conflicts: true }); close(r); } catch (e) { setError(e.message); setBusy(false); } };
-  return html`<${Dialog} title=${`Actualizar ${u.name}`} icon="refresh" width=${860} onClose=${() => !busy && close()} foot=${html`<span class="grow" /><${Btn} kind="ghost" onClick=${() => close()}>Cancelar<//><${Btn} kind="primary" busy=${busy} disabled=${!d} onClick=${apply}>${d?.conflicts ? 'Fusionar y dejar los choques marcados' : `Actualizar a la ${d?.to || u.latest}`}<//>`}>
+  return html`<${Dialog} title=${`Actualizar ${u.name}`} icon="refresh" width=${860} onClose=${() => !busy && close()} foot=${html`<span class="grow" /><${Btn} kind="ghost" onClick=${() => close()}>Cancelar<//><${Btn} kind="primary" busy=${busy} disabled=${!d} onClick=${apply}>${d?.conflicts ? 'Hacer merge y dejar los conflictos marcados' : `Actualizar a la ${d?.to || u.latest}`}<//>`}>
     <p class="intro"><code>${u.dest}</code> · de la ${u.version} a la ${u.latest}</p>
-    ${u.modified.length > 0 && html`<div class="choices" role="radiogroup" aria-label="Qué hacer con tus cambios">${[[false, 'Conservar mis cambios', 'Se fusionan con los de la versión nueva'], [true, 'Descartar mis cambios', 'Queda igual que en el catálogo']].map(([val, l, h]) => html`<button key=${l} type="button" role="radio" class="choice" aria-checked=${replace === val} onClick=${() => setReplace(val)}><span><strong>${l}</strong><small>${h}</small></span></button>`)}</div>`}
+    ${u.modified.length > 0 && html`<div class="choices" role="radiogroup" aria-label="Qué hacer con tus cambios">${[[false, 'Conservar mis cambios', 'Merge con los de la versión nueva'], [true, 'Descartar mis cambios', 'Queda igual que en el catálogo']].map(([val, l, h]) => html`<button key=${l} type="button" role="radio" class="choice" aria-checked=${replace === val} onClick=${() => setReplace(val)}><span><strong>${l}</strong><small>${h}</small></span></button>`)}</div>`}
     <${Loaded} from=${st} rows=${2} height=${120}>${(x) => html`
       ${x.conflicts > 0 && html`<${Note} kind="warn" title=${x.conflicts === 1 ? 'Un cambio tuyo choca con la versión nueva.' : `${x.conflicts} cambios tuyos chocan con la versión nueva.`}>Se dejan los dos marcados en el fichero, como en un conflicto de git, para que elijas.<//>`}
       ${x.leftovers.length > 0 && html`<${Note} kind="info">Ya no son de la pieza y se quedan donde están: ${x.leftovers.join(', ')}.<//>`}
@@ -183,7 +185,7 @@ function Detail({ p, kind, name, reloadAll }) {
     const own = async () => { await attempt(() => p.api.w.post('/catalog/adopt', { id: x.id }), 'Ya está en tu catálogo: puedes cambiarla'); await changed(); await reload(); };
     const drop = async () => { if (await confirm({ title: `¿Eliminar ${x.name} del catálogo?`, text: `${x.usages.length ? `Se usa en ${plural(x.usages.length, 'sitio')}: ese código no se toca, pero no recibirá más mejoras. ` : ''}Se puede recuperar desde el git de catalog/.`, yes: 'Eliminar', danger: true })) { await attempt(() => p.api.w.del(`/catalog/piece?id=${enc(x.id)}`), 'Eliminada'); await changed(); await reloadAll(); void navigate(href('catalog', x.kind)); } };
     const comp = id.startsWith('component:'), code = comp ? [...new Set([...x.files, ...x.all.filter((f) => f !== x.preview)])] : [], embed = x.design && designEmbed(x.design);
-    const tabs = [x.usage && { id: 'use', name: 'Cómo se usa', icon: 'play' }, x.kind === 'document' && { id: 'doc', name: 'Plantilla', icon: 'eye' }, comp && { id: 'code', name: 'Código', icon: 'code' }, embed && { id: 'design', name: 'Diseño', icon: 'layers' }, comp && { id: 'uses', name: 'En uso', icon: 'folder', count: x.usages.length }, x.changelog && { id: 'log', name: 'Cambios', icon: 'history' }, x.editable && { id: 'card', name: x.kind === 'document' ? 'Editar' : 'Ficha', icon: 'edit' }].filter(Boolean);
+    const tabs = [x.usage && { id: 'use', name: 'Cómo se usa', icon: 'play' }, x.kind === 'document' && { id: 'doc', name: 'Plantilla', icon: 'eye' }, comp && { id: 'code', name: 'Código', icon: 'code' }, embed && { id: 'design', name: 'Diseño', icon: 'layers' }, comp && { id: 'uses', name: 'En uso', icon: 'folder', count: x.usages.length }, x.history?.versions.length > 0 && { id: 'log', name: 'Changelog', icon: 'history', count: x.history.versions.filter((v) => !v.unreleased).length }, x.editable && { id: 'card', name: x.kind === 'document' ? 'Editar' : 'Ficha', icon: 'edit' }].filter(Boolean);
     const now = tabs.some((t) => t.id === tab) ? tab : tabs[0]?.id, dirty = x.unreleased?.length > 0;
     return html`<article class="cat-detail">
       <header class="detail-head"><a class="icon-btn" href=${href('catalog', x.kind)} aria-label="Volver al catálogo"><${Icon} name="left" /></a><span class="page-icon"><${Icon} name=${KIND[x.kind].icon} size=${20} /></span>
@@ -200,7 +202,7 @@ function Detail({ p, kind, name, reloadAll }) {
       ${now === 'code' && html`<${Files} p=${p} x=${x} files=${code} reload=${reload} />`}
       ${now === 'design' && html`<div class="cat-frame tall"><iframe title="Diseño" src=${embed} allow="fullscreen" /></div>`}
       ${now === 'uses' && (x.usages.length ? html`<ul class="rows wrap">${x.usages.map((u) => html`<${UseRow} key=${u.id} p=${p} u=${u} reload=${reload} />`)}</ul>` : html`<p class="muted">Todavía no se usa en ningún sitio del proyecto.</p>`)}
-      ${now === 'log' && html`<${Markdown} text=${x.changelog.replace(/^# .*\n/, '')} />`}
+      ${now === 'log' && html`<${ChangelogView} data=${x.history} compact />`}
       ${now === 'doc' && html`<div class="card"><${Markdown} text=${x.body.replace(/\{\{\s*neco\.(\w+)[^}]*\}\}/g, '‹$1›')} /></div>`}
       ${now === 'card' && html`<${CardTab} key=${x.id} p=${p} x=${x} reload=${reload} />`}
       ${x.kind === 'app' && html`<dl class="dl">${x.variables.length > 0 && html`<div><dt>Pregunta</dt><dd>${x.variables.map((v) => v.description || v.name).join(' · ')}</dd></div>`}${x.after.length > 0 && html`<div><dt>Después</dt><dd><code>${x.after.join(' && ')}</code></dd></div>`}${x.notes && html`<div><dt>Para empezar</dt><dd>${x.notes}</dd></div>`}</dl>`}
@@ -225,16 +227,45 @@ function PieceCard({ p, x, reload }) {
   </article>`;
 }
 
+function PieceRow({ p, x, reload }) {
+  return html`<${Row} icon=${KIND[x.kind].icon} title=${x.title || x.name} text=${x.description} href=${pieceHref(x)}
+    meta=${html`<small class="cat-version">${x.version}</small>${x.stack.slice(0, 2).map((s) => html`<${Tag} key=${s}>${s}<//>`)}<${Origin} x=${x} />${x.outdated > 0 ? html`<${Tag} kind="warn">por actualizar<//>` : x.uses > 0 && html`<${Tag} icon="check">en uso<//>`}`}
+    actions=${html`<${Btn} size="sm" icon=${['app', 'document'].includes(x.kind) ? 'plus' : 'download'} onClick=${() => usePiece(p, x, reload)}>${{ app: 'Crear', document: 'Crear' }[x.kind] || 'Usar'}<//>`} />`;
+}
+const usedState = (x) => (x.outdated > 0 ? ['used', 'outdated'] : x.uses > 0 ? 'used' : 'unused');
+const PIECES = {
+  noun: ['pieza', 'piezas'], views: true, text: (x) => [x.name, x.title, x.description, ...x.tags, ...x.stack],
+  filters: [
+    { id: 'stack', name: 'Tecnología', of: (x) => x.stack }, { id: 'tag', name: 'Etiqueta', of: (x) => x.tags },
+    { id: 'origin', name: 'Origen', of: (x) => x.origin, label: (v) => ({ catalog: 'Del proyecto', builtin: 'Necodemicon', local: 'Propia, sin versiones' })[v] || v },
+    { id: 'use', name: 'Uso', of: usedState, order: ['used', 'outdated', 'unused'], label: (v) => ({ used: 'En uso', outdated: 'Con copias por actualizar', unused: 'Sin usar' })[v] },
+  ],
+  sorts: [{ id: 'name', name: 'Nombre', cmp: byName((x) => x.title || x.name) }, { id: 'uses', name: 'Más usadas', cmp: (a, b) => (b.uses || 0) - (a.uses || 0) || byName((x) => x.title || x.name)(a, b) }, { id: 'own', name: 'Las del proyecto primero', cmp: (a, b) => (b.origin === 'catalog') - (a.origin === 'catalog') || byName((x) => x.title || x.name)(a, b) }],
+};
+const USES = {
+  noun: ['copia', 'copias'], placeholder: 'Buscar por pieza o carpeta', text: (u) => [u.name, u.dest],
+  filters: [{ id: 'state', name: 'Estado', of: (u) => [u.outdated ? 'outdated' : 'ok', u.modified.length > 0 && 'changed', u.missing.length > 0 && 'missing'].filter(Boolean), order: ['outdated', 'changed', 'missing', 'ok'], label: (v) => ({ outdated: 'Por actualizar', changed: 'Con cambios tuyos', missing: 'Faltan ficheros', ok: 'Al día' })[v] }, { id: 'piece', name: 'Pieza', of: (u) => u.name }],
+  sorts: [{ id: 'out', name: 'Por actualizar primero', cmp: (a, b) => !!b.outdated - !!a.outdated || byName()(a, b) }, { id: 'name', name: 'Pieza', cmp: byName() }, { id: 'dest', name: 'Carpeta', cmp: byName((u) => u.dest) }],
+};
+function PiecesTab({ p, kind, items, outdated, testable, reload }) {
+  const k = KIND[kind], comp = ['component', 'snippet'].includes(kind);
+  const l = useList(`catalog-${kind}`, items, { ...PIECES, placeholder: `Buscar en ${k.name.toLowerCase()}`, extra: comp && html`${testable.length > 1 && html`<${Btn} icon="flask" onClick=${() => runTests(p, testable)}>Probar todas<//>`}<${Btn} kind="ghost" icon="store" href=${href('market', '', 'kind=components')}>Marketplace<//>` });
+  return html`${l.bar}
+    ${outdated > 0 && comp && html`<${Note} kind="info" title=${`${plural(outdated, 'copia tiene', 'copias tienen')} una versión nueva.`} actions=${html`<${Btn} size="sm" href=${href('catalog', 'uses')}>Ver cuáles<//>`} />`}
+    ${l.empty ? l.none : l.view === 'rows' ? html`<ul class="lrows">${l.list.map((x) => html`<${PieceRow} key=${x.id} p=${p} x=${x} reload=${reload} />`)}</ul>` : html`<div class="gallery">${l.list.map((x) => html`<${PieceCard} key=${x.id} p=${p} x=${x} reload=${reload} />`)}</div>`}`;
+}
+function UsesTab({ p, uses, reload }) {
+  const l = useList('catalog-uses', uses, USES);
+  return html`${l.bar}${l.empty ? l.none : html`<ul class="rows wrap boxed">${l.list.map((u) => html`<${UseRow} key=${u.id} p=${p} u=${u} reload=${reload} withName />`)}</ul>`}`;
+}
+
 export function catalog({ route, p }) {
   const st = useLoad(() => p.api.w.get('/catalog'), [p.id, p.ws, p.version]);
-  const [q, setQ] = useState('');
   const kind = KIND[route.sub[0]] || route.sub[0] === 'uses' ? route.sub[0] : 'component', name = kind !== 'uses' && route.sub[1];
-  useEffect(() => setQ(''), [kind]);
   const d = st.data, pieces = d?.pieces || [], uses = d?.uses || [], outdated = uses.filter((u) => u.outdated).length;
-  const list = useMemo(() => pieces.filter((x) => x.kind === kind && matches(q, x.name, x.title || '', x.description, ...x.tags, ...x.stack)), [d, kind, q]);
   const total = (k) => pieces.filter((x) => x.kind === k).length, testable = pieces.filter((x) => x.test).map((x) => x.name);
   const harvest = async () => { const r = await open(Harvest, { p }); if (r) { await st.reload(); void navigate(pieceHref(r)); } };
-  if (name) return html`<div class="page"><${Detail} p=${p} kind=${kind} name=${name} reloadAll=${st.reload} /></div>`;
+  if (name) return html`<div class="page wide"><${Detail} p=${p} kind=${kind} name=${name} reloadAll=${st.reload} /></div>`;
   return html`<div class="page wide">
     <${PageHead} title="Catálogo" icon="cube" desc="Lo que ya está hecho y probado, para no volver a escribirlo. La IA busca aquí antes de empezar de cero.">
       ${d?.exists && html`<${RemoteButton} p=${p} id="catalog" onSynced=${st.reload} />`}<${Btn} icon="download" title="Convierte código de una app en una pieza reutilizable" onClick=${harvest}>Guardar código<//><${Btn} kind="primary" icon="plus" onClick=${() => newPiece(p, KIND[kind] ? kind : 'component')}>Nueva pieza<//>
@@ -242,13 +273,10 @@ export function catalog({ route, p }) {
     <${Tabs} value=${kind} href=${(k) => href('catalog', k)} tabs=${[...Object.entries(KIND).map(([id, k]) => ({ id, name: k.name, icon: k.icon, count: d ? total(id) : undefined })), { id: 'uses', name: 'En uso', icon: 'folder', count: d ? uses.length : undefined }]} />
     <${Loaded} from=${st} rows=${2} height=${220}>${() => {
       if (kind === 'uses') return !uses.length ? html`<${Empty} icon="folder" title="Todavía no se ha usado ninguna pieza" actions=${html`<${Btn} kind="primary" href=${href('catalog', 'component')}>Ver el catálogo<//>`}>Al usar una, aquí se ve dónde está, si le has hecho cambios y si hay una versión mejor.<//>`
-        : html`<${Card} icon="folder" title="Dónde se usan" desc=${outdated ? `${plural(outdated, 'copia tiene', 'copias tienen')} una versión nueva` : 'Todas las copias están al día'}><ul class="rows wrap">${uses.map((u) => html`<${UseRow} key=${u.id} p=${p} u=${u} reload=${st.reload} withName />`)}</ul><//>`;
+        : html`<${UsesTab} p=${p} uses=${uses} reload=${st.reload} />`;
       const k = KIND[kind];
       if (!total(kind)) return html`<${Empty} icon=${k.icon} title=${`Sin ${k.name.toLowerCase()}`} actions=${html`<${Btn} kind="primary" icon="plus" onClick=${() => newPiece(p, kind)}>Nueva pieza<//>${['component', 'snippet'].includes(kind) && html`<${Btn} icon="store" href=${href('market', '', 'kind=components')}>Buscar en el marketplace<//>`}`}>${k.what}<//>`;
-      return html`<div class="toolbar">${total(kind) > 6 && html`<${Search} value=${q} onChange=${setQ} placeholder=${`Buscar en ${k.name.toLowerCase()}`} />`}<span class="muted small grow">${k.what}</span>
-          ${['component', 'snippet'].includes(kind) && html`<${Btn} icon="store" href=${href('market', '', 'kind=components')}>Marketplace<//>${testable.length > 1 && html`<${Btn} icon="flask" onClick=${() => runTests(p, testable)}>Probar todas<//>`}`}</div>
-        ${outdated > 0 && html`<${Note} kind="info" title=${`${plural(outdated, 'copia tiene', 'copias tienen')} una versión nueva.`} actions=${html`<${Btn} size="sm" href=${href('catalog', 'uses')}>Ver cuáles<//>`} />`}
-        ${list.length ? html`<div class="gallery">${list.map((x) => html`<${PieceCard} key=${x.id} p=${p} x=${x} reload=${st.reload} />`)}</div>` : html`<p class="muted pad">Nada coincide con «${q}».</p>`}`;
+      return html`<${PiecesTab} key=${kind} p=${p} kind=${kind} items=${pieces.filter((x) => x.kind === kind)} outdated=${outdated} testable=${testable} reload=${st.reload} />`;
     }}<//>
   </div>`;
 }

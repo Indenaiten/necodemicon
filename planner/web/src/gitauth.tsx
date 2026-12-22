@@ -20,7 +20,7 @@ const tokenHelp = (host?: string) =>
 
 /**
  * Pide las credenciales una sola vez (como IntelliJ): se comprueban contra el remoto y, si funcionan, quedan guardadas
- * cifradas en .neco/ de este equipo. Nunca se suben al repositorio.
+ * cifradas en .neco/ de este ordenador. Nunca se suben al repositorio.
  */
 export function GitAuthDialog({ need, onClose, onSaved }: { need: AuthNeed; onClose: () => void; onSaved: () => void }) {
   const { toast } = useToast()
@@ -45,7 +45,7 @@ export function GitAuthDialog({ need, onClose, onSaved }: { need: AuthNeed; onCl
     setError('')
     try {
       await api('git/auth', 'PUT', kind === 'https' ? { https: { username, token: secret }, check: true } : { ssh: { passphrase: secret || undefined, key: key || undefined }, check: true })
-      toast('Acceso guardado. No se volverá a pedir en este equipo.')
+      toast('Acceso guardado. No se volverá a pedir en este ordenador.')
       onSaved()
     } catch (err) {
       const n = authNeedOf(err)
@@ -133,7 +133,7 @@ export function GitAuthDialog({ need, onClose, onSaved }: { need: AuthNeed; onCl
           </p>
         )}
         <p className="muted small row">
-          <I.lock size={14} /> Se guarda cifrado en <code>.neco/</code> de este equipo y nunca se sube al repositorio.
+          <I.lock size={14} /> Se guarda cifrado en <code>.neco/</code> de este ordenador y nunca se sube al repositorio.
         </p>
       </form>
     </Modal>
@@ -174,7 +174,7 @@ export function GitAccess({ remote }: { remote?: string }) {
         <I.lock size={15} /> Acceso al remoto
       </h3>
       <p className="muted small">
-        {what.length ? `Guardado en este equipo: ${what.join(', ')}.` : 'No hay credenciales guardadas: se usan las de Git del sistema (agente SSH, gestor de credenciales…).'}{' '}
+        {what.length ? `Guardado en este ordenador: ${what.join(', ')}.` : 'No hay credenciales guardadas: se usan las de Git del sistema (agente SSH, gestor de credenciales…).'}{' '}
         Si el remoto pide clave, Necodemicon la pedirá una vez y la recordará cifrada en <code>.neco/</code>, fuera del repositorio.
       </p>
       <div className="row">

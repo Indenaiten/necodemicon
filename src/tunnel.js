@@ -6,7 +6,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { NecoError, which } from './util.js';
 
-/** Qué túneles hay instalados en este equipo. */
+/** Qué túneles hay instalados en este ordenador. */
 export const tunnelTools = () => ({ cloudflared: which('cloudflared'), tailscale: which('tailscale'), ngrok: which('ngrok') });
 
 /** Los comandos que se escriben en la terminal para los túneles con URL fija. */
@@ -50,7 +50,7 @@ export function stopQuickTunnel() {
   return true;
 }
 
-/** URL de Funnel de este equipo (https://<equipo>.<red>.ts.net), si Tailscale está conectado. */
+/** URL de Funnel de este ordenador (https://<equipo>.<red>.ts.net), si Tailscale está conectado. */
 export function tailscaleUrl() {
   const r = spawnSync('tailscale', ['status', '--json'], { encoding: 'utf8', windowsHide: true, timeout: 10000 });
   if (r.error?.code === 'ENOENT') throw new NecoError('Tailscale no está instalado');

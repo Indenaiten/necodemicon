@@ -19,7 +19,7 @@ function Steps({ d, p }) {
     { done: !!d.description, name: 'Contar de qué va el proyecto', hint: 'Una frase basta: la IA la lee al empezar', run: editProject, label: 'Escribirla' },
     { done: d.planner.total > 0, name: 'Crear el primer ticket', hint: 'Lo que quieres que se haga', run: () => newTicket(), label: 'Crear' },
     { done: d.resources.agents + d.resources.skills + d.resources.rules > 0, name: 'Darle algo de criterio', hint: 'Reglas, agentes o una plantilla del marketplace', to: href('market', '', 'kind=templates'), label: 'Ver plantillas' },
-    { done: d.sessions.length > 0, name: 'Trabajar en un ticket con la IA', hint: 'En su propia rama, y queda registrado', run: () => (d.tickets[0] ? workOn(d.tickets[0]) : newTicket()), label: 'Empezar' },
+    { done: d.sessions.length > 0, name: 'Trabajar en un ticket con la IA', hint: 'En su propia branch, y queda registrado', run: () => (d.tickets[0] ? workOn(d.tickets[0]) : newTicket()), label: 'Empezar' },
   ];
   const left = steps.filter((s) => !s.done).length;
   if (!left || hidden) return null;
@@ -76,7 +76,7 @@ export function home({ p }) {
         <div class="grow"><h1>${d.name}${p.ws !== 'root' && html` <${Tag} kind="accent" icon="layers">${p.ws}<//>`}</h1>
           <p class="desc">${d.description || html`<button type="button" class="linkish" onClick=${editProject}>Añade una descripción</button>`}</p>
           <div class="facts"><button type="button" class="fact" title="Abrir la carpeta" onClick=${() => openFolder()}><${Icon} name="folderOpen" size=${14} /><span>${d.root}</span></button>
-            ${g ? html`<a class="fact" href=${href('workspace', 'project/git')}><${Icon} name="branch" size=${14} />${g.branch || 'sin rama'}${g.changes > 0 && html` · <b class="warn">${plural(g.changes, 'cambio')}</b>`}${g.ahead > 0 && ` · ${g.ahead} por subir`}${g.behind > 0 && ` · ${g.behind} por bajar`}</a>` : html`<a class="fact" href=${href('workspace', 'project/git')}><${Icon} name="branch" size=${14} />sin repositorio git</a>`}</div></div>
+            ${g ? html`<a class="fact" href=${href('workspace', 'project/git')}><${Icon} name="branch" size=${14} />${g.branch || 'sin branch'}${g.changes > 0 && html` · <b class="warn">${plural(g.changes, 'cambio')}</b>`}${g.ahead > 0 && ` · ${g.ahead} sin push`}${g.behind > 0 && ` · ${g.behind} para pull`}</a>` : html`<a class="fact" href=${href('workspace', 'project/git')}><${Icon} name="branch" size=${14} />sin repositorio git</a>`}</div></div>
         <${Mage} size=${132} class="banner-mage" />
         <${Btn} icon="edit" class="banner-edit" title="Perfil del proyecto" aria-label="Perfil del proyecto" href=${href('profile')} />
       </section>

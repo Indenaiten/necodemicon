@@ -1,4 +1,4 @@
-// Servidor del dashboard. Solo escucha en este equipo y atiende todos los proyectos a la vez:
+// Servidor del dashboard. Solo escucha en este ordenador y atiende todos los proyectos a la vez:
 //   /                         pantalla de proyectos          → server/hub.js      (/api/hub/…)
 //   /p/<proyecto>/<ws>/…      dashboard de un proyecto       → server/project.js  (/p/<proyecto>/api/…)
 //   /api/…                    lo mismo, para el proyecto desde el que se abrió Necodemicon

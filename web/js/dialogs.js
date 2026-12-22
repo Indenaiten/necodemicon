@@ -43,11 +43,11 @@ export function workOn(ticket) {
   const { api } = project.get();
   return form({
     title: `Trabajar en ${ticket.id}`, icon: 'bot', submit: 'Empezar', width: 580,
-    intro: html`<b>${ticket.title}</b><br />El asistente lee el ticket, trabaja en su rama y al terminar deja constancia de lo hecho.`,
+    intro: html`<b>${ticket.title}</b><br />El asistente lee el ticket, trabaja en su branch y al terminar deja constancia de lo hecho.`,
     fields: [
       assistantField(), agentField(),
       { name: 'task', label: 'Indicaciones para esta sesión', type: 'textarea', rows: 3, placeholder: 'Por ejemplo: empieza por los tests' },
-      { name: 'branch', label: 'Trabajar en una rama del ticket', type: 'checkbox', value: true, hint: 'Se crea al empezar, con la clave del ticket en el nombre' },
+      { name: 'branch', label: 'Trabajar en una branch del ticket', type: 'checkbox', value: true, hint: 'Se crea al empezar, con la clave del ticket en el nombre' },
       { name: 'worktree', label: 'En una copia aparte del código (worktree)', type: 'checkbox', when: (v) => v.branch, hint: 'Permite llevar varios tickets a la vez sin que se pisen' },
       { name: 'pr', label: 'Abrir el pull request al terminar', type: 'checkbox', when: (v) => v.branch, hint: 'Necesita GitHub CLI con la sesión iniciada' },
     ],
@@ -130,7 +130,7 @@ export function mcpForm(item) {
     intro: 'Un servidor MCP da al asistente acceso a una herramienta o a unos datos. Las contraseñas van en Secretos y se citan como {{secret:NOMBRE}}.',
     fields: (v) => [
       !item && NAME, { name: 'description', label: 'Para qué sirve', value: item?.description },
-      { name: 'type', label: 'Cómo se conecta', type: 'choice', value: d.url ? 'http' : 'stdio', options: [{ value: 'stdio', label: 'Programa', hint: 'Se ejecuta en este equipo', icon: 'terminal' }, { value: 'http', label: 'Dirección web', hint: 'Un servidor remoto', icon: 'cloud' }] },
+      { name: 'type', label: 'Cómo se conecta', type: 'choice', value: d.url ? 'http' : 'stdio', options: [{ value: 'stdio', label: 'Programa', hint: 'Se ejecuta en este ordenador', icon: 'terminal' }, { value: 'http', label: 'Dirección web', hint: 'Un servidor remoto', icon: 'cloud' }] },
       ...((v.type || (d.url ? 'http' : 'stdio')) === 'stdio' ? [
         { name: 'command', label: 'Comando', mono: true, value: d.command, required: true, placeholder: 'npx' },
         { name: 'args', label: 'Argumentos', type: 'textarea', rows: 3, mono: true, value: (d.args || []).join('\n'), hint: 'Uno por línea' },
@@ -166,12 +166,12 @@ export function hookForm(item) {
     onSubmit: async (v) => { const name = item?.name || v.name; await api.w.put(`/hooks/${encodeURIComponent(name)}`, { ...v, matcher: /tool/.test(v.event) ? v.matcher : '', commands: d.commands, timeout: Number(v.timeout) || 30 }); await changed(item ? 'Hook guardado' : `${name} añadido`); return { name }; },
   });
 }
-/** Guarda un secreto. El valor solo viaja a este equipo y no se vuelve a enseñar. */
+/** Guarda un secreto. El valor solo viaja a este ordenador y no se vuelve a enseñar. */
 export function secretForm({ name, description, scope, where } = {}) {
   const { api } = project.get();
   return form({
     title: name || 'Nuevo secreto', icon: 'key', submit: 'Guardar',
-    intro: where ? `Se guarda en ${where} (o cifrado en este equipo, si lo marcas para todos tus proyectos). Nadie lo vuelve a ver, tampoco aquí. Donde haga falta se cita como {{secret:NOMBRE}}.` : 'Se guarda cifrado en este equipo. No se sube a git y nadie lo vuelve a ver, tampoco aquí. Donde haga falta se cita como {{secret:NOMBRE}}.',
+    intro: where ? `Se guarda en ${where} (o cifrado en este ordenador, si lo marcas para todos tus proyectos). Nadie lo vuelve a ver, tampoco aquí. Donde haga falta se cita como {{secret:NOMBRE}}.` : 'Se guarda cifrado en este ordenador. No se sube a git y nadie lo vuelve a ver, tampoco aquí. Donde haga falta se cita como {{secret:NOMBRE}}.',
     fields: [
       !name && { name: 'name', label: 'Nombre', required: true, mono: true, placeholder: 'GITHUB_TOKEN', hint: 'Mayúsculas, números y guiones bajos' },
       { name: 'value', label: 'Valor', type: 'password', required: true, mono: true, autocomplete: 'new-password' },
@@ -203,7 +203,7 @@ export function newResource(kind) {
 }
 
 /* ---------- carpetas y proyectos ---------- */
-/** Explorador de carpetas de este equipo. Se resuelve con la ruta elegida. */
+/** Explorador de carpetas de este ordenador. Se resuelve con la ruta elegida. */
 export const pickFolder = ({ title = 'Elige una carpeta', start, hint, action = 'Elegir esta carpeta' } = {}) => open(({ close }) => {
   const [at, setAt] = useState(null), [typed, setTyped] = useState(start || ''), [error, setError] = useState(null), [naming, setNaming] = useState(null);
   const list = useRef();
@@ -248,8 +248,8 @@ const slugOf = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\
 const FROM_REPO = (v) => [
   { name: 'source', label: 'Dónde está', required: true, mono: true, placeholder: 'github:org/repo, una dirección de git o una carpeta', hint: 'Si es de GitHub basta con org/repo', end: (_, set) => html`<${Btn} icon="folder" title="Elegir una carpeta" aria-label="Elegir una carpeta" onClick=${async () => { const f = await pickFolder({ title: 'Carpeta del repositorio' }); if (f) set(f); }} />` },
   { name: 'name', label: 'Nombre', mono: true, placeholder: 'El del repositorio' },
-  { name: 'ref', label: 'Rama', mono: true, placeholder: 'La principal' },
-  { name: 'mode', label: 'Cómo se trae', type: 'choice', value: 'clone', options: [{ value: 'clone', label: 'Una copia', hint: 'git clone', icon: 'download' }, { value: 'worktree', label: 'Enlazado', hint: 'git worktree: comparte el historial con una carpeta de este equipo', icon: 'link', disabled: /^(github:|https?:|git@|ssh:)/.test(v.source || '') }] },
+  { name: 'ref', label: 'Branch', mono: true, placeholder: 'La principal' },
+  { name: 'mode', label: 'Cómo se trae', type: 'choice', value: 'clone', options: [{ value: 'clone', label: 'Una copia', hint: 'git clone', icon: 'download' }, { value: 'worktree', label: 'Enlazado', hint: 'git worktree: comparte el historial con una carpeta de este ordenador', icon: 'link', disabled: /^(github:|https?:|git@|ssh:)/.test(v.source || '') }] },
   { name: 'shallow', label: 'Solo el historial reciente', type: 'checkbox', hint: 'Se descarga mucho más rápido. Puedes traer el resto después', when: (x) => x.mode !== 'worktree' },
 ];
 

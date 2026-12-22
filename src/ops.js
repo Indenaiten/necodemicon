@@ -27,7 +27,7 @@ export function addResource(root, ws, kind, name, from) {
   updateRaw(root, ws, (raw) => {
     raw[kind] = toList(raw[kind]).filter((e) => entry(e).name !== name);
     raw[kind].push(from && from !== 'local' && found.source !== 'builtin' ? { name, from } : name);
-    // De una colección de este equipo: se apunta en el proyecto, para que se encuentre también en otros.
+    // De una colección de este ordenador: se apunta en el proyecto, para que se encuentre también en otros.
     if (found.source !== 'local' && !(m.marketplace || []).includes(found.source)) raw.marketplace = [...(raw.marketplace || []), found.source];
   });
   return found;

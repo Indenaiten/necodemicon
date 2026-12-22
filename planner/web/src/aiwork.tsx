@@ -56,7 +56,7 @@ function AiWorkDialog({ issue, info, onClose }: { issue: string; info: Info; onC
     }
   }
   const missing = info.assistants.find((x) => x.id === assistant && !x.available)
-  const blocked = !info.assistants.length ? 'No hay asistentes activos en el proyecto.' : missing ? `${missing.name} no está instalado en este equipo: instálalo desde «Asistentes».` : ''
+  const blocked = !info.assistants.length ? 'No hay asistentes activos en el proyecto.' : missing ? `${missing.name} no está instalado en este ordenador: instálalo desde «Asistentes».` : ''
   return (
     <Modal
       title={`Trabajar en ${issue} con IA`}

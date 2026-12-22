@@ -124,7 +124,7 @@ export function Launcher({ embedded }: { embedded?: boolean }) {
             <h1>Tus proyectos</h1>
             <p>
               {data.projects.length
-                ? `${data.projects.length} ${data.projects.length === 1 ? 'proyecto' : 'proyectos'} en este equipo` +
+                ? `${data.projects.length} ${data.projects.length === 1 ? 'proyecto' : 'proyectos'} en este ordenador` +
                   (totals.mine ? ` · ${totals.mine} issues tuyas abiertas` : '') +
                   (totals.overdue ? ` · ${totals.overdue} vencidas` : '') +
                   (totals.pending ? ` · ${totals.pending} con cambios por sincronizar` : '')
@@ -189,7 +189,7 @@ export function Launcher({ embedded }: { embedded?: boolean }) {
           <button type="button" className="launch-option" onClick={() => void scan()} disabled={scanning}>
             <I.search size={22} />
             <span>
-              <strong>{scanning ? 'Buscando…' : 'Buscar proyectos en este equipo'}</strong>
+              <strong>{scanning ? 'Buscando…' : 'Buscar proyectos en este ordenador'}</strong>
               <small>Encuentra las carpetas con necodemicon.yaml dentro de {data.home}</small>
             </span>
           </button>

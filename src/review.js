@@ -18,14 +18,14 @@ const MAX_DIFF = 150_000;
 export function collectDiffs(root, ws, { key, base, staged = false } = {}) {
   if (key) {
     const rec = getRecord(root, key);
-    if (!rec) throw new NecoError(`${key} no tiene rama. Empieza con \`neco work ${key}\` o revisa con --staged.`);
+    if (!rec) throw new NecoError(`${key} no tiene branch. Empieza con \`neco work ${key}\` o revisa con --staged.`);
     return rec.repos.map((r) => {
       const dir = workDirFor(root, ws, key, r.name);
       const b = base || rec.base?.[r.name] || defaultBase(dir);
       return { repo: r.name, label: `${b}...${rec.branch}`, diff: git(dir, ['diff', '--no-color', `${b}...${rec.branch}`]).raw };
     }).filter((d) => d.diff.trim());
   }
-  if (!git(root, ['rev-parse', '--is-inside-work-tree']).ok) throw new NecoError('La raíz del proyecto no es un repositorio git: indica un ticket con rama.');
+  if (!git(root, ['rev-parse', '--is-inside-work-tree']).ok) throw new NecoError('La raíz del proyecto no es un repositorio git: indica un ticket con branch.');
   if (staged) return [{ repo: '.', label: 'stage', diff: git(root, ['diff', '--staged', '--no-color']).raw }].filter((d) => d.diff.trim());
   if (base) return [{ repo: '.', label: `${base}...HEAD`, diff: git(root, ['diff', '--no-color', `${base}...HEAD`]).raw }].filter((d) => d.diff.trim());
   return [{ repo: '.', label: 'último commit', diff: git(root, ['show', '--no-color', 'HEAD']).raw }].filter((d) => d.diff.trim());

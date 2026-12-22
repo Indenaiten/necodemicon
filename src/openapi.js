@@ -1,5 +1,5 @@
 // OpenAPI / Swagger: encuentra las especificaciones del proyecto (openapi.yaml, swagger.json…), las lee, las valida,
-// las guarda y prueba sus peticiones contra la API (solo en este equipo o en los servidores que declara la propia
+// las guarda y prueba sus peticiones contra la API (solo en este ordenador o en los servidores que declara la propia
 // especificación, para no convertirse en un proxy abierto).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -135,7 +135,7 @@ info:
   description: Qué hace esta API y para quién es.
 servers:
   - url: http://localhost:3000
-    description: En este equipo
+    description: En este ordenador
 tags:
   - name: Salud
 paths:
@@ -171,13 +171,13 @@ export function newSpec(root, { path: rel = 'openapi.yaml', title = 'Mi API' } =
 
 /* ---------- probar una petición ---------- */
 const LOCAL = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|[\w-]+\.localhost|[\w.-]+\.test)$/i;
-/** Hace la petición desde el servidor (el navegador no puede por CORS). Solo a este equipo o a un servidor de la especificación. */
+/** Hace la petición desde el servidor (el navegador no puede por CORS). Solo a este ordenador o a un servidor de la especificación. */
 export async function tryRequest(root, { spec: rel, method = 'GET', url, headers = {}, body }) {
   let u;
   try { u = new URL(String(url)); } catch { throw new NecoError('La dirección no es válida'); }
   if (!/^https?:$/.test(u.protocol)) throw new NecoError('Solo http o https');
   const servers = rel ? (readSpec(root, rel).spec?.servers || []).map((s) => { try { return new URL(String(s.url).replace(/\{[^}]+\}/g, 'x')).origin; } catch { return null; } }).filter(Boolean) : [];
-  if (!LOCAL.test(u.hostname) && !servers.includes(u.origin)) throw new NecoError(`Por seguridad solo se prueban APIs de este equipo o los servidores de la especificación (${u.host} no está en «servers»)`);
+  if (!LOCAL.test(u.hostname) && !servers.includes(u.origin)) throw new NecoError(`Por seguridad solo se prueban APIs de este ordenador o los servidores de la especificación (${u.host} no está en «servers»)`);
   const m = String(method).toUpperCase();
   if (!METHODS.includes(m.toLowerCase())) throw new NecoError('Método no válido');
   const clean = Object.fromEntries(Object.entries(headers || {}).filter(([k, v]) => /^[\w-]+$/.test(k) && v !== '' && v != null && !/^(host|content-length|connection)$/i.test(k)).map(([k, v]) => [k, String(v)]));

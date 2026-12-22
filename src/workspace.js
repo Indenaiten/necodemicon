@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadManifest, runtimeDir, updateRaw } from './manifest.js';
+import { webOf } from './profile.js';
 import { repoFolder } from './repos.js';
 import { NecoError, exists, git, gitAsync, readText, writeText } from './util.js';
 
@@ -41,9 +42,11 @@ export async function appSummary(root, a) {
   const there = exists(a.dir);
   const readme = there && readmeFile(a.dir), changelog = there && changelogFile(a.dir);
   const isGit = there && exists(path.join(a.dir, '.git'));
-  let branch = null, changes = 0;
+  let branch = null, changes = 0, remote = '', lastCommit = null;
   if (isGit) {
-    const st = await gitAsync(a.dir, ['status', '--porcelain=v1', '--branch', '--untracked-files=all']);
+    const [st, url, last] = await Promise.all([gitAsync(a.dir, ['status', '--porcelain=v1', '--branch', '--untracked-files=all']), gitAsync(a.dir, ['remote', 'get-url', 'origin']), gitAsync(a.dir, ['log', '-1', '--format=%cI'])]);
+    remote = url.ok ? webOf(url.raw.trim()) : '';
+    lastCommit = (last.ok && last.raw.trim()) || null;
     const lines = st.ok ? st.raw.split(/\r?\n/).filter(Boolean) : [];
     branch = (lines[0] || '').replace(/^## /, '').replace(/\.\.\..*$/, '').replace(/^No commits yet on /, '') || null;
     changes = Math.max(0, lines.length - 1);
@@ -52,7 +55,7 @@ export async function appSummary(root, a) {
   if (changelog) { const c = parseChangelog(readText(changelog, '')); latest = c.versions.find((v) => !v.unreleased)?.version || null; }
   return {
     id: a.id, name: a.name, mode: a.mode, project: !!a.project, description: a.description || '', docs: a.docs,
-    path: posix(path.relative(root, a.dir)) || '.', exists: there, git: isGit, branch, changes,
+    path: posix(path.relative(root, a.dir)) || '.', exists: there, git: isGit, branch, changes, remote, lastCommit,
     readme: readme ? path.basename(readme) : null, changelog: changelog ? path.basename(changelog) : null, version: latest,
   };
 }

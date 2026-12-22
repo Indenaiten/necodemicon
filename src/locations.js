@@ -1,7 +1,7 @@
 // Dónde guarda Necodemicon cada cosa. El criterio:
 //   raíz del proyecto   lo que se lee y edita sin Necodemicon (docs/) y donde arrancan los asistentes (runtimes/)
 //   .necodemicon/       la configuración y los datos de trabajo del proyecto; el equipo los comparte por git
-//   ~/.necodemicon/     lo que es de esta persona y este equipo: secretos, lista de proyectos, descargas compartidas
+//   ~/.necodemicon/     lo que es de esta persona y este ordenador: secretos, lista de proyectos, descargas compartidas
 // Lo usan `neco paths` y el apartado «Ubicaciones» del dashboard.
 import path from 'node:path';
 import { DIR, listWorkspaces, loadManifest, runtimeDir } from './manifest.js';
@@ -14,7 +14,7 @@ import { exists } from './util.js';
 export const SCOPES = {
   root: 'Raíz del proyecto',
   necodemicon: `${DIR}/ del proyecto`,
-  pc: 'Este equipo',
+  pc: 'Este ordenador',
 };
 
 /** [{ scope, name, path, abs, git: true (se versiona) | false | 'own' (git propio), exists, why }] */
@@ -45,7 +45,7 @@ export function locations(root) {
     add('necodemicon', root, 'Evaluaciones y revisiones', n('evals'), true, 'Casos de prueba de tus agentes e informes de revisión');
     add('necodemicon', root, 'Servicios', n('services'), true, 'Docker Compose generado, sin contraseñas');
     add('necodemicon', root, 'Web de la documentación', n('docs'), true, 'Configuración de Docusaurus; el contenido está en docs/');
-    add('necodemicon', root, 'Sesiones de IA y caché', n('sessions'), false, 'Registro local de este equipo');
+    add('necodemicon', root, 'Sesiones de IA y caché', n('sessions'), false, 'Registro local de este ordenador');
   }
   add('pc', null, 'Secretos', homePath('secrets'), false, 'Cifrados y fuera de los repositorios');
   add('pc', null, 'Lista de proyectos y preferencias', homePath('projects.json'), false, 'Lo que ves en la pantalla de proyectos');

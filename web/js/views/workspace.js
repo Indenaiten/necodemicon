@@ -2,7 +2,6 @@
 // el CHANGELOG (Keep a Changelog), su git (cambios, historial, ramas), sus TODOs y la documentación que le toca.
 // Sustituye a las antiguas páginas Repositorios y Git: sus direcciones llevan aquí.
 import { html, useEffect, useMemo, plural } from '../lib.js';
-import { enc } from '../api.js';
 import { Icon } from '../icons.js';
 import { Btn, Card, Dialog, Empty, Loaded, Menu, Note, PageHead, Tabs, Tag, attempt, confirm, open, toast, useLoad } from '../ui.js';
 import { change, href, loadApps, loadGit, openFolder, project } from '../state.js';
@@ -15,6 +14,8 @@ import { ChangelogView } from '../app-changelog.js';
 import { TodoList } from './todos.js';
 import { Repo } from './git.js';
 import { Tickets } from '../tickets.js';
+import { enc, post } from '../api.js';
+import { Row, byDate, byName, useList } from '../list.js';
 
 const TABS = [
   { id: 'readme', name: 'Resumen', icon: 'docs' }, { id: 'changelog', name: 'Changelog', icon: 'history' }, { id: 'git', name: 'Git', icon: 'git' },
@@ -22,6 +23,9 @@ const TABS = [
 ];
 const appHref = (id, tab = 'readme', ...rest) => href('workspace', [id, tab === 'readme' && !rest.length ? '' : tab, ...rest].filter(Boolean).join('/'));
 /** Abre un fichero del proyecto en el VS Code integrado, en su línea si la hay. */
+/** Abre la carpeta de una app en VS Code: el del navegador, dentro del dashboard, o el de escritorio. */
+const appInEditor = (a) => navigate(href('code', '', a.project ? '' : `folder=${enc(a.path)}`));
+const appInDesktop = (p, a) => attempt(() => post(`/api/hub/projects/${p.id}/editor`, { dir: a.project ? '' : a.path }), 'Abriendo VS Code de escritorio');
 export const openInEditor = (path, line) => navigate(href('code', '', `open=${enc(path)}${line ? `&line=${line}` : ''}`));
 
 function Changes({ name, close }) {
@@ -54,20 +58,38 @@ function appMenu(p, a, reload) {
     if (await change((api) => api.w.del(`/repos/${enc(a.id)}`), 'App quitada del proyecto')) { await reload(); void loadApps(); void navigate(href('workspace')); }
   };
   return [
+    a.exists && { label: 'Abrir en VS Code aquí', hint: 'En el navegador, dentro de Necodemicon', icon: 'code', run: () => appInEditor(a) },
+    a.exists && { label: 'Abrir en VS Code de escritorio', icon: 'external', run: () => appInDesktop(p, a) },
+    a.remote && { label: 'Abrir el repositorio en la web', hint: a.remote.replace(/^https?:\/\//, ''), icon: 'external', run: () => window.open(a.remote, '_blank', 'noopener') },
     a.exists && { label: 'Abrir la carpeta', icon: 'folderOpen', run: () => openFolder(a.path) },
     a.exists && { label: 'Terminal aquí', icon: 'terminal', run: () => newTerminal({ dir: a.path, workspace: p.ws }) },
-    a.exists && a.readme && { label: `Editar ${a.readme}`, icon: 'code', run: () => openInEditor(a.path === '.' ? a.readme : `${a.path}/${a.readme}`) },
+    a.exists && a.readme && { label: `Editar ${a.readme}`, icon: 'edit', run: () => openInEditor(a.path === '.' ? a.readme : `${a.path}/${a.readme}`) },
     a.changes > 0 && !a.project && { label: 'Ver los cambios', icon: 'eye', run: () => { void open(Changes, { name: a.id }); } },
     !a.project && '-', !a.project && { label: 'Quitar del proyecto', icon: 'trash', danger: true, run: remove },
   ];
 }
 
 /* ---------- resumen de todas las apps ---------- */
+const appIcon = (a) => (a.project ? 'home' : a.mode === 'local' ? 'folder' : 'repo');
+const changesText = (a) => (a.changes > 0 ? plural(a.changes, 'cambio sin commit', 'cambios sin commit') : a.git ? 'Sin cambios' : 'Sin repositorio git');
+function AppRow({ p, a, reload }) {
+  return html`<${Row} icon=${appIcon(a)} title=${a.name} text=${`${a.project ? 'Raíz del proyecto' : a.path}${a.description ? ` · ${a.description}` : ''}`} href=${appHref(a.id)}
+    meta=${html`${a.branch && html`<${Tag} icon="branch">${a.branch}<//>`}${a.version && html`<${VersionTag} version=${a.version} />`}${a.exists ? html`<${Tag} kind=${a.changes > 0 ? 'warn' : ''}>${changesText(a)}<//>` : html`<${Tag} kind="warn">sin descargar<//>`}`}
+    actions=${html`${a.exists && html`<${Btn} size="sm" icon="code" title=${`Abrir ${a.name} en VS Code`} onClick=${() => appInEditor(a)} />`}<${Menu} size="sm" title=${`Opciones de ${a.name}`} items=${appMenu(p, a, reload)} />`} />`;
+}
+const APPS = {
+  noun: ['app', 'apps'], views: true, placeholder: 'Buscar apps', text: (a) => [a.name, a.path, a.description, a.branch],
+  filters: [
+    { id: 'state', name: 'Estado', of: (a) => [!a.exists ? 'missing' : a.changes > 0 ? 'changes' : a.git ? 'clean' : 'nogit', a.repo?.behind > 0 && 'behind', a.repo?.ahead > 0 && 'ahead'].filter(Boolean), order: ['changes', 'behind', 'ahead', 'clean', 'nogit', 'missing'], label: (v) => ({ changes: 'Con cambios', behind: 'Con commits para pull', ahead: 'Con commits sin push', clean: 'Sin cambios', nogit: 'Sin git', missing: 'Sin descargar' })[v] },
+    { id: 'from', name: 'Origen', of: (a) => (a.project ? 'project' : a.mode === 'local' ? 'local' : 'remote'), label: (v) => ({ project: 'El proyecto', local: 'Carpeta local', remote: 'Repositorio remoto' })[v] },
+  ],
+  sorts: [{ id: 'own', name: 'El proyecto primero', cmp: (a, b) => !!b.project - !!a.project || byName()(a, b) }, { id: 'name', name: 'Nombre', cmp: byName() }, { id: 'changes', name: 'Más cambios', cmp: (a, b) => (b.changes || 0) - (a.changes || 0) || byName()(a, b) }, { id: 'recent', name: 'Último commit', cmp: byDate((a) => a.lastCommit) }],
+};
 function AppCard({ p, a, reload }) {
   const r = a.repo, missing = !a.exists && r && a.mode !== 'local';
   return html`<article class=${`card app-card${a.project ? ' is-project' : ''}`}>
     <header>
-      <span class="page-icon"><${Icon} name=${a.project ? 'home' : a.mode === 'local' ? 'folder' : 'repo'} size=${18} /></span>
+      <span class="page-icon"><${Icon} name=${appIcon(a)} size=${18} /></span>
       <div class="grow"><h2><a href=${appHref(a.id)}>${a.name}</a></h2><small class="mono">${a.project ? 'Raíz del proyecto' : a.path}</small></div>
       <${Menu} title=${`Opciones de ${a.name}`} items=${appMenu(p, a, reload)} />
     </header>
@@ -76,30 +98,31 @@ function AppCard({ p, a, reload }) {
         ${a.branch && html`<${Tag} icon="branch">${a.branch}<//>`}${a.version && html`<${VersionTag} version=${a.version} />`}
         ${!a.git && html`<${Tag} kind="warn">sin git<//>`}${r?.tags?.includes('WORKTREE') && html`<${Tag}>enlazado<//>`}
       </div>
-      <p class="repo-state">${a.changes > 0 ? html`<${Icon} name="edit" size=${15} class="warn" /><a href=${appHref(a.id, 'git')}>${plural(a.changes, 'cambio sin confirmar', 'cambios sin confirmar')}</a>` : a.git ? html`<${Icon} name="check" size=${15} class="ok" />Sin cambios` : html`<${Icon} name="info" size=${15} />Sin repositorio git`}${r?.ahead > 0 && html` · ${r.ahead} por subir`}${r?.behind > 0 && html` · <b class="warn">${r.behind} por traer</b>`}</p>
+      <p class="repo-state">${a.changes > 0 ? html`<${Icon} name="edit" size=${15} class="warn" /><a href=${appHref(a.id, 'git')}>${changesText(a)}</a>` : a.git ? html`<${Icon} name="check" size=${15} class="ok" />Sin cambios` : html`<${Icon} name="info" size=${15} />Sin repositorio git`}${r?.ahead > 0 && html` · ${r.ahead} sin push`}${r?.behind > 0 && html` · <b class="warn">${r.behind} para pull</b>`}</p>
       <ul class="app-has">
         <li class=${a.readme ? 'on' : ''}><${Icon} name="docs" size=${14} />${a.readme || 'Sin README'}</li>
         <li class=${a.changelog ? 'on' : ''}><${Icon} name="history" size=${14} />${a.changelog || 'Sin CHANGELOG'}</li>
         ${a.docs && html`<li class="on"><${Icon} name="scroll" size=${14} />Docs en ${a.docs}</li>`}
       </ul>
-      <footer><${Btn} size="sm" kind="primary" iconEnd="right" href=${appHref(a.id)}>Abrir<//><${Btn} size="sm" kind="ghost" icon="terminal" onClick=${() => newTerminal({ dir: a.path, workspace: p.ws })}>Terminal<//></footer>`
+      <footer><${Btn} size="sm" kind="primary" iconEnd="right" href=${appHref(a.id)}>Abrir<//><${Btn} size="sm" kind="ghost" icon="code" onClick=${() => appInEditor(a)}>VS Code<//><${Btn} size="sm" kind="ghost" icon="terminal" onClick=${() => newTerminal({ dir: a.path, workspace: p.ws })}>Terminal<//></footer>`
     : missing ? html`<p class="muted">Sin descargar${a.mode === 'worktree' ? ' (enlazado)' : ''}.</p><footer><${Btn} size="sm" kind="primary" icon="download" onClick=${async () => { await download(); await reload(); }}>Descargar<//></footer>`
     : html`<p class="muted">No está en <code>${a.path}</code>.</p>`}
   </article>`;
 }
 
 function Overview({ p, st }) {
-  const list = st.data || [];
+  const list = st.data || [], l = useList('apps', st.data, APPS);
   const missing = list.filter((a) => !a.exists && !a.project && a.mode !== 'local'), lost = list.filter((a) => !a.exists && a.mode === 'local');
   const fetchAll = () => attempt(async () => { const res = await p.api.w.post('/repos/fetch'); await st.reload(); const bad = res.filter((x) => !x.ok && list.find((a) => a.id === x.name)?.exists); toast(bad.length ? `No se ha podido consultar ${bad.map((x) => x.name).join(', ')}` : 'Comprobado', bad.length ? 'error' : 'ok'); });
   return html`<div class="page wide">
     <${PageHead} icon="repo" title="Workspace" desc="El proyecto y sus apps, cada una con su git, su README, su CHANGELOG y lo que queda pendiente. Los asistentes las ven todas y pueden cambiarlas en la misma sesión.">
-      ${list.length > 1 && html`<${Btn} icon="refresh" onClick=${fetchAll}>Mirar si hay novedades<//>`}<${NewApp} reload=${st.reload} />
+      ${list.length > 1 && html`<${Btn} icon="refresh" onClick=${fetchAll}>Hacer fetch<//>`}<${NewApp} reload=${st.reload} />
     <//>
     <${Loaded} from=${st} rows=${2} height=${150}>${() => html`
       ${lost.length > 0 && html`<${Note} kind="warn" title=${lost.length === 1 ? `La app ${lost[0].name} ya no está en ${lost[0].path}.` : `${lost.length} apps ya no están en su carpeta.`}>Vuelve a ponerla en su sitio o quítala del proyecto.<//>`}
       ${missing.length > 0 && html`<${Note} kind="warn" title=${missing.length === 1 ? `Falta descargar ${missing[0].name}.` : `Faltan por descargar ${missing.length} repositorios.`} actions=${html`<${Btn} size="sm" kind="primary" icon="download" onClick=${async () => { await download(); await st.reload(); }}>Descargar<//>`}>Hasta entonces los asistentes no los ven.<//>`}
-      <div class="repo-grid">${list.map((a) => html`<${AppCard} key=${a.id} p=${p} a=${a} reload=${st.reload} />`)}</div>
+      ${list.length > 1 && l.bar}
+      ${l.empty ? l.none : l.view === 'rows' ? html`<ul class="lrows">${l.list.map((a) => html`<${AppRow} key=${a.id} p=${p} a=${a} reload=${st.reload} />`)}</ul>` : html`<div class="repo-grid">${l.list.map((a) => html`<${AppCard} key=${a.id} p=${p} a=${a} reload=${st.reload} />`)}</div>`}
       ${list.length === 1 && html`<${Empty} small icon="repo" title="Ninguna app más" actions=${html`<${NewApp} kind="" reload=${st.reload} />`}>Si el proyecto tiene varias partes (backend, frontend, librerías), añádelas: trae las que ya están en un repositorio o crea una nueva, vacía o desde una plantilla. Se guardan en <code>workspace/</code> y cada una conserva su propio git.<//>`}
       <p class="muted small">Convenciones por defecto: <a href="https://www.conventionalcommits.org/es/v1.0.0/" target="_blank" rel="noopener">Conventional Commits</a>, <a href="https://conventionalbranch.org/" target="_blank" rel="noopener">Conventional Branch</a>, <a href="https://keepachangelog.com/es-ES/1.1.0/" target="_blank" rel="noopener">Keep a Changelog</a> y <a href="https://semver.org/lang/es/" target="_blank" rel="noopener">SemVer</a>. Los asistentes las siguen como reglas del proyecto.</p>`}<//>
   </div>`;
@@ -135,7 +158,7 @@ function GitTab({ p, a, sub }) {
   return html`<${Loaded} from=${st} rows=${3} height=${110}>${(repos) => {
     const repo = repos.find((r) => r.id === a.id);
     if (!repo) return a.project
-      ? html`<${Empty} icon="git" title="El proyecto no tiene git" actions=${html`<${Btn} kind="primary" icon="git" onClick=${init}>Crear el repositorio<//>`}>Con git puedes volver atrás en cualquier momento y la IA trabaja en ramas aparte, sin tocar lo que ya funciona.<//>`
+      ? html`<${Empty} icon="git" title="El proyecto no tiene git" actions=${html`<${Btn} kind="primary" icon="git" onClick=${init}>Crear el repositorio<//>`}>Con git puedes volver atrás en cualquier momento y la IA trabaja en branches aparte, sin tocar lo que ya funciona.<//>`
       : html`<${Empty} icon="git" title="Esta app no tiene git">Ábrele una terminal y ejecuta <code>git init</code>, o vuelve a traerla desde su repositorio.<//>`;
     const tab = ['log', 'branches', 'stash'].includes(sub) ? sub : 'changes';
     return html`<${Repo} key=${repo.id} p=${p} repo=${repo} tab=${tab} embedded tabHref=${(t) => appHref(a.id, 'git', t === 'changes' ? '' : t)} />`;
@@ -180,7 +203,8 @@ function AppPage({ p, a, tab, sub, reload }) {
     <${PageHead} back=${href('workspace')} icon=${a.project ? 'home' : a.mode === 'local' ? 'folder' : 'repo'} title=${a.name}
       desc=${html`<span class="mono">${a.project ? 'Raíz del proyecto' : a.path}</span>${a.description ? ` · ${a.description}` : ''}`}>
       ${a.version && html`<${VersionTag} version=${a.version} />`}${a.branch && html`<${Tag} icon="branch">${a.branch}<//>`}
-      ${a.exists && html`<${Btn} icon="terminal" onClick=${() => newTerminal({ dir: a.path, workspace: p.ws })}>Terminal<//>`}
+      ${a.remote && html`<${Btn} icon=${/github\.com/.test(a.remote) ? 'github' : 'external'} href=${a.remote} target="_blank" rel="noopener" title=${`Abrir ${a.remote}`}>${a.remote.replace(/^https?:\/\/(www\.)?/, '').replace(/^github\.com\//, '')}<//>`}
+      ${a.exists && html`<${Btn} icon="code" onClick=${() => appInEditor(a)}>VS Code<//><${Btn} icon="terminal" onClick=${() => newTerminal({ dir: a.path, workspace: p.ws })}>Terminal<//>`}
       ${!a.project && html`<${Tickets} p=${p} refId=${`app:${a.id}`} about=${a.name} />`}
       <${Menu} label="Más opciones" icon="more" items=${appMenu(p, a, reload)} />
     <//>

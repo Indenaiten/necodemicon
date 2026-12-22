@@ -80,7 +80,7 @@ export function prepareBranches(root, ws, { key, title, type, repos, worktree = 
       const cur = git(r.dir, ['branch', '--show-current']).out.trim();
       if (cur !== branch) {
         const res = git(r.dir, exists_ ? ['switch', branch] : ['switch', '-c', branch]);
-        if (!res.ok) throw new NecoError(`No se pudo cambiar a la rama ${branch} en ${r.name}: ${res.err || res.out}. Guarda o descarta los cambios, o usa --worktree.`);
+        if (!res.ok) throw new NecoError(`No se pudo cambiar a la branch ${branch} en ${r.name}: ${res.err || res.out}. Guarda o descarta los cambios, o usa --worktree.`);
       }
       out.push({ repo: r.name, dir: r.dir, source: r.dir, branch, worktree: false, created: !exists_ });
     }
@@ -128,7 +128,7 @@ function compareUrl(dir, base, branch) {
  */
 export function openPrs(root, ws, { key, title, draft = false, body = '' }) {
   const rec = getRecord(root, key);
-  if (!rec) throw new NecoError(`${key} no tiene rama. Empieza con \`neco work ${key}\`.`);
+  if (!rec) throw new NecoError(`${key} no tiene branch. Empieza con \`neco work ${key}\`.`);
   const out = [];
   for (const r of rec.repos) {
     const dir = workDirFor(root, ws, key, r.name);
@@ -138,7 +138,7 @@ export function openPrs(root, ws, { key, title, draft = false, body = '' }) {
     const existing = rec.prs.find((p) => p.repo === r.name && p.url && p.state === 'OPEN');
     const push = git(dir, ['push', '-u', 'origin', rec.branch]);
     if (!push.ok) { out.push({ repo: r.name, url: null, state: 'error', note: `push: ${(push.err || push.out).trim().split('\n').pop()}` }); continue; }
-    if (existing) { out.push({ ...existing, note: 'PR ya abierto; rama actualizada' }); continue; }
+    if (existing) { out.push({ ...existing, note: 'PR ya abierto; branch actualizada' }); continue; }
     const res = gh(dir, ['pr', 'create', '--base', base, '--head', rec.branch, '--title', `${key}: ${title || rec.title}`, '--body', body || `Ticket ${key} del planner.`, ...(draft ? ['--draft'] : [])]);
     if (res.status === 0) {
       const url = res.stdout.trim().split('\n').pop();
@@ -146,7 +146,7 @@ export function openPrs(root, ws, { key, title, draft = false, body = '' }) {
     } else {
       const url = compareUrl(dir, base, rec.branch);
       const why = res.error ? 'gh no está instalado' : (`gh: ${`${res.stderr || ''}`.trim().split('\n')[0].slice(0, 160)}` || 'gh falló');
-      out.push({ repo: r.name, url, state: 'pending', note: url ? `Rama subida; ${why}: abre el PR desde el enlace` : `Rama ${rec.branch} subida a origin; ${why} y el remoto no es de GitHub ni GitLab: abre el PR en tu forja` });
+      out.push({ repo: r.name, url, state: 'pending', note: url ? `Push hecho; ${why}: abre el PR desde el enlace` : `Branch ${rec.branch} subida a origin; ${why} y el remoto no es de GitHub ni GitLab: abre el PR en tu forja` });
     }
   }
   rec.prs = [...rec.prs.filter((p) => !out.some((o) => o.repo === p.repo && o.url)), ...out.filter((o) => o.url)];

@@ -1,5 +1,5 @@
 // MCP de Necodemicon: el registro de todo lo que hacen las IA a través de él (buscar, filtrar, ordenar, ver el
-// detalle y borrar), sus herramientas, y cómo conectarlo desde otras apps de este equipo o desde la web.
+// detalle y borrar), sus herramientas, y cómo conectarlo desde otras apps de este ordenador o desde la web.
 import { html, useEffect, useMemo, useState, ago, dateTime, plural } from '../lib.js';
 import { enc } from '../api.js';
 import { ClientMark, Icon } from '../icons.js';
@@ -8,7 +8,7 @@ import { href } from '../state.js';
 import { Pending, Remote } from './mcp-remote.js';
 
 const PAGE = 50;
-const VIA = { stdio: 'Este equipo', local: 'Este equipo (HTTP)', remote: 'Remota' };
+const VIA = { stdio: 'Este ordenador', local: 'Este ordenador (HTTP)', remote: 'Remota' };
 
 /** Los argumentos en una línea: clave=valor. */
 const argLine = (a) => Object.entries(a || {}).map(([k, v]) => `${k}=${typeof v === 'string' ? v : JSON.stringify(v)}`).join('  ') || '—';
@@ -86,7 +86,7 @@ function Log({ p }) {
     <div class="toolbar log-filters">
       <select aria-label="Cliente" value=${f.client} onChange=${(e) => set('client', e.target.value)}><option value="">Todos los clientes</option>${meta.clients.map((c) => html`<option key=${c.name} value=${c.name}>${c.name} (${c.n})</option>`)}</select>
       <select aria-label="Herramienta" value=${f.tool} onChange=${(e) => set('tool', e.target.value)}><option value="">Todas las herramientas</option>${meta.tools.map((t) => html`<option key=${t.name} value=${t.name}>${t.name} (${t.n})</option>`)}</select>
-      <select aria-label="Conexión" value=${f.via} onChange=${(e) => set('via', e.target.value)}><option value="">Locales y remotas</option><option value="stdio">Este equipo</option><option value="remote">Remotas</option></select>
+      <select aria-label="Conexión" value=${f.via} onChange=${(e) => set('via', e.target.value)}><option value="">Locales y remotas</option><option value="stdio">Este ordenador</option><option value="remote">Remotas</option></select>
       <${Seg} label="Resultado" value=${f.status} onChange=${(v) => set('status', v)} options=${[{ id: '', name: 'Todas' }, { id: 'ok', name: 'Correctas' }, { id: 'error', name: 'Con error' }]} />
     </div>
     ${items === null ? html`<div class="skeletons"><div class="skeleton" style="height:240px" /></div>` : !items.length ? html`<${Empty} icon="plug" title=${filtered ? 'Nada coincide con los filtros' : 'Aún no hay llamadas'} actions=${filtered ? html`<${Btn} onClick=${() => { setQ(''); setF({ q: '', client: '', tool: '', status: '', via: '', sort: 'at', order: 'desc' }); }}>Quitar los filtros<//>` : html`<${Btn} kind="primary" icon="link" href=${href('mcp', 'connect')}>Cómo conectar una IA<//>`}>${filtered ? 'Prueba con otra búsqueda o quita algún filtro.' : 'Cuando una IA use el MCP de Necodemicon, cada llamada aparecerá aquí con quién la hizo, qué pidió, qué recibió y cuánto tardó.'}<//>` : html`
@@ -111,7 +111,7 @@ function Tools({ info }) {
   return html`${groups.map(([g, title, icon]) => {
     const list = info.tools.filter((t) => t.group === g);
     return list.length > 0 && html`<${Card} key=${g} icon=${icon} title=${title} desc=${g === 'planner' ? 'Las del MCP del planner, con el prefijo planner_.' : 'Código, documentación, memoria, decisiones, servicios, secretos (solo los nombres) y git.'}>
-      <ul class="rows">${list.map((t) => html`<li key=${t.name}><${Icon} name=${t.write ? 'edit' : 'eye'} class=${t.write ? 'accent' : ''} /><div class="grow"><b class="mono">${t.name}</b><small>${t.description}</small></div>${t.write ? html`<${Tag} kind="warn">cambia el proyecto<//>` : html`<${Tag}>solo lee<//>`}${t.localOnly && html`<${Tag}>solo en este equipo<//>`}</li>`)}</ul><//>`;
+      <ul class="rows">${list.map((t) => html`<li key=${t.name}><${Icon} name=${t.write ? 'edit' : 'eye'} class=${t.write ? 'accent' : ''} /><div class="grow"><b class="mono">${t.name}</b><small>${t.description}</small></div>${t.write ? html`<${Tag} kind="warn">cambia el proyecto<//>` : html`<${Tag}>solo lee<//>`}${t.localOnly && html`<${Tag}>solo en este ordenador<//>`}</li>`)}</ul><//>`;
   })}`;
 }
 
@@ -126,7 +126,7 @@ function Connect({ p, info, reload }) {
       <p>${info.enabled ? html`Claude Code, OpenCode, Codex, Gemini y el resto de asistentes del proyecto lo tienen configurado como <code>necodemicon</code>. No hay que hacer nada más.` : 'Apagado: los asistentes del proyecto no lo tienen. Al encenderlo se regenera su configuración.'}</p>
     <//>
     <${Remote} p=${p} />
-    <${Card} icon="plug" title="Otras apps de este equipo" desc="Claude Desktop, Cursor, Windsurf, LM Studio… cualquier app que admita servidores MCP por stdio.">
+    <${Card} icon="plug" title="Otras apps de este ordenador" desc="Claude Desktop, Cursor, Windsurf, LM Studio… cualquier app que admita servidores MCP por stdio.">
       <div class="toolbar"><label class="check-line"><input type="checkbox" checked=${ro} onChange=${(e) => setRo(e.target.checked)} /> Solo lectura (no podrá crear tickets ni escribir ficheros)</label></div>
       <p class="muted small">Añade esto a la configuración de MCP de la app:</p>
       <div class="code-copy"><pre class="code">${desktop}</pre><${Copy} text=${desktop} label="Copiar la configuración" /></div>

@@ -56,10 +56,10 @@ export const HARNESS_PACKAGES = {
   },
 };
 
-/** Lo que hace falta y no hay en este equipo para instalarlo (p. ej. una versión de Node), o null. */
+/** Lo que hace falta y no hay en este ordenador para instalarlo (p. ej. una versión de Node), o null. */
 export function missingRequirement(id) {
   const p = HARNESS_PACKAGES[id];
-  if (p?.node && newer(p.node, process.versions.node)) return `Necesita Node ${p.node} o superior y este equipo tiene ${process.versions.node}.`;
+  if (p?.node && newer(p.node, process.versions.node)) return `Necesita Node ${p.node} o superior y este ordenador tiene ${process.versions.node}.`;
   return null;
 }
 
@@ -118,7 +118,7 @@ const run = (file, args, { shell = false, timeout = 15000 } = {}) => new Promise
 const detected = new Map();
 const TTL = 5 * 60e3;
 /**
- * Estado de un asistente en este equipo, sin bloquear el servidor. `broken`: el comando existe pero no responde.
+ * Estado de un asistente en este ordenador, sin bloquear el servidor. `broken`: el comando existe pero no responde.
  * → { id, name, command, installed, version, broken, account, package, docs, maker }
  */
 export async function detectAssistant(id, { refresh = false } = {}) {
