@@ -36,6 +36,7 @@ import * as services from '../services.js';
 import { gitState } from '../projects.js';
 import { locations } from '../locations.js';
 import { listApps, newApp } from '../apps.js';
+import * as wsp from '../workspace.js';
 import { settings } from '../home.js';
 import { VERSION } from '../version.js';
 import { KINDS, NecoError, exists, git, listDir, parseFrontmatter, readText, writeText } from '../util.js';
@@ -465,6 +466,29 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('DELETE', '/api/workspaces/:ws/repos/:name', ({ ws, name }) => { removeRepo(root, ws, name); return { ok: true }; });
   route('GET', '/api/workspaces/:ws/repos/:name/changes', ({ ws, name }) => repoChanges(root, ws, name));
 
+  /* ----- workspace: las apps con su README, CHANGELOG, documentación y TODO ----- */
+  route('GET', '/api/workspaces/:ws/apps', ({ ws }) => wsp.appList(root, ws).map((a) => wsp.appSummary(root, a)));
+  route('GET', '/api/workspaces/:ws/apps/:id/readme', ({ ws, id }) => {
+    const a = wsp.getApp(root, ws, id), f = exists(a.dir) && wsp.readmeFile(a.dir);
+    return f ? { name: path.basename(f), path: rel(f), content: readText(f, '') } : { name: null, path: null, content: '' };
+  });
+  route('GET', '/api/workspaces/:ws/apps/:id/changelog', ({ ws, id }) => {
+    const a = wsp.getApp(root, ws, id), f = exists(a.dir) && wsp.changelogFile(a.dir);
+    return f ? { name: path.basename(f), path: rel(f), ...wsp.parseChangelog(readText(f, '')) } : { name: null, path: null, versions: [], warnings: [] };
+  });
+  route('POST', '/api/workspaces/:ws/apps/:id/changelog', ({ ws, id }) => ({ path: wsp.createChangelog(root, ws, id) }));
+  route('PUT', '/api/workspaces/:ws/apps/:id/docs', ({ ws, id }, b) => { wsp.linkDocs(root, ws, id, b.dir || null); return { ok: true }; });
+  route('GET', '/api/workspaces/:ws/todos', ({ ws }, _, q) => offload('workspace', 'todos', root, ws, { app: q.get('app') || undefined }));
+  // Abre un fichero del proyecto en el VS Code de escritorio, en su línea (code -g).
+  route('POST', '/api/open-in-editor', (_, b) => {
+    const f = safeJoin(root, String(b.path || ''));
+    if (!exists(f)) throw new NecoError(`No existe ${b.path}`);
+    const win = process.platform === 'win32', target = `${f}${b.line ? `:${Number(b.line)}` : ''}`;
+    const child = spawn('code', ['-g', win ? `"${target}"` : target], { shell: win, detached: true, stdio: 'ignore', windowsHide: true });
+    child.on('error', () => {}); child.unref();
+    return { ok: true };
+  });
+
   /* ----- git ----- */
   route('GET', '/api/workspaces/:ws/git', ({ ws }) => gitops.gitRepos(root, ws).map(({ id: rid, name, dir }) => ({ id: rid, name, path: rel(dir) })));
   const gdir = (ws, repo) => gitops.repoPath(root, ws, repo);
@@ -675,6 +699,15 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
     } catch (e) { json(res, 404, { error: e.message }); }
   }
 
+  /** Imágenes que usan los README de las apps. */
+  function appAsset(res, ws, id, file) {
+    try {
+      const f = safeJoin(wsp.getApp(root, ws, id).dir, file);
+      if (!exists(f) || !/^image\//.test(MIME[path.extname(f).toLowerCase()] || '')) { res.writeHead(404); res.end(); return; }
+      sendFile(res, f, { 'content-security-policy': "default-src 'none'; sandbox" });
+    } catch { res.writeHead(404); res.end(); }
+  }
+
   /** Imágenes que usan las páginas de la documentación. */
   function docsAsset(res, file, set) {
     try {
@@ -693,6 +726,8 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
         if (pv) return preview(req, res, pv);
         const img = parts(/^\/api\/docs\/asset\/(.+)$/);
         if (img) return docsAsset(res, img[0], query.get('set'));
+        const appImg = parts(/^\/api\/workspaces\/([^/]+)\/apps\/([^/]+)\/asset\/(.+)$/);
+        if (appImg) return appAsset(res, ...appImg);
       }
       if (!(await handle(req, res, pathname, query, { quiet }))) json(res, 404, { error: 'No encontrado' });
       return undefined;

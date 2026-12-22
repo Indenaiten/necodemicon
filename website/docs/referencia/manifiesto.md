@@ -95,6 +95,7 @@ Si un recurso aparece en una plantilla y también directamente, gana la entrada 
 | `ref` | Rama, tag o commit |
 | `mode` | `clone` o `worktree` (solo con origen local) |
 | `depth` | Clon superficial |
+| `docs` | Carpeta de la documentación relacionada con la app (la pestaña Documentación del [Workspace](../guias/workspace.md)) |
 
 ## Workspaces
 

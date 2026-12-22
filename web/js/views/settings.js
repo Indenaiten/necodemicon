@@ -10,7 +10,7 @@ import { Editor } from '../editor.js';
 import { Diff } from '../diff.js';
 import { LocationRows } from './hub-settings.js';
 import { Problems, editProject } from './home.js';
-import { download } from './repos.js';
+import { downloadRepos as download } from '../dialogs.js';
 
 /* ---------- proyecto y workspaces ---------- */
 function General({ p }) {

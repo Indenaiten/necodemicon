@@ -55,28 +55,28 @@ neco repo remove api
 
 ## Apps nuevas dentro del proyecto
 
-Si la parte nueva todavía no existe en ningún repositorio, créala en el propio proyecto. En la consola web, **Repositorios → Nueva app** (o **Crear → App**) pregunta cómo empieza:
+Si la parte nueva todavía no existe en ningún repositorio, créala en el propio proyecto. En la consola web, **Workspace → Nueva app** (o **Crear → App**) pregunta cómo empieza:
 
 - **De un repositorio**: lo de arriba; se trae a `runtimes/<ws>/repos/`.
 - **De una plantilla**: una app ya probada de tus marketplaces (las de `neco create`), con sus variables.
 - **Vacía**: una carpeta con un `README.md`.
 
 ```bash
-neco repo new web                                  # apps/web, vacía
+neco repo new web                                  # workspace/web, vacía
 neco repo new "Panel admin" --folder packages/admin
 neco repo new tienda --template web-astro --var puerto=4321
 ```
 
-La app queda en su carpeta del proyecto (por defecto `apps/<nombre>/`) con **su propio git** y un primer commit. Se añade al `.gitignore` del proyecto, para que el git del proyecto no la incluya, y se registra en el manifiesto como repositorio `mode: local`:
+La app queda en su carpeta del proyecto (por defecto `workspace/<nombre>/`) con **su propio git** y un primer commit. Se añade al `.gitignore` del proyecto, para que el git del proyecto no la incluya, y se registra en el manifiesto como repositorio `mode: local`:
 
 ```yaml
 repos:
-  - { name: web, source: apps/web, mode: local }
+  - { name: web, source: workspace/web, mode: local }
 ```
 
-Desde ese momento es un repositorio más: sale en **Repositorios**, en **Git** y en **Documentación**, y los asistentes la tienen en sus instrucciones. Nunca se descarga de ningún sitio. Cuando le pongas un remoto (`git remote add origin …` dentro de su carpeta), *Mirar si hay novedades* también la consulta.
+Desde ese momento es un repositorio más: sale en **Workspace** (con su git, README, CHANGELOG y TODOs; ver [Workspace](workspace.md)) y en **Documentación**, y los asistentes la tienen en sus instrucciones. Nunca se descarga de ningún sitio. Cuando le pongas un remoto (`git remote add origin …` dentro de su carpeta), *Mirar si hay novedades* también la consulta.
 
-`neco repo list` y la sección **Repositorios** de la consola muestran tags (`WORKTREE`/`CLONE`, `FULL`/`DEPTH`), rama, commit, si hay cambios y los commits por delante/detrás del remoto. Desde la consola puedes hacer *fetch* de todos y abrir la vista de cambios con el diff de cada fichero.
+`neco repo list` y la página **Workspace** de la consola muestran tags (`WORKTREE`/`CLONE`, `FULL`/`DEPTH`), rama, commit, si hay cambios y los commits por delante/detrás del remoto. Desde la consola puedes hacer *fetch* de todos y abrir la vista de cambios con el diff de cada fichero.
 
 :::tip[Guardar la rama de trabajo]
 Si cambias de rama dentro de un repo del runtime, `neco sync save-branches` guarda la rama actual en el manifiesto para que el resto del equipo la reciba. Ver [Config sync](config-sync.md).

@@ -27,6 +27,7 @@ export function locations(root) {
     const m = loadManifest(root);
     add('root', root, 'Documentación', contentDir(root), true, 'Markdown que cualquiera lee en el repositorio, sin Necodemicon');
     add('root', root, 'Decisiones (ADR)', decisionStore(root).dir, true, 'El porqué de cada decisión, junto a la documentación');
+    add('root', root, 'Apps del proyecto', p('workspace'), 'own', 'Las apps creadas aquí, cada una con su propio git (el del proyecto no las incluye)');
     for (const ws of listWorkspaces(root)) add('root', root, ws === 'root' ? 'Asistentes y repositorios' : `Asistentes del workspace ${ws}`, runtimeDir(root, loadManifest(root, ws)), false, 'Donde arranca cada asistente. Se genera desde .necodemicon/, así que no se versiona');
     add('necodemicon', root, 'Manifiesto y workspaces', n('manifest.yaml'), true, 'Asistentes, recursos, repositorios y permisos del proyecto');
     add('necodemicon', root, 'Recursos propios', n('resources'), true, 'Tus agentes, skills, reglas, MCP… Tienen prioridad sobre el marketplace');

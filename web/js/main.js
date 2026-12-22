@@ -3,7 +3,7 @@ import { html, render, useEffect, useState, useErrorBoundary, cx, store$, plural
 import { Emblem, Icon, ProjectIcon, AssistantMark } from './icons.js';
 import { Btn, Dialogs, Empty, Kbd, Menu, Note, Skeleton, Toasts, attempt, closeDialogs, form } from './ui.js';
 import { currentRoute, navigate, plannerUrl, projectHref, useRoute } from './router.js';
-import { apply, checkUpdate, closeProject, defaultAssistant, hub, launch, loadAssistants, loadGit, loadHub, loadMcpPending, openFolder, openProject, project, refresh, saveSettings, settings } from './state.js';
+import { apply, apps, checkUpdate, closeProject, defaultAssistant, hub, launch, loadApps, loadAssistants, loadGit, loadHub, loadMcpPending, openFolder, openProject, project, refresh, saveSettings, settings } from './state.js';
 import { TerminalDrawer, newTerminal, setScope, term, toggleTerminal } from './terminal.js';
 import { Frames, dropOtherFrames } from './frames.js';
 import { openPalette } from './palette.js';
@@ -17,11 +17,16 @@ const HUB_NAV = [
 const NAV = [
   [null, [['home', 'Inicio', 'home'], ['planner', 'Planner', 'board']]],
   ['Inteligencia', [['assistants', 'Asistentes', 'bot'], ['office', 'Oficina', 'office'], ['resources', 'Recursos', 'puzzle'], ['market', 'Marketplace', 'store'], ['memory', 'Memoria', 'memory'], ['mcp', 'MCP', 'plug']]],
-  ['Código', [['repos', 'Repositorios', 'repo'], ['git', 'Git', 'git'], ['code', 'Editor', 'code'], ['docs', 'Documentación', 'docs']]],
+  ['Código', [['workspace', 'Workspace', 'repo'], ['todos', 'TODOs', 'todo'], ['code', 'Editor', 'code'], ['docs', 'Documentación', 'docs']]],
   ['Operación', [['services', 'Servicios', 'server'], ['secrets', 'Secretos', 'key'], ['activity', 'Actividad', 'activity'], ['settings', 'Ajustes', 'settings']]],
 ];
 const HUB_VIEWS = { projects: 'hub', new: 'new', assistants: 'assistants', tools: 'tools', marketplaces: 'hub-settings', settings: 'hub-settings', changelog: 'hub-settings' };
 const VIEWS = Object.fromEntries(NAV.flatMap(([, items]) => items.map(([id]) => [id, id])));
+// Páginas que han cambiado de sitio: Repositorios y Git están ahora dentro de Workspace.
+const MOVED = {
+  repos: (r) => projectHref(r.id, r.ws, 'workspace'),
+  git: (r) => projectHref(r.id, r.ws, 'workspace', [r.query.get('repo') || 'project', 'git', r.sub[0] || '']),
+};
 
 /* ---------- carga de vistas ---------- */
 const loaded = new Map();
@@ -68,7 +73,7 @@ function Sidebar({ route, mini, setMini, drawer, close }) {
   const link = (id, name, icon, to, badge) => html`<a key=${id} href=${to} class="nav" aria-current=${route.view === id ? 'page' : undefined} title=${mini ? name : undefined} onClick=${close}><${Icon} name=${icon} /><span>${name}</span>${badge}</a>`;
   const changes = inProject && git[p.id]?.changes;
   const asking = inProject && mcpPending?.[p.id];
-  const badge = (id) => (id === 'git' && changes ? html`<b class="count" title=${plural(changes, 'cambio sin confirmar', 'cambios sin confirmar')}>${changes}</b>`
+  const badge = (id) => (id === 'workspace' && changes ? html`<b class="count" title=${plural(changes, 'cambio sin confirmar', 'cambios sin confirmar')}>${changes}</b>`
     : id === 'mcp' && asking ? html`<b class="count count-warn" title=${plural(asking, 'solicitud de conexión pendiente', 'solicitudes de conexión pendientes')}>${asking}</b>` : null);
   // `neco start`: el dashboard es solo de un proyecto y no enseña los demás.
   const single = data?.single, home = single ? projectHref(single, 'root') : '/';
@@ -81,6 +86,7 @@ function Sidebar({ route, mini, setMini, drawer, close }) {
     <nav class="side-nav" aria-label="Secciones">
       ${inProject ? NAV.map(([group, items], i) => html`<div class="nav-group" key=${i}>${group && html`<h2>${group}</h2>`}${items.map(([id, name, icon]) => id === 'planner'
         ? html`<a key=${id} href=${plannerUrl(route.id, route.ws)} target="_blank" rel="noopener" class="nav" aria-current=${route.view === id ? 'page' : undefined} title=${mini ? `${name} (se abre en una pestaña nueva)` : 'Se abre en una pestaña nueva'} onClick=${close}><${Icon} name=${icon} /><span>${name}</span><${Icon} name="external" size=${13} class="nav-ext" /></a>`
+        : id === 'workspace' ? html`<${WorkspaceNav} key=${id} route=${route} mini=${mini} close=${close} link=${link} badge=${badge(id)} />`
         : link(id, name, icon, projectHref(route.id, route.ws, id), badge(id)))}</div>`)
         : html`<div class="nav-group">${single && link('back', 'Volver al proyecto', 'undo', home)}${HUB_NAV.filter(([id]) => !single || id !== 'projects').map(([id, name, icon, to]) => link(id, name, icon, to, id === 'changelog' && update?.state === 'outdated' ? html`<b class="count">nueva</b>` : null))}</div>
           ${recent.length > 0 && html`<div class="nav-group"><h2>Recientes</h2>${recent.map((x) => html`<a key=${x.id} class="nav" href=${projectHref(x.id, 'root')} title=${x.path} onClick=${close}><${ProjectIcon} name=${x.name} size=${20} /><span>${x.name}</span></a>`)}</div>`}`}
@@ -92,6 +98,20 @@ function Sidebar({ route, mini, setMini, drawer, close }) {
       <${Btn} icon="sidebar" title=${mini ? 'Ampliar la barra' : 'Reducir la barra'} aria-label="Reducir o ampliar la barra lateral" class="hide-narrow" onClick=${() => setMini(!mini)} />
     </div>
   </aside>`;
+}
+
+/** Workspace en la barra lateral, con sus apps debajo (se pliegan). */
+function WorkspaceNav({ route, mini, close, link, badge }) {
+  const { key, list } = apps.use(), [open, setOpen] = useState(() => store$.get('neco-nav-apps', true));
+  const toggle = () => { store$.set('neco-nav-apps', !open); setOpen(!open); };
+  const mine = key === `${route.id}/${route.ws}` ? list || [] : [];
+  const here = route.view === 'workspace' && route.sub[0];
+  return html`<div class="nav-tree">
+    <div class="nav-with-toggle">${link('workspace', 'Workspace', 'repo', projectHref(route.id, route.ws, 'workspace'), badge)}
+      ${!mini && mine.length > 0 && html`<button type="button" class="nav-toggle" aria-expanded=${open} aria-label=${open ? 'Ocultar las apps' : 'Ver las apps'} title=${open ? 'Ocultar las apps' : 'Ver las apps'} onClick=${toggle}><${Icon} name=${open ? 'down' : 'right'} size=${14} /></button>`}</div>
+    ${!mini && open && mine.length > 0 && html`<div class="nav-sub" role="group" aria-label="Apps del proyecto">${mine.map((a) => html`<a key=${a.id} class="nav" href=${projectHref(route.id, route.ws, 'workspace', a.id)} aria-current=${here === a.id ? 'page' : undefined} title=${a.project ? 'El propio proyecto' : a.path} onClick=${close}>
+      <i class=${`app-dot${a.exists ? '' : ' off'}`} /><span>${a.project ? 'Proyecto' : a.name}</span>${a.changes > 0 && html`<b class="count" title=${plural(a.changes, 'cambio sin confirmar', 'cambios sin confirmar')}>${a.changes}</b>`}</a>`)}</div>`}
+  </div>`;
 }
 
 /* ---------- barra superior ---------- */
@@ -204,10 +224,12 @@ function App() {
     if (single && ((route.scope === 'hub' && ['projects', 'new'].includes(route.view)) || (route.scope === 'project' && route.id !== single))) void navigate(projectHref(single, 'root'), { replace: true });
   }, [single, route.scope, route.view, route.id]);
   // El número de cambios de git se refresca al volver a la ventana.
-  useEffect(() => { const f = () => { if (!document.hidden) { void loadGit(); void loadMcpPending(); } }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []);
+  useEffect(() => { const f = () => { if (!document.hidden) { void loadGit(); void loadMcpPending(); if (project.get().data) void loadApps(); } }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []);
   // Una IA de fuera puede pedir entrar en cualquier momento: se mira cada 15 s (y al volver a la pestaña).
   useEffect(() => { void loadMcpPending(); const t = setInterval(() => { if (!document.hidden) void loadMcpPending(); }, 15000); return () => clearInterval(t); }, []);
   useEffect(() => { if (p.version) void loadGit(); }, [p.version]);
+  useEffect(() => { if (inProject && p.id === route.id && p.ws === route.ws && p.data) void loadApps(); }, [p.id, p.ws, !!p.data, p.version]);
+  useEffect(() => { if (inProject && MOVED[route.view]) void navigate(MOVED[route.view](route), { replace: true }); }, [route.view, route.id, route.ws]);
   useEffect(() => {
     const name = inProject ? NAV.flatMap(([, i]) => i).find(([id]) => id === route.view)?.[1] : route.view === 'new' ? 'Nuevo proyecto' : HUB_NAV.find(([id]) => id === route.view)?.[1];
     document.title = [name, inProject && p.info?.name, 'Necodemicon'].filter(Boolean).join(' · ');

@@ -172,7 +172,8 @@ function Stashes({ s, act }) {
 }
 
 /* ---------- vista ---------- */
-function Repo({ p, repo, repos, tab }) {
+/** Git de un repositorio. Con `embedded` va dentro de la página de una app del Workspace, sin cabecera propia. */
+export function Repo({ p, repo, repos = [], tab, tabHref = (id) => href('workspace', `${repo.id}/git${id === 'changes' ? '' : `/${id}`}`), embedded }) {
   const R = useMemo(() => ({ get: (path) => p.api.w.get(`/git/${enc(repo.id)}${path}`), act: (a, b) => p.api.w.post(`/git/${enc(repo.id)}/${a}`, b) }), [p.api, repo.id]);
   const st = useLoad(() => R.get('/status'), [R]), [turn, setTurn] = useState(0), br = useLoad(() => R.get('/branches'), [R]);
   const reload = async () => { await Promise.all([st.reload(), br.reload()]); setTurn((n) => n + 1); void loadGit(); };
@@ -193,30 +194,25 @@ function Repo({ p, repo, repos, tab }) {
     await act('push', { force }, s.upstream ? 'Commits subidos' : 'Rama publicada');
   };
   const state = !s ? '' : !s.remotes.length ? 'Solo en este equipo' : !s.upstream ? 'Sin publicar' : s.ahead || s.behind ? [s.ahead && `${s.ahead} por subir`, s.behind && `${s.behind} por traer`].filter(Boolean).join(' · ') : `Al día con ${s.upstream}`;
-  return html`<div class="page wide">
-    <${PageHead} title="Git" desc="Los cambios, el historial y las ramas, sin salir de aquí.">
-      ${s && html`<${Btn} icon="down" title="git pull" disabled=${!s.upstream} onClick=${() => act('pull', {}, 'Ya tienes lo último')}>Traer${s.behind ? ` ${s.behind}` : ''}<//>
+  const actions = s && html`<${Btn} icon="down" title="git pull" disabled=${!s.upstream} onClick=${() => act('pull', {}, 'Ya tienes lo último')}>Traer${s.behind ? ` ${s.behind}` : ''}<//>
         <${Btn} icon="up" kind=${s.ahead || (!s.upstream && s.remotes.length) ? 'primary' : ''} title="git push" onClick=${() => push(false)}>${!s.remotes.length ? 'Conectar con un remoto' : !s.upstream ? 'Publicar la rama' : `Subir${s.ahead ? ` ${s.ahead}` : ''}`}<//>
         <${Menu} title="Más opciones de git" items=${[
           { label: 'Mirar si hay novedades', hint: 'fetch', icon: 'refresh', disabled: !s.remotes.length, run: () => act('fetch', {}, 'Comprobado') }, { label: 'Traer con rebase', hint: 'Pone tus commits encima', icon: 'layers', disabled: !s.upstream, run: () => act('pull', { rebase: true }, 'Ya tienes lo último') },
           { label: 'Subir forzando', icon: 'alert', disabled: !s.upstream, run: () => push(true) }, '-', { label: 'Abrir la carpeta', icon: 'folderOpen', run: () => openFolder(repo.path) },
-        ]} />`}
-    <//>
-    <div class="git-bar">
-      ${repos.length > 1 && html`<${Menu} icon="repo" label=${repo.name} align="start" title="Repositorio" items=${repos.map((r) => ({ label: r.name, hint: r.path === '.' ? 'La carpeta del proyecto' : r.path, icon: 'repo', checked: r.id === repo.id, href: href('git', tab, r.q) }))} />`}
+        ]} />`;
+  const body = html`<div class="git-bar">
+      ${!embedded && repos.length > 1 && html`<${Menu} icon="repo" label=${repo.name} align="start" title="Repositorio" items=${repos.map((r) => ({ label: r.name, hint: r.path === '.' ? 'La carpeta del proyecto' : r.path, icon: 'repo', checked: r.id === repo.id, href: href('git', tab, r.q) }))} />`}
       ${s && html`<${Menu} icon="branch" label=${s.branch === '(detached)' ? `En el commit ${s.head}` : s.branch} align="start" title="Cambiar de rama" items=${() => [...(br.data || []).filter((b) => !b.remote).slice(0, 25).map((b) => ({ label: b.name, hint: b.current ? null : b.when, icon: 'branch', checked: b.current, disabled: b.current, run: () => act('checkout', { name: b.name }, `Ahora estás en ${b.name}`) })), '-', { label: 'Nueva rama…', icon: 'plus', run: () => { void newBranch(act, s.branch); } }]} /><span class="muted small">${state}</span>`}
+      ${embedded && html`<span class="grow" />${actions}`}
     </div>
     <${Loaded} from=${st} rows=${3} height=${110}>${() => html`
       ${s.operation && html`<${Note} kind="warn" title=${`Hay ${OP[s.operation]} a medias.`} actions=${html`<${Btn} size="sm" onClick=${() => act('abort', {}, 'Cancelado: todo vuelve a como estaba')}>Cancelar<//>${['rebase', 'cherry-pick'].includes(s.operation) && html`<${Btn} size="sm" onClick=${() => act('skip', {}, 'Commit saltado')}>Saltar este commit<//>`}<${Btn} size="sm" kind="primary" disabled=${conflicts > 0} onClick=${() => act('continue', {}, 'Terminado')}>Continuar<//>`}>${conflicts ? `${plural(conflicts, 'fichero')} en conflicto: decide con qué versión te quedas en cada uno.` : 'Los conflictos están resueltos: ya puedes continuar.'}<//>`}
-      <${Tabs} value=${tab} href=${(id) => href('git', id === 'changes' ? '' : id, repo.q)} tabs=${[{ id: 'changes', name: 'Cambios', icon: 'edit', count: s.files.length }, { id: 'log', name: 'Historial', icon: 'history' }, { id: 'branches', name: 'Ramas', icon: 'branch', count: br.data ? br.data.filter((b) => !b.remote).length : null }, { id: 'stash', name: 'Apartado', icon: 'download', count: s.stashes.length || null }]} />
+      <${Tabs} value=${tab} href=${tabHref} tabs=${[{ id: 'changes', name: 'Cambios', icon: 'edit', count: s.files.length }, { id: 'log', name: 'Historial', icon: 'history' }, { id: 'branches', name: 'Ramas', icon: 'branch', count: br.data ? br.data.filter((b) => !b.remote).length : null }, { id: 'stash', name: 'Apartado', icon: 'download', count: s.stashes.length || null }]} />
       ${tab === 'log' ? html`<${History} R=${R} s=${s} act=${act} turn=${turn} />` : tab === 'branches' ? html`<${Branches} s=${s} act=${act} br=${br} />` : tab === 'stash' ? html`<${Stashes} s=${s} act=${act} />` : html`<${Changes} R=${R} s=${s} act=${act} repo=${repo} draft=${`${p.id}/${p.ws}/${repo.id}`} />`}
-    `}<//>
+    `}<//>`;
+  if (embedded) return html`<div class="git-embed">${body}</div>`;
+  return html`<div class="page wide">
+    <${PageHead} title="Git" desc="Los cambios, el historial y las ramas, sin salir de aquí.">${actions}<//>
+    ${body}
   </div>`;
-}
-export function git({ route, p }) {
-  const st = useLoad(() => p.api.w.get('/git').then((l) => l.map((r) => ({ ...r, q: r.id === 'project' ? '' : `repo=${enc(r.id)}` }))), [p.id, p.ws]);
-  const init = async () => { if (await change((api) => api.post('/git/init'), 'Repositorio creado')) { await st.reload(); void loadGit(); } };
-  if (!st.data || !st.data.length) return html`<div class="page wide"><${PageHead} title="Git" desc="Los cambios, el historial y las ramas, sin salir de aquí." /><${Loaded} from=${st} rows=${3} height=${110}>${() => html`<${Empty} title="El proyecto no tiene git" actions=${html`<${Btn} kind="primary" icon="git" onClick=${init}>Crear el repositorio<//><${Btn} icon="repo" href=${href('repos')}>Añadir uno que ya existe<//>`}>Con git puedes volver atrás en cualquier momento y la IA trabaja en ramas aparte, sin tocar lo que ya funciona.<//>`}<//></div>`;
-  const repo = st.data.find((r) => r.id === route.query.get('repo')) || st.data[0], tab = ['log', 'branches', 'stash'].includes(route.sub[0]) ? route.sub[0] : 'changes';
-  return html`<${Repo} key=${repo.id} p=${p} repo=${repo} repos=${st.data} tab=${tab} />`;
 }

@@ -13,6 +13,13 @@ export async function loadHub() {
 }
 export const loadGit = () => get('/api/hub/git').then((git) => hub.set({ git }), () => {});
 /** Solicitudes de acceso remoto al MCP pendientes de aprobar, por proyecto. */
+/** Las apps del proyecto abierto, para la barra lateral (las de la página Workspace se cargan aparte). */
+export const apps = store({ key: null, list: null });
+export const loadApps = () => {
+  const { api, id, ws } = project.get();
+  if (!api) return Promise.resolve();
+  return api.w.get('/apps').then((list) => { if (project.get().api === api) apps.set({ key: `${id}/${ws}`, list }); }, () => {});
+};
 export const loadMcpPending = () => get('/api/hub/mcp/pending').then((mcpPending) => hub.set({ mcpPending }), () => {});
 export async function loadAssistants(refresh = false) {
   const assistants = await get(`/api/hub/assistants${refresh ? '?refresh=1' : ''}`);
@@ -128,7 +135,7 @@ export async function runFix(a) {
   const { data, ws } = project.get();
   if (a.type === 'assistant-install') return manageAssistant(data.assistants.find((x) => x.id === a.id), 'install');
   if (a.type === 'assistant-default') return change((api) => api.w.post(`/assistants/${a.id}/default`), 'Asistente por defecto cambiado');
-  if (a.type === 'apply') return a.repos ? navigate(href('repos')) : apply();
+  if (a.type === 'apply') return a.repos ? navigate(href('workspace')) : apply();
   if (a.type === 'planner-init') return change((api) => api.post('/planner/init', {}), 'Planner creado');
   if (a.type === 'docs-init') return change((api) => api.post('/docs/init'), 'Documentación creada');
   if (a.type === 'add') return change((api) => api.w.post(`/resources/${a.kind}/${a.name}`), `${a.name} añadido`);

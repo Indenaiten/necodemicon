@@ -121,7 +121,7 @@ Crea `src/memory/<id>.js` con la interfaz `{ id, name, description, init, pages,
 - **Planner** integrado. **Asistentes**: activar, elegir el de por defecto, lanzar (terminal integrada o ventana aparte) y chat web de OpenCode.
 - **Recursos** (agentes, skills, reglas, prompts, MCP, hooks, herramientas, componentes) y **Marketplace** con filtros, detalle y añadir o quitar en un clic.
 - **Memoria**: páginas con editor y enlaces, fuentes por incorporar, decisiones (sustituir una por otra), **historial** con diff y volver a una versión; revisar (lint) y preguntar a la memoria.
-- **Repositorios** y **Git**: cambios con diff y commit (amend), historial con gráfico de ramas, cherry-pick, revert, reword, squash, reset, ramas, rebase y conflictos, remotos, apartado (stash).
+- **Workspace**: el proyecto y sus apps (en `workspace/`), cada una con su README (índice, búsqueda, secciones plegables, copiar código), su CHANGELOG (Keep a Changelog, con filtros y línea de tiempo), su **git** (cambios con diff y commit, historial con gráfico de ramas, cherry-pick, revert, reword, squash, reset, ramas, rebase y conflictos, remotos, apartado), sus TODOs y su documentación. **TODOs**: lo pendiente en el código de todas las apps, para abrirlo en su línea o copiarlo para la IA.
 - **Editor** (VS Code web o el de escritorio), **Documentación** (`docs/` con editor y web Docusaurus), **Servicios** (Docker), **Secretos**, **Actividad** (sesiones, uso y coste, pull requests, revisiones y evaluaciones).
 - **Ajustes** del proyecto: datos y workspaces, compartir la configuración (sync), manifiesto, ficheros generados, dónde está cada cosa y diagnóstico con arreglos en un clic.
 

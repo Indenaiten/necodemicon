@@ -84,7 +84,7 @@ Tipos: `agents`, `skills`, `rules`, `hooks`, `prompts`, `mcps`, `tools`, `compon
 |---|---|
 | `repo list` | Estado de los repos del workspace |
 | `repo add <origen> [--name N] [--ref R] [--mode clone\|worktree] [--depth D]` | Añadir |
-| `repo new <nombre> [--folder apps/x] [--template T] [--var k=v]` | [App nueva](../guias/workspaces-repos.md#apps-nuevas-dentro-del-proyecto) dentro del proyecto, con su propio git (vacía o desde una plantilla) |
+| `repo new <nombre> [--folder workspace/x] [--template T] [--var k=v]` | [App nueva](../guias/workspaces-repos.md#apps-nuevas-dentro-del-proyecto) dentro del proyecto, con su propio git (vacía o desde una plantilla) |
 | `repo remove <nombre>` | Quitar del manifiesto |
 | `repo changes <nombre>` | Ficheros modificados |
 

@@ -76,7 +76,7 @@ export function home({ p }) {
         <div class="grow"><h1>${d.name}${p.ws !== 'root' && html` <${Tag} kind="accent" icon="layers">${p.ws}<//>`}</h1>
           <p class="desc">${d.description || html`<button type="button" class="linkish" onClick=${editProject}>Añade una descripción</button>`}</p>
           <div class="facts"><button type="button" class="fact" title="Abrir la carpeta" onClick=${() => openFolder()}><${Icon} name="folderOpen" size=${14} /><span>${d.root}</span></button>
-            ${g ? html`<a class="fact" href=${href('git')}><${Icon} name="branch" size=${14} />${g.branch || 'sin rama'}${g.changes > 0 && html` · <b class="warn">${plural(g.changes, 'cambio')}</b>`}${g.ahead > 0 && ` · ${g.ahead} por subir`}${g.behind > 0 && ` · ${g.behind} por bajar`}</a>` : html`<a class="fact" href=${href('git')}><${Icon} name="branch" size=${14} />sin repositorio git</a>`}</div></div>
+            ${g ? html`<a class="fact" href=${href('workspace', 'project/git')}><${Icon} name="branch" size=${14} />${g.branch || 'sin rama'}${g.changes > 0 && html` · <b class="warn">${plural(g.changes, 'cambio')}</b>`}${g.ahead > 0 && ` · ${g.ahead} por subir`}${g.behind > 0 && ` · ${g.behind} por bajar`}</a>` : html`<a class="fact" href=${href('workspace', 'project/git')}><${Icon} name="branch" size=${14} />sin repositorio git</a>`}</div></div>
         <${Mage} size=${132} class="banner-mage" />
         <${Btn} icon="edit" class="banner-edit" title="Editar nombre y descripción" aria-label="Editar nombre y descripción" onClick=${editProject} />
       </section>

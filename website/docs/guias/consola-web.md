@@ -38,7 +38,7 @@ Tarjetas con el estado del proyecto y acciones directas:
 | Agentes · Prompts | Cuántos hay | Ver e [invocar](agentes-prompts.md) |
 | Componentes | Cuántos tienen test | Ver ([componentes](componentes.md)) |
 | Memoria | Decisiones vigentes | Ver ([decisiones](decisiones.md)) |
-| Repositorios | Clonados en el runtime | Ver |
+| Workspace | Apps del proyecto y sus cambios | Ver ([Workspace](workspace.md)) |
 | Documentación | Si existe el sitio | Crear, Arrancar ([docs](documentacion.md)) |
 | Salud | Avisos de `neco doctor` | Detalle |
 
@@ -53,7 +53,8 @@ Tarjetas con el estado del proyecto y acciones directas:
 **Secciones** (menú lateral)
 - **Herramientas** (en la pantalla de proyectos): Git, Docker, Node.js, Java, Python… instaladas y actualizadas desde aquí. Ver [Herramientas del equipo](equipo.md).
 - **Asistentes**: activar/desactivar cada asistente, ver si está disponible en el `PATH` y lanzarlo. Ver [Terminal integrada](terminal.md).
-- **Repositorios**: tabla con tags, rama, commit, estado y commits por delante/detrás; *fetch*; vista de cambios con diff por fichero.
+- **Workspace**: el proyecto y sus apps, cada una con su README, CHANGELOG, git (cambios, historial, ramas), TODOs y documentación. Las apps salen también en la barra lateral. Ver [Workspace](workspace.md).
+- **TODOs**: los `TODO`, `FIXME`, `BUG`, `HACK`… de todas las apps, para abrirlos en su línea o pasárselos a la IA.
 - **Memoria**: tarjetas por memoria, explorador de páginas y fuentes con editor, añadir fuentes, lint y búsqueda.
 - **Recursos**: plantillas activas y una tabla por tipo (agentes, skills, reglas, hooks, prompts, MCPs, herramientas, componentes). Los recursos de plantilla llevan la etiqueta `TEMPLATE`. Desde cada tabla se puede añadir, quitar, crear un recurso local y, en MCPs, verificar la conexión.
 

@@ -275,7 +275,7 @@ export async function newAppDialog({ how = 'repo' } = {}) {
         ...(mode === 'repo' ? FROM_REPO(v) : [
           mode === 'template' && { name: 'template', label: 'Plantilla', type: 'select', options: apps.map((a) => ({ value: a.name, label: `${a.name}${a.stack?.length ? ` · ${a.stack.join(', ')}` : ''}` })), hint: tpl(v)?.description },
           { name: 'appName', label: 'Nombre', required: true, mono: true, placeholder: 'web' },
-          { name: 'folder', label: 'Carpeta', mono: true, placeholder: `apps/${slugOf(v.appName) || 'nombre'}`, hint: 'Dentro del proyecto. El git del proyecto no la incluye: la app tiene el suyo' },
+          { name: 'folder', label: 'Carpeta', mono: true, placeholder: `workspace/${slugOf(v.appName) || 'nombre'}`, hint: 'Dentro del proyecto. El git del proyecto no la incluye: la app tiene el suyo' },
           ...(mode === 'template' ? (tpl(v)?.variables || []).filter((x) => x.name !== 'nombre').map((x) => ({ name: `var:${tpl(v).name}:${x.name}`, label: x.name, required: x.required && x.default == null, placeholder: x.default != null ? String(x.default) : '', hint: x.description, optional: !x.required })) : []),
         ]),
       ];

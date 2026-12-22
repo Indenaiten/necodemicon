@@ -149,14 +149,14 @@ export function createApp(app, dest, given = {}, { force = false, dryRun = false
 
 /**
  * Una app nueva dentro del proyecto, con su propio git: vacía (un README) o desde una plantilla. Queda en `folder`
- * (por defecto apps/<nombre>), fuera del git del proyecto, y en sus repositorios como `local`: el dashboard y los
+ * (por defecto workspace/<nombre>), fuera del git del proyecto, y en sus repositorios como `local`: el dashboard y los
  * asistentes la tratan como a los demás, pero no se descarga de ningún sitio.
  * @returns {{ name: string, path: string, files: number, after: string[], notes: string }}
  */
 export function newApp(root, ws, { name, folder, template, vars = {}, from } = {}) {
   const n = slugify(name || '');
   if (!n) throw new NecoError('Ponle un nombre a la app');
-  const rel = String(folder || `apps/${n}`).trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  const rel = String(folder || `workspace/${n}`).trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
   const dest = path.resolve(root, rel);
   if (!isInside(root, dest) || rel.split('/').some((s) => !s || s === '..' || s.startsWith('.'))) throw new NecoError('La carpeta de la app tiene que estar dentro del proyecto (y no ser oculta)');
   if (exists(dest) && fs.readdirSync(dest).length) throw new NecoError(`${rel} ya existe y no está vacía`);
