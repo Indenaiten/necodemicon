@@ -162,7 +162,7 @@ function personTools(root) {
   ];
 }
 
-function ownTools(root) {
+function ownTools(root, { via } = {}) {
   const R = { readOnlyHint: true, openWorldHint: false };
   return [
     {
@@ -265,7 +265,8 @@ function ownTools(root) {
       name: 'services_status', annotations: R,
       description: 'Los servicios del proyecto (bases de datos, colas…) y si están en marcha.',
       inputSchema: obj(),
-      run: () => servicesStatus(root),
+      // Los privados son de quien trabaja en este ordenador: por la conexión remota no se cuentan.
+      run: () => servicesStatus(root).filter((s) => via !== 'remote' || s.scope !== 'private'),
     },
     {
       name: 'secrets_list', annotations: R,
@@ -466,7 +467,7 @@ export function createSession({ root, mode = 'write', via = 'stdio', ip = null, 
     return known;
   };
   const mask = (text) => secrets().reduce((t, v) => t.split(v).join('***'), text);
-  const own = [...(via === 'remote' ? [] : personTools(root)), ...ownTools(root)];
+  const own = [...(via === 'remote' ? [] : personTools(root)), ...ownTools(root, { via })];
   const usePlanner = planner && isBuilt() && hasPlanner(root);
 
   async function tools() {

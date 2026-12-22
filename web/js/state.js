@@ -15,6 +15,8 @@ export async function loadHub() {
 /** Rama y cambios de cada proyecto; dentro de uno, solo los suyos. */
 export const loadGit = () => { const { id } = project.get(); return get(`/api/hub/git${id ? `?id=${encodeURIComponent(id)}` : ''}`).then((git) => hub.set((s) => ({ git: id ? { ...s.git, ...git } : git })), () => {}); };
 /** Solicitudes de acceso remoto al MCP pendientes de aprobar, por proyecto. */
+/** Servicios comunes del proyecto abierto que faltan por instalar en este ordenador: el aviso del menú. */
+export const loadPending = () => { const { id } = project.get(); return id ? get(`/p/${encodeURIComponent(id)}/api/services/pending`).then((l) => hub.set((s) => ({ toInstall: { ...s.toInstall, [id]: l.length } })), () => {}) : null; };
 /** Las apps del proyecto abierto, para la barra lateral (las de la página Workspace se cargan aparte). */
 export const apps = store({ key: null, list: null });
 export const loadApps = () => {

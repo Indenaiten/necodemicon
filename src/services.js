@@ -7,9 +7,12 @@
 //    copiados de uno del catálogo para cambiarlos.
 //  · de las apps: el compose.yaml / docker-compose.yml que ya tenga el proyecto o cualquiera de sus repositorios.
 //
-// Los del catálogo se instalan en el proyecto o de forma global: los globales se comparten entre todos los proyectos de
-// este ordenador, y su lista y su compose están en ~/.necodemicon/services. En las órdenes van como «global:<nombre>»; aquí
-// dentro, GLOBAL hace de proyecto.
+// Los del catálogo se instalan de tres formas:
+//  · comunes: en el manifiesto. Los tiene todo el equipo, y a quien no los haya instalado le salen como pendientes.
+//  · privados: solo en este ordenador (.necodemicon/private/services), sin git: nadie más los ve. Comparten proyecto de
+//    compose con los comunes, así que pasar uno de privado a común (o al revés) no toca sus contenedores ni sus datos.
+//  · globales: los comparten todos los proyectos de este ordenador; su lista y su compose están en ~/.necodemicon/services.
+//    En las órdenes van como «global:<nombre>»; aquí dentro, GLOBAL hace de proyecto.
 //
 // Un servicio del catálogo es un contenedor:
 //   description, image, ports: ["5432:5432"], env: {CLAVE: valor}, volumes: ["data:/ruta"], command, healthcheck,
@@ -26,7 +29,7 @@ import YAML from 'yaml';
 import { NecoError, exists, isInside, readYaml, writeText, slug } from './util.js';
 import { BUILTIN_MARKETPLACE, globalMarketplaces, marketplaceDir } from './resources.js';
 import { homePath, necoHome, readHomeJson, writeHomeJson } from './home.js';
-import { DIR, configDir, configName, listWorkspaces, loadManifest, readRaw, runtimeDir, updateRaw, ROOT_WS } from './manifest.js';
+import { DIR, configDir, configName, listWorkspaces, loadManifest, privateDir, readRaw, runtimeDir, updateRaw, ROOT_WS } from './manifest.js';
 import { repoFolder } from './repos.js';
 import { listSecrets, placeholders, secretValues, PLACEHOLDER } from './secrets.js';
 import { track } from './tasks.js';
@@ -39,6 +42,10 @@ const GLOBAL_LIST = path.join('services', 'services.json');
 const scopeOf = (root, id) => (String(id).startsWith('global:') ? [GLOBAL, String(id).slice(7)] : [root, String(id)]);
 const cwdOf = (root) => (root === GLOBAL ? necoHome() : root);
 export const composeFile = (root) => (root === GLOBAL ? homePath('services', 'compose.yaml') : configDir(root, 'services', 'compose.yaml'));
+const mineFile = (root, name) => path.join(privateDir(root, 'services'), name);
+/** Los compose generados de un proyecto: el común y, si tiene servicios privados, el suyo. */
+const composeFiles = (root) => [composeFile(root), ...(root !== GLOBAL && exists(mineFile(root, 'compose.yaml')) ? [mineFile(root, 'compose.yaml')] : [])];
+const fileArgs = (root) => composeFiles(root).flatMap((f) => ['-f', f]);
 const COMPOSE_NAMES = ['compose.yaml', 'compose.yml', 'docker-compose.yaml', 'docker-compose.yml'];
 const posix = (p) => p.split(path.sep).join('/');
 
@@ -77,19 +84,44 @@ export const members = (s) => (s.compose?.services ? Object.keys(s.compose.servi
 export function expand(root, names) { return names.flatMap((n) => { try { return members(getService(root, n)); } catch { return [n]; } }); }
 
 export function projectServices(root) { return [].concat((root === GLOBAL ? readHomeJson(GLOBAL_LIST, []) : readRaw(root, ROOT_WS).services) || []).map(String); }
+function readMine(root) {
+  let d = null;
+  if (root !== GLOBAL) { try { d = JSON.parse(fs.readFileSync(mineFile(root, 'services.json'), 'utf8')); } catch { /* todavía no tiene ninguno */ } }
+  return { list: [].concat(d?.list || []).map(String), skip: [].concat(d?.skip || []).map(String) };
+}
+function saveMine(root, patch) { const d = { ...readMine(root), ...patch }; writeText(mineFile(root, 'services.json'), `${JSON.stringify({ list: [...new Set(d.list)], skip: [...new Set(d.skip)] }, null, 2)}\n`); }
+/** Los privados: los de este ordenador que no están ya entre los comunes. */
+export function privateServices(root) { const common = projectServices(root); return readMine(root).list.filter((n) => !common.includes(n)); }
+/** Los comunes y los privados: todo lo que hay en este ordenador para el proyecto. */
+export const myServices = (root) => [...projectServices(root), ...privateServices(root)];
 function setServices(root, change) {
   if (root === GLOBAL) writeHomeJson(GLOBAL_LIST, change(projectServices(GLOBAL)));
   else updateRaw(root, ROOT_WS, (m) => { m.services = change((m.services || []).map(String)); });
 }
 
-export function addServices(root, names) {
+/** Añade servicios: comunes al proyecto o, con `secret`, solo en este ordenador. Uno que ya es común sigue siéndolo. */
+export function addServices(root, names, { secret = false } = {}) {
   for (const n of names) getService(root, n);
-  setServices(root, (list) => [...new Set([...list, ...names])]);
+  if (secret && root !== GLOBAL) { const common = projectServices(root); saveMine(root, { list: [...readMine(root).list, ...names.filter((n) => !common.includes(n))] }); }
+  else { setServices(root, (list) => [...new Set([...list, ...names])]); if (root !== GLOBAL && readMine(root).list.length) saveMine(root, { list: readMine(root).list.filter((n) => !names.includes(n)) }); }
+  if (root !== GLOBAL && readMine(root).skip.some((n) => names.includes(n))) skipServices(root, names, false);
   return writeCompose(root);
 }
 export function removeService(root, name) {
-  setServices(root, (list) => list.filter((x) => x !== name));
+  if (projectServices(root).includes(name)) setServices(root, (list) => list.filter((x) => x !== name));
+  if (root !== GLOBAL && readMine(root).list.includes(name)) saveMine(root, { list: readMine(root).list.filter((x) => x !== name) });
   return writeCompose(root);
+}
+/** Pasa un servicio de privado a común o al revés. Sus contenedores y sus datos se quedan como están. */
+export function shareService(root, name, shared) {
+  if (!myServices(root).includes(name)) throw new NecoError(`${name} no está instalado en el proyecto`);
+  if (!shared) setServices(root, (list) => list.filter((x) => x !== name));
+  return addServices(root, [name], { secret: !shared });
+}
+/** «Este no lo necesito»: un servicio común deja de salir como pendiente en este ordenador. */
+export function skipServices(root, names, on = true) {
+  const { skip } = readMine(root);
+  saveMine(root, { skip: on ? [...skip, ...names] : skip.filter((n) => !names.includes(n)) });
 }
 
 /** {{secret:X|def}} → ${X:-def}: compose lo resuelve del entorno que pone Necodemicon al arrancar. */
@@ -100,7 +132,14 @@ const bindPort = (p, lan) => (lan || /^(127\.0\.0\.1|0\.0\.0\.0|\[::1\]):/.test(
 export function composeName(root) { return root === GLOBAL ? 'neco-global' : `neco-${slug(readRaw(root, ROOT_WS).name || path.basename(root))}`; }
 
 export function writeCompose(root) {
-  const list = projectServices(root).map((n) => getService(root, n));
+  const file = composeFile(root), common = generate(root, projectServices(root), file);
+  if (root === GLOBAL) return { file, services: common };
+  const own = privateServices(root), priv = mineFile(root, 'compose.yaml');
+  if (own.length) generate(root, own, priv); else if (exists(priv)) fs.rmSync(priv);
+  return { file, private: own.length ? priv : null, services: [...common, ...own] };
+}
+function generate(root, names, file) {
+  const list = names.map((n) => getService(root, n));
   const doc = { name: composeName(root), services: {}, volumes: {} };
   for (const s of list) {
     if (s.compose?.services) {
@@ -132,13 +171,12 @@ export function writeCompose(root) {
     doc.services[s.name] = svc;
   }
   if (!Object.keys(doc.volumes).length) delete doc.volumes;
-  const file = composeFile(root);
   writeText(file, `# Generado por Necodemicon (neco service). No contiene secretos: se leen del entorno.\n${YAML.stringify(doc, { aliasDuplicateObjects: false })}`);
-  return { file, services: list.map((s) => s.name) };
+  return list.map((s) => s.name);
 }
 
 export function servicesSecrets(root) {
-  return [...new Set(projectServices(root).flatMap((n) => { try { const s = getService(root, n); return [...(s.secrets || []), ...placeholders(s.env || {}), ...placeholders(s.compose || {})]; } catch { return []; } }))];
+  return [...new Set(myServices(root).flatMap((n) => { try { const s = getService(root, n); return [...(s.secrets || []), ...placeholders(s.env || {}), ...placeholders(s.compose || {})]; } catch { return []; } }))];
 }
 
 /* ---------- propios (service/<nombre>) y de las apps ---------- */
@@ -274,7 +312,7 @@ export function target(at, id) {
   if (s.startsWith('app:')) { const t = appComposes(root).find((x) => x.dir === s.slice(4)); if (!t) throw new NecoError(`No hay compose en ${s.slice(4)}`); return { ...t, args: ['-f', path.join(root, t.file)], cwd: path.join(root, t.dir), env: () => fileEnv(root, path.join(root, t.file)), names: [] }; }
   const svc = getService(root, s);
   if (!exists(composeFile(root))) writeCompose(root);
-  return { kind: 'catalog', scope: root === GLOBAL ? 'global' : 'project', name: s, args: ['-f', composeFile(root)], cwd: cwdOf(root), env: () => { const n = servicesSecrets(root); return n.length ? secretValues(secretRoot(root), n) : {}; }, names: members(svc) };
+  return { kind: 'catalog', scope: root === GLOBAL ? 'global' : projectServices(root).includes(s) ? 'project' : 'private', name: s, args: fileArgs(root), cwd: cwdOf(root), env: () => { const n = servicesSecrets(root); return n.length ? secretValues(secretRoot(root), n) : {}; }, names: members(svc) };
 }
 
 /** Ejecuta docker compose con los secretos de los servicios en el entorno. */
@@ -283,7 +321,7 @@ export function compose(root, args, { stdio = 'inherit' } = {}) {
   if (!exists(composeFile(root))) writeCompose(root);
   const names = servicesSecrets(root);
   const vals = names.length ? secretValues(secretRoot(root), names) : {};
-  const r = spawnSync('docker', ['compose', '-f', composeFile(root), ...args], { cwd: cwdOf(root), stdio, encoding: 'utf8', env: { ...process.env, ...vals }, windowsHide: true });
+  const r = spawnSync('docker', ['compose', ...fileArgs(root), ...args], { cwd: cwdOf(root), stdio, encoding: 'utf8', env: { ...process.env, ...vals }, windowsHide: true });
   return { ok: r.status === 0, code: r.status, out: r.stdout || '', err: r.stderr || '' };
 }
 
@@ -299,7 +337,7 @@ function streamDocker(args, { cwd, env }, onOutput) {
 export function composeStream(root, args, onOutput = () => {}) {
   if (!exists(composeFile(root))) writeCompose(root);
   const names = servicesSecrets(root);
-  return streamDocker(['compose', '--ansi', 'never', '--progress', 'plain', '-f', composeFile(root), ...args], { cwd: cwdOf(root), env: names.length ? secretValues(secretRoot(root), names) : {} }, onOutput);
+  return streamDocker(['compose', '--ansi', 'never', '--progress', 'plain', ...fileArgs(root), ...args], { cwd: cwdOf(root), env: names.length ? secretValues(secretRoot(root), names) : {} }, onOutput);
 }
 
 const ACTIONS = { up: ['up', '-d', '--remove-orphans'], stop: ['stop'], restart: ['restart'], pull: ['pull'], build: ['build', '--pull'], down: ['down'] };
@@ -350,19 +388,19 @@ function summarize(list, jobs = new Set()) {
 /** Estado de cada servicio del proyecto y de los globales (también síncrono, para la CLI y el MCP). */
 export const allServicesStatus = (root) => [...servicesStatus(root), ...servicesStatus(GLOBAL).map((s) => ({ ...s, scope: 'global' }))];
 export function servicesStatus(root) {
-  const names = projectServices(root);
+  const names = myServices(root), common = projectServices(root), scope = (n) => (root === GLOBAL ? 'global' : common.includes(n) ? 'project' : 'private');
   const state = {};
   if (names.length && exists(composeFile(root)) && dockerAvailable()) {
-    const r = spawnSync('docker', ['compose', '-f', composeFile(root), 'ps', '--all', '--format', 'json'], { cwd: cwdOf(root), encoding: 'utf8', windowsHide: true });
+    const r = spawnSync('docker', ['compose', ...fileArgs(root), 'ps', '--all', '--format', 'json'], { cwd: cwdOf(root), encoding: 'utf8', windowsHide: true });
     for (const line of (r.stdout || '').split(/\r?\n/).filter(Boolean)) {
       try { for (const c of [].concat(JSON.parse(line))) state[c.Service] = { state: c.State, health: c.Health || '', status: c.Status }; } catch { /* formato distinto */ }
     }
   }
   return names.map((n) => {
     let s = {};
-    try { s = getService(root, n); } catch { return { name: n, missing: true }; }
+    try { s = getService(root, n); } catch { return { name: n, scope: scope(n), missing: true }; }
     const m = members(s).map((x) => state[x]).filter(Boolean);
-    return { name: n, description: s.description || '', image: s.image || members(s).join(', '), ports: s.ports || [], connection: s.connection || '', secrets: [...new Set([...(s.secrets || []), ...placeholders(s.env || {})])], ...(m.length ? { state: m.every((x) => x.state === 'running') ? 'running' : m.some((x) => x.state === 'running') ? 'partial' : m[0].state, health: m[0].health } : { state: 'stopped' }) };
+    return { name: n, scope: scope(n), description: s.description || '', image: s.image || members(s).join(', '), ports: s.ports || [], connection: s.connection || '', secrets: [...new Set([...(s.secrets || []), ...placeholders(s.env || {})])], ...(m.length ? { state: m.every((x) => x.state === 'running') ? 'running' : m.some((x) => x.state === 'running') ? 'partial' : m[0].state, health: m[0].health } : { state: 'stopped' }) };
   });
 }
 
@@ -381,14 +419,17 @@ export async function overview(root) {
   const have = new Set(listSecrets(project).map((s) => s.name)), haveGlobal = new Set(listSecrets(null).map((s) => s.name));
   const catalog = serviceCatalog(root), globalCatalog = project ? serviceCatalog(GLOBAL) : catalog;
   const pick = ({ id, name, service, state, status, health }) => ({ id, name, service, state, status, health });
-  const added = (scopeRoot, list) => projectServices(scopeRoot).map((n) => {
-    const scope = scopeRoot === GLOBAL ? 'global' : 'project', id = scope === 'global' ? `global:${n}` : n;
+  const common = project ? projectServices(root) : [], skip = project ? readMine(root).skip : [];
+  const added = (scopeRoot, list) => myServices(scopeRoot).map((n) => {
+    const scope = scopeRoot === GLOBAL ? 'global' : common.includes(n) ? 'project' : 'private', id = scope === 'global' ? `global:${n}` : n;
     const s = list.find((x) => x.name === n);
     if (!s) return { kind: 'catalog', scope, id, name: n, missing: true, state: 'stopped' };
     const mem = members(s), mine = byProject(composeName(scopeRoot)).filter((c) => mem.includes(c.service));
     const secrets = [...new Set([...(s.secrets || []), ...placeholders(s.env || {}), ...placeholders(s.compose || {})])];
-    return { kind: 'catalog', scope, id, name: n, description: s.description || '', category: s.category || 'Otros', image: s.image || '', members: mem.length, ports: hostPorts(s), url: s.url || '', login: s.login || '', connection: s.connection || '', lan: !!s.lan, secrets, missingSecrets: secrets.filter((x) => !(scope === 'global' ? haveGlobal : have).has(x)), containers: mine.map(pick), ...summarize(mine, new Set(s.jobs || [])) };
+    return { kind: 'catalog', scope, id, name: n, description: s.description || '', category: s.category || 'Otros', image: s.image || '', members: mem.length, ports: hostPorts(s), url: s.url || '', login: s.login || '', connection: String(s.connection || '').replace(PLACEHOLDER, (_, x, def) => ((scope === 'global' ? haveGlobal : have).has(x) || def === undefined ? `\${${x}}` : def)), lan: !!s.lan, secrets, missingSecrets: secrets.filter((x) => !(scope === 'global' ? haveGlobal : have).has(x)), containers: mine.map(pick), ...missingHere(scope, n, mine), ...summarize(mine, new Set(s.jobs || [])) };
   });
+  // Uno común sin contenedores en este ordenador: lo ha puesto alguien del equipo y aquí falta instalarlo.
+  const missingHere = (scope, n, mine) => (!all || mine.length ? {} : { fresh: true, pending: scope === 'project' && !skip.includes(n), skipped: scope === 'project' && skip.includes(n) });
   const files = (project ? [...ownServices(root), ...appComposes(root)] : []).map((t) => {
     const mine = byProject(t.project);
     let svcNames = [], ports = [];
@@ -397,17 +438,17 @@ export async function overview(root) {
   });
   // Quién ocupa cada puerto: los servicios ya añadidos y los contenedores en marcha de la máquina.
   const used = new Map(), ours = new Set([composeName(GLOBAL), ...(project ? [composeName(root)] : [])]);
-  const take = (scopeRoot, list, label) => { for (const n of projectServices(scopeRoot)) { const s = list.find((x) => x.name === n); if (s) for (const p of hostPorts(s)) if (!used.has(p)) used.set(p, label(n)); } };
+  const take = (scopeRoot, list, label) => { for (const n of myServices(scopeRoot)) { const s = list.find((x) => x.name === n); if (s) for (const p of hostPorts(s)) if (!used.has(p)) used.set(p, label(n)); } };
   if (project) take(root, catalog, (n) => n);
   take(GLOBAL, globalCatalog, (n) => `${n}, global`);
   for (const c of all || []) if (c.state === 'running' && !ours.has(c.project)) for (const p of publishedPorts(c.ports)) if (!used.has(p)) used.set(p, c.name);
-  const inProject = new Set(project ? projectServices(root) : []), inGlobal = new Set(projectServices(GLOBAL));
+  const inProject = new Set(common), mineOnly = new Set(project ? privateServices(root) : []), inGlobal = new Set(projectServices(GLOBAL));
   return {
     docker,
     project: project ? composeName(root) : '',
     services: [...(project ? added(root, catalog) : []), ...files, ...added(GLOBAL, globalCatalog)],
     catalog: catalog.map((s) => {
-      const where = [inProject.has(s.name) && 'project', inGlobal.has(s.name) && 'global'].filter(Boolean);
+      const where = [inProject.has(s.name) && 'project', mineOnly.has(s.name) && 'private', inGlobal.has(s.name) && 'global'].filter(Boolean);
       return { name: s.name, description: s.description || '', image: s.image || '', ports: hostPorts(s), url: s.url || '', category: s.category || 'Otros', download: s.download || '', lan: !!s.lan, members: members(s).length, added: where.length > 0, where,
         // Uno de un marketplace del proyecto no se puede instalar para todo el equipo: los demás no lo conocen.
         global: globalCatalog.some((x) => x.name === s.name),
@@ -450,7 +491,7 @@ export function containerAction(id, action, onOutput = () => {}) {
 export async function runningContainers(root) {
   if (!(await dockerState())) return { docker: false, containers: [] };
   const mine = root === GLOBAL ? '' : composeName(root), titles = new Map();
-  for (const at of new Set([root, GLOBAL])) for (const n of projectServices(at)) { try { for (const m of members(getService(at, n))) titles.set(`${composeName(at)}|${m}`, n); } catch { /* ya no está en el catálogo */ } }
+  for (const at of new Set([root, GLOBAL])) for (const n of myServices(at)) { try { for (const m of members(getService(at, n))) titles.set(`${composeName(at)}|${m}`, n); } catch { /* ya no está en el catálogo */ } }
   return { docker: true, containers: (await containers()).filter((c) => c.state === 'running').map(({ id, name, project, service, image, status }) => {
     const global = project === composeName(GLOBAL), own = !!mine && (project === mine || project?.startsWith(`${mine}-`));
     return { id, name, project, service, image, status, mine: global || own, scope: global ? 'global' : own ? 'project' : null, group: titles.get(`${project}|${service}`) || project || '' };
@@ -485,4 +526,10 @@ export function agentsSection(root) {
   const own = (() => { try { return ownServices(root); } catch { return []; } })();
   if (!list.length && !own.length) return '';
   return `## Servicios de desarrollo\n\nArráncalos con \`neco service up\` o desde la página Servicios (Docker). Las contraseñas son secretos de Necodemicon: no las busques ni las escribas en el código; usa variables de entorno.\n\n${list.map((s) => `- **${s.name}**: ${s.description || s.image}${s.connection ? ` · \`${toEnvRef(s.connection)}\`` : ''}${s.url && !s.connection ? ` · ${s.url}` : ''}`).join('\n')}${own.length ? `${list.length ? '\n' : ''}${own.map((s) => `- **${s.name}** (propio): \`${s.file}\``).join('\n')}` : ''}\n`;
+}
+/** Los servicios comunes que faltan por instalar en este ordenador (para el aviso del menú). */
+export async function pendingServices(root) {
+  if (!projectServices(root).length || !(await dockerState())) return [];
+  const { list: _, skip } = readMine(root), have = new Set((await containers() || []).filter((c) => c.project === composeName(root)).map((c) => c.service));
+  return projectServices(root).filter((n) => { if (skip.includes(n)) return false; try { return !members(getService(root, n)).some((m) => have.has(m)); } catch { return false; } });
 }

@@ -822,7 +822,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
     await secretNames();
     const dirs = [...new Set(listWorkspaces(root).flatMap((ws) => { try { return gitops.gitRepos(root, ws).map((r) => r.dir); } catch { return []; } }))];
     const need = resolveResources(root, loadManifest(root)).resources.mcps.filter((r) => !r.missing).flatMap((r) => [...(r.data.secrets || []), ...secrets.placeholders([r.data.url, r.data.args, r.data.env, r.data.headers])].map((name) => ({ name, usedBy: r.name })));
-    for (const s of services.projectServices(root)) { try { for (const name of new Set([...(services.getService(root, s).secrets || [])])) need.push({ name, usedBy: s }); } catch { /* servicio retirado del catálogo */ } }
+    for (const s of services.myServices(root)) { try { for (const name of new Set([...(services.getService(root, s).secrets || [])])) need.push({ name, usedBy: s }); } catch { /* servicio retirado del catálogo */ } }
     const list = secrets.listSecrets(root), have = new Set(list.map((s) => s.name));
     const hooks = await Promise.all(dirs.map((d) => secrets.hasGitHook(d)));
     return { items: list, missing: need.filter((n) => !have.has(n.name)), unprotected: dirs.filter((_, i) => hooks[i] === false).map(rel) };

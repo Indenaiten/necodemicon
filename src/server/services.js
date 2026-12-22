@@ -1,5 +1,5 @@
 // Las rutas de los servicios de Docker, iguales para un proyecto (/p/<id>/api/services…) y para los globales de este
-// equipo (/api/hub/services…).
+// ordenador (/api/hub/services…).
 import * as services from '../services.js';
 import { streamRun } from './http.js';
 import { NecoError } from '../util.js';
@@ -8,10 +8,20 @@ export function serviceRoutes(route, base, root, { before = async () => {}, term
   const run = (path, fn) => route('POST', `${base}${path}`, (_, b, __, res) => fn(b, res));
   route('GET', `${base}/services`, async () => { await before(); return services.overview(root); });
   run('/services/add', (b, res) => {
-    const global = b.scope === 'global' || root === services.GLOBAL;
-    services.addServices(global ? services.GLOBAL : root, [b.name]);
-    return streamRun(res, (onOutput) => services.act(root, global ? `global:${b.name}` : b.name, 'up', onOutput), { title: `Instalar ${b.name}`, icon: 'cube' });
+    const global = b.scope === 'global' || root === services.GLOBAL, names = [].concat(b.names || b.name);
+    services.addServices(global ? services.GLOBAL : root, names, { secret: b.scope === 'private' });
+    return streamRun(res, async (onOutput) => {
+      let r = { ok: true };
+      for (const n of names) { if (names.length > 1) onOutput('stdout', `── ${n}`); const x = await services.act(root, global ? `global:${n}` : n, 'up', onOutput); if (!x.ok) r = x; }
+      return r;
+    }, { title: `Instalar ${names.join(', ')}`, icon: 'cube' });
   });
+  if (root !== services.GLOBAL) {
+    // De privado a común y al revés (sin tocar sus datos), y «este no lo necesito».
+    route('POST', `${base}/services/share`, (_, b) => { services.shareService(root, b.name, b.scope === 'project'); return { ok: true }; });
+    route('POST', `${base}/services/skip`, (_, b) => { services.skipServices(root, [].concat(b.names || b.name), b.on !== false); return { ok: true }; });
+    route('GET', `${base}/services/pending`, () => services.pendingServices(root));
+  }
   run('/services/run', (b, res) => streamRun(res, (onOutput) => services.act(root, b.id, b.action, onOutput)));
   route('POST', `${base}/services/remove`, async (_, b) => {
     const t = services.target(root, b.id);

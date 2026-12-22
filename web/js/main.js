@@ -3,7 +3,7 @@ import { html, render, useEffect, useRef, useState, useErrorBoundary, cx, store$
 import { Emblem, Icon, ProjectIcon, AssistantMark } from './icons.js';
 import { Btn, Dialogs, Empty, Kbd, Menu, Note, Skeleton, Toasts, attempt, closeDialogs, form } from './ui.js';
 import { helpHref, OWN_APPS, appOf, currentRoute, navigate, plannerUrl, projectHref, useRoute } from './router.js';
-import { apply, apps, checkUpdate, closeProject, defaultAssistant, hub, launch, loadApps, loadAssistants, loadGit, loadHub, loadMcpPending, openFolder, openProject, project, refresh, saveSettings, settings } from './state.js';
+import { apply, apps, checkUpdate, closeProject, defaultAssistant, hub, launch, loadApps, loadAssistants, loadGit, loadHub, loadMcpPending, loadPending, openFolder, openProject, project, refresh, saveSettings, settings } from './state.js';
 import { TerminalDrawer, dockTerminal, newTerminal, terminalInTab, setScope, term, toggleTerminal } from './terminal.js';
 import { Frames, dropOtherFrames } from './frames.js';
 import { openPalette } from './palette.js';
@@ -73,15 +73,16 @@ function Switcher({ route }) {
 }
 
 function Sidebar({ route, mini, setMini, drawer, close }) {
-  const { data, update, git, mcpPending } = hub.use();
+  const { data, update, git, mcpPending, toInstall } = hub.use();
   const p = project.use();
   const inProject = route.scope === 'project';
   const theme = data?.settings?.theme || 'dark';
   const link = (id, name, icon, to, badge) => html`<a key=${id} href=${to} class="nav" aria-current=${route.view === id ? 'page' : undefined} title=${mini ? name : undefined} onClick=${close}><${Icon} name=${icon} /><span>${name}</span>${badge}</a>`;
   const changes = inProject && git[p.id]?.changes;
-  const asking = inProject && mcpPending?.[p.id];
+  const asking = inProject && mcpPending?.[p.id], wanted = inProject && toInstall?.[p.id];
   const badge = (id) => (id === 'workspace' && changes ? html`<b class="count" title=${plural(changes, 'cambio sin commit', 'cambios sin commit')}>${changes}</b>`
-    : id === 'mcp' && asking ? html`<b class="count count-warn" title=${plural(asking, 'solicitud de conexión pendiente', 'solicitudes de conexión pendientes')}>${asking}</b>` : null);
+    : id === 'mcp' && asking ? html`<b class="count count-warn" title=${plural(asking, 'solicitud de conexión pendiente', 'solicitudes de conexión pendientes')}>${asking}</b>`
+    : id === 'services' && wanted ? html`<b class="count count-warn" title=${plural(wanted, 'servicio común sin instalar', 'servicios comunes sin instalar')}>${wanted}</b>` : null);
   // `neco start`: el dashboard es solo de un proyecto y no enseña los demás.
   const single = data?.single, home = single ? projectHref(single, 'root') : '/';
   // Los grupos del menú se pliegan; plegado, enseña solo dónde estás (y lo que pide atención).
@@ -277,6 +278,7 @@ function App() {
   // Una IA de fuera puede pedir entrar en cualquier momento: se mira cada 15 s (y al volver a la pestaña).
   useEffect(() => { void loadMcpPending(); const t = setInterval(() => { if (!document.hidden) void loadMcpPending(); }, 15000); return () => clearInterval(t); }, []);
   useEffect(() => { if (p.version) void loadGit(); }, [p.version]);
+  useEffect(() => { if (p.id) void loadPending(); }, [p.id]);
   useEffect(() => { if (inProject && p.id === route.id && p.ws === route.ws && p.data) void loadApps(); }, [p.id, p.ws, !!p.data, p.version]);
   useEffect(() => { const to = (inProject ? MOVED : HUB_MOVED)[route.view]; if (to) void navigate(to(route), { replace: true }); }, [inProject, route.view, route.id, route.ws]);
   useEffect(() => {

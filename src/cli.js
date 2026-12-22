@@ -146,6 +146,9 @@ ${c.b('Herramientas (scripts)')}  (añádelas con \`neco add tool <nombre>\`)
 
 ${c.b('Servicios')}  (Docker; catálogo en marketplace/services)
   service catalog | list | up|add|down|remove <servicio…> | logs [servicio]   (--global: para todos tus proyectos)
+  service up|add <servicio…> --private    Solo en este ordenador: no va al manifiesto y el equipo no lo ve
+  service install                         Instala los comunes del proyecto que te faltan
+  service share|unshare <servicio…>       De privado a común, o al revés (sin tocar sus datos)
   service new <nombre> [--from servicio] [--dockerfile]   Uno propio, en service/<nombre>/
 
 ${c.b('Catálogo')}  (piezas probadas para reutilizar, en catalog/ con su git)
@@ -220,7 +223,7 @@ ${c.b('Memoria')}
 `;
 
 // opciones booleanas que nunca consumen el siguiente argumento
-const FLAGS = new Set(['interactive', 'read-only', 'errors', 'clear', 'write', 'staged', 'all', 'no-planner', 'no-memory', 'verbose', 'json', 'dry-run', 'skip-repos', 'refresh', 'here', 'force', 'help', 'open', 'version', 'continue', 'abort', 'fetch', 'global', 'git', 'neco', 'install', 'yes', 'local', 'worktree', 'pr', 'draft', 'keep-edited', 'deep', 'comment-pr', 'all-cases', 'snippet', 'changelog', 'check', 'docs', 'reopen']);
+const FLAGS = new Set(['private', 'interactive', 'read-only', 'errors', 'clear', 'write', 'staged', 'all', 'no-planner', 'no-memory', 'verbose', 'json', 'dry-run', 'skip-repos', 'refresh', 'here', 'force', 'help', 'open', 'version', 'continue', 'abort', 'fetch', 'global', 'git', 'neco', 'install', 'yes', 'local', 'worktree', 'pr', 'draft', 'keep-edited', 'deep', 'comment-pr', 'all-cases', 'snippet', 'changelog', 'check', 'docs', 'reopen']);
 
 function parseArgs(argv) {
   const args = [], opts = {};
@@ -1709,11 +1712,22 @@ async function serviceCmd(project, [sub = 'list', ...names], opts, out) {
       const l = opts.global ? services.servicesStatus(root) : services.allServicesStatus(root);
       out(l, () => {
         if (!l.length) console.log(c.d('Sin servicios. Mira el catálogo con: neco service catalog'));
-        for (const s of l) console.log(`  ${c.b(s.name.padEnd(16))} ${(s.state === 'running' ? c.g : c.d)(String(s.state).padEnd(10))} ${c.d((s.ports || []).join(' '))}  ${s.scope === 'global' ? c.d('global  ') : ''}${s.connection || ''}`);
+        for (const s of l) console.log(`  ${c.b(s.name.padEnd(16))} ${(s.state === 'running' ? c.g : c.d)(String(s.state).padEnd(10))} ${c.d((s.ports || []).join(' '))}  ${s.scope !== 'project' ? c.d(`${s.scope === 'global' ? 'global' : 'privado'}  `) : ''}${s.connection || ''}`);
       });
       return;
     }
-    case 'add': { const r = services.addServices(root, names); console.log(`${c.g('✔')} ${r.services.join(', ')} → ${opts.global ? r.file : path.relative(root, r.file)}`); return; }
+    case 'add': { const r = services.addServices(root, names, { secret: opts.private }); console.log(`${c.g('✔')} ${r.services.join(', ')} → ${opts.global ? r.file : path.relative(root, opts.private && r.private ? r.private : r.file)}`); return; }
+    case 'share': case 'unshare': {
+      if (opts.global || !names.length) throw new NecoError(`Uso: neco service ${sub} <servicio…>`);
+      for (const n of names) { services.shareService(root, n, sub === 'share'); console.log(`${c.g('✔')} ${n} ${sub === 'share' ? 'es ahora común: está en el manifiesto y le saldrá al equipo' : 'es ahora privado: solo está en este ordenador'}`); }
+      return;
+    }
+    case 'install': {
+      const need = opts.global ? [] : await services.pendingServices(root);
+      if (!need.length) { console.log(`${c.g('✔')} No falta ningún servicio común del proyecto`); return; }
+      console.log(`Faltan: ${need.join(', ')}`);
+      return serviceCmd(project, ['up', ...need], opts, out);
+    }
     case 'remove': case 'rm': {
       for (const n of names) { services.compose(root, ['rm', '-sf', ...services.expand(root, [n])]); services.removeService(root, n); console.log(`${c.g('✔')} ${n} quitado (los datos siguen en su volumen)`); }
       return;
@@ -1724,7 +1738,7 @@ async function serviceCmd(project, [sub = 'list', ...names], opts, out) {
       return;
     }
     case 'up': case 'start': {
-      if (names.length) services.addServices(root, names);
+      if (names.length) services.addServices(root, names, { secret: opts.private || (!opts.global && names.every((n) => services.privateServices(root).includes(n))) });
       else services.writeCompose(root);
       const missing = services.servicesSecrets(root).filter((n) => !secrets.listSecrets(opts.global ? null : root).some((x) => x.name === n));
       if (missing.length) console.log(c.y(`! Sin secreto, se usa el valor de desarrollo: ${missing.join(', ')}  (neco secrets set NOMBRE)`));
@@ -1735,6 +1749,6 @@ async function serviceCmd(project, [sub = 'list', ...names], opts, out) {
     }
     case 'down': case 'stop': { const r = services.compose(root, [names.length ? 'stop' : 'down', ...services.expand(root, names)]); if (!r.ok) process.exitCode = r.code || 1; return; }
     case 'logs': { services.compose(root, ['logs', '--tail', '200', ...(opts.follow ? ['-f'] : []), ...services.expand(root, names)]); return; }
-    default: throw new NecoError('Uso: neco service catalog | list | add|up|down|remove <servicio…> | logs [servicio] | new <nombre> [--from servicio] [--dockerfile]  (--global: los de este ordenador, para todos tus proyectos)');
+    default: throw new NecoError('Uso: neco service catalog | list | add|up|down|remove <servicio…> [--private] | install | share|unshare <servicio…> | logs [servicio] | new <nombre> [--from servicio] [--dockerfile]  (--global: los de este ordenador, para todos tus proyectos)');
   }
 }

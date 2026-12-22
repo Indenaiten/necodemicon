@@ -128,3 +128,34 @@ test('servicios: la terminal de un contenedor solo acepta contenedores que exist
   const s = await import('../src/services.js');
   for (const bad of ['', 'x; rm -rf /', '$(whoami)', '-it', undefined]) await assert.rejects(s.containerShell(bad), /no válido/);
 });
+
+test('servicios comunes, privados y globales: los privados no salen del ordenador', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'neco-svc-priv-'));
+  initProject(root, { name: 'Tienda' });
+  services.addServices(root, ['postgres']);
+  const r = services.addServices(root, ['penpot'], { secret: true });
+  assert.deepEqual(services.projectServices(root), ['postgres'], 'el manifiesto no lo sabe');
+  assert.deepEqual(services.privateServices(root), ['penpot']);
+  assert.match(r.private.split(path.sep).join('/'), /\.necodemicon\/private\/services\/compose\.yaml$/);
+  const common = YAML.parse(fs.readFileSync(r.file, 'utf8')), mine = YAML.parse(fs.readFileSync(r.private, 'utf8'));
+  assert.deepEqual(Object.keys(common.services), ['postgres']);
+  assert.ok(mine.services['penpot-frontend']);
+  assert.equal(mine.name, common.name, 'el mismo proyecto de compose: al compartirlo no pierde los datos');
+  // Ni en lo que lee el equipo (AGENTS.md); sí en lo que se arranca aquí.
+  assert.doesNotMatch(services.agentsSection(root), /penpot/);
+  assert.equal(services.target(root, 'penpot').scope, 'private');
+  assert.equal(services.target(root, 'penpot').args.filter((x) => x === '-f').length, 2);
+  // De privado a común y de vuelta.
+  services.shareService(root, 'penpot', true);
+  assert.deepEqual([services.projectServices(root), services.privateServices(root)], [['postgres', 'penpot'], []]);
+  assert.ok(!fs.existsSync(r.private));
+  services.shareService(root, 'postgres', false);
+  assert.deepEqual([services.projectServices(root), services.privateServices(root)], [['penpot'], ['postgres']]);
+  // Si alguien del equipo lo hace común, deja de contar como privado.
+  services.addServices(root, ['postgres']);
+  assert.deepEqual(services.privateServices(root), []);
+  assert.throws(() => services.shareService(root, 'redis', true), /no está instalado/);
+  services.addServices(root, ['redis'], { secret: true });
+  services.removeService(root, 'redis');
+  assert.deepEqual(services.myServices(root), ['penpot', 'postgres']);
+});

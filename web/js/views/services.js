@@ -6,7 +6,7 @@
 import { html, useEffect, useMemo, useState, cx } from '../lib.js';
 import { Icon, ToolMark } from '../icons.js';
 import { Btn, Copy, Dialog, Empty, Loaded, Log, Menu, Note, PageHead, Tabs, Tag, attempt, confirm, form, open, runDialog, toast, useLoad } from '../ui.js';
-import { href } from '../state.js';
+import { href, loadPending } from '../state.js';
 import { navigate } from '../router.js';
 import { CodeArea } from '../codearea.js';
 import { Logo, textOf, titleOf } from '../pieces.js';
@@ -21,9 +21,9 @@ const CAT_ICON = { 'Bases de datos': 'layers', 'Búsqueda e IA': 'search', 'Cola
 const KIND = { catalog: ['Servicio', 'server'], own: ['Servicio propio', 'cube'], app: ['De la app', 'repo'] };
 /** Lo mismo que la API de un proyecto, para los servicios globales. */
 const HUB = { id: null, api: { get: (x) => get(`/api/hub${x}`), post: (x, b) => post(`/api/hub${x}`, b), del: (x) => del(`/api/hub${x}`), stream: (x, b, onLine) => stream('POST', `/api/hub${x}`, b, onLine) } };
-const SCOPE = { project: ['Este proyecto', 'folder'], global: ['Global', 'globe'] };
-const ScopeTag = ({ scope }) => html`<${Tag} kind=${scope === 'global' ? 'accent' : ''} icon=${SCOPE[scope][1]} title=${scope === 'global' ? 'Lo comparten todos los proyectos de este ordenador' : 'Solo de este proyecto'}>${SCOPE[scope][0]}<//>`;
-const stateTag = (s) => { const [kind, label] = STATE[s.state] || ['', s.state]; const h = s.state === 'running' && s.health; return html`<${Tag} kind=${s.health === 'unhealthy' ? 'danger' : h === 'starting' ? 'warn' : kind}>${h ? `${label} · ${h === 'healthy' ? 'sano' : h === 'starting' ? 'arrancando' : 'con fallos'}` : label}<//>`; };
+const SCOPE = { project: ['Común', 'users', 'De todo el equipo: está en el manifiesto del proyecto'], private: ['Privado', 'lock', 'Solo en este ordenador: no se versiona y el equipo no lo ve'], global: ['Global', 'globe', 'Lo comparten todos los proyectos de este ordenador'] };
+const ScopeTag = ({ scope }) => html`<${Tag} kind=${scope === 'global' ? 'accent' : ''} icon=${SCOPE[scope][1]} title=${SCOPE[scope][2]}>${SCOPE[scope][0]}<//>`;
+const stateTag = (s) => { if (s.fresh) return html`<${Tag} kind=${s.pending ? 'warn' : ''} icon=${s.pending ? 'download' : undefined}>sin instalar<//>`; const [kind, label] = STATE[s.state] || ['', s.state]; const h = s.state === 'running' && s.health; return html`<${Tag} kind=${s.health === 'unhealthy' ? 'danger' : h === 'starting' ? 'warn' : kind}>${h ? `${label} · ${h === 'healthy' ? 'sano' : h === 'starting' ? 'arrancando' : 'con fallos'}` : label}<//>`; };
 const runIt = (p, path, body, title, { autoClose = true } = {}) => runDialog({ title, icon: 'cube', autoClose, run: (onLine) => p.api.stream(path, body, onLine) });
 
 /* ---------- registros ---------- */
@@ -90,20 +90,24 @@ function useService({ p, s, again }) {
   const act = async (action, title) => { await runIt(p, '/services/run', { id: s.id, action }, title, { autoClose: action !== 'pull' && action !== 'build' }); await again(); };
   const remove = async () => {
     const own = s.kind === 'own';
-    const ok = await confirm({ title: `¿Quitar ${s.name}?`, text: own ? 'Se paran y se quitan sus contenedores. La carpeta service/ y los datos de sus volúmenes se quedan.' : `Se paran y se quitan sus contenedores y deja de estar ${s.scope === 'global' ? 'en este ordenador' : 'en el proyecto'}. Los datos de sus volúmenes se conservan.`, yes: 'Quitar', danger: true });
+    const ok = await confirm({ title: `¿Quitar ${s.name}?`, text: own ? 'Se paran y se quitan sus contenedores. La carpeta service/ y los datos de sus volúmenes se quedan.' : `Se paran y se quitan sus contenedores y deja de estar ${s.scope === 'project' ? 'en el proyecto, para todo el equipo' : 'en este ordenador'}. Los datos de sus volúmenes se conservan.`, yes: 'Quitar', danger: true });
     if (ok) { await attempt(() => p.api.post('/services/remove', { id: s.id }), 'Servicio quitado'); await again(); }
   };
+  const share = async (scope) => { if (await attempt(async () => { await p.api.post('/services/share', { name: s.name, scope }); return true; }, scope === 'project' ? 'Ahora es común: haz push del manifiesto para que le salga al equipo' : 'Ahora es privado: solo está en este ordenador')) { void loadPending(); await again(); } };
   const menu = () => [
-    { label: 'Ver los logs', icon: 'scroll', run: () => showLogs(p, s) },
+    !s.fresh && { label: 'Ver los logs', icon: 'scroll', run: () => showLogs(p, s) },
     some && { label: 'Entrar en su terminal', icon: 'terminal', hint: s.containers?.length > 1 ? 'Eliges en qué contenedor' : 'Dentro del contenedor', run: () => enterService(s) },
     some && { label: 'Reiniciar', icon: 'refresh', run: () => act('restart', `Reiniciar ${s.name}`) },
     { label: 'Descargar las imágenes nuevas', icon: 'download', hint: 'docker compose pull', run: () => act('pull', `Actualizar ${s.name}`) },
     s.dockerfile && { label: 'Construir la imagen', icon: 'cube', run: () => act('build', `Construir ${s.name}`) },
     s.kind !== 'catalog' && { label: 'Editar el compose', icon: 'edit', run: () => editFiles(p, s) },
-    s.kind === 'catalog' && s.scope === 'project' && { label: 'Copiar a service/ para cambiarlo', icon: 'copy', hint: 'Un servicio propio con su compose', run: async () => { const r = await attempt(() => p.api.post('/services/own', { from: s.name, name: `${s.name}-propio` })); if (r) { toast(`Copiado en ${r.file}`); await again(); } } },
+    p.id && s.kind === 'catalog' && s.scope === 'private' && { label: 'Hacerlo común al proyecto', icon: 'users', hint: 'Va al manifiesto y el equipo podrá instalarlo', run: () => share('project') },
+    p.id && s.kind === 'catalog' && s.scope === 'project' && { label: 'Hacerlo privado', icon: 'lock', hint: 'Sale del manifiesto: solo para ti', run: () => share('private') },
+    s.fresh && s.scope === 'project' && { label: s.skipped ? 'Volver a avisar de que falta' : 'Yo no lo necesito', icon: s.skipped ? 'info' : 'eyeOff', hint: s.skipped ? '' : 'Deja de salir como pendiente en este ordenador', run: async () => { await attempt(() => p.api.post('/services/skip', { name: s.name, on: !s.skipped })); void loadPending(); await again(); } },
+    s.kind === 'catalog' && s.scope !== 'global' && { label: 'Copiar a service/ para cambiarlo', icon: 'copy', hint: 'Un servicio propio con su compose', run: async () => { const r = await attempt(() => p.api.post('/services/own', { from: s.name, name: `${s.name}-propio` })); if (r) { toast(`Copiado en ${r.file}`); await again(); } } },
     p.id && s.kind !== 'app' && { label: 'Nuevo ticket sobre esto', icon: 'ticket', run: () => newTicket({ title: `${s.name}: `, refs: [`service:${s.id}`] }) },
     '-',
-    s.kind !== 'app' && { label: s.scope === 'global' ? 'Quitar de este ordenador' : 'Quitar del proyecto', icon: 'trash', danger: true, run: remove },
+    s.kind !== 'app' && { label: s.scope === 'project' ? 'Quitar del proyecto' : 'Quitar de este ordenador', icon: 'trash', danger: true, run: remove },
     s.kind === 'own' && { label: 'Borrar la carpeta', icon: 'trash', danger: true, run: async () => { if (await confirm({ title: `¿Borrar ${s.dir}?`, text: 'Se quitan sus contenedores y se borra la carpeta con su compose y su Dockerfile. Los volúmenes con datos se quedan.', yes: 'Borrar', danger: true })) { await attempt(() => p.api.post('/services/remove', { id: s.id, files: true }), 'Carpeta borrada'); await again(); } } },
   ].filter(Boolean);
   return { on, some, act, menu };
@@ -128,12 +132,12 @@ function ServiceCard({ p, s, docker, again }) {
     ${html`<div class="facts"><${ScopeTag} scope=${s.scope} />${(s.ports || []).slice(0, 6).map((x) => html`<${Tag} key=${x} icon="link" title=${`http://localhost:${x}`}>${x}<//>`)}${s.ports?.length > 6 && html`<${Tag}>+${s.ports.length - 6}<//>`}${s.lan && html`<${Tag} kind="warn" icon="globe" title="Sus puertos se abren a la red local, no solo a este ordenador">red local<//>`}</div>`}
     ${s.connection && html`<div class="command"><code>${s.connection}</code><${Copy} text=${s.connection} label="Copiar la conexión" /></div>`}
     ${s.login && html`<p class="small muted svc-login"><${Icon} name="user" size=${13} />${s.login}</p>`}
-    ${s.missingSecrets?.length > 0 && html`<p class="small muted"><${Icon} name="key" size=${13} /> Usa la contraseña de desarrollo de ${s.missingSecrets.join(', ')}. ${p.id && s.scope === 'project' ? html`<a href=${href('secrets')}>Pon la tuya en Secretos</a>` : html`Pon la tuya con <code>neco secrets set ${s.missingSecrets[0]} --global</code>`}</p>`}
+    ${s.missingSecrets?.length > 0 && html`<p class="small muted"><${Icon} name="key" size=${13} /> Usa la contraseña de desarrollo de ${s.missingSecrets.join(', ')}. ${p.id && s.scope !== 'global' ? html`<a href=${href('secrets')}>Pon la tuya en Secretos</a>` : html`Pon la tuya con <code>neco secrets set ${s.missingSecrets[0]} --global</code>`}</p>`}
     ${s.containers?.length > 1 && html`<details class="svc-members"><summary>${s.running || 0} de ${s.total || s.containers.length} en marcha</summary><ul>${s.containers.map((c) => html`<li key=${c.id}><span class=${cx('dot', c.state === 'running' && 'dot-ok', c.state !== 'running' && !/\(0\)/.test(c.status) && 'dot-warn')} /><code>${c.service}</code><small class="muted">${c.status}</small>${c.state === 'running' && html`<button type="button" class="icon-btn sm" title=${`Terminal de ${c.service}`} aria-label=${`Terminal de ${c.service}`} onClick=${() => enterContainer(c)}><${Icon} name="terminal" size=${14} /></button>`}</li>`)}</ul></details>`}
     <footer>
       ${some && s.url && html`<${OpenService} s=${s} />`}
-      ${on ? html`<${Btn} size="sm" icon="stop" onClick=${() => act('stop', `Parar ${s.name}`)}>Parar<//>` : html`<${Btn} size="sm" kind=${s.url && some ? '' : 'primary'} icon="play" disabled=${!docker || s.missing} onClick=${() => act('up', `Arrancar ${s.name}`)}>${s.state === 'partial' ? 'Arrancar todo' : 'Arrancar'}<//>`}
-      <${Btn} size="sm" kind="ghost" icon="scroll" onClick=${() => showLogs(p, s)}>Logs<//>
+      ${on ? html`<${Btn} size="sm" icon="stop" onClick=${() => act('stop', `Parar ${s.name}`)}>Parar<//>` : html`<${Btn} size="sm" kind=${s.url && some ? '' : 'primary'} icon="play" disabled=${!docker || s.missing} onClick=${() => act('up', `${s.fresh ? 'Instalar' : 'Arrancar'} ${s.name}`)}>${s.fresh ? 'Instalar' : s.state === 'partial' ? 'Arrancar todo' : 'Arrancar'}<//>`}
+      ${!s.fresh && html`<${Btn} size="sm" kind="ghost" icon="scroll" onClick=${() => showLogs(p, s)}>Logs<//>`}
       ${some && (containerItems(s).length > 1 ? html`<${Menu} size="sm" kind="ghost" icon="terminal" label="Terminal" title="En qué contenedor" items=${() => [{ title: 'En qué contenedor' }, ...containerItems(s)]} />` : html`<${Btn} size="sm" kind="ghost" icon="terminal" onClick=${() => enterService(s)}>Terminal<//>`)}
     </footer>
   </article>`;
@@ -190,13 +194,13 @@ function ToolCard({ s }) {
 }
 
 /* ---------- lo que hay ---------- */
-const STATUS = { on: 'En marcha o listo', off: 'Parado', missing: 'Falta o falla' };
-const statusOf = (x) => (x.type === 'program' ? (x.it.installed ? 'on' : 'missing') : x.type === 'tool' ? (x.it.status !== 'installed' || x.it.health === 'unhealthy' ? 'missing' : 'on') : x.it.missing || x.it.health === 'unhealthy' ? 'missing' : x.it.state === 'running' ? 'on' : 'off');
+const STATUS = { on: 'En marcha o listo', off: 'Parado', missing: 'Sin instalar o con fallos' };
+const statusOf = (x) => (x.type === 'program' ? (x.it.installed ? 'on' : 'missing') : x.type === 'tool' ? (x.it.status !== 'installed' || x.it.health === 'unhealthy' ? 'missing' : 'on') : x.it.missing || x.it.fresh || x.it.health === 'unhealthy' ? 'missing' : x.it.state === 'running' ? 'on' : 'off');
 const TYPE = { service: 'Servicios', program: 'Programas', tool: 'Herramientas' };
 const LIST = {
   noun: ['elemento', 'elementos'], views: true, placeholder: 'Buscar servicios y programas',
   filters: [
-    { id: 'scope', name: 'Dónde', of: (x) => x.scope, label: (v) => SCOPE[v][0], order: ['project', 'global'], seg: true },
+    { id: 'scope', name: 'Dónde', of: (x) => x.scope, label: (v) => SCOPE[v][0], order: ['project', 'private', 'global'], seg: true },
     { id: 'type', name: 'Tipo', of: (x) => x.type, label: (v) => TYPE[v] },
     { id: 'status', name: 'Estado', of: statusOf, label: (v) => STATUS[v], order: ['on', 'off', 'missing'] },
   ],
@@ -210,7 +214,11 @@ const LIST = {
 function Mine({ p, d, items, ctx, again, newOwn }) {
   const l = useList(p.id ? 'services' : 'services-hub', items, LIST);
   if (!items.length) return html`<${Empty} icon="server" title=${p.id ? 'El proyecto aún no tiene servicios' : 'Todavía no hay nada instalado de forma global'} actions=${html`<${Btn} kind="primary" icon="plus" href=${ctx.link('catalogo')}>Ver el catálogo<//>${p.id && html`<${Btn} icon="cube" onClick=${newOwn}>Servicio propio<//>`}`}>PostgreSQL, Redis, un correo de pruebas, Penpot, AFFiNE, Node, FFmpeg… con un clic.${p.id && ' También aparecen aquí los compose.yaml que ya tengan tus apps.'}<//>`;
-  return html`${l.bar}${l.empty ? l.none : l.view === 'rows' ? html`<ul class="lrows">${l.list.map((x) => {
+  const pend = d.services.filter((s) => s.pending), one = pend.length === 1;
+  const install = async () => { await runIt(p, '/services/add', { names: pend.map((s) => s.name), scope: 'project' }, one ? `Instalar ${titleOf(pend[0])}` : 'Instalar los servicios que faltan', { autoClose: false }); void loadPending(); await again(); };
+  const skip = async () => { await attempt(() => p.api.post('/services/skip', { names: pend.map((s) => s.name) }), 'Ya no se avisa. Siguen en la lista por si los quieres'); void loadPending(); await again(); };
+  return html`${pend.length > 0 && html`<${Note} title=${one ? `El proyecto usa ${titleOf(pend[0])} y aquí no está instalado.` : `El proyecto usa ${pend.length} servicios que aquí no están instalados.`} actions=${html`<${Btn} size="sm" kind="primary" icon="download" onClick=${install}>${one ? 'Instalar' : 'Instalar todos'}<//><${Btn} size="sm" onClick=${skip}>${one ? 'No lo necesito' : 'No los necesito'}<//>`}>${one ? 'Es común a todo el equipo.' : `${pend.map(titleOf).join(', ')}. Son comunes a todo el equipo.`}<//>`}
+  ${l.bar}${l.empty ? l.none : l.view === 'rows' ? html`<ul class="lrows">${l.list.map((x) => {
     const s = x.it;
     if (x.type === 'program') return html`<${Row} key=${x.key} mark=${html`<${ToolMark} id=${s.id} size=${30} />`} title=${s.name} text=${s.about} meta=${html`<${ScopeTag} scope="global" />${programTag(s)}`} actions=${programActions({ t: s, ...ctx, required: s.required }).both} />`;
     if (x.type === 'tool') { const [k, label] = TOOL_STATE(s); return html`<${Row} key=${x.key} icon="tool" title=${s.name} text=${s.description} href=${toolHref(s)} meta=${html`<${ScopeTag} scope=${x.scope} /><${Tag} kind=${k}>${label}<//>`} />`; }
@@ -235,16 +243,19 @@ function CatalogTab({ p, d, programs, ctx, again, newOwn }) {
   });
   const add = async (c, scope) => {
     if (c.conflicts.length && !(await confirm({ title: `El puerto ${c.conflicts.map((x) => x.port).join(', ')} está ocupado`, text: `Lo usa ${[...new Set(c.conflicts.map((x) => x.by))].join(', ')}. Si lo añades, no arrancará mientras el otro siga en marcha${p.id ? ' (o cambia su puerto copiándolo a service/)' : ''}.`, yes: 'Añadir igualmente' }))) return;
-    const r = await runIt(p, '/services/add', { name: c.name, scope }, `Instalar ${titleOf(c)}${scope === 'global' ? ' (global)' : ''}`, { autoClose: false });
+    const r = await runIt(p, '/services/add', { name: c.name, scope }, `Instalar ${titleOf(c)}${scope === 'project' ? '' : ` (${SCOPE[scope][0].toLowerCase()})`}`, { autoClose: false });
+    void loadPending();
     await again();
     if (r?.ok && !r.background) navigate(ctx.link(''));
   };
   const addBtn = (c) => {
     const why = d.docker ? '' : 'Hace falta Docker en marcha';
-    if (c.added && (!p.id || c.where.length > 1 || !c.global)) return html`<${Tag} kind="ok" icon="check">añadido<//>`;
+    const here = c.where.includes('project') || c.where.includes('private');
+    if (c.added && (!p.id || c.where.length > 1 || (here && !c.global))) return html`<${Tag} kind="ok" icon="check">añadido<//>`;
     if (!p.id) return html`<${Btn} size="sm" kind="primary" icon="plus" disabled=${!d.docker} title=${why || 'Para todos tus proyectos'} onClick=${() => add(c, 'global')}>Instalar<//>`;
     return html`<${Menu} size="sm" kind=${c.added ? '' : 'primary'} icon="plus" label=${c.added ? 'Añadir también' : 'Añadir'} items=${() => [
-      !c.where.includes('project') && { label: 'En este proyecto', icon: 'folder', hint: 'Queda en su manifiesto: el resto del equipo también lo tendrá', disabled: !d.docker, why, run: () => add(c, 'project') },
+      !here && { label: 'Común al proyecto', icon: 'users', hint: 'Va en el manifiesto y le saldrá al equipo para instalarlo', disabled: !d.docker, why, run: () => add(c, 'project') },
+      !here && { label: 'Privado', icon: 'lock', hint: 'Solo para ti en este proyecto: nadie más lo ve', disabled: !d.docker, why, run: () => add(c, 'private') },
       c.global && !c.where.includes('global') && { label: 'Global', icon: 'globe', hint: 'Uno solo, compartido por todos los proyectos de este ordenador', disabled: !d.docker, why, run: () => add(c, 'global') },
       !d.docker && { title: why }]} />`;
   };
@@ -326,7 +337,7 @@ export function services({ p: project, route }) {
   ], [st.data, programs, tl.data]);
   const newOwn = async () => { const r = await NewOwn({ p, catalog: st.data?.catalog || [] }); if (r) { await again(); navigate(link('')); } };
   return html`<div class="page wide services">
-    <${PageHead} title="Servicios" icon="server" desc=${project ? 'Lo que hace falta para trabajar en el proyecto: bases de datos, Penpot, programas y herramientas. En el proyecto o de forma global, y la IA sabe cómo conectarse.' : 'Lo que comparten todos tus proyectos en este ordenador: servicios de Docker y programas como Git, Node o FFmpeg.'}>
+    <${PageHead} title="Servicios" icon="server" desc=${project ? 'Lo que hace falta para trabajar en el proyecto: bases de datos, Penpot, programas y herramientas. Comunes a todo el equipo, privados o globales, y la IA sabe cómo conectarse.' : 'Lo que comparten todos tus proyectos en este ordenador: servicios de Docker y programas como Git, Node o FFmpeg.'}>
       ${project ? html`<${Btn} icon="cube" onClick=${newOwn}>Servicio propio<//>` : html`<${Btn} icon="refresh" onClick=${() => attempt(async () => { await Promise.all([reload(true), again()]); }, 'Comprobado')}>Comprobar de nuevo<//>`}
       ${st.data?.docker && html`<${Btn} icon="terminal" title="Entrar en el contenedor de un servicio" onClick=${() => pickContainer()}>Terminal<//>`}
       <${Btn} kind="primary" icon="plus" href=${link('catalogo')}>Añadir<//>
