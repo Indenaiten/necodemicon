@@ -155,13 +155,19 @@ export function pruneActivity(root, { keepDays = 60 } = {}) {
  * Se genera como texto dentro del plugin (ver assistants.js), así que no puede importar nada de Necodemicon.
  */
 export const INLINE_WRITER = `
+// El proyecto se busca desde el propio fichero del plugin (está dentro de él, en runtimes/<ws>/.opencode/plugins):
+// OpenCode 2 carga los plugins en un servicio de fondo cuyo directorio de trabajo no es el del proyecto.
 const NECO = (() => {
-  let d = process.cwd();
-  for (let i = 0; i < 40; i++) {
-    if (fs.existsSync(path.join(d, '.necodemicon', 'manifest.yaml'))) return d;
-    const up = path.dirname(d); if (up === d) return null; d = up;
-  }
-  return null;
+  const up = (d) => {
+    for (let i = 0; d && i < 40; i++) {
+      if (fs.existsSync(path.join(d, '.necodemicon', 'manifest.yaml'))) return d;
+      const p = path.dirname(d); if (p === d) return null; d = p;
+    }
+    return null;
+  };
+  let here = null;
+  try { here = path.dirname(fileURLToPath(import.meta.url)); } catch { /* sin import.meta */ }
+  return up(here) || up(process.cwd());
 })();
 const pad = (n) => String(n).padStart(2, '0');
 const cut = (s) => (typeof s === 'string' && s ? (s.length > 200 ? s.slice(0, 200) + '…' : s) : undefined);

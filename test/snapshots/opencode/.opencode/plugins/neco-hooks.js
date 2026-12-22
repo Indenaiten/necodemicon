@@ -3,13 +3,20 @@
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+// El proyecto se busca desde el propio fichero del plugin (está dentro de él, en runtimes/<ws>/.opencode/plugins):
+// OpenCode 2 carga los plugins en un servicio de fondo cuyo directorio de trabajo no es el del proyecto.
 const NECO = (() => {
-  let d = process.cwd();
-  for (let i = 0; i < 40; i++) {
-    if (fs.existsSync(path.join(d, '.necodemicon', 'manifest.yaml'))) return d;
-    const up = path.dirname(d); if (up === d) return null; d = up;
-  }
-  return null;
+  const up = (d) => {
+    for (let i = 0; d && i < 40; i++) {
+      if (fs.existsSync(path.join(d, '.necodemicon', 'manifest.yaml'))) return d;
+      const p = path.dirname(d); if (p === d) return null; d = p;
+    }
+    return null;
+  };
+  let here = null;
+  try { here = path.dirname(fileURLToPath(import.meta.url)); } catch { /* sin import.meta */ }
+  return up(here) || up(process.cwd());
 })();
 const pad = (n) => String(n).padStart(2, '0');
 const cut = (s) => (typeof s === 'string' && s ? (s.length > 200 ? s.slice(0, 200) + '…' : s) : undefined);
@@ -42,17 +49,22 @@ const run = (event, tool) => {
     catch (e) { if (event === 'pre-tool') throw new Error('Hook ' + h.name + ' bloqueó ' + tool); }
   }
 };
+const busy = new Map(); // sesión → trabajando, para apuntar solo el cambio
 const onEvent = (event) => {
-  const session = event?.properties?.sessionID || event?.properties?.info?.id;
+  if (!event?.type) return;
+  const d = event.data || event.properties || {};
+  const session = (event?.data || event?.properties || {}).sessionID || (event?.data || event?.properties || {}).info?.id;
   if (event.type === 'session.created') { activity('session-start', { session }); run('session-start'); }
-  if (event.type === 'session.idle') { activity('turn-end', { session }); run('stop'); }
-  if (event.type === 'permission.updated' || event.type === 'permission.asked') activity('waiting', { session, text: cut(event.properties?.title) });
-  if (event.type === 'session.deleted') activity('session-end', { session });
+  // OpenCode 2 avisa de cada turno con session.status (busy → idle).
+  if (event.type === 'session.status' && d.status?.type === 'busy' && !busy.get(session)) { busy.set(session, true); activity('prompt', { session }); }
+  if (event.type === 'session.idle' || (event.type === 'session.status' && d.status?.type === 'idle')) { if (busy.get(session) === false) return; busy.set(session, false); activity('turn-end', { session }); run('stop'); }
+  if (event.type === 'permission.updated' || event.type === 'permission.asked') activity('waiting', { session, text: cut(d.title || d.permission) });
+  if (event.type === 'session.deleted') { busy.delete(session); activity('session-end', { session }); }
 };
 export default {
   id: 'neco-hooks',
   setup(ctx) {
-    ctx.tool.hook('execute.before', (event) => { activity('tool', { tool: event.tool, target: argTarget(event.args), session: event.sessionID }); run('pre-tool', event.tool); });
+    ctx.tool.hook('execute.before', (event) => { busy.set(event.sessionID, true); activity('tool', { tool: event.tool, target: argTarget(event.input || event.args), session: event.sessionID }); run('pre-tool', event.tool); });
     ctx.tool.hook('execute.after', (event) => run('post-tool', event.tool));
     const controller = new AbortController();
     (async () => {

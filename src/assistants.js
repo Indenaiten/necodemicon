@@ -328,12 +328,14 @@ function opencodeMcp(mcps) {
  */
 function opencodeHooksPlugin(hooks, { activity = false } = {}) {
   const spec = hooks.map((h) => ({ name: h.name, event: h.event, matcher: h.matcher ? mapMatcher(h.matcher, 'opencode') : null, command: h.commands?.opencode || h.command }));
-  const sid = (e) => `${e}?.properties?.sessionID || ${e}?.properties?.info?.id`;
+  // OpenCode 2 pone los datos del evento en .data; OpenCode 1, en .properties.
+  const sid = (e) => `(${e}?.data || ${e}?.properties || {}).sessionID || (${e}?.data || ${e}?.properties || {}).info?.id`;
   return `// Generado por necodemicon: ${activity ? 'registro de actividad y ' : ''}hooks declarados en el manifiesto.
 // Compatible con OpenCode 2 (default { id, setup }) y OpenCode 1 (server() con los hooks v1).
 import { execSync } from 'node:child_process';
 ${activity ? `import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 ${INLINE_WRITER.trim()}` : `const activity = () => {};
 const argTarget = () => undefined;
 const cut = (s) => s;`}
@@ -346,17 +348,22 @@ const run = (event, tool) => {
     catch (e) { if (event === 'pre-tool') throw new Error('Hook ' + h.name + ' bloqueó ' + tool); }
   }
 };
+const busy = new Map(); // sesión → trabajando, para apuntar solo el cambio
 const onEvent = (event) => {
+  if (!event?.type) return;
+  const d = event.data || event.properties || {};
   const session = ${sid('event')};
   if (event.type === 'session.created') { activity('session-start', { session }); run('session-start'); }
-  if (event.type === 'session.idle') { activity('turn-end', { session }); run('stop'); }
-  if (event.type === 'permission.updated' || event.type === 'permission.asked') activity('waiting', { session, text: cut(event.properties?.title) });
-  if (event.type === 'session.deleted') activity('session-end', { session });
+  // OpenCode 2 avisa de cada turno con session.status (busy → idle).
+  if (event.type === 'session.status' && d.status?.type === 'busy' && !busy.get(session)) { busy.set(session, true); activity('prompt', { session }); }
+  if (event.type === 'session.idle' || (event.type === 'session.status' && d.status?.type === 'idle')) { if (busy.get(session) === false) return; busy.set(session, false); activity('turn-end', { session }); run('stop'); }
+  if (event.type === 'permission.updated' || event.type === 'permission.asked') activity('waiting', { session, text: cut(d.title || d.permission) });
+  if (event.type === 'session.deleted') { busy.delete(session); activity('session-end', { session }); }
 };
 export default {
   id: 'neco-hooks',
   setup(ctx) {
-    ctx.tool.hook('execute.before', (event) => { activity('tool', { tool: event.tool, target: argTarget(event.args), session: event.sessionID }); run('pre-tool', event.tool); });
+    ctx.tool.hook('execute.before', (event) => { busy.set(event.sessionID, true); activity('tool', { tool: event.tool, target: argTarget(event.input || event.args), session: event.sessionID }); run('pre-tool', event.tool); });
     ctx.tool.hook('execute.after', (event) => run('post-tool', event.tool));
     const controller = new AbortController();
     (async () => {
