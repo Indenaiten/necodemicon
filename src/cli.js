@@ -912,13 +912,13 @@ async function blueprintCmd(root, out) {
   });
 }
 
-const PROFILE = { tagline: 'Lema', website: 'Web', repository: 'Repositorio', license: 'Licencia', stack: 'Tecnologías' };
+const PROFILE = { name: 'Nombre', description: 'Descripción', tagline: 'Lema', website: 'Web', repository: 'Repositorio', license: 'Licencia', stack: 'Tecnologías' };
 async function profileCmd(root, [sub, field, ...words], out) {
   const P = await import('./profile.js');
   if (sub === 'set') {
     if (!PROFILE[field]) throw new NecoError(`Uso: neco profile set <${Object.keys(PROFILE).join('|')}> "texto"`);
     P.saveProfile(root, { [field]: words.join(' ').trim() });
-    console.log(`${c.g('✔')} ${PROFILE[field]} guardado`);
+    console.log(`${c.g('✔')} Guardado: ${PROFILE[field].toLowerCase()}`);
     return undefined;
   }
   if (sub && sub !== 'show') throw new NecoError('Uso: neco profile [show] | set <campo> "texto"');
