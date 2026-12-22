@@ -16,7 +16,9 @@ neco planner              # tablero web (http://127.0.0.1:4647, o un puerto libr
 neco planner --no-open    # sin abrir el navegador
 ```
 
-Desde el [dashboard](consola-web.md), la tarjeta **Planner → Abrir planner** hace lo mismo.
+Desde el [dashboard](consola-web.md), **Planner** en el menú lateral lo abre **en una pestaña nueva**, con el mismo tema que el dashboard y un enlace arriba a la izquierda (**‹ Necodemicon**) para volver. Cualquier enlace del dashboard a un ticket abre también esa pestaña, directamente en el ticket.
+
+La página **Planner** del dashboard (si llegas a ella con su dirección) resume el tablero: tickets por estado, los últimos tickets y el botón **Abrir el planner**. Si prefieres el tablero dentro del dashboard, **Ábrelo aquí** lo incrusta.
 
 Abierto por Necodemicon, cada ticket tiene un botón **Trabajar con IA**: ver [sesiones de IA](sesiones-ia.md).
 

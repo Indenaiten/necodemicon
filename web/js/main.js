@@ -2,7 +2,7 @@
 import { html, render, useEffect, useState, useErrorBoundary, cx, store$, plural } from './lib.js';
 import { Emblem, Icon, ProjectIcon, AssistantMark } from './icons.js';
 import { Btn, Dialogs, Empty, Kbd, Menu, Note, Skeleton, Toasts, attempt, closeDialogs, form } from './ui.js';
-import { currentRoute, navigate, projectHref, useRoute } from './router.js';
+import { currentRoute, navigate, plannerUrl, projectHref, useRoute } from './router.js';
 import { apply, checkUpdate, closeProject, defaultAssistant, hub, launch, loadAssistants, loadGit, loadHub, openFolder, openProject, project, refresh, saveSettings, settings } from './state.js';
 import { TerminalDrawer, newTerminal, setScope, term, toggleTerminal } from './terminal.js';
 import { Frames, dropOtherFrames } from './frames.js';
@@ -76,7 +76,9 @@ function Sidebar({ route, mini, setMini, drawer, close }) {
       ${inProject && html`<${Switcher} route=${route} />`}
     </div>
     <nav class="side-nav" aria-label="Secciones">
-      ${inProject ? NAV.map(([group, items], i) => html`<div class="nav-group" key=${i}>${group && html`<h2>${group}</h2>`}${items.map(([id, name, icon]) => link(id, name, icon, projectHref(route.id, route.ws, id), id === 'git' && changes ? html`<b class="count" title=${plural(changes, 'cambio sin confirmar', 'cambios sin confirmar')}>${changes}</b>` : null))}</div>`)
+      ${inProject ? NAV.map(([group, items], i) => html`<div class="nav-group" key=${i}>${group && html`<h2>${group}</h2>`}${items.map(([id, name, icon]) => id === 'planner'
+        ? html`<a key=${id} href=${plannerUrl(route.id, route.ws)} target="_blank" rel="noopener" class="nav" aria-current=${route.view === id ? 'page' : undefined} title=${mini ? `${name} (se abre en una pestaña nueva)` : 'Se abre en una pestaña nueva'} onClick=${close}><${Icon} name=${icon} /><span>${name}</span><${Icon} name="external" size=${13} class="nav-ext" /></a>`
+        : link(id, name, icon, projectHref(route.id, route.ws, id), id === 'git' && changes ? html`<b class="count" title=${plural(changes, 'cambio sin confirmar', 'cambios sin confirmar')}>${changes}</b>` : null))}</div>`)
         : html`<div class="nav-group">${single && link('back', 'Volver al proyecto', 'undo', home)}${HUB_NAV.filter(([id]) => !single || id !== 'projects').map(([id, name, icon, to]) => link(id, name, icon, to, id === 'changelog' && update?.state === 'outdated' ? html`<b class="count">nueva</b>` : null))}</div>
           ${recent.length > 0 && html`<div class="nav-group"><h2>Recientes</h2>${recent.map((x) => html`<a key=${x.id} class="nav" href=${projectHref(x.id, 'root')} title=${x.path} onClick=${close}><${ProjectIcon} name=${x.name} size=${20} /><span>${x.name}</span></a>`)}</div>`}`}
     </nav>

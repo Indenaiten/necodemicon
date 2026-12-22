@@ -268,11 +268,26 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
     return { ok: true };
   });
   route('POST', '/api/planner/tickets', (_, b) => createTicket(root, b));
-  route('POST', '/api/planner/open', async () => {
-    if (!hasPlanner(root)) await initPlanner(root, projectName());
+  const startPlanner = async () => {
     const onWork = async (b) => (settings().launchMode === 'external' ? null : { ok: true, terminal: (await openWork(workspace, b)).id });
     plannerServer ||= servePlanner(root, { workspace, onWork }).catch((e) => { plannerServer = null; throw e; });
-    return { url: (await plannerServer).url };
+    return (await plannerServer).url;
+  };
+  route('POST', '/api/planner/open', async () => {
+    if (!hasPlanner(root)) await initPlanner(root, projectName());
+    return { url: await startPlanner() };
+  });
+  // El planner se abre en su propia pestaña: esta dirección fija lo arranca y redirige a él (con la página pedida, el
+  // tema y la vuelta al dashboard). Es un GET para que sirva un enlace normal; desde otra web no se acepta.
+  route('GET', '/api/planner/go', async (_p, _b, q, res) => {
+    const req = res.req, ws = q.get('ws') || workspace;
+    const back = `http://${req.headers.host}${base}/${encodeURIComponent(ws)}`;
+    if (req.headers['sec-fetch-site'] === 'cross-site') { json(res, 403, { error: 'El planner solo se abre desde el dashboard' }); return; }
+    if (!hasPlanner(root)) { res.writeHead(302, { location: `${back}/planner` }); res.end(); return; }
+    const page = /^\/[\w\-/.%]*$/.test(q.get('path') || '') ? q.get('path') : '/';
+    const query = new URLSearchParams({ back, ...(['light', 'dark'].includes(q.get('theme')) ? { theme: q.get('theme') } : {}) });
+    res.writeHead(302, { location: `${(await startPlanner()).replace(/\/$/, '')}${page}?${query}`, 'cache-control': 'no-store' });
+    res.end();
   });
 
   /* ----- recursos ----- */

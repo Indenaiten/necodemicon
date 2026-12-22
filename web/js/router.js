@@ -40,11 +40,17 @@ export const projectHref = (id, ws, view = 'home', sub = '', query = '') => {
   return `/p/${id}/${encodeURIComponent(ws)}${view === 'home' && !tail ? '' : `/${view}`}${tail ? `/${tail}` : ''}${query ? `?${query}` : ''}`;
 };
 
-// Los enlaces internos no recargan la página.
+/** El planner se abre en su propia pestaña: esta dirección lo arranca y lleva a `path` (por ejemplo, /issue/WEB-12). */
+export const plannerUrl = (id, ws, path = '/') => `/p/${id}/api/planner/go?${new URLSearchParams({ ws, path: path || '/', theme: document.documentElement.dataset.theme || 'dark' })}`;
+const PLANNER = /^\/p\/([^/]+)\/([^/]+)\/planner(\/.*)?$/;
+
+// Los enlaces internos no recargan la página; los del planner abren su pestaña (salvo «verlo aquí», con ?aqui=1).
 document.addEventListener('click', (e) => {
   if (e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
   const a = e.target.closest?.('a[href]');
   if (!a || a.target || a.hasAttribute('download') || a.origin !== location.origin || /^\/(p\/[^/]+\/)?(api|code)\//.test(a.pathname)) return;
   e.preventDefault();
+  const pl = PLANNER.exec(a.pathname);
+  if (pl && !/[?&]aqui=1/.test(a.search)) { window.open(plannerUrl(pl[1], decodeURIComponent(pl[2]), pl[3] ? decodeURI(pl[3]) : '/'), '_blank', 'noopener'); return; }
   void navigate(a.pathname + a.search);
 });

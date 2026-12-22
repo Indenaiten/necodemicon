@@ -25,7 +25,7 @@ import { SprintsPage } from './views/Project'
 import { Changelog } from './views/Changelog'
 import { Profile } from './views/Profile'
 import { repoWebUrl } from './repos'
-import { embedded, hostTheme, onHost, tellHost } from './embed'
+import { dashboardUrl, embedded, hostTheme, onHost, tellHost } from './embed'
 import type { Issue, SearchResult } from '../../src/types'
 
 // Última apariencia usada, antes del primer render (sin parpadeos)
@@ -196,6 +196,13 @@ function Shell() {
     }
     return (
       <>
+        {dashboardUrl && (
+          <a className="dashboard-back" href={dashboardUrl} title="Volver al dashboard de Necodemicon">
+            <I.chevronLeft width={15} height={15} />
+            <I.logo width={16} height={16} />
+            {!compact && <span>Necodemicon</span>}
+          </a>
+        )}
         <button
           type="button"
           className={'project-switch' + (look.cover && look.cover !== 'none' ? ' with-cover' + coverClass(look.cover) : '')}

@@ -33,7 +33,7 @@ Tarjetas con el estado del proyecto y acciones directas:
 
 | Tarjeta | Qué muestra | Acciones |
 |---|---|---|
-| Planner | Tickets por estado | Abrir planner |
+| Planner | Tickets por estado y los últimos tickets | Abrir el planner (en una pestaña nueva) |
 | Sesiones de IA | Última sesión | Trabajar en ticket, Historial ([sesiones](sesiones-ia.md)) |
 | Agentes · Prompts | Cuántos hay | Ver e [invocar](agentes-prompts.md) |
 | Componentes | Cuántos tienen test | Ver ([componentes](componentes.md)) |

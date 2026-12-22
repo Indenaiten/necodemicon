@@ -215,7 +215,7 @@ export function Board({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
           </p>
         )}
         <div className={'board-scroll' + (drag ? ' dragging-board' : '')}>
-          <div className="board" style={{ '--cols': config.statuses.length } as React.CSSProperties}>
+          <div className={'board' + (lanes.length === 1 ? ' one-lane' : '')} style={{ '--cols': config.statuses.length } as React.CSSProperties}>
             <div className="board-head">
               {config.statuses.map((s) => {
                 const n = visible.filter((i) => i.status === s.id).length

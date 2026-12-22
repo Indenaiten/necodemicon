@@ -11,8 +11,42 @@ const asTheme = (v: unknown): Theme | null => (v === 'light' || v === 'dark' ? v
 // El dashboard está en otro puerto de este mismo equipo: no se acepta ningún otro origen.
 const local = (origin: string) => /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(origin)
 
+// Abierto en su propia pestaña desde el dashboard: llega ?back=<dirección del dashboard>&theme=<tema>. La vuelta se
+// guarda para la sesión de la pestaña y los dos parámetros se quitan de la dirección.
+const params = new URLSearchParams(location.search)
+const isLocal = (url: string | null) => {
+  try {
+    return !!url && local(new URL(url).origin)
+  } catch {
+    return false
+  }
+}
+const fromDashboard = !embedded && isLocal(params.get('back'))
+if (fromDashboard) {
+  try {
+    sessionStorage.setItem('neco-dashboard', params.get('back')!)
+  } catch {}
+}
+
 /** Tema del panel. Llega en la dirección al abrir y después por mensaje. */
-export let hostTheme: Theme | null = embedded ? asTheme(new URLSearchParams(location.search).get('theme')) : null
+export let hostTheme: Theme | null = embedded || fromDashboard ? asTheme(params.get('theme')) : null
+
+if (!embedded && (params.has('back') || params.has('theme'))) {
+  params.delete('back')
+  params.delete('theme')
+  const rest = params.toString()
+  history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash)
+}
+
+/** Dirección del dashboard de Necodemicon, si el planner se abrió desde él. */
+export const dashboardUrl: string | null = (() => {
+  try {
+    const v = sessionStorage.getItem('neco-dashboard')
+    return isLocal(v) ? v : null
+  } catch {
+    return null
+  }
+})()
 
 /** Avisa al panel: página abierta, terminal nueva o cambio de tema. */
 export const tellHost = (message: { type: 'route'; path: string } | { type: 'terminal'; id: string } | { type: 'theme'; theme: Theme }) => {
