@@ -143,8 +143,17 @@ export function Menu({ label, icon = 'more', items, children, kind = '', size = 
     // Que no se salga de la ventana, ni por abajo ni por los lados.
     const p = pop.current, r = btn.current.getBoundingClientRect(), w = p.offsetWidth, hgt = p.offsetHeight;
     const below = r.bottom + 6 + hgt <= innerHeight || r.top < hgt;
-    p.style.top = `${Math.max(8, below ? Math.min(r.bottom + 6, innerHeight - hgt - 8) : r.top - hgt - 6)}px`;
-    p.style.left = `${Math.min(Math.max(8, align === 'end' ? r.right - w : r.left), innerWidth - w - 8)}px`;
+    const top = Math.max(8, below ? Math.min(r.bottom + 6, innerHeight - hgt - 8) : r.top - hgt - 6);
+    const left = Math.min(Math.max(8, align === 'end' ? r.right - w : r.left), innerWidth - w - 8);
+    p.style.top = `${top}px`;
+    p.style.left = `${left}px`;
+    // Dentro de un contenedor con transform o backdrop-filter (la barra superior), «fixed» se cuenta desde él y
+    // no desde la ventana: se mide dónde ha quedado y se corrige la diferencia.
+    // (Sin la animación de entrada, que desplaza la caja mientras dura.)
+    p.style.animation = 'none';
+    const got = p.getBoundingClientRect();
+    p.style.animation = '';
+    if (Math.abs(got.left - left) > 0.5 || Math.abs(got.top - top) > 0.5) { p.style.left = `${2 * left - got.left}px`; p.style.top = `${2 * top - got.top}px`; }
     p.style.visibility = 'visible';
     p.querySelector('input, [role^=menuitem]:not([disabled])')?.focus({ preventScroll: true });
   }, [at]);
