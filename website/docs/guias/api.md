@@ -9,6 +9,8 @@ La página **API** (en el grupo Código) enseña las especificaciones **OpenAPI 
 sus apps, como una documentación navegable, deja **probar** cada operación contra la API y **editarlas** con avisos
 mientras escribes. No hace falta Swagger UI ni otro programa.
 
+![Una API por dentro](/img/guias/api.webp)
+
 ## Qué especificaciones encuentra
 
 Busca en el proyecto (sin entrar en `node_modules`, `dist`, `build`, `.git` y parecidas) ficheros YAML o JSON:

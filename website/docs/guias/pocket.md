@@ -9,6 +9,8 @@ description: Guarda la documentación, las referencias, la inspiración y las he
 las herramientas online, lo que queda por leer… Cada sitio tiene sus notas, carpeta, etiquetas, un estado y una
 valoración. La IA también puede buscar en Pocket y guardar lo que encuentre, con el MCP de Necodemicon.
 
+![Los sitios guardados en Pocket](/img/guias/pocket.webp)
+
 ## Dónde se guarda
 
 En `pocket/`, en la raíz del proyecto, con **su propio git**: cada cambio es un commit y nada se pierde. El git del

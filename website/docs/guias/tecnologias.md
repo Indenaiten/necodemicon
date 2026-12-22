@@ -8,6 +8,8 @@ description: Node, Java, Python, Go y veinte más, con varias versiones a la vez
 Un proyecto necesita Node 18, otro Node 22 y otro Java 21. La página **Tecnologías** las instala todas y usa en cada
 carpeta la que toca, sin cambiar nada a mano.
 
+![Tecnologías, con lo que pide cada app](/img/guias/tecnologias.webp)
+
 Detrás está [mise](https://mise.jdx.dev), un gestor de versiones de código abierto. La página ofrece instalarlo la primera
 vez.
 

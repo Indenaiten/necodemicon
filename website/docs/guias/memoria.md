@@ -7,6 +7,8 @@ description: Lo que la IA recuerda del proyecto entre sesiones y entre asistente
 
 La memoria permite que el conocimiento del proyecto **sobreviva entre sesiones y entre asistentes**: decisiones, arquitectura, glosario, incidencias… Se guarda como markdown en `.necodemicon/memory/<nombre>/`, con **su propio repositorio git** (independiente del del proyecto), y se enlaza en `.memory/<nombre>` para que la lean los asistentes. Todo es local: no depende de ningún servicio externo.
 
+![El grafo de la memoria](/img/guias/grafo.webp)
+
 :::tip[Es la del proyecto, no la tuya]
 Lo que la IA sabe **de ti** (cómo prefieres trabajar, qué dominas) va aparte, en tu [memoria personal](perfil.md), que no se comparte con nadie.
 :::
@@ -242,6 +244,11 @@ neco memory add hindsight --provider ollama --model qwen3:8b
 ## La página Memoria
 
 La sección **Memoria** del dashboard tiene pestañas de páginas (con editor, enlaces entre páginas y búsqueda; cada tipo añade lo suyo con su propio formulario: una nota, un hecho, una entrada del diario, una lección o una observación), fuentes por incorporar (arrastrar ficheros y pedir a la IA que las incorpore), decisiones (con «Sustituir») e **historial**: cambios pendientes, versiones con su diff y «Volver a esta versión». Desde su menú se revisa (lint, con «Arreglar con IA»), se pregunta a la memoria o se quita.
+
+### Entidades
+
+En una memoria de tipo `graph`, la primera pestaña es **Entidades**: cada una con lo que se sabe de ella y con quién se
+relaciona. Se buscan también por sus observaciones, se filtran por tipo y se ordenan por las más relacionadas.
 
 ### Grafo de la memoria
 

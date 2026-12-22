@@ -7,6 +7,8 @@ description: Da a cualquier IA (los asistentes del proyecto, Claude Desktop, Cha
 
 Necodemicon trae su propio servidor MCP. Con él, una IA puede leer y gestionar el proyecto entero con herramientas tipadas: el código, la documentación, la memoria, las decisiones, el planner, los servicios, las API, los medios y Git. Cada llamada queda registrada: quién la hizo, con qué argumentos, qué devolvió y cuánto tardó.
 
+![El registro del MCP](/img/guias/mcp.webp)
+
 Hay tres formas de usarlo:
 
 | Quién | Cómo se conecta | Qué hay que hacer |

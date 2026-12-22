@@ -7,6 +7,8 @@ description: Qué hacen los asistentes en directo, el registro de todo lo que ha
 
 Necodemicon registra lo que hacen los asistentes en el proyecto. Con ese registro hay tres vistas:
 
+![La Oficina, con lo que hace cada asistente ahora mismo](/img/guias/oficina.webp)
+
 - **Oficina**: quién trabaja ahora y en qué, en directo.
 - **Actividad → Registro**: lo que han hecho la IA y las personas, día a día.
 - **Actividad → Código**: cuántas líneas ha escrito la IA (con qué asistente y modelo) y cuántas las personas.

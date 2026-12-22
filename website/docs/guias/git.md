@@ -8,6 +8,8 @@ description: Todas las branches de todos los repositorios del proyecto en una p�
 Un proyecto tiene varios repositorios: cada app, la raíz, el manifiesto, el planner, el notebook, Pocket, el catálogo y la
 memoria. La página **Git** los reúne.
 
+![Las branches de todos los repositorios](/img/guias/git.webp)
+
 ## Branches
 
 Todas las branches de todos los repositorios en una lista, con su último commit, quién lo hizo y en qué estado están. Se

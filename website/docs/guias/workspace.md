@@ -10,7 +10,7 @@ en tarjetas o en lista, con buscador, filtros por estado y origen, y orden. Cada
 
 | Pestaña | Qué tiene |
 |---|---|
-| **Resumen** | El `README.md` de la app con índice lateral, búsqueda que resalta, secciones que se pliegan y botón de copiar en cada bloque de código |
+| **Resumen** | El `README.md` de la app con índice lateral, búsqueda que resalta, secciones que se pliegan y botón de copiar en cada bloque de código. Al lado, la versión, la branch, el último commit y sus scripts para lanzarlos con un clic |
 | **Changelog** | El `CHANGELOG.md` en línea de tiempo, con búsqueda, filtro por tipo de cambio y orden |
 | **Git** | Cambios con diff y commit, historial, branches, remotos y stash. Para verlas todas a la vez está la página [Git](git.md) |
 | **TODOs** | Lo que queda pendiente en el código de esa app |

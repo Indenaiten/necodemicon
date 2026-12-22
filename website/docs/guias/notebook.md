@@ -9,6 +9,8 @@ El **Notebook** se abre en su propia pestaña, como el planner. Es donde van las
 Funciona como Notion (páginas dentro de páginas, bloques, bases de datos), pero todo se guarda en **Markdown normal**, así
 que se lee igual en Obsidian, en VS Code o en GitHub, y la IA lo puede leer y escribir.
 
+![Las páginas del notebook](/img/guias/notebook.webp)
+
 ## Dónde se guarda
 
 En `notebook/`, en la raíz del proyecto, con **su propio git**. El git del proyecto no incluye esta carpeta (se añade

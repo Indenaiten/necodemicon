@@ -84,6 +84,8 @@ que ha encontrado en tus apps.
 
 ```bash
 neco profile
+neco profile set name "Taller 3"
+neco profile set description "Muebles a medida, por encargo"
 neco profile set tagline "La tienda online del taller"
 neco profile set website https://taller3.example
 ```

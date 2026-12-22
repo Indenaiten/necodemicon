@@ -64,7 +64,7 @@ ${c.b('Necodemicon')}
   paths                        Dónde guarda Necodemicon cada cosa y qué se versiona
   health                       En qué estado está Necodemicon en este ordenador: versión, programas, asistentes, datos y proyectos
   doctor [--deep]              Comprueba el proyecto (--deep: conecta con los MCP y prueba los componentes)
-  profile [show] | set <campo> "texto"   El perfil del proyecto: lema, web, repositorio, licencia y tecnologías
+  profile [show] | set <campo> "texto"   El perfil del proyecto: nombre, descripción, lema, web, repositorio, licencia y tecnologías
   planner [comando]            Tablero, sprints y tickets (\`neco planner help\`)
   planner import <carpeta>     Importa un tablero de Necodemicon 1.x
   work <TICKET> [indicación] [--assistant id] [--agent n] [--worktree] [--pr] [--no-branch]

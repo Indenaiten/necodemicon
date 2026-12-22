@@ -25,6 +25,8 @@ Para cerrarlo, `Ctrl+C` en su terminal o **Ajustes → Cerrar Necodemicon**.
 
 ## La pantalla de proyectos
 
+![Los proyectos de este ordenador](/img/guias/proyectos.webp)
+
 Es lo primero que se ve: tus proyectos, con su branch, sus cambios sin commit y sus tickets pendientes, para buscarlos,
 filtrarlos y ordenarlos. **Nuevo proyecto** los crea, **Abrir** añade una carpeta que ya lo es e **Invocar** monta el de tu
 equipo [desde su repositorio](invocar.md).
@@ -36,13 +38,15 @@ En su menú está lo que vale para todo el ordenador:
 | **Asistentes** | Instalar y actualizar Claude Code, OpenCode, Codex, Gemini… |
 | **Servicios** | [Programas y servicios](servicios.md) globales: Docker, GitHub CLI, un PostgreSQL para todos tus proyectos |
 | **Tecnologías** | [Node, Java, Python…](tecnologias.md) con varias versiones |
-| **Marketplaces** | De dónde salen los recursos en todos tus proyectos |
+| **Marketplaces** | Las [colecciones de recursos](plantillas-marketplace.md) que se ofrecen en todos tus proyectos, con un buscador de lo que trae cada una |
 | **Mi perfil** | Quién eres, tu memoria personal y tus contraseñas. Ver [Tu perfil](perfil.md) |
 | **Salud** | [En qué estado está Necodemicon](salud.md) |
 | **Ajustes** | Aspecto, dónde se abren los asistentes y otras preferencias |
 | **Novedades** | Qué trae cada versión, y actualizar |
 
 ## Dentro de un proyecto
+
+![El inicio de un proyecto: tickets, sesiones, asistentes y salud](/img/guias/inicio.webp)
 
 **Inicio** resume cómo va: tickets por estado, las últimas sesiones con IA, la salud, los asistentes y lo que sabe el
 proyecto. Mientras falte algo por preparar, enseña los primeros pasos.

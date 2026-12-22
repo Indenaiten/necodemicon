@@ -22,6 +22,8 @@ Cada asistente de código tiene su fichero de instrucciones, empieza de cero en 
 - **Con el asistente que quieras.** OpenCode, Claude Code, Codex, Gemini CLI, Qwen Code, GitHub Copilot, Grok Build, Kilo Code, Kiro, Kimi Code, Mistral Vibe, Muse Code y OpenHarness.
 - **Se recrea con un comando.** `neco summon org/mi-manifiesto` monta el proyecto entero en otro ordenador.
 
+![El inicio de un proyecto en Necodemicon](website/static/img/guias/inicio.webp)
+
 ## Instalar
 
 No hace falta tener nada: el instalador trae Node.js y Git si faltan, instala la última versión y abre el dashboard.
@@ -68,6 +70,11 @@ neco work TIEN-1 --pr
 ```
 
 ## Qué trae
+
+| | |
+|---|---|
+| ![El planner](website/static/img/guias/tablero.webp) | ![La Oficina](website/static/img/guias/oficina.webp) |
+| ![El Marketplace](website/static/img/guias/marketplace.webp) | ![Las branches de todos los repositorios](website/static/img/guias/git.webp) |
 
 ### La IA
 

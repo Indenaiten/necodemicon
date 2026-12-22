@@ -90,7 +90,7 @@ function Guide({ id, group, route }) {
   const go = (to) => { const [page, hash] = resolve(id, to); void navigate(at(page, hash)); };
   return html`<${Loaded} from=${st} rows=${1} height=${500}>${(p) => html`<div class="gd-page">
     <article class="gd-article"><p class="gd-crumbs"><a href=${helpHref()}>Documentación</a><${Icon} name="right" size=${12} /><span>${group}</span></p><h1>${p.title}</h1>${p.description && html`<p class="gd-lead">${p.description}</p>`}
-      <div ref=${body}><${Markdown} class="gd-md" text=${p.body.replace(/^\s*# .*\n/, '')} image=${image} onRef=${go} /></div>
+      <div ref=${body} onClick=${(e) => { if (e.target.tagName === 'IMG') window.open(e.target.src, '_blank', 'noopener'); }}><${Markdown} class="gd-md" text=${p.body.replace(/^\s*# .*\n/, '')} image=${image} onRef=${go} /></div>
       <nav class="gd-next" aria-label="Otras guías">${p.prev ? html`<a href=${helpHref(p.prev.id)}><small><${Icon} name="left" size=${12} /> Anterior</small><b>${p.prev.title}</b></a>` : html`<span />`}${p.next && html`<a href=${helpHref(p.next.id)}><small>Siguiente <${Icon} name="right" size=${12} /></small><b>${p.next.title}</b></a>`}</nav></article>
     ${toc.length > 1 && html`<aside class="gd-toc" aria-label="En esta página"><h2>En esta página</h2>${toc.map((h) => html`<a key=${h.id} href=${`${helpHref(id)}#${h.id}`} class=${cx(`l${h.level}`, now === h.id && 'on')}>${h.text}</a>`)}</aside>`}
   </div>`}<//>`;

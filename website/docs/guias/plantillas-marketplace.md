@@ -7,6 +7,8 @@ description: Recursos listos para añadir, plantillas que los traen de golpe y c
 
 El **Marketplace** es donde está lo que se puede añadir a un proyecto: agentes, skills, reglas, prompts, hooks, conexiones MCP, herramientas y componentes. Todo se busca, se filtra por tipo, categoría y colección, y se ve por dentro antes de añadirlo.
 
+![El Marketplace](/img/guias/marketplace.webp)
+
 ```bash
 neco marketplace                            # todo
 neco marketplace review                     # búsqueda

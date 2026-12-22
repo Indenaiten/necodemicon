@@ -7,6 +7,8 @@ description: Las imágenes, vídeos, documentos y diagramas de todo el proyecto 
 
 La página **Medios** (grupo Conocimiento) no es una carpeta: **reúne** las imágenes, los vídeos, el audio, los documentos y los diagramas que haya en cualquier sitio del proyecto. Salen los de sus apps, los de la documentación, los adjuntos de las notas…
 
+![La galería de medios](/img/guias/medios.webp)
+
 | Pestaña | Qué hay |
 |---|---|
 | **Galería** | Imágenes, vídeos y audio en mosaico. Va cargando más al bajar |

@@ -7,6 +7,8 @@ description: Tablero, sprints y tickets del proyecto en Markdown.
 
 Cada proyecto tiene su planner: tickets, épicas, sprints, comentarios e historial, guardados como **Markdown** en `planner/`, en la raíz, con **su propio git**.
 
+![El tablero del sprint](/img/guias/tablero.webp)
+
 `neco init` lo crea salvo con `--no-planner`. Si el proyecto no lo tiene, `neco planner status` lo crea.
 
 ## Abrirlo

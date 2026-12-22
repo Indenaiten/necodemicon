@@ -7,6 +7,8 @@ description: Bases de datos, Penpot, correo de pruebas y lo que haga falta con D
 
 La página **Servicios** (grupo Operación) reúne lo que tu proyecto necesita y no es código tuyo:
 
+![El catálogo de servicios](/img/guias/servicios.webp)
+
 - **Servicios**: van en **Docker**. Bases de datos, colas, un correo de pruebas, Penpot, Excalidraw… Se arrancan y se paran cuando los usas.
 - **Programas**: se instalan en tu ordenador. Git, GitHub CLI, Docker, Tailscale, ShareX…
 

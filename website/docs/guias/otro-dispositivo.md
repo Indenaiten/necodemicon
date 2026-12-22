@@ -8,6 +8,8 @@ description: Entrar en tu Necodemicon desde el móvil o desde otro ordenador, qu
 Necodemicon vive en tu ordenador y solo escucha en él. Para usarlo desde el móvil o desde otro ordenador hace falta algo
 en medio que lo publique y que **pida identificarse**.
 
+![El inicio de un proyecto en el móvil](/img/guias/movil.webp)
+
 :::danger[Primero, la puerta]
 Quien entra en el dashboard tiene una terminal en tu ordenador, con tu usuario. No publiques nunca una dirección que no
 pida iniciar sesión, aunque nadie la conozca.

@@ -2666,7 +2666,7 @@ textarea.code-text { flex: 1; border: 0 !important; box-shadow: none !important;
 .gd-md h2 { font-size: 23px; margin: 42px 0 14px; padding-bottom: 9px; } .gd-md h3 { font-size: 17.5px; margin: 28px 0 10px; }
 .gd-md :is(p, ul, ol, blockquote, .md-code, .table-wrap, .note) { margin-bottom: 16px; }
 .gd-md li { margin: 5px 0; } .gd-md li::marker { color: var(--accent-text); }
-.gd-md img { display: block; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow); margin: 20px 0; }
+.gd-md img { max-height: 620px; width: auto; cursor: zoom-in; display: block; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow); margin: 20px 0; }
 .gd-md p:has(> img:only-child) { margin-bottom: 22px; }
 .gd-md table { font-size: 14px; } .gd-md .table-wrap { border-radius: var(--radius); }
 .gd-anchor { margin-left: 8px; color: var(--text-3); opacity: 0; font-weight: 400; } :is(h2, h3):hover > .gd-anchor, .gd-anchor:focus-visible { opacity: 1; text-decoration: none; }
