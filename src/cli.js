@@ -62,7 +62,9 @@ ${c.b('Necodemicon')}
   me [show] | set <campo> "texto" | remember "frase" [--kind k] | forget <id> | share|learn on|off
                                Tu perfil y tu memoria personal: la IA los lee en todos tus proyectos y no se comparten
   paths                        Dónde guarda Necodemicon cada cosa y qué se versiona
-  doctor [--deep]              Comprueba el equipo y el proyecto (--deep: conecta con los MCP y prueba los componentes)
+  health                       En qué estado está Necodemicon en este ordenador: versión, programas, asistentes, datos y proyectos
+  doctor [--deep]              Comprueba el proyecto (--deep: conecta con los MCP y prueba los componentes)
+  profile [show] | set <campo> "texto"   El perfil del proyecto: lema, web, repositorio, licencia y tecnologías
   planner [comando]            Tablero, sprints y tickets (\`neco planner help\`)
   planner import <carpeta>     Importa un tablero de Necodemicon 1.x
   work <TICKET> [indicación] [--assistant id] [--agent n] [--worktree] [--pr] [--no-branch]
@@ -72,7 +74,7 @@ ${c.b('Necodemicon')}
   session list [--issue ID] | end <id>   Sesiones de IA y su ticket
   usage [--issue ID] [--since 7d]       Tokens y coste de las sesiones de IA
   eval list | new <n> --target agent:<a>|prompt:<p> [--example code-reviewer|architect] | run <n> [--case c] [--assistant id] | compare <n>
-                               Evalúa agentes y prompts con casos y comprobaciones (.necodemicon/evals/)
+                               Evalúa agentes y prompts con casos y comprobaciones (manifest/evals/)
   review [TICKET] [--staged] [--base branch] [--assistant id] [--comment-pr]
                                Revisión con IA (code-reviewer) de la branch del ticket, del stage o del último commit
   agent list | run <nombre> [tarea] [--assistant id] [--issue ID] [--dry-run]
@@ -83,9 +85,15 @@ ${c.b('Necodemicon')}
   decide list                  Decisiones del proyecto (docs/decisions o la memoria de decisiones)
   doc [list] | search <texto> | show <página>   Las páginas de la documentación (docs/)
   doc new "Título" [--in carpeta] [--template rfc|reunion|incidente…]
-  docs init | start | build | move   Su web, con Docusaurus (move: desde .necodemicon/docs/docs)
-  summon <qué> [nombre] [dir]  Invoca cualquier pieza: planner, app, service, component, doc, note, ticket, agent… (neco summon)
+  docs init | start | build | move   Su web, con Docusaurus
   code [--no-open]             VS Code en el navegador para el proyecto (lo descarga si no está)
+
+${c.b('Invocar')}  (lo que ya existe, listo para usar)
+  summon                       Todo lo que se puede invocar: app, service, component, doc, note, ticket, agent…
+  summon <qué> [nombre] [dir]  Invoca una pieza
+  summon <repositorio> [carpeta] [--yes] [--no-install]   Monta un proyecto entero desde el repositorio de su manifiesto
+  summon .                     Lo mismo en un clon del manifiesto; en un proyecto, completa lo que le falte
+  blueprint                    De qué repositorio sale cada parte del proyecto y qué se perdería al recrearlo
 
 ${c.b('Apps nuevas')}  (plantillas de app de los marketplaces; funciona fuera de un proyecto)
   create                       Lista las plantillas de app
@@ -110,29 +118,34 @@ ${c.b('Recursos')}  (tipos: ${KINDS.join(', ')})
   list [tipo]                  Recursos resueltos (plantillas incluidas)
   add <tipo> <nombre> [--from origen]
   remove <tipo> <nombre>
-  new <tipo> <nombre> [--description D]   Crea un recurso local en .necodemicon/resources
+  new <tipo> <nombre> [--description D]   Crea un recurso propio en manifest/resources
   marketplace [búsqueda] [--kind tipo] [--refresh]
   marketplace show <tipo> <nombre> [--from origen]
   marketplace add|remove <ref> [--global]  (builtin | ruta | github:org/repo | URL git; --global: para todos los proyectos y neco create)
+  collection [list] | new "Nombre" [--description D] | add <colección> <tipo> <nombre>   Colecciones propias, para compartir
   template list | add <ref> | remove <ref>
 
 ${c.b('Repositorios')}
   repo list | add <origen> [--name N] [--ref R] [--mode clone|worktree] [--depth D] | remove <n> | changes <n>
        new <nombre> [--folder apps/x] [--template plantilla] [--var k=v]   App nueva en el proyecto, con su git
 
-${c.b('Config sync')}  (la configuración del equipo vive en una branch del repo de la aplicación)
+${c.b('Git')}  (la raíz, el manifiesto, cada app, el planner, el notebook, Pocket, el catálogo y la memoria)
+  git [status]                 Todos los repositorios del proyecto: branch, cambios y si están al día
+  git fetch|pull|push [repositorio…]   En todos los que tienen remoto, o solo en esos
+
+${c.b('Manifiesto')}  (la configuración del proyecto, con su propio repositorio)
   sync [status] [--no-fetch]   Estado: ahead/behind, cambios, branches guardadas de los repos
   sync setup <remoto> [--branch necodemicon] [--mode push|pull-request]   Primera vez: PUBLISH o PULL
   sync pull                    Fetch y fast-forward
   sync publish [-m mensaje]    Commit + push (o branch + PR en modo pull-request)
   sync resolve [--strategy merge|ours|theirs] [--continue | --abort]
-  sync save-branches           Guarda la branch actual de cada repo en el manifiesto
+  sync save-branches           Guarda la branch actual de cada app en el manifiesto
   sync diff                    Cambios locales sin publicar
 
-${c.b('Repositorios de notebook, pocket, catálogo y memoria')}  (cada uno con su git)
+${c.b('Repositorios del planner, notebook, pocket, catálogo y memoria')}  (cada uno con su git)
   remote [list]                A cuál está conectado cada uno y si está al día
-  remote connect <carpeta> <repositorio>   Lo conecta (o lo descarga, en el segundo equipo); --create nombre: uno nuevo en GitHub
-  remote sync [carpeta]        Guarda, trae, junta y sube; si chocan, se quedan las dos versiones
+  remote connect <carpeta> <repositorio>   Lo conecta (o lo descarga, en el segundo ordenador); --create nombre: uno nuevo en GitHub
+  remote sync [carpeta]        Commit, pull y push; si hay conflictos, se quedan las dos versiones
   remote disconnect <carpeta>
 
 ${c.b('Herramientas (scripts)')}  (añádelas con \`neco add tool <nombre>\`)
@@ -193,7 +206,12 @@ Actividad de la IA
 ${c.b('API')} ${c.d('(especificaciones OpenAPI y Swagger)')}
   api [list]                   Las especificaciones del proyecto y de sus apps
   api check [fichero]          Las valida (sale con error si hay errores: sirve en CI)
+  api rename <fichero> "Título" [--to otro.yaml] | copy <fichero> <copia.yaml|json> ["Título"] | remove <fichero> --yes
   api new [fichero.yaml] "Título"   Una de partida
+
+${c.b('Medios')} ${c.d('(imágenes, vídeos, diagramas y documentos de todo el proyecto)')}
+  media [list] [texto] [--kind image|video|audio|diagram|doc]
+  diagram new "Nombre" [--in carpeta]   Un diagrama de draw.io en blanco
 
 ${c.b('Notebook')} ${c.d('(notas del proyecto, en notebook/ con su git)')}
   notebook [list]              Las páginas, anidadas
@@ -393,8 +411,10 @@ export async function main(argv) {
     return;
   }
 
-  if (cmd === 'doctor' && !findProjectRoot()) {
-    for (const x of await doctor(null, ws)) console.log(`  ${{ ok: c.g('✔'), warn: c.y('!'), error: c.r('✖') }[x.level]} ${x.message}${x.fix && x.level !== 'ok' ? c.d(`  → ${x.fix}`) : ''}`);
+  if (cmd === 'health' || cmd === 'salud' || (cmd === 'doctor' && !findProjectRoot())) {
+    const { health, AREAS } = await import('./health.js'), h = await health();
+    out(h, () => printChecks(h.checks, (a) => AREAS[a]));
+    if (h.checks.some((x) => x.level === 'error')) process.exitCode = 1;
     return;
   }
   // --dir (o NECO_PROJECT): el proyecto, cuando el comando se lanza desde otra carpeta (una app de escritorio que
@@ -660,14 +680,7 @@ export async function main(argv) {
     }
     case 'doctor': {
       const checks = await doctor(root, ws, { deep: !!opts.deep });
-      out(checks, (l) => {
-        let area = '';
-        for (const x of l) {
-          if (x.area !== area) { console.log(c.b(x.area)); area = x.area; }
-          const icon = { ok: c.g('✔'), warn: c.y('!'), error: c.r('✖'), info: c.d('·') }[x.level];
-          console.log(`  ${icon} ${x.message}${x.fix && x.level !== 'ok' ? c.d(`  → ${x.fix}`) : ''}`);
-        }
-      });
+      out(checks, (l) => printChecks(l, (a) => a.replace(/^./, (x) => x.toUpperCase())));
       if (checks.some((x) => x.level === 'error')) process.exitCode = 1;
       return;
     }
@@ -766,6 +779,11 @@ export async function main(argv) {
       });
       return;
     }
+    case 'collection': case 'collections': return collectionCmd(root, ws, rest, opts, out);
+    case 'git': return gitCmd(root, ws, rest, out);
+    case 'blueprint': return blueprintCmd(root, out);
+    case 'profile': return profileCmd(root, rest, out);
+    case 'media': case 'diagram': case 'diagrams': return mediaCmd(root, cmd, rest, opts, out);
     case 'template': case 'templates': {
       const [sub, ref] = rest;
       if (sub === 'add') { const r = ops.addTemplate(root, ws, ref); console.log(`${c.g('✔')} Plantilla ${r} activada`); return; }
@@ -844,7 +862,83 @@ export async function main(argv) {
   }
 }
 
-async function apiCmd(root, [sub, file, title], opts, out) {
+/** Comprobaciones de salud por apartados, con cómo arreglar cada una. */
+function printChecks(list, name) {
+  let area = '';
+  for (const x of list) {
+    if (x.area !== area) { console.log(c.b(name(x.area))); area = x.area; }
+    console.log(`  ${{ ok: c.g('✔'), warn: c.y('!'), error: c.r('✖'), info: c.d('·') }[x.level]} ${x.message}${x.fix && x.level !== 'ok' ? c.d(`  → ${x.fix}`) : ''}`);
+  }
+}
+
+async function gitCmd(root, ws, [sub = 'status', ...names], out) {
+  const G = await import('./gitops.js'), all = await G.overview(root, ws), idOf = (r) => r.id.replace(/^~/, '');
+  const unknown = names.filter((n) => !all.some((r) => idOf(r) === n));
+  if (unknown.length) throw new NecoError(`No hay ningún repositorio «${unknown[0]}». Están: ${all.map(idOf).join(', ')}`);
+  const list = all.filter((r) => !names.length || names.includes(idOf(r)));
+  if (sub === 'status' || sub === 'list') {
+    return out(list, (l) => l.forEach((r) => {
+      const state = r.error ? c.r(r.error) : [r.conflicts ? c.r(`${r.conflicts} con conflictos`) : '', r.changes ? c.y(`${r.changes} sin commit`) : '', r.ahead ? c.y(`${r.ahead} sin push`) : '', r.behind ? c.y(`${r.behind} para pull`) : '', r.remote ? '' : c.d('sin remoto')].filter(Boolean).join(' · ') || c.g('al día');
+      console.log(`  ${idOf(r).padEnd(16)} ${c.c(String(r.branch || '—').padEnd(22))} ${state} ${c.d(r.path)}`);
+    }));
+  }
+  if (!['fetch', 'pull', 'push'].includes(sub)) throw new NecoError('Uso: neco git [status] | fetch|pull|push [repositorio…]');
+  const res = list.filter((r) => r.remote).map((r) => { try { const o = G.act(path.resolve(root, r.path), sub); return { id: idOf(r), ok: true, output: o.output }; } catch (e) { return { id: idOf(r), ok: false, output: e.message }; } });
+  if (res.some((r) => !r.ok)) process.exitCode = 1;
+  return out(res, (l) => { if (!l.length) console.log(c.d('Ninguno tiene remoto: conéctalos con neco remote connect')); l.forEach((r) => console.log(`${r.ok ? c.g('✔') : c.r('✖')} ${r.id.padEnd(16)} ${c.d(String(r.output || '').trim().split('\n').pop() || '')}`)); });
+}
+
+async function blueprintCmd(root, out) {
+  const b = await (await import('./recreate.js')).blueprint(root);
+  if (b.legacy) throw new NecoError('El proyecto usa la estructura de carpetas anterior: actualízalo con neco migrate');
+  const mark = { ok: c.g('✔'), changes: c.y('!'), local: c.y('!'), missing: c.r('✖') };
+  return out(b, () => {
+    b.items.forEach((i) => console.log(`  ${mark[i.state] || c.d('·')} ${i.name.padEnd(20)} ${i.remote || c.d('sin publicar')}${i.text ? c.d(`  ${i.text}`) : ''}`));
+    console.log(b.remote ? `\nEn otro ordenador: ${c.b(b.command)}` : `\n${c.d('Publica el manifiesto con')} neco sync setup <repositorio>`);
+  });
+}
+
+const PROFILE = { tagline: 'Lema', website: 'Web', repository: 'Repositorio', license: 'Licencia', stack: 'Tecnologías' };
+async function profileCmd(root, [sub, field, ...words], out) {
+  const P = await import('./profile.js');
+  if (sub === 'set') {
+    if (!PROFILE[field]) throw new NecoError(`Uso: neco profile set <${Object.keys(PROFILE).join('|')}> "texto"`);
+    P.saveProfile(root, { [field]: words.join(' ').trim() });
+    console.log(`${c.g('✔')} ${PROFILE[field]} guardado`);
+    return undefined;
+  }
+  if (sub && sub !== 'show') throw new NecoError('Uso: neco profile [show] | set <campo> "texto"');
+  const p = P.getProfile(root);
+  return out(p, () => {
+    for (const [k, n] of Object.entries(PROFILE)) { const v = [].concat(p[k] || []).join(', '); console.log(`  ${n.padEnd(14)} ${v || c.d('sin poner')}`); }
+    if (p.team?.length) console.log(`  ${'Equipo'.padEnd(14)} ${p.team.map((x) => `${x.name}${x.role ? ` (${x.role})` : ''}`).join(', ')}`);
+  });
+}
+
+async function collectionCmd(root, ws, [sub = 'list', a, b, d], opts, out) {
+  const C = await import('./collections.js');
+  if (sub === 'new' || sub === 'create') { if (!a) throw new NecoError('Uso: neco collection new "Nombre" [--description D]'); const r = C.createCollection(root, ws, { name: a, description: opts.description || '' }); console.log(`${c.g('✔')} Colección creada en ${r.ref}`); return undefined; }
+  const list = C.collections(root, ws).filter((x) => x.type === 'own');
+  if (sub === 'add') {
+    const col = list.find((x) => x.name === a || x.ref === a || String(x.ref).endsWith(`/${a}`));
+    if (!col || !b || !d) throw new NecoError(`Uso: neco collection add <colección> <tipo> <nombre>${list.length ? `. Están: ${list.map((x) => x.name).join(', ')}` : ''}`);
+    C.addToCollection(root, { ref: col.ref, kind: ops.normKind(b), name: d, from: opts.from }); console.log(`${c.g('✔')} ${d} añadido a ${col.name}`);
+    return undefined;
+  }
+  if (sub !== 'list') throw new NecoError('Uso: neco collection [list] | new "Nombre" | add <colección> <tipo> <nombre>');
+  return out(list, (l) => { if (!l.length) console.log(c.d('No hay colecciones propias: neco collection new "Nombre"')); l.forEach((x) => console.log(`  ${c.b(x.name)}  ${c.d(x.ref)} ${x.description || ''}`)); });
+}
+
+async function mediaCmd(root, cmd, [sub, name], opts, out) {
+  const M = await import('./media.js');
+  if (cmd !== 'media' && sub === 'new') { const it = M.newDiagram(root, name, opts.in); return out(it, () => console.log(`${c.g('✔')} ${it.path} ${c.d('(ábrelo en Medios)')}`)); }
+  if (cmd !== 'media' && sub && sub !== 'list') throw new NecoError('Uso: neco diagram [list] | new "Nombre" [--in carpeta]');
+  const q = String((sub === 'list' ? name : cmd === 'media' ? sub : '') || '').toLowerCase(), kind = cmd === 'media' ? opts.kind : 'diagram';
+  const items = M.listMedia(root).items.filter((x) => (!kind || x.kind === kind) && (!q || x.path.toLowerCase().includes(q)));
+  return out(items, (l) => { if (!l.length) console.log(c.d('Nada')); l.forEach((x) => console.log(`  ${String(x.kind).padEnd(9)} ${x.path} ${c.d(`${Math.max(1, Math.round(x.size / 1024))} KB`)}`)); });
+}
+
+async function apiCmd(root, [sub, file, title, more], opts, out) {
   const oa = await import('./openapi.js');
   if (sub === 'new') {
     // «neco api new "Pagos"» o «neco api new apps/api/openapi.yaml "Pagos"».
@@ -865,7 +959,24 @@ async function apiCmd(root, [sub, file, title], opts, out) {
     if (res.some((r) => r.issues.some((i) => i.level === 'error'))) process.exitCode = 1;
     return;
   }
-  if (sub && sub !== 'list') throw new NecoError('Uso: neco api [list] | check [fichero] | new [fichero.yaml] "Título"');
+  const inside = (f) => path.relative(root, path.resolve(f)).split(path.sep).join('/');
+  if (sub === 'rename') {
+    if (!file || !(title || opts.to)) throw new NecoError('Uso: neco api rename <fichero> "Título" [--to otro.yaml]');
+    const r = oa.renameSpec(root, inside(file), { title, to: opts.to && inside(String(opts.to)) });
+    return out({ path: r.path }, () => console.log(`${c.g('✔')} ${r.path}`));
+  }
+  if (sub === 'copy') {
+    if (!file || !title) throw new NecoError('Uso: neco api copy <fichero> <copia.yaml|json> ["Título"]');
+    const r = oa.copySpec(root, inside(file), { to: inside(title), title: more });
+    return out({ path: r.path }, () => console.log(`${c.g('✔')} ${r.path}`));
+  }
+  if (sub === 'remove' || sub === 'rm') {
+    if (!file) throw new NecoError('Uso: neco api remove <fichero> --yes');
+    if (!opts.yes) throw new NecoError(`Se borraría ${inside(file)}: repítelo con --yes`);
+    oa.deleteSpec(root, inside(file)); console.log(`${c.g('✔')} ${inside(file)} borrada`);
+    return;
+  }
+  if (sub && sub !== 'list') throw new NecoError('Uso: neco api [list] | check [fichero] | new [fichero.yaml] "Título" | rename | copy | remove');
   out(specs, (l) => { if (!l.length) console.log(c.d('No hay especificaciones OpenAPI. Créalas desde el dashboard (API → Nueva) o con un openapi.yaml.')); l.forEach((s) => console.log(`  ${c.b(s.path)}  ${s.title} ${c.d(`· ${s.kind} ${s.version}`)}`)); });
 }
 
