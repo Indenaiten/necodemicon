@@ -1,0 +1,9 @@
+description: API HTTP en Node.js sin dependencias, con OpenAPI, validación, apagado limpio, tests y Dockerfile.
+version: 1.0.0
+stack: [node, http, openapi]
+tags: [api, backend]
+variables:
+  - { name: nombre, description: Nombre de la API, required: true }
+  - { name: puerto, description: Puerto, default: "3000" }
+after: ["npm test"]
+notes: Arráncala con «npm run dev». La documentación de la API está en la página API del dashboard.

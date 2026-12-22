@@ -20,10 +20,10 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('neco-tabs')) {
       const root = this.attachShadow({ mode: 'open' });
       root.innerHTML = `<style>
         :host { display: block; }
-        [role=tablist] { display: flex; gap: 4px; border-bottom: 1px solid var(--tabs-border, #ddd); }
-        ::slotted([slot=tab]) { border: 0; background: none; padding: 8px 12px; cursor: pointer; border-bottom: 2px solid transparent; font: inherit; }
-        ::slotted([slot=tab][aria-selected=true]) { border-bottom-color: var(--tabs-accent, #4f46e5); font-weight: 600; }
-        ::slotted([slot=tab]:focus-visible) { outline: 2px solid var(--tabs-accent, #4f46e5); outline-offset: 2px; }
+        [role=tablist] { display: flex; gap: 4px; border-bottom: 1px solid var(--tabs-border, color-mix(in srgb, CanvasText 16%, transparent)); }
+        ::slotted([slot=tab]) { border: 0; background: none; color: inherit; padding: 8px 12px; cursor: pointer; border-bottom: 2px solid transparent; font: inherit; }
+        ::slotted([slot=tab][aria-selected=true]) { border-bottom-color: var(--tabs-accent, light-dark(#4f46e5, #a5a0ff)); font-weight: 600; }
+        ::slotted([slot=tab]:focus-visible) { outline: 2px solid var(--tabs-accent, light-dark(#4f46e5, #a5a0ff)); outline-offset: 2px; }
         .panels { padding-top: 12px; }
       </style><div role="tablist" part="tablist"><slot name="tab"></slot></div><div class="panels" part="panels"><slot name="panel"></slot></div>`;
       const id = `neco-tabs-${++uid}`;

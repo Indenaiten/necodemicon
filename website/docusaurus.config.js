@@ -59,7 +59,7 @@ const config = {
             items: [
               { label: 'Planner', to: '/docs/guias/planner' },
               { label: 'Sesiones de IA', to: '/docs/guias/sesiones-ia' },
-              { label: 'Componentes', to: '/docs/guias/componentes' },
+              { label: 'Catálogo', to: '/docs/guias/catalogo' },
               { label: 'Dashboard', to: '/docs/guias/consola-web' },
               { label: 'Config sync', to: '/docs/guias/config-sync' },
             ],

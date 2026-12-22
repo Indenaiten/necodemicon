@@ -32,6 +32,9 @@ Hay tres formas de usarlo:
 | `notebook_search` | Busca en el notebook o lista sus páginas | No |
 | `notebook_read` | Lee una página del notebook (y las filas, si es una base de datos) | No |
 | `notebook_write` | Crea una página del notebook o cambia su contenido | Sí |
+| `catalog_search`, `catalog_read` | Busca en el [catálogo](catalogo.md) y lee una pieza entera: uso, código, cambios y dónde se usa | No |
+| `catalog_use` | Copia una pieza a una carpeta o crea un documento desde su plantilla (no pisa ficheros) | Sí |
+| `catalog_save` | Guarda código del proyecto como pieza del catálogo | Sí |
 | `pocket_search` | Busca en Pocket, los sitios web guardados del proyecto | No |
 | `pocket_save` | Guarda un sitio web en Pocket (lee el título de la web si no se lo das) | Sí |
 | `planner_*` | Las del planner: buscar, leer, crear y mover tickets, comentar, sprints… | Las que escriben |

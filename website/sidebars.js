@@ -17,7 +17,7 @@ const sidebars = {
         'guias/uso-coste',
         'guias/revision',
         'guias/agentes-prompts',
-        'guias/componentes',
+        'guias/catalogo',
         'guias/plantillas-apps',
         'guias/asistentes',
         'guias/equipo',

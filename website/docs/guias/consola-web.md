@@ -36,7 +36,7 @@ Tarjetas con el estado del proyecto y acciones directas:
 | Planner | Tickets por estado y los últimos tickets | Abrir el planner (en una pestaña nueva) |
 | Sesiones de IA | Última sesión | Trabajar en ticket, Historial ([sesiones](sesiones-ia.md)) |
 | Agentes · Prompts | Cuántos hay | Ver e [invocar](agentes-prompts.md) |
-| Componentes | Cuántos tienen test | Ver ([componentes](componentes.md)) |
+| Componentes | Cuántos tienen test | Ver ([catálogo](catalogo.md)) |
 | Memoria | Decisiones vigentes | Ver ([decisiones](decisiones.md)) |
 | Workspace | Apps del proyecto y sus cambios | Ver ([Workspace](workspace.md)) |
 | Documentación | Si existe el sitio | Crear, Arrancar ([docs](documentacion.md)) |
@@ -57,6 +57,7 @@ Tarjetas con el estado del proyecto y acciones directas:
 - **Workspace**: el proyecto y sus apps, cada una con su README, CHANGELOG, git (cambios, historial, ramas), TODOs y documentación. Las apps salen también en la barra lateral. Ver [Workspace](workspace.md).
 - **TODOs**: los `TODO`, `FIXME`, `BUG`, `HACK`… de todas las apps, para abrirlos en su línea o pasárselos a la IA.
 - **Medios**: capturas de pantalla con anotaciones, la galería de `media/`, convertir y comprimir imágenes, y diagramas de draw.io en `diagrams/`. Ver [Medios](medios.md).
+- **Catálogo**: elementos de interfaz con vista previa, snippets, apps base y plantillas de documentos, con versiones y los sitios donde se usa cada uno. Ver [Catálogo](catalogo.md).
 - **Servicios**: bases de datos, correo de pruebas, Penpot, AFFiNE, Tolgee, Graylog… con Docker y un clic; servicios propios en `service/`, los compose de las apps y un panel de Docker. Ver [Servicios](servicios.md).
 - **Scripts**: los comandos de cada app (`package.json`, `Makefile`, `justfile`, `Taskfile`…) y los del proyecto, en una terminal integrada y con los secretos si hacen falta. Ver [Scripts](scripts.md).
 - **Secretos**: contraseñas y claves para los MCP, los servicios y los scripts, en tu equipo, cifradas en git con SOPS, en pass, en Infisical o en OpenBao. Ver [Secretos](secretos.md).
@@ -64,7 +65,7 @@ Tarjetas con el estado del proyecto y acciones directas:
 - **Notebook**: las notas del proyecto, con un editor de bloques al estilo de Notion, bases de datos con tabla y tablero, enlaces `[[…]]`, grafo e historial, en `notebook/` con su git. Ver [Notebook](notebook.md).
 - **Pocket**: los sitios web del proyecto (documentación, referencias, inspiración…), con carpetas, etiquetas, estado, valoración y notas, en `pocket/` con su git. Ver [Pocket](pocket.md).
 - **Memoria**: tarjetas por memoria, explorador de páginas y fuentes con editor, añadir fuentes, lint y búsqueda.
-- **Recursos**: plantillas activas y una tabla por tipo (agentes, skills, reglas, hooks, prompts, MCPs, herramientas, componentes). Los recursos de plantilla llevan la etiqueta `TEMPLATE`. Desde cada tabla se puede añadir, quitar, crear un recurso local y, en MCPs, verificar la conexión.
+- **Recursos**: plantillas activas y una tabla por tipo (agentes, skills, reglas, hooks, prompts, MCPs, herramientas). Los recursos de plantilla llevan la etiqueta `TEMPLATE`. Desde cada tabla se puede añadir, quitar, crear un recurso local y, en MCPs, verificar la conexión.
 
 **Pie**
 - **Terminal**: abre el panel de [terminal integrada](terminal.md).

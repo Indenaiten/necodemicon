@@ -22,16 +22,18 @@ export function menuIndex(key, current, labels, disabled = []) {
 
 if (typeof HTMLElement !== 'undefined' && !customElements.get('neco-dropdown')) {
   customElements.define('neco-dropdown', class extends HTMLElement {
+    static observedAttributes = ['label'];
+    attributeChangedCallback() { if (this.trigger) this.trigger.textContent = `${this.getAttribute('label') || 'Menú'} ▾`; }
     connectedCallback() {
       if (this.shadowRoot) return;
       const root = this.attachShadow({ mode: 'open' });
       root.innerHTML = `<style>
         :host { position: relative; display: inline-block; }
-        .trigger { font: inherit; padding: 7px 12px; border: 1px solid #ccc; border-radius: 8px; background: #fff; cursor: pointer; }
-        [role=menu] { position: absolute; z-index: 10; top: calc(100% + 4px); left: 0; min-width: 100%; padding: 4px; border-radius: 8px; background: var(--dropdown-bg, #fff); box-shadow: 0 8px 24px rgba(0,0,0,.15); }
+        .trigger { font: inherit; padding: 7px 12px; border: 1px solid color-mix(in srgb, CanvasText 22%, transparent); border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
+        [role=menu] { position: absolute; z-index: 10; top: calc(100% + 4px); left: 0; min-width: 100%; padding: 4px; border-radius: 8px; background: var(--dropdown-bg, light-dark(#fff, #221f2a)); box-shadow: 0 8px 24px rgba(0,0,0,.15); }
         [role=menu][hidden] { display: none; }
-        ::slotted(*) { display: block; width: 100%; text-align: left; font: inherit; border: 0; background: none; padding: 6px 10px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
-        ::slotted(:focus) { outline: none; background: var(--dropdown-accent, #eef2ff); }
+        ::slotted(*) { display: block; width: 100%; text-align: left; font: inherit; border: 0; background: none; color: inherit; padding: 6px 10px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+        ::slotted(:focus) { outline: none; background: var(--dropdown-accent, light-dark(#eef2ff, #37324a)); }
       </style><button class="trigger" part="trigger" aria-haspopup="menu" aria-expanded="false"></button><div role="menu" part="menu" hidden><slot></slot></div>`;
       this.trigger = root.querySelector('.trigger');
       this.menu = root.querySelector('[role=menu]');

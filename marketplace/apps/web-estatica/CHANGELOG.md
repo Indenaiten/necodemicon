@@ -1,0 +1,5 @@
+# Cambios de web-estatica
+
+## [1.0.0] - 2026-12-22
+
+- Primera versión.

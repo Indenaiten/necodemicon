@@ -24,6 +24,8 @@ import { NecoError, exists, isInside } from './util.js';
 import { getProfile } from './profile.js';
 import { fetchMeta, listPocket, saveSite } from './pocket.js';
 import * as notebook from './notebook.js';
+import * as catalog from './catalog.js';
+import { getComponent } from './components.js';
 
 export const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const READ_MAX = 256 * 1024;
@@ -292,6 +294,47 @@ function ownTools(root) {
       inputSchema: obj({ id: S('Página que se cambia (si ya existe)'), title: S('Título de la página nueva'), parent: S('Página dentro de la que se crea'), body: S('Contenido en Markdown'), values: { type: 'object', description: 'Valores de las columnas, si es una fila de una base de datos' } }),
       write: true,
       run: (a) => { const p = a.id ? notebook.savePage(root, a.id, { body: a.body, values: a.values }) : notebook.createPage(root, { title: a.title, parent: a.parent || '', body: a.body || '', values: a.values }); notebook.flush(root); return { id: p.id, title: p.title }; },
+    },
+    {
+      name: 'catalog_search', annotations: R,
+      description: 'Busca en el catálogo del proyecto piezas ya probadas para reutilizar: elementos de interfaz, snippets, apps base y plantillas de documentos (RFC, decisión, acta…). Mira aquí antes de escribir desde cero algo habitual. Sin texto, lo lista todo.',
+      inputSchema: obj({ query: S('Palabras a buscar en el nombre, la descripción, el stack y las etiquetas'), kind: S('component, snippet, app o document') }),
+      run: (a) => {
+        const words = String(a.query || '').toLowerCase().split(/\s+/).filter(Boolean);
+        return catalog.overview(root).pieces.filter((p) => (!a.kind || p.kind === a.kind) && words.every((w) => `${p.name} ${p.title || ''} ${p.description} ${p.stack.join(' ')} ${p.tags.join(' ')}`.toLowerCase().includes(w)))
+          .map((p) => ({ id: p.id, kind: p.kind, name: p.name, version: p.version, description: p.description, stack: p.stack, tested: p.test ? true : undefined }));
+      },
+    },
+    {
+      name: 'catalog_read', annotations: R,
+      description: 'Una pieza del catálogo entera: cómo se usa, su código, sus cambios por versión y dónde se usa ya en el proyecto.',
+      inputSchema: obj({ id: S('Id de la pieza, tal como lo da catalog_search (p. ej. component:toast)') }, ['id']),
+      run: (a) => {
+        const { all, controls, unreleased, editable, usages, ...p } = catalog.detail(root, ROOT_WS, a.id);
+        const code = a.id.startsWith('component:') ? Object.fromEntries(p.files.map((f) => [f, fs.readFileSync(path.join(getComponent(root, ROOT_WS, p.name).dir, f), 'utf8').slice(0, 60000)])) : undefined;
+        return { ...p, code, usages: usages.map((u) => ({ dest: u.dest, version: u.version, modified: u.modified.length > 0, outdated: u.outdated })) };
+      },
+    },
+    {
+      name: 'catalog_use', annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+      description: 'Copia un componente o snippet del catálogo a una carpeta del proyecto, o crea un documento desde su plantilla. Queda apuntado para poder actualizarlo. No pisa ficheros. Después, adapta solo estilos, textos y props.',
+      inputSchema: obj({ id: S('Id de la pieza'), dest: S('Componentes: carpeta de destino, relativa al proyecto. Documentos: fichero de destino (opcional)'), title: S('Documentos: su título'), vars: { type: 'object', description: 'Documentos: valores de sus variables' } }, ['id']),
+      write: true,
+      run: (a) => {
+        const [kind, name] = a.id.split(':');
+        if (kind === 'document') { const { path: file, title } = catalog.fillDocument(root, name, { title: a.title, vars: a.vars, dest: a.dest }); return { file, title }; }
+        if (kind !== 'component') throw new NecoError('Las apps base se crean con «neco repo new <nombre> --template <app>»');
+        if (!a.dest || !isInside(root, path.resolve(root, a.dest))) throw new NecoError('Indica una carpeta de destino dentro del proyecto');
+        const { target, ...r } = catalog.use(root, ROOT_WS, name, a.dest);
+        return r;
+      },
+    },
+    {
+      name: 'catalog_save', annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+      description: 'Guarda en el catálogo código del proyecto que ya funciona y se puede reutilizar, como componente (interfaz) o snippet (función). Se copian sus ficheros, con su test si lo incluyes, y se publica como 1.0.0.',
+      inputSchema: obj({ name: S('En minúsculas y con guiones'), description: S('Qué hace y cuándo usarlo'), type: S('component o snippet'), files: { type: 'array', items: { type: 'string' }, description: 'Ficheros, relativos al proyecto (incluye el test)' }, stack: { type: 'array', items: { type: 'string' }, description: 'Tecnologías (react, vue, js…)' }, tags: { type: 'array', items: { type: 'string' }, description: 'Etiquetas' }, usage: S('Ejemplo corto de uso') }, ['name', 'description', 'files']),
+      write: true,
+      run: (a) => catalog.harvest(root, a),
     },
     {
       name: 'pocket_search', annotations: R,

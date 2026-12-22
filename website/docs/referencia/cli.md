@@ -42,7 +42,7 @@ neco <comando> [opciones]
 | `session list [--issue ID]` · `session end <id> [--code N]` | Sesiones de IA |
 | `agent list` · `agent run <n> [tarea] [--assistant id] [--issue ID] [--dry-run]` | [Invocar agentes](../guias/agentes-prompts.md) |
 | `prompt list` · `prompt run <n> [args] [--assistant id] [--dry-run]` | Invocar prompts |
-| `component list` · `show <n>` · `new <n> [--snippet] [--stack a,b] [--design URL]` · `use <n> [carpeta] [--force]` · `test [n] [--verbose]` | [Componentes](../guias/componentes.md) |
+| `component list` · `show <n>` · `new <n> [--snippet] [--stack a,b] [--design URL]` · `use <n> [carpeta] [--force]` · `test [n] [--verbose]` | [Componentes](../guias/catalogo.md): lo mismo que `catalog`, solo para interfaz y snippets |
 | `decide "título" ["decisión"] [--why C] [--repos a,b] [--supersedes id] [--memory n]` | [Registrar una decisión](../guias/decisiones.md) |
 | `clone <origen> [--name N] [--ref R]` | Clona un repositorio dentro del proyecto |
 | `docs init` · `docs start` · `docs build` | [Documentación](../guias/documentacion.md) con Docusaurus |
@@ -143,6 +143,18 @@ Tipos: `agents`, `skills`, `rules`, `hooks`, `prompts`, `mcps`, `tools`, `compon
 | `activity live` | Quién trabaja ahora y en qué |
 | `activity code [--days N] [--json]` | Líneas escritas por la IA y por personas |
 | `activity on` / `off` | Pone o quita los hooks de actividad de los asistentes |
+
+## Catálogo
+
+| Comando | Descripción |
+|---|---|
+| `catalog [texto] [--kind component\|snippet\|app\|document]` · `show <pieza>` | [Las piezas](../guias/catalogo.md) que se pueden reutilizar |
+| `catalog use <pieza> [carpeta] [--force]` | Copia una pieza y apunta dónde |
+| `catalog save <nombre> --files a.js,b.css [--snippet] [--description D] [--stack a,b]` | Guarda código tuyo como pieza |
+| `catalog new <nombre> [--kind K] [--description D]` | Pieza nueva con un ejemplo |
+| `catalog release <pieza> --notes "…" [--minor \| --major]` | Publica una versión |
+| `catalog uses` · `catalog update [pieza] [--replace \| --conflicts]` | Dónde se usa cada una, y actualizar las copias fusionando tus cambios |
+| `catalog doc [plantilla] ["Título"] [--dest fichero.md] [--var k=v]` | Documento desde una plantilla |
 
 ## Servicios, scripts y secretos
 

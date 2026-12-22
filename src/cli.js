@@ -22,7 +22,8 @@ import * as tools from './tools.js';
 import * as planner from './planner.js';
 import * as docs from './docs.js';
 import { agentInvocation, promptInvocation, listPrompts, runInvocation, shellLine } from './launch.js';
-import { listComponents, getComponent, useComponent, testComponent, newComponent } from './components.js';
+import { listComponents, getComponent, testComponent } from './components.js';
+import * as catalogo from './catalog.js';
 import { doctor } from './doctor.js';
 import { startSession, endSession, listSessions, openTicketPr, syncTicketPrs } from './sessions.js';
 import { summarize, usageLine, fmtTokens, fmtCost } from './usage.js';
@@ -135,6 +136,15 @@ ${c.b('Herramientas (scripts)')}  (añádelas con \`neco add tool <nombre>\`)
 ${c.b('Servicios')}  (Docker; catálogo en marketplace/services)
   service catalog | list | up|add|down|remove <servicio…> | logs [servicio]
   service new <nombre> [--from servicio] [--dockerfile]   Uno propio, en service/<nombre>/
+
+${c.b('Catálogo')}  (piezas probadas para reutilizar, en catalog/ con su git)
+  catalog [list] [texto] [--kind component|snippet|app|document]
+  catalog show <pieza> | use <pieza> [carpeta] [--force] | new <nombre> [--kind K] [--description D]
+  catalog save <nombre> --files a.js,b.css [--snippet] [--description D] [--stack a,b]   Guarda código tuyo como pieza
+  catalog release <pieza> --notes "qué cambia" [--minor | --major]   Publica una versión
+  catalog uses                 Dónde se usa cada pieza, y si hay versión nueva o la has cambiado
+  catalog update [pieza] [--replace] [--conflicts]   Actualiza las copias, fusionando tus cambios
+  catalog doc <plantilla> "Título" [--dest fichero.md] [--var k=v]   Documento desde una plantilla
 
 ${c.b('Scripts')}  (los comandos que ya tiene el proyecto)
   scripts [list]               Los comandos de cada app (package.json, Makefile, justfile…) y los del proyecto
@@ -468,9 +478,8 @@ export async function main(argv) {
       }
       if (sub === 'new') {
         if (!name) throw new NecoError('Uso: neco component new <nombre> [--description D] [--snippet] [--stack a,b] [--design URL]');
-        const r = newComponent(root, { name, description: typeof opts.description === 'string' ? opts.description : '', type: opts.snippet ? 'snippet' : 'component', stack: typeof opts.stack === 'string' ? opts.stack : 'web-component', design: typeof opts.design === 'string' ? opts.design : '' });
-        updateRaw(root, ws, (raw) => { const l = toList(raw.components); if (!l.some((e) => entry(e).name === name)) raw.components = [...l, name]; });
-        console.log(`${c.g('✔')} Componente ${name} en ${path.relative(root, r.dir)} (${r.files.join(', ')}). Pruébalo con neco component test ${name}; ejecuta neco install para que lo vean los asistentes.`);
+        catalogo.create(root, { kind: opts.snippet ? 'snippet' : 'component', name, description: typeof opts.description === 'string' ? opts.description : '', stack: typeof opts.stack === 'string' ? opts.stack.split(',') : undefined, design: typeof opts.design === 'string' ? opts.design : '' });
+        console.log(`${c.g('✔')} ${name} en catalog/components/${name}. Pruébalo con neco component test ${name}; ejecuta neco install para que lo vean los asistentes.`);
         return;
       }
       if (!name) throw new NecoError('Uso: neco component list | show <n> | new <n> | use <n> [carpeta] [--force] | test [n]');
@@ -482,8 +491,8 @@ export async function main(argv) {
         return;
       }
       if (sub === 'use') {
-        const r = useComponent(root, ws, name, dest, { force: !!opts.force });
-        console.log(`${c.g('✔')} ${r.files.join(', ')} → ${r.target}`);
+        const r = catalogo.use(root, ws, name, dest, { force: !!opts.force, cwd: process.cwd() });
+        console.log(`${c.g('✔')} ${name} ${r.version}: ${r.files.join(', ')} → ${r.target}`);
         return;
       }
       throw new NecoError(`Subcomando desconocido: ${sub}`);
@@ -765,6 +774,7 @@ export async function main(argv) {
     case 'pocket': return pocketCmd(root, rest, opts, out);
     case 'notebook': case 'nb': return notebookCmd(root, rest, opts, out);
     case 'api': case 'openapi': return apiCmd(root, rest, opts, out);
+    case 'catalog': case 'catalogo': return catalogCmd(root, ws, rest, opts, out);
     case 'scripts': case 'script': return scriptsCmd(root, ws, rest, opts, out);
     case 'sync': return syncCmd(root, rest, opts, out);
     case 'tools': case 'tool': return toolsCmd(root, ws, rest, opts, out);
@@ -802,6 +812,94 @@ async function apiCmd(root, [sub, file], opts, out) {
   }
   if (sub && sub !== 'list') throw new NecoError('Uso: neco api [list] | check [fichero]');
   out(specs, (l) => { if (!l.length) console.log(c.d('No hay especificaciones OpenAPI. Créalas desde el dashboard (API → Nueva) o con un openapi.yaml.')); l.forEach((s) => console.log(`  ${c.b(s.path)}  ${s.title} ${c.d(`· ${s.kind} ${s.version}`)}`)); });
+}
+
+async function catalogCmd(root, ws, [sub = 'list', name, dest], opts, out) {
+  const str = (k) => (typeof opts[k] === 'string' ? opts[k] : undefined);
+  const NAMES = { component: 'Interfaz', snippet: 'Snippets', app: 'Apps base', document: 'Documentos' };
+  const find = (n) => {
+    const l = catalogo.overview(root, ws).pieces.filter((p) => p.id === n || p.name === n);
+    if (!l.length) throw new NecoError(`No hay ninguna pieza «${n}». Míralas con: neco catalog`);
+    if (l.length > 1) throw new NecoError(`Hay varias «${n}»: ${l.map((p) => p.id).join(', ')}`);
+    return l[0];
+  };
+  switch (sub) {
+    case 'show': {
+      const p = catalogo.detail(root, ws, find(name).id);
+      out(p, () => {
+        console.log(`${c.b(p.title || p.name)} ${p.version}  ${c.d(p.id)}\n${p.description}`);
+        if (p.usage) console.log(`\n${c.b('Uso')}\n${p.usage}`);
+        if (p.variables?.length) console.log(`\n${c.b('Variables')} ${p.variables.map((v) => v.name).join(', ')}`);
+        for (const u of p.usages) console.log(`${c.b('En uso')} ${u.dest} (${u.version})`);
+        if (p.changelog) console.log(`\n${p.changelog.trim()}`);
+      });
+      return;
+    }
+    case 'use': {
+      const p = find(name);
+      if (p.kind === 'app') throw new NecoError(`Las apps base se crean con: neco repo new <nombre> --template ${p.name}`);
+      if (p.kind === 'document') throw new NecoError(`Los documentos se crean con: neco catalog doc ${p.name} "Título"`);
+      const r = catalogo.use(root, ws, p.name, dest, { force: !!opts.force, cwd: process.cwd() });
+      console.log(`${c.g('✔')} ${p.name} ${r.version}: ${r.files.join(', ')} → ${r.dest}`);
+      if (r.usage) console.log(c.d(r.usage.trimEnd().split('\n').map((l) => `  ${l}`).join('\n')));
+      return;
+    }
+    case 'new': {
+      const r = catalogo.create(root, { kind: str('kind') || (opts.snippet ? 'snippet' : 'component'), name, description: str('description') || '', stack: str('stack')?.split(',') });
+      console.log(`${c.g('✔')} ${r.id} creada en el catálogo. Los asistentes la verán tras neco install.`);
+      return;
+    }
+    case 'save': {
+      const files = (str('files') || '').split(',').map((f) => f.trim()).filter(Boolean).map((f) => path.relative(root, path.resolve(f)));
+      const r = catalogo.harvest(root, { name, files, type: opts.snippet ? 'snippet' : 'component', description: str('description') || '', stack: str('stack')?.split(',') || [], usage: str('usage') || '' });
+      console.log(`${c.g('✔')} ${r.id} 1.0.0 guardada (${r.files.join(', ')})`);
+      return;
+    }
+    case 'release': {
+      const r = catalogo.release(root, find(name).id, { level: opts.major ? 'major' : opts.minor ? 'minor' : 'patch', notes: str('notes') || '' });
+      console.log(`${c.g('✔')} ${name} ${r.version} publicada. Copias por actualizar: neco catalog uses`);
+      return;
+    }
+    case 'uses': {
+      const l = catalogo.listUses(root, ws);
+      out(l, () => {
+        if (!l.length) console.log(c.d('Todavía no se ha usado ninguna pieza. Con: neco catalog use <pieza> <carpeta>'));
+        for (const u of l) console.log(`  ${c.b(u.name.padEnd(20))} ${String(u.version).padEnd(8)} ${u.dest}  ${[u.gone && c.y('ya no está en el catálogo'), u.outdated && c.y(`hay una nueva (${u.latest})`), u.modified.length && c.d('con cambios tuyos'), u.missing.length && c.y(`faltan ${u.missing.join(', ')}`)].filter(Boolean).join(' · ')}`);
+      });
+      return;
+    }
+    case 'update': {
+      const l = catalogo.listUses(root, ws).filter((u) => u.outdated && (!name || u.name === name));
+      if (!l.length) { console.log(`${c.g('✔')} Todas las copias están al día`); return; }
+      for (const u of l) {
+        try {
+          const r = catalogo.updateUse(root, ws, u.id, { replace: !!opts.replace, conflicts: !!opts.conflicts });
+          console.log(`${r.conflicts ? c.y('!') : c.g('✔')} ${u.name} ${u.version} → ${r.version} en ${u.dest}${r.conflicts ? ` con ${r.conflicts === 1 ? 'un choque marcado' : `${r.conflicts} choques marcados`}: resuélvelos` : ''}`);
+        } catch (e) { console.error(`${c.r('✖')} ${u.name} en ${u.dest}: ${e.message} ${c.d('(--conflicts: marcarlos; --replace: descartar los tuyos)')}`); process.exitCode = 1; }
+      }
+      return;
+    }
+    case 'doc': case 'document': {
+      if (!name) { catalogo.listDocuments(root).forEach((d) => console.log(`  ${c.b(d.name.padEnd(20))} ${c.d(d.description)}`)); return; }
+      const vars = Object.fromEntries([].concat(opts.var || []).map((v) => { const [k, ...x] = String(v).split('='); return [k, x.join('=')]; }));
+      const r = catalogo.fillDocument(root, name, { title: dest, vars, dest: str('dest') });
+      console.log(`${c.g('✔')} ${r.path}`);
+      return;
+    }
+    default: {
+      // list [texto], o directamente el texto.
+      const q = (sub === 'list' || sub === 'ls' ? name || '' : sub).toLowerCase();
+      const l = catalogo.overview(root, ws).pieces.filter((p) => (!str('kind') || p.kind === opts.kind) && `${p.name} ${p.description} ${p.tags.join(' ')}`.toLowerCase().includes(q));
+      out(l, () => {
+        if (!l.length) console.log(c.d(q ? `Nada coincide con «${q}»` : 'El catálogo está vacío'));
+        for (const k of Object.keys(NAMES)) {
+          const some = l.filter((p) => p.kind === k);
+          if (some.length) console.log(`\n${c.b(NAMES[k])}`);
+          for (const p of some) console.log(`  ${p.name.padEnd(22)} ${c.d(p.version.padEnd(7))} ${c.d(p.description.slice(0, 80))}${p.uses ? c.g(`  en ${p.uses === 1 ? '1 sitio' : `${p.uses} sitios`}`) : ''}${p.outdated ? c.y('  por actualizar') : ''}`);
+        }
+      });
+    }
+  }
 }
 
 async function scriptsCmd(root, ws, [sub = 'list', name], opts, out) {

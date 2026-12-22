@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { NecoError, exists, git, isInside, readText, readYaml, slug as slugify, writeText } from './util.js';
-import { BUILTIN_MARKETPLACE, globalMarketplaces, marketplaceDir } from './resources.js';
+import { BUILTIN_MARKETPLACE, CATALOG_DIR, globalMarketplaces, marketplaceDir } from './resources.js';
 import { findProjectRoot, loadManifest, ROOT_WS } from './manifest.js';
 import { addRepo } from './repos.js';
 
@@ -22,6 +22,7 @@ export function appSources({ from, cwd = process.cwd() } = {}) {
   const refs = [];
   if (from) refs.push(from);
   const root = findProjectRoot(cwd);
+  if (root && exists(path.join(root, CATALOG_DIR, 'apps'))) refs.push(`./${CATALOG_DIR}`);
   if (root) { try { refs.push(...(loadManifest(root, ROOT_WS).marketplace || [])); } catch { /* manifiesto roto: se ignora aquí */ } }
   refs.push(...globalMarketplaces(), 'builtin');
   const seen = new Set();
@@ -33,7 +34,7 @@ function loadApp(dir, name, source) {
   if (!data) return null;
   const variables = [].concat(data.variables || []).map((v) => (typeof v === 'string' ? { name: v } : v)).filter((v) => /^[a-zA-Z_][\w]*$/.test(v?.name || ''));
   return {
-    name, source, dir, template: path.join(dir, 'template'),
+    name, source, dir, template: path.join(dir, 'template'), version: String(data.version || '1.0.0'),
     description: String(data.description || ''), stack: [].concat(data.stack || []), tags: [].concat(data.tags || []),
     origin: data.origin || '', variables, after: [].concat(data.after || []).map(String), components: [].concat(data.components || []),
     notes: String(data.notes || ''),

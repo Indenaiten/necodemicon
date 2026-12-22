@@ -29,6 +29,7 @@ export function locations(root) {
     add('root', root, 'Decisiones (ADR)', decisionStore(root).dir, true, 'El porqué de cada decisión, junto a la documentación');
     add('root', root, 'Medios', p('media'), true, 'Capturas, imágenes, vídeos y audio del proyecto (las capturas del dashboard van a media/capturas)');
     add('root', root, 'Notebook', p('notebook'), 'own', 'Las notas del proyecto: una página por Markdown (el nombre es el título), las subpáginas en la carpeta del mismo nombre y los adjuntos en adjuntos/. Con su propio git');
+    add('root', root, 'Catálogo', p('catalog'), 'own', 'Las piezas probadas del proyecto (interfaz, snippets, apps base y plantillas de documentos), con sus versiones. Con su propio git: súbelo a un repositorio y úsalo como marketplace en otros proyectos');
     add('root', root, 'Servicios propios', p('service'), true, 'Un compose.yaml por servicio (service/<nombre>/), con su Dockerfile si lo necesita. Van en el git del proyecto; las contraseñas, en Secretos');
     add('root', root, 'Pocket', p('pocket'), 'own', 'Los sitios web guardados: un Markdown por sitio con su ficha (url, etiquetas, estado, valoración) y tus notas; las carpetas son carpetas. Con su propio git');
     add('root', root, 'Diagramas', p('diagrams'), true, 'Diagramas de draw.io guardados como .drawio.svg: se ven como imagen y se vuelven a abrir para cambiarlos');
@@ -37,6 +38,7 @@ export function locations(root) {
     add('necodemicon', root, 'Manifiesto y workspaces', n('manifest.yaml'), true, 'Asistentes, recursos, repositorios y permisos del proyecto');
     add('necodemicon', root, 'Perfil del proyecto', n('profile.yaml'), true, 'Lema, web, repositorio, licencia, tecnologías, enlaces y equipo. La imagen está en profile/');
     add('necodemicon', root, 'Recursos propios', n('resources'), true, 'Tus agentes, skills, reglas, MCP… Tienen prioridad sobre el marketplace');
+    add('necodemicon', root, 'Piezas en uso', n('uses'), true, 'Qué pieza del catálogo se copió, dónde y en qué versión, para poder actualizarla sin perder tus cambios');
     add('necodemicon', root, 'Planner', n('planner'), true, 'Tickets y sprints: el equipo los comparte por git');
     const mem = resolvedMemory(root, m)[0];
     add('necodemicon', root, 'Memoria', mem ? store(root, mem).dir : n('memory'), 'own', 'Lo que la IA aprende del proyecto, con su propio historial');

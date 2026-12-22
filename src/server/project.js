@@ -20,7 +20,7 @@ import * as sync from '../sync.js';
 import * as tools from '../tools.js';
 import { createTicket, hasPlanner, importPlanner, initPlanner, isBuilt, openPlanner, openTickets, plannerSummary, servePlanner, ticketTypes } from '../planner.js';
 import { DocsServer, buildDocs, contentDir, docSetDir, docSets, docsInfo, initDocs, moveDocs } from '../docs.js';
-import { getComponent, listComponents, newComponent, testComponent } from '../components.js';
+import { getComponent, listComponents, storyPage, testComponent } from '../components.js';
 import { agentInvocation, listPrompts, promptInvocation, shellLine } from '../launch.js';
 import { getSession, listSessions, planner as plannerProject, startSession } from '../sessions.js';
 import { activitySummary, liveSessions, pruneActivity, readActivity } from '../activity.js';
@@ -39,6 +39,7 @@ import { listApps, newApp } from '../apps.js';
 import * as wsp from '../workspace.js';
 import * as profile from '../profile.js';
 import * as scripts from '../scripts.js';
+import * as pieces from '../catalog.js';
 import * as media from '../media.js';
 import * as pocket from '../pocket.js';
 import * as notebook from '../notebook.js';
@@ -657,15 +658,35 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
 
   /* ----- componentes ----- */
   route('GET', '/api/workspaces/:ws/components', ({ ws }) => listComponents(root, ws).map(({ dir, ...c }) => c));
-  route('POST', '/api/workspaces/:ws/components', ({ ws }, b) => {
-    const r = newComponent(root, { name: b.name, description: b.description, type: b.type, stack: b.stack || 'web-component', design: b.design });
-    updateRaw(root, ws, (raw) => { const l = toList(raw.components); if (!l.some((e) => entry(e).name === b.name)) raw.components = [...l, b.name]; });
-    return { ok: true, files: r.files };
-  });
   route('GET', '/api/workspaces/:ws/components/:name/file', ({ ws, name }, _, q) => ({ path: q.get('path'), content: readText(safeJoin(getComponent(root, ws, name).dir, q.get('path')), '') }));
   route('POST', '/api/workspaces/:ws/components/:name/test', ({ ws, name }, _, __, res) => {
     const c = getComponent(root, ws, name);
     return streamRun(res, async (onOutput) => { const r = await testComponent(c, { onOutput }); return r.skipped ? { ok: false, code: 'sin test' } : r; });
+  });
+
+  /* ----- catálogo: las piezas del proyecto, sus versiones y dónde se usan ----- */
+  route('GET', '/api/workspaces/:ws/catalog', ({ ws }) => pieces.overview(root, ws));
+  route('GET', '/api/workspaces/:ws/catalog/piece', ({ ws }, _, q) => pieces.detail(root, ws, q.get('id')));
+  route('POST', '/api/workspaces/:ws/catalog/piece', (_, b) => pieces.create(root, b));
+  route('DELETE', '/api/workspaces/:ws/catalog/piece', (_, __, q) => { pieces.removePiece(root, q.get('id')); return { ok: true }; });
+  route('POST', '/api/workspaces/:ws/catalog/adopt', ({ ws }, b) => pieces.adopt(root, ws, b.id));
+  route('POST', '/api/workspaces/:ws/catalog/harvest', (_, b) => pieces.harvest(root, b));
+  route('GET', '/api/workspaces/:ws/catalog/card', (_, __, q) => pieces.readCard(root, q.get('id')));
+  route('PUT', '/api/workspaces/:ws/catalog/card', (_, b) => { pieces.saveCard(root, b.id, b.text); return { ok: true }; });
+  route('PUT', '/api/workspaces/:ws/catalog/file', (_, b) => { pieces.saveFile(root, b.id, b.path, b.text); return { ok: true }; });
+  route('POST', '/api/workspaces/:ws/catalog/release', (_, b) => pieces.release(root, b.id, { level: b.level, notes: b.notes }));
+  route('GET', '/api/workspaces/:ws/catalog/places', ({ ws }) => pieces.places(root, ws));
+  route('POST', '/api/workspaces/:ws/catalog/use', ({ ws }, b) => { const { target, ...r } = pieces.use(root, ws, b.name, b.dest && b.dest !== '.' ? safeJoin(root, b.dest) : root, { force: !!b.force }); return r; });
+  route('GET', '/api/workspaces/:ws/catalog/uses/:id/update', ({ ws, id: uid }, _, q) => pieces.previewUpdate(root, ws, uid, { replace: q.get('replace') === '1' }));
+  route('POST', '/api/workspaces/:ws/catalog/uses/:id/update', ({ ws, id: uid }, b) => pieces.updateUse(root, ws, uid, { replace: !!b.replace, conflicts: !!b.conflicts }));
+  route('DELETE', '/api/workspaces/:ws/catalog/uses/:id', ({ id: uid }) => { pieces.forgetUse(root, uid); return { ok: true }; });
+  // Un documento desde su plantilla: en un .md del proyecto o en una página del notebook.
+  route('POST', '/api/workspaces/:ws/catalog/document', (_, b) => {
+    const r = pieces.fillDocument(root, b.name, { title: b.title, vars: b.vars, dest: b.dest || undefined, write: b.to !== 'notebook' && !b.preview });
+    if (b.to !== 'notebook' || b.preview) return r;
+    const page = notebook.createPage(root, { title: r.title, body: r.text.replace(/^# .*\n+/, '') });
+    notebook.flush(root);
+    return { ...r, page: page.id };
   });
 
   /* ----- herramientas ----- */
@@ -774,11 +795,13 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   /** Vista previa de un componente en un iframe de origen opaco. */
   function preview(req, res, [ws, name, file]) {
     try {
-      const f = safeJoin(getComponent(root, ws, name).dir, file);
-      if (!exists(f)) { res.writeHead(404); res.end(); return; }
-      const self = `http://${req.headers.host}`;
+      const c = getComponent(root, ws, name), self = `http://${req.headers.host}`;
+      const story = /^__(\d+)\.html$/.exec(file), page = story && storyPage(c, Number(story[1]));
+      const f = page ? null : safeJoin(c.dir, file);
+      if (!page && !exists(f)) { res.writeHead(404); res.end(); return; }
       // Origen opaco: los módulos se piden con Origin: null.
-      sendFile(res, f, { 'access-control-allow-origin': '*', 'content-security-policy': `default-src 'none'; script-src ${self} 'unsafe-inline'; style-src ${self} 'unsafe-inline'; img-src ${self} data:; font-src ${self}; sandbox allow-scripts` });
+      const headers = { 'access-control-allow-origin': '*', 'content-security-policy': `default-src 'none'; script-src ${self} 'unsafe-inline'; style-src ${self} 'unsafe-inline'; img-src ${self} data:; font-src ${self}; sandbox allow-scripts` };
+      if (page) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store', ...headers }); res.end(page); } else sendFile(res, f, headers);
     } catch (e) { json(res, 404, { error: e.message }); }
   }
 

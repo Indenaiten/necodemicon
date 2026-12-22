@@ -1,4 +1,4 @@
-// Recursos del proyecto: agentes, skills, prompts, reglas, conexiones MCP, hooks, herramientas, componentes y plantillas.
+// Recursos del proyecto: agentes, skills, prompts, reglas, conexiones MCP, hooks, herramientas y plantillas.
 import { html, store, useEffect, useState, cx, matches, plural } from '../lib.js';
 import { enc } from '../api.js';
 import { Icon, KINDS } from '../icons.js';
@@ -9,7 +9,8 @@ import { HOOK_EVENTS, hookForm, mcpForm, newResource, runAgent, runPrompt, secre
 import { Editor } from '../editor.js';
 import { Markdown, splitFront } from '../md.js';
 
-const ORDER = Object.keys(KINDS);
+// Los componentes tienen su propia página: Catálogo.
+const ORDER = Object.keys(KINDS).filter((k) => k !== 'components');
 const pathOf = (kind, name) => `/resources/${kind}/${enc(name)}`;
 
 /** De dónde sale un recurso. */
@@ -170,52 +171,6 @@ function ToolDetail({ p, kind, r, tools }) {
     `}<//>`}`;
 }
 
-/* ---------- componentes ---------- */
-const tests = store({ map: {} });
-const previewUrl = (p, c) => p.api.w.url(`/components/${enc(c.name)}/preview/${String(c.preview).split('/').map(enc).join('/')}`);
-async function testAll(p, names) {
-  await runDialog({ title: names.length > 1 ? 'Probar todos los componentes' : `Probar ${names[0]}`, icon: 'flask', okText: 'Todo pasa', failText: 'Hay tests que fallan', run: async (onLine) => {
-    let ok = true;
-    for (const n of names) {
-      if (names.length > 1) onLine({ stream: 'info', line: `▸ ${n}` });
-      const r = await p.api.w.stream(`/components/${enc(n)}/test`, {}, onLine).catch((e) => ({ ok: false, error: e.message }));
-      tests.set((s) => ({ map: { ...s.map, [key(p, n)]: !!r.ok } }));
-      if (r.error) onLine({ stream: 'error', line: r.error });
-      ok &&= !!r.ok;
-    }
-    return { ok };
-  } });
-}
-const TestTag = ({ p, c }) => { const t = tests.use().map[key(p, c.name)]; return !c.test ? html`<${Tag}>sin test<//>` : t === undefined ? html`<${Tag} icon="flask">con test<//>` : t ? html`<${Tag} kind="ok" icon="check">test en verde<//>` : html`<${Tag} kind="danger" icon="x">test en rojo<//>`; };
-function Gallery({ p, list, comps }) {
-  const by = Object.fromEntries((comps.data || []).map((c) => [c.name, c]));
-  return html`<div class="gallery">${list.map((r) => { const c = by[r.name] || { name: r.name, ...r.data }; return html`<article key=${r.name} class="comp">
-    <div class="comp-view">${c.preview && !r.missing ? html`<iframe loading="lazy" tabindex="-1" sandbox="allow-scripts" title=${`Vista previa de ${r.name}`} src=${previewUrl(p, c)} />` : html`<span class="comp-none"><${Icon} name=${c.type === 'snippet' ? 'code' : 'cube'} size=${26} />${c.type === 'snippet' ? 'Función' : 'Sin vista previa'}</span>`}</div>
-    <div class="comp-body"><h3><a href=${href('resources', ['components', r.name])}>${r.name}</a></h3><p>${r.description}</p><div class="facts"><${OriginTag} r=${r} />${!r.missing && html`<${TestTag} p=${p} c=${c} />`}</div></div>
-  </article>`; })}</div>`;
-}
-const designEmbed = (url) => { try { const u = new URL(url); if (/(^|\.)figma\.com$/.test(u.hostname)) return `https://www.figma.com/embed?embed_host=necodemicon&url=${encodeURIComponent(url)}`; if (/(^|\.)penpot\.app$/.test(u.hostname)) return url; } catch { /* no es una dirección */ } return null; };
-function ComponentDetail({ p, kind, r, comps }) {
-  const c = comps.data?.find((x) => x.name === r.name);
-  const res = useLoad(() => p.api.w.get(pathOf(kind, r.name)), [r.name, p.ws, r.origin]);
-  const [tab, setTab] = useState(null), [tick, setTick] = useState(0);
-  const files = c ? [...new Set([...(c.files || []), ...(c.all || []).filter((f) => f !== c.preview)])] : [];
-  const now = tab || (c?.preview ? 'preview' : files[0]) || 'card';
-  const code = useLoad(() => (files.includes(now) ? p.api.w.get(`/components/${enc(r.name)}/file?path=${enc(now)}`) : Promise.resolve(null)), [r.name, now, !!c]);
-  useEffect(() => setTab(null), [r.name]);
-  const embed = c?.design && designEmbed(c.design);
-  if (!c) return html`<${Head} kind=${kind} r=${r} /><${Loaded} from=${comps} rows=${1} height=${260}>${() => html`<${Note} kind="warn">No se ha podido leer este componente.<//>`}<//>`;
-  return html`<${Head} kind=${kind} r=${r} path=${res.data?.path}>${c.test && html`<${Btn} kind="primary" icon="flask" onClick=${() => testAll(p, [r.name])}>Probar<//>`}<//>
-    <div class="facts">${[].concat(c.stack || []).map((s) => html`<${Tag} key=${s}>${s}<//>`)}<${TestTag} p=${p} c=${c} /></div>
-    <${Tabs} value=${now} onChange=${setTab} tabs=${[c.preview && { id: 'preview', name: 'Vista previa', icon: 'eye' }, embed && { id: 'design', name: 'Diseño', icon: 'layers' }, ...files.map((f) => ({ id: f, name: f, icon: 'file' })), res.data?.editable && { id: 'card', name: 'Ficha', icon: 'edit' }]} />
-    ${now === 'preview' ? html`<div class="comp-stage"><iframe key=${r.name + tick} sandbox="allow-scripts" title=${`Vista previa de ${r.name}`} src=${previewUrl(p, c)} /><${Btn} icon="refresh" size="sm" title="Recargar la vista previa" aria-label="Recargar la vista previa" onClick=${() => setTick(tick + 1)} /></div>`
-      : now === 'design' ? html`<div class="comp-stage tall"><iframe title="Diseño" src=${embed} allow="fullscreen" /></div>`
-      : now === 'card' ? res.data && html`<${Editor} value=${res.data.text} label="Ficha del componente" hint="component.yaml" onSave=${async (text) => { await p.api.w.put(pathOf(kind, r.name), { text }); await changed('Guardado'); await Promise.all([res.reload(), comps.reload()]); }} />`
-      : html`<${Loaded} from=${code} rows=${1} height=${240}>${(f) => f && html`<div class="code-box"><${Copy} text=${f.content} label="Copiar el código" /><pre class="code"><code>${f.content}</code></pre></div>`}<//>`}
-    ${c.usage && html`<div><h3 class="sub">Cómo se usa</h3><div class="code-box"><${Copy} text=${c.usage} /><pre class="code"><code>${c.usage}</code></pre></div></div>`}
-    ${c.design && !embed && html`<p><a href=${c.design} target="_blank" rel="noopener noreferrer">Ver el diseño</a></p>`}`;
-}
-
 /* ---------- plantillas ---------- */
 function Templates({ p }) {
   const list = p.data.templates;
@@ -235,17 +190,16 @@ export function resources({ route, p }) {
   useEffect(() => setQ(''), [kind]);
   const { busy, map } = checks.use();
   const tools = useLoad(() => (kind === 'tools' && all.length ? p.api.w.get('/tools') : Promise.resolve([])), [kind, p.ws, all.length]);
-  const comps = useLoad(() => (kind === 'components' && all.length ? p.api.w.get('/components') : Promise.resolve([])), [kind, p.ws, p.version]);
   const list = all.filter((r) => matches(q, r.name, r.description));
-  const gallery = kind === 'components' && !route.sub[1];
-  const cur = all.find((r) => r.name === route.sub[1]) || (gallery ? null : list[0] || all[0]);
-  const D = { hooks: HookDetail, mcps: McpDetail, tools: ToolDetail, components: ComponentDetail }[kind] || TextDetail;
+  useEffect(() => { if (kind === 'components') void navigate(href('catalog', route.sub[1] ? ['component', route.sub[1]] : ''), { replace: true }); }, [kind]);
+  const cur = all.find((r) => r.name === route.sub[1]) || list[0] || all[0];
+  const D = { hooks: HookDetail, mcps: McpDetail, tools: ToolDetail }[kind] || TextDetail;
   const badge = (r) => {
     if (kind === 'mcps') { const s = map[key(p, r.name)]; return s && html`<${Tag} kind=${STATE[s.status][0]}>${STATE[s.status][1]}<//>`; }
     if (kind === 'tools') { const s = tools.data?.find((t) => t.name === r.name); return s && (s.status !== 'installed' ? html`<${Tag} kind="warn">sin instalar<//>` : s.health === 'unhealthy' ? html`<${Tag} kind="danger">no responde<//>` : null); }
     return null;
   };
-  const testable = kind === 'components' ? (comps.data || []).filter((c) => c.test).map((c) => c.name) : [];
+  if (kind === 'components') return null;
   return html`<div class="page wide">
     <${PageHead} title="Recursos" desc="Lo que hace mejores a tus asistentes: qué saben, qué pueden usar y qué normas siguen.">
       ${(kind === 'templates' || all.length > 0) && html`<${Btn} icon="store" href=${href('market', '', kind === 'agents' ? '' : `kind=${kind}`)}>Marketplace<//>`}
@@ -253,11 +207,11 @@ export function resources({ route, p }) {
     <//>
     <${Tabs} value=${kind} href=${(id) => href('resources', id)} tabs=${[...ORDER.map((id) => ({ id, name: KINDS[id].name, icon: KINDS[id].icon, count: p.data.resources[id].length })), { id: 'templates', name: 'Plantillas', icon: 'layers', count: p.data.templates.length }]} />
     ${kind === 'templates' ? html`<${Templates} p=${p} />` : !all.length ? html`<${Empty} title=${`Sin ${k.name.toLowerCase()}`} actions=${html`<${Btn} kind="primary" icon="store" href=${href('market', '', `kind=${kind}`)}>Buscar en el marketplace<//><${Btn} icon="plus" onClick=${() => newResource(kind)}>Crear ${k.one}<//>`}>${k.what}.<//>` : html`
-      ${(all.length > 6 || kind === 'mcps' || gallery) && html`<div class="toolbar">${all.length > 6 && html`<${Search} value=${q} onChange=${setQ} placeholder=${`Buscar en ${k.name.toLowerCase()}`} />`}<span class="muted small grow">${k.what}.</span>
-        ${kind === 'mcps' && html`<${Btn} icon="plug" busy=${busy === true} onClick=${() => verify(p)}>Probar todas<//>`}${gallery && testable.length > 1 && html`<${Btn} icon="flask" onClick=${() => testAll(p, testable)}>Probar todos<//>`}</div>`}
-      ${!list.length ? html`<p class="muted pad">Nada coincide con «${q}».</p>` : gallery ? html`<${Gallery} p=${p} list=${list} comps=${comps} />` : html`<div class=${cx('master', route.sub[1] && 'open')}>
-        <nav class="master-list" aria-label=${k.name}>${kind === 'components' && html`<a class="item back" href=${href('resources', 'components')}><${Icon} name="left" size=${16} />Galería</a>`}${list.map((r) => html`<${Item} key=${r.name} kind=${kind} r=${r} on=${cur?.name === r.name} badge=${badge(r)} />`)}</nav>
-        <section class="detail">${cur && (cur.missing ? html`<${Head} kind=${kind} r=${cur} /><${Note} kind="error" title="No se encuentra.">Está en la lista del proyecto, pero ya no existe ni en el proyecto ni en sus marketplaces.<//>` : html`<${D} key=${kind + cur.name} p=${p} kind=${kind} r=${cur} tools=${tools} comps=${comps} />`)}</section>
+      ${(all.length > 6 || kind === 'mcps') && html`<div class="toolbar">${all.length > 6 && html`<${Search} value=${q} onChange=${setQ} placeholder=${`Buscar en ${k.name.toLowerCase()}`} />`}<span class="muted small grow">${k.what}.</span>
+        ${kind === 'mcps' && html`<${Btn} icon="plug" busy=${busy === true} onClick=${() => verify(p)}>Probar todas<//>`}</div>`}
+      ${!list.length ? html`<p class="muted pad">Nada coincide con «${q}».</p>` : html`<div class=${cx('master', route.sub[1] && 'open')}>
+        <nav class="master-list" aria-label=${k.name}>${list.map((r) => html`<${Item} key=${r.name} kind=${kind} r=${r} on=${cur?.name === r.name} badge=${badge(r)} />`)}</nav>
+        <section class="detail">${cur && (cur.missing ? html`<${Head} kind=${kind} r=${cur} /><${Note} kind="error" title="No se encuentra.">Está en la lista del proyecto, pero ya no existe ni en el proyecto ni en sus marketplaces.<//>` : html`<${D} key=${kind + cur.name} p=${p} kind=${kind} r=${cur} tools=${tools} />`)}</section>
       </div>`}`}
   </div>`;
 }

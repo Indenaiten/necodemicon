@@ -1,0 +1,22 @@
+description: Zona para soltar o elegir ficheros <neco-file-drop>, que comprueba el tipo, el tamaño y cuántos, y avisa de los que no valen.
+version: 1.0.0
+type: component
+stack: [web-component, vue, react, html]
+tags: [ui, formulario, ficheros, a11y]
+files: [file-drop.js]
+test: node --test
+stories:
+  - name: Imágenes
+    html: <neco-file-drop accept="image/*" max-size="2MB" multiple style="width:min(420px,90vw)"></neco-file-drop>
+  - name: Un documento
+    html: <neco-file-drop accept=".pdf,.docx" max-size="10MB" label="Suelta aquí el contrato" style="width:min(420px,90vw)"></neco-file-drop>
+controls:
+  - { name: label, label: Texto, type: text, default: Suelta aquí los ficheros }
+  - { name: accept, label: Tipos, type: text, default: image/* }
+  - { name: max-size, label: Tamaño máximo, type: select, options: [500KB, 2MB, 10MB], default: 2MB }
+  - { name: multiple, label: Varios, type: boolean, default: true }
+usage: |
+  import './file-drop.js'                         // registra <neco-file-drop>
+  // <neco-file-drop accept="image/*,.pdf" max-size="5MB" multiple></neco-file-drop>
+  document.querySelector('neco-file-drop').addEventListener('files', (e) => subir(e.detail.files))
+  // e.detail.rejected: [{ file, reason }]. Colores: --drop-accent, --drop-border

@@ -20,19 +20,21 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 if (typeof HTMLElement !== 'undefined' && !customElements.get('neco-modal')) {
   customElements.define('neco-modal', class extends HTMLElement {
+    static observedAttributes = ['heading'];
+    attributeChangedCallback() { const h = this.shadowRoot?.querySelector('h2'); if (h) h.textContent = this.getAttribute('heading') || ''; }
     connectedCallback() {
       if (this.shadowRoot) return;
       const root = this.attachShadow({ mode: 'open' });
       root.innerHTML = `<style>
-        dialog { border: 0; border-radius: 12px; padding: 0; min-width: min(420px, 92vw); max-width: 92vw; background: var(--modal-bg, #fff); box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+        dialog { border: 0; border-radius: 12px; padding: 0; min-width: min(420px, 92vw); max-width: 92vw; background: var(--modal-bg, light-dark(#fff, #221f2a)); color: CanvasText; box-shadow: 0 20px 60px rgba(0,0,0,.25); }
         dialog::backdrop { background: rgba(15, 23, 42, .45); }
-        header { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid #eee; }
+        header { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid color-mix(in srgb, CanvasText 12%, transparent); }
         h2 { margin: 0; font-size: 1.05rem; }
         .body { padding: 18px; } footer { display: flex; justify-content: flex-end; gap: 8px; padding: 0 18px 16px; }
-        button { font: inherit; padding: 7px 14px; border-radius: 8px; border: 1px solid #ccc; background: #fff; cursor: pointer; }
-        button.ok { background: var(--modal-accent, #4f46e5); color: #fff; border-color: transparent; }
-        button.danger { background: var(--modal-danger, #dc2626); }
-        .x { border: 0; font-size: 1.3rem; line-height: 1; padding: 2px 8px; }
+        ::slotted(button) { font: inherit; padding: 7px 14px; border-radius: 8px; border: 1px solid color-mix(in srgb, CanvasText 22%, transparent); background: transparent; color: inherit; cursor: pointer; }
+        ::slotted(button.ok) { background: var(--modal-accent, #4f46e5); color: #fff; border-color: transparent; }
+        ::slotted(button.danger) { background: var(--modal-danger, #dc2626); }
+        .x { font: inherit; background: none; color: inherit; cursor: pointer; border: 0; font-size: 1.3rem; line-height: 1; padding: 2px 8px; }
         @media (prefers-reduced-motion: no-preference) { dialog[open] { animation: in .15s ease-out; } @keyframes in { from { opacity: 0; transform: translateY(8px); } } }
       </style><dialog part="dialog" aria-labelledby="t"><header><h2 id="t" part="heading"></h2><button class="x" aria-label="Cerrar" value="">×</button></header>
       <div class="body" part="body"><slot></slot></div><footer part="footer"><slot name="footer"></slot></footer></dialog>`;

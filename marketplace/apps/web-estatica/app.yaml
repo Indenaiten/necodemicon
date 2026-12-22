@@ -1,0 +1,10 @@
+description: Web estática sin compilación (HTML, CSS y módulos JS), adaptable, con tema claro y oscuro, accesible y con servidor de desarrollo.
+version: 1.0.0
+stack: [html, css, js]
+tags: [web, frontend]
+variables:
+  - { name: nombre, description: Nombre de la web, required: true }
+  - { name: descripcion, description: Descripción para buscadores, default: "{{neco.nombre}}" }
+  - { name: puerto, description: Puerto del servidor de desarrollo, default: "5173" }
+after: ["npm test"]
+notes: Arráncala con «npm run dev». public/ se puede publicar tal cual en cualquier alojamiento de ficheros.

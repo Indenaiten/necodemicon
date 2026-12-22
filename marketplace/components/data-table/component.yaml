@@ -1,0 +1,43 @@
+description: Tabla de datos <neco-table> con orden, filtro, páginas y selección; accesible, con teclado y adaptable.
+version: 1.0.0
+type: component
+stack: [web-component, vue, react, html]
+tags: [ui, tabla, datos, a11y]
+files: [data-table.js]
+test: node --test
+stories:
+  - name: Con filtro y páginas
+    description: Pulsa una cabecera para ordenar.
+    html: |
+      <neco-table filter page-size="4" label="Clientes" style="width:min(640px,90vw)"></neco-table>
+      <script type="module">
+        customElements.whenDefined('neco-table').then(() => {
+          const t = document.querySelector('neco-table');
+          t.columns = [{ key: 'nombre', label: 'Nombre' }, { key: 'ciudad', label: 'Ciudad' }, { key: 'pedidos', label: 'Pedidos', type: 'number' }, { key: 'alta', label: 'Alta', type: 'date' }];
+          t.rows = [['Ana', 'Vigo', 12, '2026-03-02'], ['Óscar', 'Ávila', 3, '2025-11-20'], ['Bea', 'Cádiz', 27, '2026-01-15'], ['Zoe', 'Bilbao', 8, '2024-07-01'], ['Hugo', 'Lugo', 0, '2026-10-09'], ['Íñigo', 'Soria', 101, '2023-02-28']].map(([nombre, ciudad, pedidos, alta], id) => ({ id, nombre, ciudad, pedidos, alta }));
+        });
+      </script>
+  - name: Con selección
+    html: |
+      <neco-table selectable label="Tareas" style="width:min(520px,90vw)"></neco-table>
+      <script type="module">
+        customElements.whenDefined('neco-table').then(() => {
+          const t = document.querySelector('neco-table');
+          t.columns = [{ key: 'tarea', label: 'Tarea' }, { key: 'quien', label: 'Quién' }];
+          t.rows = [{ id: 1, tarea: 'Diseñar el pago', quien: 'Ana' }, { id: 2, tarea: 'Escribir los tests', quien: 'Hugo' }];
+        });
+      </script>
+  - name: Vacía
+    html: <neco-table label="Vacía" empty="Todavía no hay pedidos" style="width:min(420px,90vw)"></neco-table>
+controls:
+  - { name: filter, label: Con filtro, type: boolean, default: true }
+  - { name: selectable, label: Con selección, type: boolean, default: false }
+  - { name: page-size, label: Filas por página, type: number, default: 4 }
+usage: |
+  import './data-table.js'                       // registra <neco-table>
+  // <neco-table filter selectable page-size="20" label="Clientes" empty="Sin clientes"></neco-table>
+  const t = document.querySelector('neco-table')
+  t.columns = [{ key: 'nombre', label: 'Nombre' }, { key: 'total', label: 'Total', type: 'number', format: (v) => `${v} €` }]
+  t.rows = [{ id: 1, nombre: 'Ana', total: 12 }]  // con id para la selección
+  // Eventos: «row-click» (detail.row) y «selection» (detail.ids). Tipos: text, number, date.
+  // Colores: --table-accent, --table-border, --table-hover

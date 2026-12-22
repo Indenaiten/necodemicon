@@ -187,7 +187,7 @@ export function newComponent() {
     title: 'Nuevo componente', icon: 'cube', submit: 'Crear componente', intro: 'Una pieza de código con su ficha y su test, para que tú y la IA la reutilicéis en vez de rehacerla.',
     fields: [NAME, { name: 'description', label: 'Qué hace' }, { name: 'type', label: 'Tipo', type: 'choice', options: [{ value: 'component', label: 'Interfaz', hint: 'Web component con vista previa', icon: 'eye' }, { value: 'snippet', label: 'Función', hint: 'Código sin interfaz', icon: 'code' }] },
       { name: 'design', label: 'Diseño', when: (v) => v.type === 'component', placeholder: 'Enlace de Figma o Penpot' }],
-    onSubmit: async (v) => { await api.w.post('/components', { ...v, stack: v.type === 'component' ? 'web-component' : 'js' }); await changed(`Componente ${v.name} creado`); return { name: v.name }; },
+    onSubmit: async (v) => { await api.w.post('/catalog/piece', { ...v, kind: v.type }); await changed(`${v.name} está en el catálogo`); return { name: v.name }; },
   });
 }
 export function newResource(kind) {
@@ -256,9 +256,9 @@ const FROM_REPO = (v) => [
 /**
  * Una app más en el proyecto (el backend, la web, una librería…): de un repositorio que ya existe, que se trae a
  * runtimes/, o nueva (vacía o desde una plantilla de app), en una carpeta del proyecto con su propio git.
- * `how`: con qué opción se abre ('repo', 'template' o 'empty').
+ * `how`: con qué opción se abre ('repo', 'template' o 'empty'); `template`: la plantilla elegida de entrada.
  */
-export async function newAppDialog({ how = 'repo' } = {}) {
+export async function newAppDialog({ how = 'repo', template } = {}) {
   const { api } = project.get();
   const { apps } = await api.get('/apps').catch(() => ({ apps: [] }));
   const tpl = (v) => apps.find((a) => a.name === v.template) || apps[0];
@@ -274,7 +274,7 @@ export async function newAppDialog({ how = 'repo' } = {}) {
           { value: 'empty', label: 'Vacía', hint: 'Una carpeta nueva con su git y un README', icon: 'plus' },
         ] },
         ...(mode === 'repo' ? FROM_REPO(v) : [
-          mode === 'template' && { name: 'template', label: 'Plantilla', type: 'select', options: apps.map((a) => ({ value: a.name, label: `${a.name}${a.stack?.length ? ` · ${a.stack.join(', ')}` : ''}` })), hint: tpl(v)?.description },
+          mode === 'template' && { name: 'template', label: 'Plantilla', type: 'select', value: template || apps[0]?.name, options: apps.map((a) => ({ value: a.name, label: `${a.name}${a.stack?.length ? ` · ${a.stack.join(', ')}` : ''}` })), hint: tpl(v)?.description },
           { name: 'appName', label: 'Nombre', required: true, mono: true, placeholder: 'web' },
           { name: 'folder', label: 'Carpeta', mono: true, placeholder: `workspace/${slugOf(v.appName) || 'nombre'}`, hint: 'Dentro del proyecto. El git del proyecto no la incluye: la app tiene el suyo' },
           ...(mode === 'template' ? (tpl(v)?.variables || []).filter((x) => x.name !== 'nombre').map((x) => ({ name: `var:${tpl(v).name}:${x.name}`, label: x.name, required: x.required && x.default == null, placeholder: x.default != null ? String(x.default) : '', hint: x.description, optional: !x.required })) : []),

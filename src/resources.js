@@ -7,6 +7,8 @@ import { DIR, entry, toList } from './manifest.js';
 
 export const PKG_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const BUILTIN_MARKETPLACE = path.join(PKG_ROOT, 'marketplace');
+/** El catálogo del proyecto (src/catalog.js), con la forma de un marketplace: sus componentes se ven sin añadirlos. */
+export const CATALOG_DIR = 'catalog';
 
 const globalFile = () => homePath('marketplaces.yaml');
 
@@ -119,7 +121,7 @@ export function resolveResources(root, m, { onWarn = () => {} } = {}) {
   const markets = (m.marketplace || []).map((ref) => {
     try { return { ref, dir: marketplaceDir(root, ref) }; } catch (e) { onWarn(e.message); return null; }
   }).filter(Boolean);
-  const local = localBase(root);
+  const local = localBase(root), own = path.join(root, CATALOG_DIR);
   const out = Object.fromEntries(KINDS.map((k) => [k, []]));
   const templates = [];
   const memory = [...(m.memory || [])];
@@ -130,6 +132,7 @@ export function resolveResources(root, m, { onWarn = () => {} } = {}) {
       if (r) return { ...r, origin: 'local', source: 'local' };
       if (from === 'local') return null;
     }
+    if (kind === 'components' && !from) { const r = loadResource(own, kind, name); if (r) return { ...r, origin: 'catalog', source: 'catalog' }; }
     for (const mk of markets) {
       if (from && from !== mk.ref) continue;
       const r = loadResource(mk.dir, kind, name);
@@ -167,8 +170,11 @@ export function resolveResources(root, m, { onWarn = () => {} } = {}) {
       out[k].push({ ...r, fromTemplate: false, entry: e });
     }
   }
-  const own = necodemiconMcp(m, out.mcps);
-  if (own) out.mcps.push(own);
+  for (const name of listNames(own, 'components')) {
+    if (!out.components.some((x) => x.name === name)) out.components.push({ ...loadResource(own, 'components', name), origin: 'catalog', source: 'catalog', fromTemplate: false });
+  }
+  const mcp = necodemiconMcp(m, out.mcps);
+  if (mcp) out.mcps.push(mcp);
   return { resources: out, templates, memory, markets };
 }
 

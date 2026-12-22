@@ -11,7 +11,7 @@ description: Framework de desarrollo con IA para Claude Code, OpenCode, Codex CL
 - **[Planner](guias/planner.md)**: tablero, sprints y tickets en Markdown dentro del propio proyecto.
 - **[Sesiones de IA enlazadas a tickets](guias/sesiones-ia.md)**: `neco work TIEN-12` abre el asistente con el ticket y deja en él el tiempo y los commits de la sesión.
 - **[Agentes y prompts invocables](guias/agentes-prompts.md)** desde la CLI o el dashboard, con el asistente que elijas.
-- **[Componentes y snippets probados](guias/componentes.md)** que la IA reutiliza en vez de reescribir.
+- **[Un catálogo de piezas probadas](guias/catalogo.md)** que la IA reutiliza en vez de reescribir.
 - **[Memoria](guias/memoria.md)** y **[registro de decisiones](guias/decisiones.md)** que sobreviven entre sesiones.
 - **[Documentación con Docusaurus](guias/documentacion.md)** y un **[dashboard](guias/consola-web.md)** local que lo reúne todo.
 

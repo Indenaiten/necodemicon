@@ -8,7 +8,7 @@ const FeatureList = [
     text: 'Agentes, skills, reglas, hooks, prompts y MCPs se declaran una vez y se generan para Claude Code, OpenCode, Codex, Gemini CLI y GitHub Copilot.' },
   { title: 'Planner con sesiones de IA', to: '/docs/guias/sesiones-ia',
     text: 'Tickets y sprints en Markdown dentro del proyecto. «Trabajar con IA» abre el asistente sobre un ticket y deja en él el tiempo y los commits.' },
-  { title: 'Componentes probados', to: '/docs/guias/componentes',
+  { title: 'Componentes probados', to: '/docs/guias/catalogo',
     text: 'Snippets y componentes con test y vista previa que la IA copia con neco component use en lugar de reescribirlos.' },
   { title: 'Memoria y decisiones', to: '/docs/guias/memoria',
     text: 'Una LLM Wiki que mantiene el asistente, notas sencillas y un registro de decisiones que la IA respeta.' },

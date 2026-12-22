@@ -17,7 +17,7 @@ const HUB_NAV = [
 const NAV = [
   [null, [['home', 'Inicio', 'home'], ['planner', 'Planner', 'board']]],
   ['Inteligencia', [['assistants', 'Asistentes', 'bot'], ['office', 'Oficina', 'office'], ['resources', 'Recursos', 'puzzle'], ['market', 'Marketplace', 'store'], ['memory', 'Memoria', 'memory'], ['mcp', 'MCP', 'plug']]],
-  ['Código', [['workspace', 'Workspace', 'repo'], ['todos', 'TODOs', 'todo'], ['code', 'Editor', 'code'], ['openapi', 'API', 'api']]],
+  ['Código', [['workspace', 'Workspace', 'repo'], ['catalog', 'Catálogo', 'cube'], ['todos', 'TODOs', 'todo'], ['code', 'Editor', 'code'], ['openapi', 'API', 'api']]],
   ['Conocimiento', [['notebook', 'Notebook', 'notebook'], ['docs', 'Documentación', 'docs'], ['pocket', 'Pocket', 'pin'], ['media', 'Medios', 'media']]],
   ['Operación', [['services', 'Servicios', 'server'], ['scripts', 'Scripts', 'terminal'], ['secrets', 'Secretos', 'key'], ['activity', 'Actividad', 'activity'], ['settings', 'Ajustes', 'settings']]],
 ];

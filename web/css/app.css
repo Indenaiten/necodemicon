@@ -700,10 +700,6 @@ pre.code code { background: none; padding: 0; font: inherit; overflow-wrap: norm
 .comp h3 a { color: inherit; font-size: 15px; }
 .comp h3 a::after { content: ''; position: absolute; inset: 0; }
 .comp p { color: var(--text-2); font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.comp-stage { position: relative; height: 380px; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: #fff; }
-.comp-stage.tall { height: 560px; }
-.comp-stage iframe { width: 100%; height: 100%; border: 0; display: block; }
-.comp-stage > .icon-btn { position: absolute; top: 8px; right: 8px; background: #fff; color: #4e4266; border: 1px solid #d2c6e6; }
 
 /* ───────── Marketplace ───────── */
 .market-bar { display: grid; gap: 11px; position: sticky; top: 0; z-index: 4; padding: 10px 0; margin: -10px 0; background: linear-gradient(var(--bg) 82%, transparent); }
@@ -2003,3 +1999,34 @@ textarea.code-text { flex: 1; border: 0 !important; box-shadow: none !important;
   .scr-row > .btn { padding-inline: 8px; }
   .scr-row > .btn > span { display: none; }
 }
+
+/* ---------- Catálogo ---------- */
+.comp.plain { padding-top: 2px; }
+.comp h3 { display: flex; align-items: center; gap: 7px; }
+.comp h3 > .icon { color: var(--accent-text); flex: none; }
+.comp > footer { padding: 0 14px 13px; position: relative; z-index: 1; }
+.comp-view.dark, .cat-frame.dark { background: #16131c; }
+.cat-version { font: 500 12px/1 var(--mono); color: var(--text-3); margin-left: 2px; }
+.cat-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+.cat-stage { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden; }
+.cat-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 9px 12px; border-bottom: 1px solid var(--border); }
+.cat-frame { display: grid; justify-items: center; background: #fff; height: 340px; }
+.cat-frame.tall { height: 560px; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.cat-frame > div { height: 100%; }
+.cat-frame > div[style*='px'] { border-inline: 1px dashed var(--border-strong); }
+.cat-frame iframe { width: 100%; height: 100%; border: 0; display: block; }
+.cat-note { padding: 9px 14px 0; margin: 0; }
+.cat-controls { padding: 12px 14px 14px; border-top: 1px solid var(--border); }
+.cat-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px 16px; align-items: end; }
+.cat-fields .field { margin: 0; }
+.cat-files, .cat-edit { display: grid; gap: 10px; min-width: 0; }
+.cat-edit .code-area { height: min(60vh, 520px); }
+.cat-save { display: flex; align-items: center; gap: 8px; }
+.cat-tags { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.cat-two { display: grid; grid-template-columns: 2fr 1fr; gap: 14px; }
+.cat-pick { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; display: grid; gap: 6px; }
+.cat-pick ul { list-style: none; margin: 0; padding: 0; max-height: 230px; overflow: auto; }
+.cat-pick label { display: flex; align-items: center; gap: 9px; padding: 5px 7px; border-radius: var(--radius-sm); cursor: pointer; font-size: 12.5px; color: var(--text-3); overflow-wrap: anywhere; }
+.cat-pick label:hover { background: var(--hover); }
+.cat-pick label b { color: var(--text); font-weight: 600; }
+@media (max-width: 640px) { .cat-frame { height: 300px; } .cat-two { grid-template-columns: 1fr; gap: 0; } .cat-tags { justify-content: flex-start; } }
