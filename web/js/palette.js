@@ -12,22 +12,23 @@ const HIT = {
   memory: (h) => ({ icon: 'memory', group: 'Memoria', run: () => navigate(href('memory', ['pages', h.id])) }),
 };
 
-function Palette({ close, commands }) {
+/** `find(q)` devuelve los resultados de otro sitio (la documentación); sin él, los del proyecto. */
+function Palette({ close, commands, find, placeholder }) {
   const [q, setQ] = useState(''), [hits, setHits] = useState([]), [at, setAt] = useState(0), [busy, setBusy] = useState(false);
   const list = useRef();
-  const { api } = project.get();
+  const { api } = project.get(), look = find || (api && ((s) => api.w.get(`/search?q=${encodeURIComponent(s)}`).then((r) => r.map((x) => ({ label: x.title, hint: x.hint, ...HIT[x.type](x) })))));
   useEffect(() => {
-    if (!api || q.trim().length < 2) { setHits([]); setBusy(false); return undefined; }
+    if (!look || q.trim().length < 2) { setHits([]); setBusy(false); return undefined; }
     setBusy(true);
     let off = false;
-    const t = setTimeout(() => api.w.get(`/search?q=${encodeURIComponent(q)}`).then((r) => { if (!off) setHits(r); }, () => {}).finally(() => { if (!off) setBusy(false); }), 180);
+    const t = setTimeout(() => look(q).then((r) => { if (!off) setHits(r); }, () => {}).finally(() => { if (!off) setBusy(false); }), 180);
     return () => { off = true; clearTimeout(t); };
   }, [q]);
   const items = useMemo(() => {
     const here = project.get().id;
-    const projects = (hub.get().data?.projects || []).filter((p) => !p.missing && p.kind === 'project' && p.id !== here).map((p) => ({ group: 'Proyectos', icon: 'folder', label: p.name, hint: p.path, run: () => navigate(projectHref(p.id, 'root')) }));
+    const projects = find ? [] : (hub.get().data?.projects || []).filter((p) => !p.missing && p.kind === 'project' && p.id !== here).map((p) => ({ group: 'Proyectos', icon: 'folder', label: p.name, hint: p.path, run: () => navigate(projectHref(p.id, 'root')) }));
     const fixed = [...commands, ...projects].filter((c) => (q.trim() ? matches(q, c.label, c.group, c.hint, c.words) : c.group !== 'Proyectos' || projects.length < 8));
-    return [...fixed.slice(0, q ? 12 : 40), ...hits.map((x) => ({ label: x.title, hint: x.hint, ...HIT[x.type](x) }))];
+    return [...fixed.slice(0, q ? 12 : 40), ...hits];
   }, [q, hits]);
   useEffect(() => setAt(0), [q]);
   useEffect(() => { list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }); }, [at]);
@@ -37,7 +38,7 @@ function Palette({ close, commands }) {
   };
   let group = null;
   return html`<${Dialog} title="Buscar" bare width=${640} class="palette" onClose=${() => close()}>
-    <label class="palette-input"><${Icon} name="search" size=${19} /><input autofocus value=${q} placeholder=${api ? 'Busca tickets, documentos, recursos o acciones…' : 'Busca proyectos o acciones…'} aria-label="Buscar" role="combobox" aria-expanded="true" aria-controls="palette-list" onInput=${(e) => setQ(e.target.value)} onKeyDown=${key} />${busy && html`<span class="spin" />`}<${Kbd}>Esc<//></label>
+    <label class="palette-input"><${Icon} name="search" size=${19} /><input autofocus value=${q} placeholder=${placeholder || (api ? 'Busca tickets, documentos, recursos o acciones…' : 'Busca proyectos o acciones…')} aria-label="Buscar" role="combobox" aria-expanded="true" aria-controls="palette-list" onInput=${(e) => setQ(e.target.value)} onKeyDown=${key} />${busy && html`<span class="spin" />`}<${Kbd}>Esc<//></label>
     <div class="palette-list" id="palette-list" role="listbox" ref=${list}>
       ${items.map((it, i) => {
         const head = it.group !== group && (group = it.group);
@@ -48,9 +49,9 @@ function Palette({ close, commands }) {
   <//>`;
 }
 let shown = false;
-export async function openPalette(commands) {
+export async function openPalette(commands, opts = {}) {
   if (shown) return;
   shown = true;
-  await open(Palette, { commands });
+  await open(Palette, { commands, ...opts });
   shown = false;
 }

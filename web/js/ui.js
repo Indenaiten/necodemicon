@@ -1,7 +1,7 @@
 // Componentes comunes: botones, avisos, menús, diálogos, formularios y estados vacíos.
 import { html, store, useState, useEffect, useLayoutEffect, useRef, useCallback, useAlive, cx, plain, copy } from './lib.js';
 import { Icon, Mage } from './icons.js';
-import { currentRoute, helpHref } from './router.js';
+import { currentRoute } from './router.js';
 import { showPanel, cancelTask, loadTasks, showing } from './tasks.js';
 
 /* ---------- avisos ---------- */
@@ -66,14 +66,14 @@ export const Tabs = ({ value, tabs, href, onChange }) => html`
   })}</nav>`;
 
 /* ---------- estructura ---------- */
-// La guía de cada página (website/docs), a un clic de su título.
+// La guía de cada página (website/docs), a un clic de su título: se abre al lado, sin salir de la página.
 const GUIDE = {
   hub: { assistants: 'asistentes', services: 'servicios', marketplaces: 'plantillas-marketplace', settings: 'consola-web' },
   project: { planner: 'planner', assistants: 'asistentes', office: 'actividad', resources: 'recursos', market: 'recursos', memory: 'memoria', mcp: 'mcp-necodemicon', workspace: 'workspace', git: 'workspace', profile: 'perfil', me: 'perfil', catalog: 'catalogo', todos: 'workspace', code: 'terminal', openapi: 'api', docs: 'documentacion', pocket: 'pocket', media: 'medios', services: 'servicios', scripts: 'scripts', secrets: 'secretos', activity: 'actividad', settings: 'config-sync' },
 };
 function Guide() {
   const r = currentRoute(), id = GUIDE[r.scope]?.[r.view];
-  return id && html`<a class="icon-btn sm page-guide" href=${helpHref(`guias/${id}`)} title="Cómo funciona esta página" aria-label="Cómo funciona esta página"><${Icon} name="help" size=${15} /></a>`;
+  return id && html`<button type="button" class="icon-btn sm page-guide" title="Cómo funciona esta página" aria-label="Cómo funciona esta página" onClick=${() => { void import('./views/guide.js').then((m) => m.openGuide(id.includes('/') ? id : `guias/${id}`)).catch(fail); }}><${Icon} name="help" size=${15} /></button>`;
 }
 export const PageHead = ({ title, desc, icon, children, back }) => html`
   <header class="page-head">

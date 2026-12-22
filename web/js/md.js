@@ -1,9 +1,32 @@
 // Markdown → HTML seguro: todo se escapa y solo se generan las etiquetas de aquí. Cubre lo que usan los documentos,
 // la memoria y los recursos (títulos, listas, tareas, tablas, código, citas, avisos de Docusaurus y [[enlaces]] de wiki).
-import { html, cx } from './lib.js';
+import { html, cx, copy } from './lib.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const slug = (s) => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-');
+
+// Colores del código: comentarios, textos, palabras clave, opciones y números. Lo justo para leerlo mejor.
+const LANGS = { bash: 'sh', sh: 'sh', shell: 'sh', console: 'sh', zsh: 'sh', powershell: 'sh', ps1: 'sh', dockerfile: 'sh', yaml: 'yaml', yml: 'yaml', toml: 'yaml', ini: 'yaml', env: 'yaml', json: 'json', jsonc: 'json', js: 'js', mjs: 'js', jsx: 'js', ts: 'js', tsx: 'js', javascript: 'js', typescript: 'js' };
+const STR = `"(?:\\\\.|[^"\\\\\\n])*"|'(?:\\\\.|[^'\\\\\\n])*'`, NUM = '\\b(?:true|false|null|\\d+(?:\\.\\d+)?)\\b';
+const TOKENS = {
+  sh: [['c', '(?<=^|\\s)#[^\\n]*'], ['s', STR], ['k', '(?<=^[ \\t]*(?:\\$ )?|(?:&&|\\|\\|?|;) *)[\\w./-]+(?=\\s|$)'], ['f', '(?<=\\s)--?[\\w][\\w-]*'], ['n', '\\$\\{?\\w+\\}?|<[\\wáéíóúñ -]+>']],
+  yaml: [['c', '(?<=^|\\s)#[^\\n]*'], ['k', '(?<=^[ \\t]*(?:- +)?)["\\w./@-]+(?=\\s*[:=](?:\\s|$))|^\\[+[^\\]\\n]+\\]+'], ['s', STR], ['n', NUM]],
+  json: [['c', '//[^\\n]*'], ['k', '"(?:\\\\.|[^"\\\\\\n])*"(?=\\s*:)'], ['s', STR], ['n', NUM]],
+  js: [['c', '//[^\\n]*|/\\*[\\s\\S]*?\\*/'], ['s', `${STR}|\`(?:\\\\.|[^\`\\\\])*\``], ['k', '\\b(?:const|let|var|function|return|if|else|for|of|in|while|import|export|from|default|class|extends|new|await|async|try|catch|finally|throw|typeof|interface|type)\\b'], ['n', NUM]],
+};
+const painters = {};
+export function paint(code, lang) {
+  const kind = LANGS[String(lang || '').toLowerCase()];
+  if (!kind || code.length > 40000) return esc(code);
+  const re = painters[kind] ||= new RegExp(TOKENS[kind].map(([k, src]) => `(?<${k}>${src})`).join('|'), 'gm');
+  let out = '', at = 0;
+  for (const m of code.matchAll(re)) {
+    if (!m[0]) continue;
+    out += `${esc(code.slice(at, m.index))}<span class="tk-${Object.entries(m.groups).find(([, v]) => v != null)[0]}">${esc(m[0])}</span>`;
+    at = m.index + m[0].length;
+  }
+  return out + esc(code.slice(at));
+}
 
 /** Separa el encabezado YAML. → { front, body } */
 export function splitFront(text) {
@@ -52,7 +75,7 @@ function blocks(lines, ctx) {
       const code = [];
       for (i++; i < lines.length && !lines[i].trim().startsWith(m[1]); i++) code.push(lines[i]);
       i++;
-      out.push(`<pre class="code"${m[2] ? ` data-lang="${esc(m[2])}"` : ''}><code>${esc(code.join('\n'))}</code></pre>`);
+      out.push(`<div class="md-code"><pre class="code"${m[2] ? ` data-lang="${esc(m[2])}"` : ''}><code>${paint(code.join('\n'), m[2])}</code></pre><button type="button" class="md-copy" data-copy title="Copiar" aria-label="Copiar el código"></button></div>`);
       continue;
     }
     if ((m = /^(#{1,6})\s+(.*?)\s*#*$/.exec(l))) { flush(); const text = m[2]; out.push(`<h${m[1].length} id="${slug(text)}">${inline(text, ctx)}</h${m[1].length}>`); i++; continue; }
@@ -125,4 +148,4 @@ export function toHtml(text, { image } = {}) {
 
 /** `onRef(destino)`: enlace a otra página del mismo sitio. */
 export const Markdown = ({ text, image, onRef, class: cls }) => html`<div class=${cx('md', cls)} dangerouslySetInnerHTML=${{ __html: toHtml(text, { image }) }}
-  onClick=${(e) => { const a = e.target.closest('a[data-ref]'); if (!a) return; e.preventDefault(); const to = a.dataset.ref; if (to.startsWith('#')) document.getElementById(to.slice(1))?.scrollIntoView({ behavior: 'smooth' }); else onRef?.(to); }} />`;
+  onClick=${(e) => { const b = e.target.closest('[data-copy]'); if (b) { void copy(b.previousElementSibling.textContent).then(() => { b.classList.add('done'); setTimeout(() => b.classList.remove('done'), 1500); }); return; } const a = e.target.closest('a[data-ref]'); if (!a) return; e.preventDefault(); const to = a.dataset.ref; if (to.startsWith('#')) document.getElementById(to.slice(1))?.scrollIntoView({ behavior: 'smooth' }); else onRef?.(to); }} />`;

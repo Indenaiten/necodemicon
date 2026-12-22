@@ -17,7 +17,7 @@ import { WsIcon, editWorkspace, newWorkspace, wsName } from './looks.js';
 
 const HUB_NAV = [
   ['projects', 'Proyectos', 'layers', '/'], ['assistants', 'Asistentes', 'bot', '/assistants'], ['services', 'Servicios', 'server', '/services'], ['runtimes', 'Tecnologías', 'stack', '/runtimes'], ['marketplaces', 'Marketplaces', 'store', '/marketplaces'],
-  ['me', 'Mi perfil', 'user', '/me'], ['health', 'Salud', 'heart', '/health'], ['settings', 'Ajustes', 'settings', '/settings'], ['changelog', 'Novedades', 'gift', '/changelog'], ['help', 'Ayuda', 'help', '/help'],
+  ['me', 'Mi perfil', 'user', '/me'], ['health', 'Salud', 'heart', '/health'], ['settings', 'Ajustes', 'settings', '/settings'], ['changelog', 'Novedades', 'gift', '/changelog'], ['docs', 'Ayuda', 'help', '/docs'],
 ];
 const NAV = [
   [null, [['home', 'Inicio', 'home'], ['planner', 'Planner', 'board'], ['notebook', 'Notebook', 'notebook'], ['pocket', 'Pocket', 'pin']]],
@@ -26,16 +26,16 @@ const NAV = [
   ['Conocimiento', [['docs', 'Documentación', 'docs'], ['media', 'Medios', 'media']]],
   ['Operación', [['services', 'Servicios', 'server'], ['runtimes', 'Tecnologías', 'stack'], ['scripts', 'Scripts', 'terminal'], ['secrets', 'Secretos', 'key'], ['activity', 'Actividad', 'activity'], ['health', 'Salud', 'heart'], ['settings', 'Ajustes', 'settings']]],
 ];
-const HUB_VIEWS = { projects: 'hub', new: 'new', assistants: 'assistants', services: 'services', runtimes: 'runtimes', marketplaces: 'hub-settings', settings: 'hub-settings', changelog: 'hub-settings', help: 'help', me: 'me', health: 'health' };
-// Páginas del proyecto que no salen en la barra lateral. Ayuda y Novedades son las del panel general, pero sin salir del proyecto.
-const VIEWS = { ...Object.fromEntries(NAV.flatMap(([, items]) => items.map(([id]) => [id, id]))), profile: 'profile', help: 'help', changelog: 'hub-settings', me: 'me', diagram: 'diagram' };
-const NAMES = { me: 'Mi perfil', diagram: 'Diagrama', terminal: 'Terminal', profile: 'Perfil del proyecto', help: 'Ayuda', changelog: 'Novedades' };
+const HUB_VIEWS = { projects: 'hub', new: 'new', assistants: 'assistants', services: 'services', runtimes: 'runtimes', marketplaces: 'hub-settings', settings: 'hub-settings', changelog: 'hub-settings', docs: 'guide', me: 'me', health: 'health' };
+// Páginas del proyecto que no salen en la barra lateral. Novedades es la del panel general, pero sin salir del proyecto.
+const VIEWS = { ...Object.fromEntries(NAV.flatMap(([, items]) => items.map(([id]) => [id, id]))), profile: 'profile', changelog: 'hub-settings', me: 'me', diagram: 'diagram' };
+const NAMES = { me: 'Mi perfil', diagram: 'Diagrama', terminal: 'Terminal', profile: 'Perfil del proyecto', changelog: 'Novedades' };
 const viewName = (id) => NAV.flatMap(([, i]) => i).find(([x]) => x === id)?.[1] || NAMES[id];
 // Páginas que han cambiado de sitio: Repositorios está ahora dentro de Workspace.
 const MOVED = {
-  repos: (r) => projectHref(r.id, r.ws, 'workspace'),
+  repos: (r) => projectHref(r.id, r.ws, 'workspace'), help: (r) => helpHref(r.sub.join('/')),
 };
-const HUB_MOVED = { tools: () => `/services${location.search}${location.hash}` };
+const HUB_MOVED = { help: (r) => helpHref(r.sub.join('/')), tools: () => `/services${location.search}${location.hash}` };
 
 /* ---------- carga de vistas ---------- */
 const loaded = new Map();
@@ -77,7 +77,7 @@ function Sidebar({ route, mini, setMini, drawer, close }) {
   const p = project.use();
   const inProject = route.scope === 'project';
   const theme = data?.settings?.theme || 'dark';
-  const link = (id, name, icon, to, badge) => html`<a key=${id} href=${to} class="nav" aria-current=${route.view === id ? 'page' : undefined} title=${mini ? name : undefined} onClick=${close}><${Icon} name=${icon} /><span>${name}</span>${badge}</a>`;
+  const link = (id, name, icon, to, badge) => html`<a key=${id} href=${to} class="nav" aria-current=${route.view === id ? 'page' : undefined} title=${mini ? name : undefined} onClick=${close}><${Icon} name=${icon} /><span>${name}</span>${to === '/docs' && html`<${Icon} name="external" size=${13} class="nav-ext" />`}${badge}</a>`;
   const changes = inProject && git[p.id]?.changes;
   const asking = inProject && mcpPending?.[p.id], wanted = inProject && toInstall?.[p.id];
   const badge = (id) => (id === 'workspace' && changes ? html`<b class="count" title=${plural(changes, 'cambio sin commit', 'cambios sin commit')}>${changes}</b>`
@@ -111,7 +111,7 @@ function Sidebar({ route, mini, setMini, drawer, close }) {
       <${Menu} icon=${theme === 'light' ? 'sun' : 'moon'} title="Tema" align="start" items=${[['dark', 'Oscuro', 'moon'], ['light', 'Claro', 'sun'], ['auto', 'El del sistema', 'settings']].map(([id, label, icon]) => ({ label, icon, checked: theme === id, run: () => saveSettings({ theme: id }) }))} />
       <a class="version" href=${inProject ? projectHref(route.id, route.ws, 'changelog') : '/changelog'} title=${`Necodemicon ${data?.version || ''} · novedades`}>v${(data?.version || '…').replace(/^(\d+\.\d+\.\d+)-\d+-g[0-9a-f]+$/, '$1+')}</a>
       <span class="grow" />
-      <a class="icon-btn" href=${inProject ? projectHref(route.id, route.ws, 'help') : '/help'} title="Ayuda" aria-label="Ayuda"><${Icon} name="help" size=${17} /></a>
+      <a class="icon-btn" href=${helpHref()} title="Documentación de Necodemicon (en otra pestaña)" aria-label="Ayuda: la documentación de Necodemicon"><${Icon} name="help" size=${17} /></a>
       <${Btn} icon="sidebar" title=${mini ? 'Ampliar la barra' : 'Reducir la barra'} aria-label="Reducir o ampliar la barra lateral" class="hide-narrow" onClick=${() => setMini(!mini)} />
     </div>
   </aside>`;
@@ -221,7 +221,7 @@ function commands(route) {
     { group: 'Ir a', label: 'Asistentes de este ordenador', icon: 'bot', run: () => navigate('/assistants') }, { group: 'Ir a', label: 'Servicios y programas de este ordenador', icon: 'server', words: 'herramientas git docker java node', run: () => navigate('/services') }, { group: 'Ir a', label: 'Tecnologías de este ordenador', icon: 'stack', words: 'node java python go versiones nvm jdk instalar mise', run: () => navigate('/runtimes') }, { group: 'Ir a', label: 'Preferencias de Necodemicon', icon: 'settings', run: () => navigate('/settings') }, { group: 'Ir a', label: 'Novedades', icon: 'gift', run: () => navigate('/changelog') },
     ...[['', 'Mi perfil', 'user', 'yo usuario cuenta foto'], ['memory', 'Memoria personal', 'memory', 'ia sabe de mí gustos personalidad'], ['passwords', 'Mis contraseñas', 'lock', 'claves accesos gestor']].map(([tab, label, icon, words]) => ({ group: 'Ir a', label, icon, words, run: () => navigate(meHref(tab)) })),
     { group: 'Ir a', label: 'Salud de Necodemicon', icon: 'heart', words: 'health doctor diagnóstico problemas estado versión', run: () => navigate(route.scope === 'project' ? projectHref(route.id, route.ws, 'health', 'necodemicon') : '/health') },
-    { group: 'Ir a', label: 'Ayuda y guías', icon: 'help', words: 'documentación manual cómo', run: () => navigate(helpHref()) },
+    { group: 'Ir a', label: 'Documentación de Necodemicon', icon: 'help', words: 'ayuda guías manual cómo', run: () => navigate(helpHref()) },
   ].filter(Boolean);
   if (route.scope !== 'project') return base.sort((a, b) => a.group.localeCompare(b.group));
   const active = project.get().data?.assistants.filter((a) => a.active) || [];
@@ -288,7 +288,7 @@ function App() {
   useEffect(() => { if (inProject && p.id === route.id && p.ws === route.ws && p.data) void loadApps(); }, [p.id, p.ws, !!p.data, p.version]);
   useEffect(() => { const to = (inProject ? MOVED : HUB_MOVED)[route.view]; if (to) void navigate(to(route), { replace: true }); }, [inProject, route.view, route.id, route.ws]);
   useEffect(() => {
-    if (route.view === 'diagram') return; // lleva el nombre del diagrama
+    if (['diagram', 'docs'].includes(route.view)) return; // llevan el nombre del diagrama o de la guía
     const name = inProject ? viewName(route.view) : route.view === 'new' ? 'Nuevo proyecto' : HUB_NAV.find(([id]) => id === route.view)?.[1];
     document.title = [name, inProject && p.info?.name, 'Necodemicon'].filter(Boolean).join(' · ');
   }, [route.view, inProject, p.info]);
@@ -311,6 +311,7 @@ function App() {
   else if (!ready || !p.data) body = html`<div class="page"><${Skeleton} rows=${4} height=${110} /></div>`;
   else body = html`<${View} key=${`${route.id}/${route.ws}`} file=${VIEWS[route.view] || 'home'} name=${VIEWS[route.view] ? route.view : 'home'} route=${route} p=${p} />`;
 
+  if (own === 'docs') return html`<div class="own-app">${h.data ? body : html`<div class="page"><${Skeleton} rows=${3} height=${120} /></div>`}<${Dialogs} /><${Toasts} /></div>`;
   if (own === 'diagram') return html`<div class="own-app">${body}<${Dialogs} /><${Toasts} /></div>`;
   if (own) return html`<${OwnApp} route=${route} p=${p} down=${down} name=${own} search=${search}>${body}<//>`;
   return html`<div class=${cx('app', mini && !small && 'mini')}>

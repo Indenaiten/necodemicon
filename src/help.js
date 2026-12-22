@@ -1,10 +1,13 @@
-// La ayuda del dashboard: las mismas guías que la web de documentación (website/docs), que van dentro del paquete.
+// La documentación de Necodemicon: las guías de website/docs, que van dentro del paquete y se sirven en /docs.
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { NecoError, exists, parseFrontmatter, readText } from './util.js';
 import { PKG_ROOT } from './resources.js';
+import { VERSION } from './version.js';
 
 const SITE = path.join(PKG_ROOT, 'website');
+/** Las capturas de las guías. */
+export const HELP_IMG = path.join(SITE, 'static', 'img');
 export const REPO = 'https://github.com/Indenaiten/necodemicon';
 const fileOf = (id) => ['.md', '.mdx'].map((e) => path.join(SITE, 'docs', ...id.split('/')) + e).find(exists);
 
@@ -27,12 +30,12 @@ async function load() {
   const groups = [], loose = [];
   for (const x of Object.values(bars)[0]) {
     if (typeof x === 'string') loose.push(read(x));
-    else groups.push({ name: x.label, pages: x.items.map(read).filter(Boolean) });
+    else groups.push({ name: x.label, ...x.customProps, pages: x.items.map(read).filter(Boolean) });
   }
-  return (guides = [{ name: 'Empezar', pages: loose.filter(Boolean) }, ...groups]);
+  return (guides = loose.some(Boolean) ? [{ name: 'Empezar', pages: loose.filter(Boolean) }, ...groups] : groups);
 }
 export async function helpIndex() {
-  return { repo: REPO, groups: (await load()).map((g) => ({ name: g.name, pages: g.pages.map(({ body, ...p }) => p) })) };
+  return { repo: REPO, version: VERSION, groups: (await load()).map((g) => ({ ...g, pages: g.pages.map(({ body, ...p }) => p) })) };
 }
 export async function helpPage(id) {
   const all = (await load()).flatMap((g) => g.pages), at = all.findIndex((p) => p.id === id);
@@ -41,16 +44,29 @@ export async function helpPage(id) {
   return { ...all[at], prev: near(all[at - 1]), next: near(all[at + 1]) };
 }
 const fold = (s) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
-/** Guías en las que salen todas las palabras, con el trozo donde aparecen. */
+/** El ancla de un título: la misma que pone el visor (web/js/md.js). */
+const anchor = (s) => fold(s).replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-');
+/** Una guía partida por sus títulos, para llevar al sitio exacto. */
+const sections = (p) => (p.sections ||= p.body.split(/^(?=#{2,4} )/m).map((text) => {
+  const title = /^#{2,4} +(.+?)\s*$/m.exec(text.split('\n')[0])?.[1] || '';
+  return { title: title.replace(/[*`]/g, ''), anchor: title && anchor(title), text, find: fold(text) };
+}));
+/** Los apartados de las guías en los que salen todas las palabras (en él, en su título o en el de la guía), con el trozo donde aparecen. */
 export async function helpSearch(q) {
   const words = fold(String(q || '')).split(/\s+/).filter((w) => w.length > 1);
   if (!words.length) return [];
   const hits = [];
   for (const p of (await load()).flatMap((g) => g.pages)) {
-    const title = fold(p.title), text = fold(p.body);
-    if (!words.every((w) => title.includes(w) || text.includes(w))) continue;
-    const line = p.body.split('\n').find((l) => !/^[#`|<:]/.test(l) && words.some((w) => fold(l).includes(w))) || p.description;
-    hits.push({ id: p.id, title: p.title, text: line.replace(/[*`[\]]|\([^)]*\)/g, '').trim().slice(0, 200), score: words.reduce((n, w) => n + (title.includes(w) ? 50 : 0) + Math.min(20, text.split(w).length), 0) });
+    const page = fold(p.title), found = [];
+    for (const x of sections(p)) {
+      if (!words.every((w) => page.includes(w) || x.find.includes(w))) continue;
+      const head = fold(x.title), own = words.filter((w) => x.find.includes(w)).length;
+      if (x.title && !own) continue; // solo coincide el título de la guía: basta con su principio
+      const line = x.text.split('\n').find((l) => l.trim() && !/^(#|`|<|:|\|? ?-{3})/.test(l) && words.some((w) => fold(l).includes(w))) || (x.title ? x.text.split('\n').slice(1).find((l) => /^[\wÁÉÍÓÚáéíóúñ¿¡«*]/.test(l)) : p.description) || p.description;
+      found.push({ id: p.id, title: p.title, section: x.title, anchor: x.anchor, text: line.replace(/[*`[\]|]|\((?:\.|https?:)[^)]*\)/g, '').replace(/\s+/g, ' ').trim().slice(0, 200),
+        score: words.reduce((n, w) => n + (page.includes(w) ? (x.title ? 10 : 60) : 0) + (head.includes(w) ? 40 : 0) + Math.min(10, x.find.split(w).length), 0) });
+    }
+    hits.push(...found.sort((a, b) => b.score - a.score).slice(0, 4));
   }
-  return hits.sort((a, b) => b.score - a.score).slice(0, 20).map(({ score, ...h }) => h);
+  return hits.sort((a, b) => b.score - a.score).slice(0, 24).map(({ score, ...h }) => h);
 }

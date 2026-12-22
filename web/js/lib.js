@@ -61,7 +61,16 @@ export const matches = (q, ...texts) => { const words = fold(q).split(/\s+/).fil
 /** Quita los colores ANSI de la salida de un programa. */
 // eslint-disable-next-line no-control-regex
 export const plain = (s) => String(s).replace(/\u001b\[[0-9;?]*[A-Za-z]|\u001b\][^\u0007]*\u0007/g, '');
-export const copy = async (text) => { await navigator.clipboard.writeText(text); };
+export const copy = async (text) => {
+  if (navigator.clipboard) return navigator.clipboard.writeText(text);
+  // Por http desde otro dispositivo el navegador no deja usar el portapapeles: a la manera antigua.
+  const t = Object.assign(document.createElement('textarea'), { value: text, style: 'position:fixed;opacity:0' });
+  document.body.append(t); t.select();
+  const ok = document.execCommand('copy');
+  t.remove();
+  if (!ok) throw new Error('El navegador no ha dejado copiar');
+  return undefined;
+};
 export const baseName = (p) => String(p || '').split(/[\\/]/).filter(Boolean).pop() || '';
 
 /** «820 B», «14 kB», «3,2 MB». */

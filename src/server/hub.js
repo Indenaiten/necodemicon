@@ -22,7 +22,7 @@ import { openNecoTerminal } from '../external.js';
 import { openUrl } from '../ops.js';
 import { VERSION } from '../version.js';
 import { NecoError, exists, isDir, which } from '../util.js';
-import { createRouter, sendFile, sendTask, streamRun } from './http.js';
+import { createRouter, safeJoin, sendFile, sendTask, streamRun } from './http.js';
 import * as me from '../me.js';
 import * as vault from '../vault.js';
 import { cancelTask, clearTasks, listTasks } from '../tasks.js';
@@ -30,7 +30,7 @@ import { serviceRoutes } from './services.js';
 import { GLOBAL } from '../services.js';
 import { clearFailures, diskUsage, recentFailures, recordFailure } from '../health.js';
 import { offload } from './offload.js';
-import { helpIndex, helpPage, helpSearch } from '../help.js';
+import { HELP_IMG, helpIndex, helpPage, helpSearch } from '../help.js';
 
 export const HUB_TERMINALS = 'hub';
 const IMAGE_CSP = { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox", 'cache-control': 'private, max-age=600' };
@@ -76,6 +76,7 @@ export function hubApp({ terms, token, currentId = null, single = null, quit = (
   route('GET', '/api/hub/help', () => helpIndex());
   route('GET', '/api/hub/help/page', (_, __, q) => helpPage(q.get('id') || ''));
   route('GET', '/api/hub/help/search', (_, __, q) => helpSearch(q.get('q')));
+  route('GET', '/api/hub/help/img', (_, __, q, res) => sendFile(res, safeJoin(HELP_IMG, q.get('file')), { 'cache-control': 'max-age=3600' }));
 
   /* ----- proyectos ----- */
   route('GET', '/api/hub/templates', () => {
