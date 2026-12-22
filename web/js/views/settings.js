@@ -1,6 +1,6 @@
 // Ajustes del proyecto: datos, workspaces, sincronización de la configuración, manifiesto, ficheros generados,
 // y dónde se guarda cada cosa.
-import { html, useEffect, useState, plural } from '../lib.js';
+import { html, useState, plural } from '../lib.js';
 import { enc } from '../api.js';
 import { Icon } from '../icons.js';
 import { Btn, Card, Dialog, Empty, Loaded, Note, PageHead, Tabs, Tag, attempt, confirm, form, open, toast, useLoad } from '../ui.js';

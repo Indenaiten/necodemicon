@@ -45,7 +45,7 @@ export function Frames() {
     const onTheme = () => { for (const [key, f] of Object.entries(frames.get().list)) if (f.planner) postToFrame(key, { theme: theme() }); };
     const onMessage = (e) => {
       if (e.data?.source !== 'necodemicon-planner') return;
-      const hit = Object.entries(frames.get().list).find(([, f]) => f.planner && new URL(f.url).origin === e.origin);
+      const hit = Object.entries(frames.get().list).find(([k, f]) => f.planner && e.origin === location.origin && document.querySelector(`iframe[data-frame="${CSS.escape(k)}"]`)?.contentWindow === e.source);
       if (!hit) return;
       if (e.data.type === 'route') { setFrame(hit[0], { path: e.data.path }); if (currentRoute().view === 'planner') void navigate(href('planner', e.data.path.replace(/^\//, '')), { replace: true }); }
       if (e.data.type === 'theme') window.necoTheme.set(e.data.theme);

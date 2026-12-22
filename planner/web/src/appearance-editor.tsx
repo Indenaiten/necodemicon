@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Appearance } from '../../src/types'
 import { ACCENTS, COVERS, coverClass, coverStyle, Emblem, ProjectIcon, SKINS } from './appearance'
+import { at } from './base'
 import { I } from './icons'
 
 const EMOJIS = ['🐙', '📚', '🔮', '🧙', '🎲', '🚀', '🛠️', '🌱', '🔥', '⚡', '🎯', '🧪', '🗺️', '🏰', '🐉', '🌙']
@@ -200,7 +201,7 @@ export function AppearanceFields({
       <section>
         <label className="look-check">
           <input type="checkbox" checked={a.mascot !== false} onChange={(e) => set({ mascot: e.target.checked })} />
-          <img src="/brand/mago.png" alt="" width={34} className="mascot" />
+          <img src={at('/brand/mago.png')} alt="" width={34} className="mascot" />
           <span>
             <strong>Mostrar al mago</strong>
             <small>Acompaña en las pantallas vacías{full ? '' : ' y en la cabecera del panel'}.</small>

@@ -3,7 +3,7 @@
 //  · Servicios de Docker: bases de datos, Penpot, AFFiNE… del catálogo, propios (service/<nombre>) o de las apps.
 //  · Programas del ordenador: Git, Node, FFmpeg… Un proyecto puede apuntar cuáles necesita.
 //  · Herramientas del proyecto: los scripts de tools/<nombre>.
-import { html, useEffect, useMemo, useState, cx } from '../lib.js';
+import { html, useEffect, useMemo, useState, cx, LOCAL } from '../lib.js';
 import { Icon, ToolMark } from '../icons.js';
 import { Btn, Copy, Dialog, Empty, Loaded, Log, Menu, Note, PageHead, Tabs, Tag, attempt, confirm, form, open, runDialog, toast, useLoad } from '../ui.js';
 import { href, loadPending } from '../state.js';
@@ -343,6 +343,7 @@ export function services({ p: project, route }) {
       <${Btn} kind="primary" icon="plus" href=${link('catalogo')}>Añadir<//>
     <//>
     <${Tabs} value=${tab} href=${(id) => link(id === 'mios' ? '' : id)} tabs=${[{ id: 'mios', name: project ? 'En uso' : 'En este ordenador', icon: 'server', count: st.data && pr.data ? items.length : undefined }, { id: 'catalogo', name: 'Catálogo', icon: 'store', count: st.data && pr.data ? st.data.catalog.length + programs.length : undefined }, { id: 'docker', name: 'Docker', icon: 'cube' }]} />
+    ${!LOCAL && html`<${Note} title="Estás entrando desde otro dispositivo">Puedes instalar, arrancar y parar servicios, pero sus botones «Abrir» llevan a <code>localhost</code>, que solo funciona en el ordenador donde está Necodemicon.<//>`}
     ${tab === 'docker' ? html`<${DockerTab} p=${p} project=${st.data?.project || ''} />` : html`<${Loaded} from=${st} rows=${3} height=${120}>${(d) => html`
       ${!d.docker && html`<${Note} kind="warn" title="Docker no está en marcha." actions=${html`<a class="btn btn-sm" href="https://docs.docker.com/get-docker/" target="_blank" rel="noopener noreferrer"><span>Instalar Docker</span></a><${Btn} size="sm" icon="refresh" onClick=${again}>Comprobar<//>`}>Arranca Docker Desktop, o instálalo, para levantar los servicios. Los programas no lo necesitan.<//>`}
       ${tab === 'catalogo' ? html`<${CatalogTab} p=${p} d=${d} programs=${programs} ctx=${ctx} again=${again} newOwn=${newOwn} />` : html`<${Mine} p=${p} d=${d} items=${items} ctx=${ctx} again=${again} newOwn=${newOwn} />`}`}<//>`}

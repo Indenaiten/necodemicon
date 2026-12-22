@@ -390,7 +390,8 @@ img.project-icon { object-fit: cover; background: var(--surface-3); }
 .term-pane { position: absolute; inset: 7px 4px 4px 12px; }
 .term-pane .xterm { height: 100%; }
 .term-pane .xterm-viewport { background: transparent !important; }
-.term-empty { position: absolute; inset: 42px 0 0; display: grid; place-content: center; justify-items: center; gap: 12px; color: #9488ab; }
+.term-empty { position: absolute; inset: 42px 0 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 0 14px; text-align: center; color: #9488ab; }
+.term-empty .actions { justify-content: center; }
 .term-empty .btn { background: #211a2d; border-color: #42365c; color: #ede7f7; }
 
 /* ───────── Buscar, filtrar y ordenar (list.js) ───────── */

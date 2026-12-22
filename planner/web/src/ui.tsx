@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { Emblem } from './appearance'
+import { at } from './base'
 import { I, PriorityGlyph, TypeGlyph } from './icons'
 import { inTeam, useLookups, useProject, useToast } from './state'
 import { calloutOf, calloutsOf, langName, normLang } from './callouts'
@@ -36,7 +37,7 @@ export function Avatar({ id, size = 24, title }: { id?: string; size?: number; t
     )
   const m: TeamMember = member.get(id) ?? { id, name: id }
   // La foto que tiene en Necodemicon; en un tablero suelto, la suya de avatars/.
-  const src = m.photo ? '/api/people/' + m.photo : m.avatar ? '/api/avatars/' + encodeURIComponent(m.avatar) : ''
+  const src = m.photo ? at('/api/people/' + m.photo) : m.avatar ? at('/api/avatars/' + encodeURIComponent(m.avatar)) : ''
   if (src && src !== bad)
     return (
       <img
@@ -470,7 +471,7 @@ export function resolveUrl(url: string) {
     u = decodeURI(url)
   } catch {}
   const a = /^(?:\.\/)?(?:issues\/)?([A-Z][A-Z0-9]*-\d+)\/attachments\/(.+)$/.exec(u)
-  return a ? `/api/issues/${encodeURIComponent(a[1])}/attachments/${encodeURIComponent(a[2])}` : url
+  return a ? at(`/api/issues/${encodeURIComponent(a[1])}/attachments/${encodeURIComponent(a[2])}`) : url
 }
 const RichEditor = lazy(() => import('./editor/RichEditor'))
 const FileLibrary = lazy(() => import('./views/Files').then((m) => ({ default: m.FileLibraryPicker })))
@@ -479,7 +480,7 @@ type EditorMode = 'visual' | 'markdown' | 'preview'
 function rewriteSrc(html: string) {
   return html.replace(/(src|href)="([^"]+)"/g, (m, attr, url: string) => {
     const a = /^(?:\.\/)?(?:issues\/)?([A-Z][A-Z0-9]*-\d+)\/attachments\/(.+)$/.exec(decodeURI(url))
-    return a ? `${attr}="/api/issues/${encodeURIComponent(a[1])}/attachments/${encodeURIComponent(a[2])}"` : m
+    return a ? `${attr}="${at(`/api/issues/${encodeURIComponent(a[1])}/attachments/${encodeURIComponent(a[2])}`)}"` : m
   })
 }
 
@@ -495,7 +496,7 @@ export function Markdown({ text, onToggleTask, empty }: { text: string; onToggle
       tag
         ? tag
         : txt.replace(ISSUE_REF, (all: string, pre: string, id: string) =>
-            known(id) ? `${pre}<a href="/issue/${id}" data-issue="${id}" class="issue-ref">${id}</a>` : all,
+            known(id) ? `${pre}<a href="${at(`/issue/${id}`)}" data-issue="${id}" class="issue-ref">${id}</a>` : all,
           ),
     )
   }, [text, byId, large, config.key])  // eslint-disable-line react-hooks/exhaustive-deps
@@ -851,7 +852,7 @@ export function MarkdownEditor({
 export function Empty({ icon, title, children }: { icon?: ReactNode; title: string; children?: ReactNode }) {
   return (
     <div className="empty">
-      <img className="mascot" src="/brand/mago.png" alt="" width={104} draggable={false} />
+      <img className="mascot" src={at('/brand/mago.png')} alt="" width={104} draggable={false} />
       {icon && <div className="empty-icon">{icon}</div>}
       <h3>{title}</h3>
       {children && <div className="empty-body">{children}</div>}

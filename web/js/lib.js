@@ -2,6 +2,9 @@
 export { html, h, render, createContext, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useContext, useReducer, useErrorBoundary } from '/vendor/htm/preact/standalone.module.js';
 import { useEffect, useReducer, useRef } from '/vendor/htm/preact/standalone.module.js';
 
+/** ¿Se está viendo en el propio ordenador? Desde otro (móvil, subdominio) no se llega a las direcciones de localhost. */
+export const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+
 /** Estado compartido fuera de los componentes: `get`, `set(cambios | fn)` y `use()` dentro de uno. */
 export function store(initial) {
   let state = initial;

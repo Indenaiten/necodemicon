@@ -75,10 +75,11 @@ const rename = (tab) => form({ title: 'Nombre de la terminal', submit: 'Cambiar'
   onSubmit: async ({ title }) => { await put(`${term.get().base}/terminals/${tab.id}`, { title }); term.set((s) => ({ tabs: s.tabs.map((t) => (t.id === tab.id ? { ...t, title } : t)) })); } });
 
 function connect(id, t) {
-  const socket = new WebSocket(`ws://${location.host}/api/terminal/${id}?token=${encodeURIComponent(term.get().token)}`);
+  // Con https (un túnel o un subdominio propio) el navegador solo deja conectar cifrado.
+  const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/terminal/${id}?token=${encodeURIComponent(term.get().token)}`);
   t.socket = socket;
   let first = true;
-  socket.onopen = () => { t.tries = 0; resize(t); };
+  socket.onopen = () => { t.tries = 0; t.lost = false; resize(t); };
   socket.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
     if (m.type === 'output') { if (first) t.xt.reset(); first = false; t.xt.write(m.data); } else if (m.type === 'exit') {
@@ -87,8 +88,23 @@ function connect(id, t) {
       t.xt.write(`\r\n\x1b[2m[terminado${m.code ? ` con código ${m.code}` : ''}]\x1b[0m\r\n`);
     }
   };
-  socket.onclose = () => { if (t.ended || !live.has(id) || ++t.tries > 6) return; setTimeout(() => live.has(id) && !t.ended && connect(id, t), 500 * t.tries); };
+  socket.onclose = () => {
+    if (t.ended || !live.has(id)) return;
+    if (++t.tries > 6) {
+      t.lost = true;
+      t.xt.write(`\r\n\x1b[33mSin conexión con la terminal.\x1b[0m Sigue abierta en el ordenador: pulsa una tecla para volver a intentarlo.${location.protocol === 'https:' ? '\r\n\x1b[2mSi entras por un túnel o un proxy, tiene que dejar pasar WebSocket.\x1b[0m' : ''}\r\n`);
+      return;
+    }
+    setTimeout(() => live.has(id) && !t.ended && t.socket === socket && connect(id, t), 500 * t.tries);
+  };
 }
+/** Vuelve a conectar lo que se haya cortado: al volver a la pestaña (el móvil corta las que no se ven) o recuperar la red. */
+function reconnect() {
+  if (document.hidden) return;
+  for (const [id, t] of live) if (!t.ended && t.socket?.readyState > 1) { t.tries = 0; connect(id, t); }
+}
+document.addEventListener('visibilitychange', reconnect);
+addEventListener('online', reconnect);
 const resize = (t) => { if (t.socket?.readyState === 1) t.socket.send(JSON.stringify({ type: 'resize', cols: t.xt.cols, rows: t.xt.rows })); };
 const fit = (t) => { if (!t || !t.pane.offsetWidth) return; try { t.fit.fit(); resize(t); } catch { /* aún sin tamaño */ } };
 
@@ -105,7 +121,7 @@ async function mount(id, body) {
   xt.open(pane);
   const t = { xt, fit: addon, pane, socket: null, tries: 0, ended: false };
   live.set(id, t);
-  xt.onData((data) => { if (t.socket?.readyState === 1) t.socket.send(JSON.stringify({ type: 'input', data })); });
+  xt.onData((data) => { if (t.lost) { t.lost = false; t.tries = 0; connect(id, t); return; } if (t.socket?.readyState === 1) t.socket.send(JSON.stringify({ type: 'input', data })); });
   // Copiar y pegar como en el resto del equipo: Ctrl+C copia si hay algo seleccionado; Ctrl+V pega.
   xt.attachCustomKeyEventHandler((e) => {
     if (e.type !== 'keydown' || !(e.ctrlKey || e.metaKey) || e.altKey) return true;

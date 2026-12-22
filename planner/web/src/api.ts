@@ -1,3 +1,5 @@
+import { at, NECO } from './base'
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -9,9 +11,9 @@ export class ApiError extends Error {
 }
 
 export async function api<T = unknown>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  const r = await fetch('/api/' + path, {
+  const r = await fetch(at('/api/' + path), {
     method,
-    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    headers: body !== undefined ? { ...NECO, 'Content-Type': 'application/json' } : NECO,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
   const text = await r.text()
@@ -29,7 +31,8 @@ export async function api<T = unknown>(path: string, method = 'GET', body?: unkn
 export function upload(issue: string, file: File | Blob, name: string, onProgress?: (fraction: number) => void) {
   return new Promise<{ name: string }>((resolve, reject) => {
     const x = new XMLHttpRequest()
-    x.open('PUT', '/api/issues/' + encodeURIComponent(issue) + '/attachments/' + encodeURIComponent(name))
+    x.open('PUT', attachmentUrl(issue, name))
+    x.setRequestHeader('X-Neco', '1')
     x.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total)
     x.onload = () => {
       let data: { name?: string; error?: string } = {}
@@ -45,4 +48,4 @@ export function upload(issue: string, file: File | Blob, name: string, onProgres
 }
 
 export const attachmentUrl = (issue: string, name: string, download = false) =>
-  '/api/issues/' + encodeURIComponent(issue) + '/attachments/' + encodeURIComponent(name) + (download ? '?download' : '')
+  at('/api/issues/' + encodeURIComponent(issue) + '/attachments/' + encodeURIComponent(name) + (download ? '?download' : ''))

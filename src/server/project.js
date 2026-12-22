@@ -79,7 +79,6 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   const code = new CodeServer(root, { basePath: `${base}/code` });
   const ocweb = new OpencodeWeb();
   const docsWeb = new DocsServer(root);
-  let plannerLink = null;
   let plannerServer = null;
   const closePlanner = () => { plannerServer?.then((p) => { p.server.closeAllConnections(); p.server.close(); }).catch(() => {}); plannerServer = null; };
 
@@ -184,7 +183,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
       planner: plannerSummary(root), tickets: hasPlanner(root) && isBuilt() ? (await openTickets(root, 6)) : [],
       docs: { created: docs.created, pages: docs.pages.length, content: docs.content }, decisions: decisions.items.slice(0, 4),
       memory: memory.map((cfg) => { try { return memoryInfo(root, cfg); } catch { return { name: cfg.name, system: cfg.system }; } })[0] || null,
-      resources: Object.fromEntries(KINDS.map((k) => [k, resources[k].filter((r) => !r.missing).length])), templates: (m.templates || []).length,
+      resources: Object.fromEntries(KINDS.map((k) => [k, resources[k].filter((r) => !r.missing && (k === 'mcps' || !r.builtin)).length])), templates: (m.templates || []).length,
       git: repo, repos: (m.repos || []).length, services: services.projectServices(root).length, sessions,
     };
   });
@@ -478,26 +477,30 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
     if (r.some((m) => m.fresh)) await syncPlannerTeam(root).catch(() => {});
     return r;
   };
-  const startPlanner = async (origin) => {
-    if (origin) plannerLink = (view) => `${origin}${base}/${encodeURIComponent(workspace)}/${view}`;
+  // El planner se ve en la misma dirección que el dashboard (/p/<id>/planner-app): así también funciona desde otro
+  // dispositivo, y sus enlaces al proyecto no dependen del nombre con el que se haya entrado.
+  const PLANNER = `${base}/planner-app`;
+  const startPlanner = async () => {
     const onWork = async (b) => (settings().launchMode === 'external' ? null : { ok: true, terminal: (await openWork(workspace, b)).id });
-    plannerServer ||= servePlanner(root, { workspace, onWork, link: (view) => plannerLink?.(view), people }).catch((e) => { plannerServer = null; throw e; });
+    plannerServer ||= servePlanner(root, { workspace, onWork, link: (view) => `${base}/${encodeURIComponent(workspace)}/${view}`, people }).catch((e) => { plannerServer = null; throw e; });
     return (await plannerServer).url;
   };
-  route('POST', '/api/planner/open', async (_p, _b, _q, res) => {
+  route('POST', '/api/planner/open', async () => {
     if (!hasPlanner(root)) await initPlanner(root, projectName());
-    return { url: await startPlanner(`http://${res.req.headers.host}`) };
+    await startPlanner();
+    return { url: `${PLANNER}/` };
   });
   // El planner se abre en su propia pestaña: esta dirección fija lo arranca y redirige a él (con la página pedida, el
   // tema). Es un GET para que sirva un enlace normal; desde otra web no se acepta.
   route('GET', '/api/planner/go', async (_p, _b, q, res) => {
     const req = res.req, ws = q.get('ws') || workspace;
-    const back = `http://${req.headers.host}${base}/${encodeURIComponent(ws)}`;
+    const back = `${base}/${encodeURIComponent(ws)}`;
     if (req.headers['sec-fetch-site'] === 'cross-site') { json(res, 403, { error: 'El planner solo se abre desde el dashboard' }); return; }
     if (!hasPlanner(root)) { res.writeHead(302, { location: `${back}/planner` }); res.end(); return; }
     const page = /^\/[\w\-/.%]*$/.test(q.get('path') || '') ? q.get('path') : '/';
     const query = ['light', 'dark'].includes(q.get('theme')) ? `?theme=${q.get('theme')}` : '';
-    res.writeHead(302, { location: `${(await startPlanner(`http://${req.headers.host}`)).replace(/\/$/, '')}${page}${query}`, 'cache-control': 'no-store' });
+    await startPlanner();
+    res.writeHead(302, { location: `${PLANNER}${page}${query}`, 'cache-control': 'no-store' });
     res.end();
   });
 
@@ -968,6 +971,23 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
       const own = /^\/api\/(?:workspaces\/[^/]+\/)?(notebook|pocket|catalog)(\/|$)/.exec(pathname);
       if (own && (req.method !== 'GET' || !own[2])) remotes.nudge(root, own[1], { wrote: req.method !== 'GET' });
       return undefined;
+    },
+    /** Todo lo que cuelga de /p/<id>/planner-app lo contesta el planner, que arranca solo si hace falta. */
+    async proxyPlanner(req, res) {
+      if (!hasPlanner(root)) { res.writeHead(302, { location: `${base}/${workspace}/planner` }); res.end(); return; }
+      const path = req.url.slice(PLANNER.length) || '/', api = path.startsWith('/api/');
+      const fail = (e) => { if (!res.headersSent) json(res, 502, { error: `El planner no responde: ${e.message}` }); else res.end(); };
+      const target = await startPlanner().catch(fail);
+      if (!target) return;
+      const { port, host } = new URL(target), { origin, referer, cookie, ...headers } = req.headers;
+      const up = http.request({ host: '127.0.0.1', port, path, method: req.method, headers: { ...headers, host, 'x-neco-base': PLANNER } }, (r) => {
+        // Los adjuntos se sirven en la misma dirección que el dashboard: abiertos como página, no pueden ejecutar nada.
+        res.writeHead(r.statusCode, { ...r.headers, 'x-content-type-options': 'nosniff', ...(api && { 'content-security-policy': "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox" }) });
+        r.pipe(res);
+      });
+      up.on('error', fail);
+      res.on('close', () => up.destroy());
+      req.pipe(up);
     },
     /** Todo lo que cuelga de /p/<id>/code lo contesta VS Code. */
     proxyCode(req, res) {

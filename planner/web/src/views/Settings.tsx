@@ -6,6 +6,7 @@ import { GitAccess } from '../gitauth'
 import { RepoUse } from '../repos'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
+import { at, NECO } from '../base'
 import { applyAppearance, modeKey, storedMode } from '../appearance'
 import { useCounts } from '../data'
 import { beginDrag, indexAt } from '../dnd'
@@ -75,7 +76,7 @@ export function Settings({ tab, embedded, onCreate }: { tab: string; embedded?: 
     if (!f) return
     try {
       const blob = await fitImage(f, kind === 'icon' ? 256 : 1500, kind === 'icon' ? 256 : 500)
-      const r = await fetch('/api/appearance/' + kind, { method: 'PUT', body: blob })
+      const r = await fetch(at('/api/appearance/' + kind), { method: 'PUT', headers: NECO, body: blob })
       const data = await r.json().catch(() => ({}))
       if (!r.ok) throw new Error(data.error ?? 'No se pudo subir la imagen.')
       setDraft((d) => ({ ...d, appearance: { ...d.appearance, [kind]: (data as Config).appearance[kind] } }))
@@ -244,7 +245,7 @@ export function Settings({ tab, embedded, onCreate }: { tab: string; embedded?: 
               onChange={(appearance) => setDraft({ ...draft, appearance })}
               name={draft.name}
               code={draft.key}
-              asset={(f) => '/api/assets/' + encodeURIComponent(f)}
+              asset={(f) => at('/api/assets/' + encodeURIComponent(f))}
               onUpload={uploadLook}
             />
           )}
@@ -951,7 +952,7 @@ function AvatarEdit({ id, saved, onChange }: { id: string; saved: boolean; onCha
       setBusy(true)
       try {
         const blob = await squareImage(f, 256)
-        const r = await fetch('/api/avatars/' + encodeURIComponent(id), { method: 'PUT', body: blob })
+        const r = await fetch(at('/api/avatars/' + encodeURIComponent(id)), { method: 'PUT', headers: NECO, body: blob })
         const data = await r.json().catch(() => ({}))
         if (!r.ok) throw new Error(data.error ?? 'No se pudo subir la imagen.')
         onChange(data.members?.find((m: { id: string; avatar?: string }) => m.id === id)?.avatar)
@@ -1138,7 +1139,7 @@ function AiSettings() {
     })
   }
   const zip = (
-    <a className="btn btn-sm" href="/api/ai/skill.zip" download>
+    <a className="btn btn-sm" href={at('/api/ai/skill.zip')} download>
       <I.download size={14} /> Descargar la skill (.zip)
     </a>
   )

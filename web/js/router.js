@@ -54,7 +54,7 @@ export const appOf = (pathname = location.pathname) => { const [p, , , view] = p
 document.addEventListener('click', (e) => {
   if (e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
   const a = e.target.closest?.('a[href]');
-  if (!a || a.target || a.hasAttribute('download') || a.origin !== location.origin || /^\/(p\/[^/]+\/)?(api|code)\//.test(a.pathname)) return;
+  if (!a || a.target || a.hasAttribute('download') || a.origin !== location.origin || /^\/(p\/[^/]+\/)?(api|code|planner-app)\//.test(a.pathname)) return;
   e.preventDefault();
   const pl = PLANNER.exec(a.pathname);
   if (pl && !/[?&]aqui=1/.test(a.search)) { window.open(plannerUrl(pl[1], decodeURIComponent(pl[2]), pl[3] ? decodeURI(pl[3]) : '/'), '_blank', 'noopener'); return; }

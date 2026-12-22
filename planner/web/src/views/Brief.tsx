@@ -2,6 +2,7 @@ import { DEFAULT_ATTACHMENT_LIMIT_MB } from '../../../src/types'
 import { useProject } from '../state'
 import { useEffect, useState } from 'react'
 import { api } from '../api'
+import { at, NECO } from '../base'
 import { Markdown, MarkdownEditor } from '../ui'
 
 interface Content {
@@ -52,13 +53,13 @@ export function Brief() {
 
         </>}
         </section><section className="project-attachments"><h2>Adjuntos</h2>
-        <ul>{data.files.map(f => <li key={f}><a href={'/api/' + endpoint + '/attachments/' + encodeURIComponent(f)} download>{f}</a></li>)}</ul>
+        <ul>{data.files.map(f => <li key={f}><a href={at('/api/' + endpoint + '/attachments/' + encodeURIComponent(f))} download>{f}</a></li>)}</ul>
         <label>Añadir archivo (hasta {limitMB} MB)<input type="file" disabled={busy} onChange={e => {
           const file = e.target.files?.[0]
           e.target.value = ''
           if (file) void perform(async () => {
             if (file.size > limitMB * 1024 * 1024) throw Error(`El archivo supera el límite de ${limitMB} MB.`)
-            const response = await fetch('/api/' + endpoint + '/attachments/' + encodeURIComponent(file.name), { method: 'PUT', body: file })
+            const response = await fetch(at('/api/' + endpoint + '/attachments/' + encodeURIComponent(file.name)), { method: 'PUT', headers: NECO, body: file })
             if (!response.ok) throw Error((await response.json()).error)
             setData(await api<Content>(endpoint))
           })

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api } from '../api'
+import { api, attachmentUrl } from '../api'
 import { I } from '../icons'
 import { relTime, useParam, useProject, useToast } from '../state'
 import { Empty, Modal, useConfirm } from '../ui'
@@ -21,7 +21,7 @@ const KINDS = [
 ] as const
 
 export const fileUrl = (f: { issue: string; name: string }, download = false) =>
-  `/api/issues/${encodeURIComponent(f.issue)}/attachments/${encodeURIComponent(f.name)}${download ? '?download' : ''}`
+  attachmentUrl(f.issue, f.name, download)
 /** Markdown para insertar el archivo: imágenes, vídeos y audios se ven en línea; el resto, como enlace. */
 export const fileMarkdown = (f: { issue: string; name: string; kind?: string }) => {
   const rel = `${f.issue}/attachments/${encodeURIComponent(f.name).replace(/%2F/g, '/')}`

@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { api } from '../api'
+import { at } from '../base'
 import { Card, rankBetween, useBlocked } from '../card'
 import { FilterBar, useFilter } from '../filters'
 import { useIssues } from '../data'
@@ -197,8 +198,8 @@ export function Board({ onCreate }: { onCreate: (d: Partial<Issue>) => void }) {
           <p>Añade issues desde el backlog arrastrándolas al sprint.</p>
           <a
             className="btn"
-            href="/backlog"
-            onClick={(e) => (e.preventDefault(), history.pushState(null, '', '/backlog'), dispatchEvent(new PopStateEvent('popstate')))}
+            href={at('/backlog')}
+            onClick={(e) => (e.preventDefault(), history.pushState(null, '', at('/backlog')), dispatchEvent(new PopStateEvent('popstate')))}
           >
             Ir al backlog
           </a>

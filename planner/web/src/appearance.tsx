@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { at } from './base'
 import type { Appearance } from '../../src/types'
 
 /*
@@ -113,7 +114,7 @@ export function Emblem({ size = 24, className, title }: { size?: number; classNa
 
 /** El mago de Necodemi. `vortex` es la variante que invoca. */
 export function Mascot({ variant = 'book', size = 120, className }: { variant?: 'book' | 'vortex'; size?: number; className?: string }) {
-  return <img src={variant === 'vortex' ? '/brand/mago-vortice.png' : '/brand/mago.png'} alt="" width={size} className={'mascot ' + (className ?? '')} draggable={false} />
+  return <img src={at(variant === 'vortex' ? '/brand/mago-vortice.png' : '/brand/mago.png')} alt="" width={size} className={'mascot ' + (className ?? '')} draggable={false} />
 }
 
 /** Icono de un proyecto según su apariencia. `asset` convierte un archivo de assets/ en URL. */

@@ -2,14 +2,16 @@
  El planner dentro del dashboard de Necodemicon (en un iframe): sin barra lateral propia, con el tema del panel y
  avisándole de la página abierta, para que la dirección del navegador lleve hasta ella.
 */
+import { BASE, herePath } from './base'
+
 type Theme = 'light' | 'dark'
 
 export const embedded = window.parent !== window && document.documentElement.dataset.standalone === 'true'
 if (embedded) document.documentElement.dataset.embedded = 'true'
 
 const asTheme = (v: unknown): Theme | null => (v === 'light' || v === 'dark' ? v : null)
-// El dashboard está en otro puerto de este mismo equipo: no se acepta ningún otro origen.
-const local = (origin: string) => /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(origin)
+// El dashboard es la misma web, o está en otro puerto de este ordenador: no se acepta ningún otro origen.
+const local = (origin: string) => (BASE !== '' && origin === location.origin) || /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(origin)
 
 // Abierto en su propia pestaña desde el dashboard: llega ?theme=<tema>, que se quita de la dirección. El planner es una
 // aplicación como las demás: no enlaza de vuelta al dashboard.
@@ -24,7 +26,7 @@ if (!embedded && params.has('theme')) {
 }
 
 /** Solo el formulario de crear, sin el resto de la aplicación: así lo enseña el botón «Crear» de Necodemicon. */
-export const onlyCreate = embedded && location.pathname === '/new'
+export const onlyCreate = embedded && herePath() === '/new'
 if (onlyCreate) document.documentElement.dataset.only = 'create'
 
 /** Avisa al panel: página abierta, terminal nueva, cambio de tema, o lo que ha pasado en el formulario de crear. */

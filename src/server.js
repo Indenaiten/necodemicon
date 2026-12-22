@@ -93,6 +93,13 @@ export function startServer({ root = null, workspace = 'root', single = false, p
       if (app) app.proxyCode(req, res); else { res.writeHead(404); res.end(); }
       return;
     }
+    if (p && /^\/planner-app(\/|$)/.test(rest)) {
+      const app = appFor(decodeURIComponent(p[1]));
+      if (!app) { res.writeHead(404); res.end(); return; }
+      if (!['GET', 'HEAD'].includes(req.method) && req.headers['x-neco'] !== '1') { json(res, 403, { error: 'Falta cabecera X-Neco' }); return; }
+      await app.proxyPlanner(req, res);
+      return;
+    }
     res.setHeader('content-security-policy', `default-src 'self'; connect-src 'self' ws://${req.headers.host}; img-src 'self' data:; style-src 'self' 'unsafe-inline'; media-src 'self'; frame-src 'self' http://127.0.0.1:* http://localhost:* https://embed.diagrams.net https://www.figma.com https://embed.figma.com https://design.penpot.app; frame-ancestors 'self'${allowedOrigin ? ` ${allowedOrigin}` : ''}`);
 
     if (rest.startsWith('/api/')) {

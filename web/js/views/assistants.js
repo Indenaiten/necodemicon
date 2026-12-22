@@ -1,6 +1,6 @@
 // Asistentes: instalarlos en el equipo, conectar la cuenta y, en un proyecto, elegir cuáles se usan, sus permisos y el
 // chat de OpenCode en el navegador.
-import { html, useEffect, useState, cx } from '../lib.js';
+import { html, useEffect, useState, cx, LOCAL } from '../lib.js';
 import { AssistantMark, Icon, Mage } from '../icons.js';
 import { Btn, Card, Copy, Empty, Field, Menu, Note, PageHead, Skeleton, Spinner, Switch, Tabs, Tag, attempt, fail, useLoad } from '../ui.js';
 import { change, connectAccount, href, hub, launch, loadAssistants, manageAssistant, project, uninstallAssistant, withAssistant } from '../state.js';
@@ -107,6 +107,7 @@ function Chat({ p }) {
   const slot = useFrame(key, running);
   const start = async () => { setBusy(true); const info = await withAssistant('opencode', () => p.api.w.post('/opencode/start')); setBusy(false); if (info?.state) st.set(info); };
   const stop = async () => { dropFrame(key); await p.api.w.post('/opencode/stop'); await st.reload(); };
+  if (!LOCAL) return html`<${Empty} title="El chat web de OpenCode solo se abre en su ordenador" actions=${html`<${Btn} kind="primary" icon="play" onClick=${() => launch('opencode', 'integrated')}>Abrir OpenCode en la terminal<//>`}>OpenCode lo sirve en una dirección que solo existe en el ordenador donde está Necodemicon. Desde aquí, abre una sesión con tu asistente: se ve en la terminal del dashboard.<//>`;
   if (!st.data) return html`<${Skeleton} rows=${1} height=${220} />`;
   if (!running) return html`<${Empty} title="Habla con OpenCode sin salir de aquí" actions=${busy ? html`<${Spinner} label="Arrancando OpenCode…" />` : html`<${Btn} kind="primary" icon="chat" onClick=${start}>Abrir el chat<//>`}>Es la interfaz web del propio OpenCode, con los agentes, las skills y las conexiones de este proyecto. Solo se puede entrar desde este ordenador.<//>`;
   return html`<div class="frame-bar"><${Tag} kind="ok" icon="check">En marcha<//><span class="muted small">Si pide contraseña, el usuario es <code>opencode</code> y la clave</span><code>${seen ? st.data.password : '••••••••'}</code><${Btn} icon="eye" size="sm" title="Ver la contraseña" aria-label="Ver la contraseña" onClick=${() => setSeen(!seen)} /><${Copy} text=${st.data.password} label="Copiar la contraseña" /><span class="grow" />

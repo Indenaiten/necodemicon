@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react'
 import { api } from './api'
+import { at } from './base'
 import { useProject, useRouter } from './state'
 import { Modal } from './ui'
 import { repoWebUrl } from './repos'
@@ -62,7 +63,7 @@ export function WorkspaceFilter({ compact, onManage }: { compact: boolean; onMan
       <I.layers size={18} />
       {!compact && <><span className="ellipsis">{summary}</span>{extra && <span className="workspace-switch-extra">{extra}</span>}<I.chevronDown size={14} /></>}
     </button>
-    <a className="icon-button workspace-switch-settings" href="/workspaces" aria-label="Gestionar workspaces"
+    <a className="icon-button workspace-switch-settings" href={at('/workspaces')} aria-label="Gestionar workspaces"
       title="Gestionar workspaces" onClick={e => {
         if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
         e.preventDefault()
@@ -123,7 +124,7 @@ export function Workspaces() {
         </header>
         {b.description && <p className="workspace-description">{b.description}</p>}
         <div className="workspace-card-actions">
-          <a className="btn btn-primary" href={boardUrl} onClick={e => {
+          <a className="btn btn-primary" href={at(boardUrl)} onClick={e => {
             if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
             e.preventDefault()
             go(boardUrl)

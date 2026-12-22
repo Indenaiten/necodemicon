@@ -3,6 +3,7 @@ import { Fragment, StrictMode, useCallback, useEffect, useMemo, useRef, useState
 import { createRoot } from 'react-dom/client'
 import './app.css'
 import { api } from './api'
+import { at } from './base'
 import { useCounts } from './data'
 import { applyAppearance, coverClass, coverStyle, modeKey, ProjectIcon, restoreAppearance, storedMode } from './appearance'
 import { CreateIssue } from './create'
@@ -31,7 +32,7 @@ import type { Issue, SearchResult } from '../../src/types'
 // Última apariencia usada, antes del primer render (sin parpadeos)
 restoreAppearance()
 
-const assetUrl = (f: string) => '/api/assets/' + encodeURIComponent(f)
+const assetUrl = (f: string) => at('/api/assets/' + encodeURIComponent(f))
 
 const standalone = document.documentElement.dataset.standalone === 'true'
 const NAV = [
@@ -216,7 +217,7 @@ function Shell() {
           {NAV.map(([href, label, Icon, k]) => (
             <a
               key={href}
-              href={href}
+              href={at(href)}
               aria-current={path === href ? 'page' : undefined}
               onClick={(e) => {
                 if (e.ctrlKey || e.metaKey) return
@@ -244,7 +245,7 @@ function Shell() {
               return (
                 <a
                   key={v.id}
-                  href={'/issues?q=' + encodeURIComponent(v.query)}
+                  href={at('/issues?q=' + encodeURIComponent(v.query))}
                   aria-current={here ? 'page' : undefined}
                   title={v.query}
                   onClick={(e) => {
@@ -271,7 +272,7 @@ function Shell() {
         <WorkspaceFilter compact={compact} onManage={() => navigate('/workspaces')} />
         <div className="sidebar-foot">
           <a
-            href="/settings"
+            href={at('/settings')}
             aria-current={path.startsWith('/settings') ? 'page' : undefined}
             onClick={(e) => (e.preventDefault(), navigate('/settings'))}
             className="foot-link"
@@ -281,10 +282,10 @@ function Shell() {
             {!compact && <span>Ajustes</span>}
           </a>
           {mobile ? <nav aria-label="Cuenta y apariencia">
-            <a href="/profile" aria-current={path === '/profile' ? 'page' : undefined} onClick={e => { e.preventDefault(); navigate('/profile') }}>
+            <a href={at('/profile')} aria-current={path === '/profile' ? 'page' : undefined} onClick={e => { e.preventDefault(); navigate('/profile') }}>
               <I.user size={18} /> <span>Mi perfil</span>
             </a>
-            <a href="/changelog" aria-current={path === '/changelog' ? 'page' : undefined} onClick={e => { e.preventDefault(); navigate('/changelog') }}>
+            <a href={at('/changelog')} aria-current={path === '/changelog' ? 'page' : undefined} onClick={e => { e.preventDefault(); navigate('/changelog') }}>
               <I.history size={18} /> <span>Novedades</span>
             </a>
             <button type="button" className="foot-link" onClick={toggleTheme}>
@@ -310,7 +311,7 @@ function Shell() {
   const tab = (href: string, label: string, Icon: (typeof NAV)[number][2], key: string) => (
     <a
       key={href}
-      href={href}
+      href={at(href)}
       title={`${label} (g ${key})`}
       aria-current={(href === '/settings' ? path.startsWith(href) : path === href) ? 'page' : undefined}
       onClick={(e) => {

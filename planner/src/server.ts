@@ -693,11 +693,13 @@ export function createServer(o: { root?: string; assets?: string; standalone?: b
         'X-Content-Type-Options': 'nosniff',
         'Cache-Control': file.includes(path.sep + 'assets' + path.sep) ? 'public, max-age=31536000, immutable' : 'no-cache',
         'Content-Security-Policy':
-          `default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors ${o.standalone ? "http://127.0.0.1:* http://localhost:*" : "'none'"}`,
+          `default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors ${o.standalone ? "'self' http://127.0.0.1:* http://localhost:*" : "'none'"}`,
       })
       if (req.method === 'HEAD') return res.end()
-      if (o.standalone && file === path.join(assets, 'index.html')) {
-        res.end(fs.readFileSync(file, 'utf8').replace('<html ', '<html data-standalone="true" '))
+      if (file === path.join(assets, 'index.html')) {
+        // Las direcciones de la página son relativas (./assets/…): se les pone el prefijo con el que la sirve Necodemicon.
+        const given = String(req.headers['x-neco-base'] ?? ''), base = /^(\/[\w.-]+)+$/.test(given) ? given : ''
+        res.end(fs.readFileSync(file, 'utf8').replace('<html ', `<html ${o.standalone ? 'data-standalone="true" ' : ''}data-base="${base}" `).replace(/(src|href)="\.\//g, `$1="${base}/`))
         return
       }
       fs.createReadStream(file).pipe(res)

@@ -6,6 +6,7 @@ import { orderProps } from './proporder'
 import { emptyValue, FIELD_TYPES, fieldTypeLabel, hasOptions } from '../../src/fields'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, attachmentUrl, upload } from './api'
+import { at } from './base'
 import { rankBetween } from './card'
 import { useIssueOptions } from './data'
 import { beginDrag, indexAt } from './dnd'
@@ -221,7 +222,7 @@ export function IssueView({ id, mode, onClose }: { id: string; mode: 'panel' | '
             title="Copiar enlace"
             aria-label="Copiar enlace"
             onClick={() => {
-              void navigator.clipboard?.writeText(location.origin + '/issue/' + issue.id)
+              void navigator.clipboard?.writeText(location.origin + at('/issue/' + issue.id))
               toast('Enlace copiado.')
             }}
           >

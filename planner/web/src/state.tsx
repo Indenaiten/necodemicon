@@ -1,11 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { boardKey } from '../../src/boards'
 import { api } from './api'
+import { at, herePath } from './base'
 import type { Config, GitStatus, Issue, Sprint, TeamMember, Template } from '../../src/types'
 
 // ───────────── Router mínimo (history API) ─────────────
 export type Route = { path: string; params: URLSearchParams }
-const read = (): Route => ({ path: location.pathname, params: new URLSearchParams(location.search) })
+const read = (): Route => ({ path: herePath(), params: new URLSearchParams(location.search) })
 const RouterCtx = createContext<{ route: Route; go: (to: string, replace?: boolean) => void }>(null!)
 export function Router({ children }: { children: ReactNode }) {
   const [route, setRoute] = useState(read)
@@ -15,11 +16,11 @@ export function Router({ children }: { children: ReactNode }) {
     return () => removeEventListener('popstate', on)
   }, [])
   const go = useCallback((to: string, replace = false) => {
-    const target = new URL(to, location.href)
+    const target = new URL(to, location.origin + herePath())
     const board = new URLSearchParams(location.search).get('board')
     if (board && !target.searchParams.has('board')) target.searchParams.set('board', board)
     if (target.searchParams.get('board') === '*') target.searchParams.delete('board')
-    to = target.pathname + target.search
+    to = at(target.pathname + target.search)
     if (to === location.pathname + location.search) return
     if (replace) history.replaceState(null, '', to)
     else history.pushState(null, '', to)
@@ -37,7 +38,7 @@ export function useParam(name: string): [string, (v: string | null, replace?: bo
       if (v) p.set(name, v)
       else p.delete(name)
       const s = p.toString()
-      go(location.pathname + (s ? '?' + s : ''), replace)
+      go(herePath() + (s ? '?' + s : ''), replace)
     },
     [go, name],
   )
@@ -146,7 +147,7 @@ export function ProjectProvider({ children, onMissing }: { children: ReactNode; 
   }, [load, reloadGit])
   // Cambios en disco (otro editor, git pull…) → recarga
   useEffect(() => {
-    const es = new EventSource('/api/events')
+    const es = new EventSource(at('/api/events'))
     let t: ReturnType<typeof setTimeout>
     es.addEventListener('change', () => {
       clearTimeout(t)
@@ -156,7 +157,7 @@ export function ProjectProvider({ children, onMissing }: { children: ReactNode; 
         void reloadGit()
       }, 150)
     })
-    es.addEventListener('project', () => location.assign('/board'))
+    es.addEventListener('project', () => location.assign(at('/board')))
     es.addEventListener('index', (ev) => {
       const pr = JSON.parse((ev as MessageEvent).data) as { phase: string; done: number; total: number }
       setState((s) => (s ? { ...s, indexing: pr.phase === 'done' ? undefined : pr } : s))
