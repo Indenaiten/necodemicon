@@ -22,7 +22,7 @@ const HUB_NAV = [
 const NAV = [
   [null, [['home', 'Inicio', 'home'], ['planner', 'Planner', 'board'], ['notebook', 'Notebook', 'notebook'], ['pocket', 'Pocket', 'pin']]],
   ['IA', [['assistants', 'Asistentes', 'bot'], ['office', 'Oficina', 'office'], ['resources', 'Recursos', 'puzzle'], ['market', 'Marketplace', 'store'], ['memory', 'Memoria', 'memory'], ['mcp', 'MCP', 'plug']]],
-  ['Código', [['workspace', 'Workspace', 'repo'], ['catalog', 'Catálogo', 'cube'], ['todos', 'TODOs', 'todo'], ['code', 'Editor', 'code'], ['openapi', 'API', 'api']]],
+  ['Código', [['workspace', 'Workspace', 'repo'], ['git', 'Git', 'git'], ['catalog', 'Catálogo', 'cube'], ['todos', 'TODOs', 'todo'], ['code', 'Editor', 'code'], ['openapi', 'API', 'api']]],
   ['Conocimiento', [['docs', 'Documentación', 'docs'], ['media', 'Medios', 'media']]],
   ['Operación', [['services', 'Servicios', 'server'], ['scripts', 'Scripts', 'terminal'], ['secrets', 'Secretos', 'key'], ['activity', 'Actividad', 'activity'], ['settings', 'Ajustes', 'settings']]],
 ];
@@ -31,10 +31,9 @@ const HUB_VIEWS = { projects: 'hub', new: 'new', assistants: 'assistants', servi
 const VIEWS = { ...Object.fromEntries(NAV.flatMap(([, items]) => items.map(([id]) => [id, id]))), profile: 'profile', help: 'help', changelog: 'hub-settings', me: 'me' };
 const NAMES = { me: 'Mi perfil', terminal: 'Terminal', profile: 'Perfil del proyecto', help: 'Ayuda', changelog: 'Novedades' };
 const viewName = (id) => NAV.flatMap(([, i]) => i).find(([x]) => x === id)?.[1] || NAMES[id];
-// Páginas que han cambiado de sitio: Repositorios y Git están ahora dentro de Workspace.
+// Páginas que han cambiado de sitio: Repositorios está ahora dentro de Workspace.
 const MOVED = {
   repos: (r) => projectHref(r.id, r.ws, 'workspace'),
-  git: (r) => projectHref(r.id, r.ws, 'workspace', [r.query.get('repo') || 'project', 'git', r.sub[0] || '']),
 };
 const HUB_MOVED = { tools: () => `/services${location.search}${location.hash}` };
 

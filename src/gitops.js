@@ -2,9 +2,12 @@
 // merge/rebase con resolución de conflictos, remotos, push/pull y fork (con gh).
 // Todo con argumentos separados (sin shell) y sin editores interactivos.
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import { execFile, spawnSync } from 'node:child_process';
 import { NecoError, exists, gitInit } from './util.js';
-import { loadManifest, runtimeDir, listWorkspaces } from './manifest.js';
+import { DIR, configDir, configName, loadManifest, plannerDir, runtimeDir, listWorkspaces } from './manifest.js';
+import { resolvedMemory, store as memoryStore } from './memory/index.js';
+import { webOf } from './profile.js';
 import { repoFolder } from './repos.js';
 
 const ENV = { GIT_TERMINAL_PROMPT: '0', GIT_EDITOR: 'true', GIT_SEQUENCE_EDITOR: 'true', GIT_MERGE_AUTOEDIT: 'no', LC_ALL: 'C' };
@@ -30,8 +33,39 @@ export function gitRepos(root, ws) {
   }
   return list;
 }
+/** Las carpetas de Necodemicon con su propio git: ids con ~ para que no choquen con el nombre de una app. */
+export function folderRepos(root) {
+  const own = configName(root) !== DIR, p = (n) => path.join(root, n), mem = () => { const cfg = resolvedMemory(root, loadManifest(root))[0]; return cfg && memoryStore(root, cfg).dir; };
+  return [['planner', 'Planner', own && plannerDir(root)], ['notebook', 'Notebook', p('notebook')], ['pocket', 'Pocket', p('pocket')], ['catalog', 'Catálogo', p('catalog')], ['manifest', 'Manifiesto', own && configDir(root)], ['memory', 'Memoria de la IA', mem()]]
+    .filter(([, , dir]) => dir && exists(path.join(dir, '.git'))).map(([kind, name, dir]) => ({ id: `~${kind}`, kind, name, dir }));
+}
+const ask = (cwd, args) => new Promise((ok, no) => execFile('git', args, { cwd, encoding: 'utf8', maxBuffer: 50 * 1024 * 1024, windowsHide: true, timeout: 30000, env: { ...process.env, ...ENV } }, (e, stdout, stderr) => (e ? no(new NecoError(stderr.trim() || e.message)) : ok(stdout.replace(/\s+$/, '')))));
+const text = (...p) => { try { return fs.readFileSync(path.join(...p), 'utf8'); } catch { return ''; } };
+/** Lo que se puede saber de un repositorio sin lanzar git: operación a medias, stash y remotos. */
+function peek(dir) {
+  let at = path.resolve(dir);
+  while (!exists(path.join(at, '.git')) && path.dirname(at) !== at) at = path.dirname(at);
+  let gd = path.join(at, '.git');
+  if (!fs.statSync(gd).isDirectory()) gd = path.resolve(at, text(gd).replace(/^gitdir:\s*/, '').trim());
+  const common = path.resolve(gd, text(gd, 'commondir').trim() || '.'), has = (f) => exists(path.join(gd, f));
+  const remotes = [...text(common, 'config').matchAll(/^\[remote "(.+)"\]([^[]*)/gm)].map(([, name, body]) => ({ name, url: /^\s*url\s*=\s*(.+)$/m.exec(body)?.[1].trim() || '' }));
+  return { operation: has('rebase-merge') || has('rebase-apply') ? 'rebase' : has('MERGE_HEAD') ? 'merge' : has('CHERRY_PICK_HEAD') ? 'cherry-pick' : has('REVERT_HEAD') ? 'revert' : null, stashes: text(common, 'logs', 'refs', 'stash').split('\n').filter(Boolean).length, remotes };
+}
+/** Todos los repositorios del proyecto con su estado y sus branches: lo que enseña la página Git. Todos a la vez. */
+export async function overview(root, ws) {
+  const list = [...gitRepos(root, ws).map((r) => ({ ...r, kind: r.id === 'project' ? 'project' : 'app' })), ...folderRepos(root)];
+  return Promise.all(list.map(async ({ dir, ...r }) => {
+    const base = { ...r, path: path.relative(root, dir).split(path.sep).join('/') || '.' };
+    try {
+      const { operation, stashes, remotes } = peek(dir), origin = remotes.find((x) => x.name === 'origin') || remotes[0];
+      const [st, refs, done] = await Promise.all([ask(dir, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all']), ask(dir, ['for-each-ref', `--format=${REFS}`, 'refs/heads', 'refs/remotes']), ask(dir, ['for-each-ref', '--merged', 'HEAD', '--format=%(refname:short)', 'refs/heads', 'refs/remotes']).catch(() => '')]);
+      const { files, ...s } = parseStatus(st), merged = new Set(done.split('\n')), all = parseRefs(refs), have = new Set(all.filter((b) => !b.remote).map((b) => b.upstream).filter(Boolean));
+      return { ...base, ...s, operation, stashes, changes: files.length, conflicts: files.filter((f) => f.conflict).length, remote: origin?.name || null, web: webOf(origin?.url) || null, branches: all.filter((b) => !b.remote || !have.has(b.name)).map((b) => ({ ...b, merged: !b.current && merged.has(b.name) })) };
+    } catch (e) { return { ...base, error: e.message.split('\n')[0], branches: [] }; }
+  }));
+}
 export function repoPath(root, ws, id) {
-  const r = gitRepos(root, ws).find((x) => x.id === id);
+  const r = (String(id).startsWith('~') ? folderRepos(root) : gitRepos(root, ws)).find((x) => x.id === id);
   if (!r) throw new NecoError(`No hay repositorio git «${id}»`);
   return r.dir;
 }
@@ -46,8 +80,8 @@ function opInProgress(dir) {
   return null;
 }
 
-export function status(dir) {
-  const st = run(dir, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all']).out.split('\0');
+function parseStatus(text) {
+  const st = text.split('\0');
   const info = { branch: null, upstream: null, ahead: 0, behind: 0, files: [], head: null };
   for (let i = 0; i < st.length; i++) {
     const l = st[i];
@@ -62,6 +96,10 @@ export function status(dir) {
     else if (l[0] === '?') info.files.push({ path: l.slice(2), x: '?', y: '?', untracked: true });
   }
   for (const f of info.files) { f.staged = f.x !== '.' && f.x !== '?' && !f.conflict; f.unstaged = f.y !== '.' || !!f.untracked; }
+  return info;
+}
+export function status(dir) {
+  const info = parseStatus(run(dir, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all']).out);
   info.operation = opInProgress(dir);
   info.stashes = run(dir, ['stash', 'list', '--format=%gd%x1f%s%x1f%cr'], { allowFail: true }).out.split('\n').filter(Boolean).map((l) => { const [ref, msg, when] = l.split('\x1f'); return { ref, message: msg, when }; });
   info.remotes = run(dir, ['remote', '-v'], { allowFail: true }).out.split('\n').filter((l) => l.endsWith('(fetch)')).map((l) => { const [name, url] = l.split(/\s+/); return { name, url }; });
@@ -78,13 +116,12 @@ export function log(dir, { ref = 'HEAD', limit = 150, all = false } = {}) {
   });
 }
 
-export function branches(dir) {
-  const fmt = '%(refname)%1f%(refname:short)%1f%(upstream:short)%1f%(upstream:track,nobracket)%1f%(objectname:short)%1f%(committerdate:relative)%1f%(HEAD)%1f%(contents:subject)';
-  return run(dir, ['for-each-ref', `--format=${fmt}`, 'refs/heads', 'refs/remotes']).out.split('\n').filter(Boolean).map((l) => {
-    const [ref, name, upstream, track, commit, when, head, subject] = l.split('\x1f');
-    return { name, remote: ref.startsWith('refs/remotes/'), upstream, track, commit, when, current: head === '*', subject };
-  }).filter((b) => !b.name.endsWith('/HEAD'));
-}
+const REFS = '%(refname)%1f%(refname:short)%1f%(upstream:short)%1f%(upstream:track,nobracket)%1f%(objectname:short)%1f%(committerdate:relative)%1f%(HEAD)%1f%(committerdate:iso-strict)%1f%(authorname)%1f%(contents:subject)';
+const parseRefs = (text) => text.split('\n').filter(Boolean).map((l) => {
+    const [ref, name, upstream, track, commit, when, head, at, author, subject] = l.split('\x1f');
+    return { ref, name, remote: ref.startsWith('refs/remotes/'), upstream, track, commit, when, at, author, current: head === '*', subject };
+  }).filter((b) => !/^refs\/remotes\/[^/]+\/HEAD$/.test(b.ref)).map(({ ref, ...b }) => b);
+export const branches = (dir) => parseRefs(run(dir, ['for-each-ref', `--format=${REFS}`, 'refs/heads', 'refs/remotes']).out);
 
 export function diff(dir, { file, staged = false, commit } = {}) {
   if (commit) return out(dir, ['show', '--no-color', '--stat', '--patch', '--format=commit %H%nAuthor: %an <%ae>%nDate:   %aI%n%n%B', commit]);
@@ -174,6 +211,15 @@ export const actions = {
     else if (b.remote) args.push(b.remote, st.branch);
     const r = run(d, args);
     return [r.out, r.err].filter(Boolean).join('\n') || 'Push completado';
+  },
+  /** Push o pull de una branch sin cambiar a ella. El pull solo avanza (fast-forward): si hay que juntar, hace falta el checkout. */
+  'branch-push': (d, b) => { const name = safeRef(need(b.name, 'la branch')), remote = safeRef(b.remote || status(d).remotes[0]?.name || 'origin'); return run(d, ['push', '--set-upstream', remote, name]).err || 'Push completado'; },
+  'branch-pull': (d, b) => {
+    const name = safeRef(need(b.name, 'la branch')), up = run(d, ['rev-parse', '--abbrev-ref', `${name}@{upstream}`], { allowFail: true });
+    if (!up.ok) throw new NecoError(`${name} no sigue a ninguna branch del remoto`);
+    const [remote, ...rest] = up.out.split('/'), r = run(d, ['fetch', remote, `${rest.join('/')}:${name}`], { allowFail: true });
+    if (!r.ok) throw new NecoError(/non-fast-forward|rejected/.test(r.err) ? `${name} tiene commits aquí y en el remoto: haz checkout y pull para juntarlos` : r.err);
+    return r.err || 'Al día';
   },
   'stash-push': (d, b) => out(d, ['stash', 'push', ...(b.untracked ? ['--include-untracked'] : []), ...(b.message ? ['-m', b.message] : [])]),
   'stash-apply': (d, b) => out(d, ['stash', 'apply', safeRef(need(b.ref, 'el stash'))]),

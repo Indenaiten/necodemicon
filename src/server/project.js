@@ -18,7 +18,7 @@ import { describeEngine, engineAction, engineStatus } from '../memory/engines.js
 import { addDecision, addMemory, commitMemory, decisionStore, findStore, getSystem, listDecisions, listSystems, memoryInfo, removeMemory } from '../memory/index.js';
 import * as sync from '../sync.js';
 import * as tools from '../tools.js';
-import { createTicket, hasPlanner, importPlanner, initPlanner, isBuilt, openPlanner, openTickets, plannerSummary, servePlanner, ticketTypes } from '../planner.js';
+import { createTicket, flushPlanner, hasPlanner, importPlanner, initPlanner, isBuilt, openPlanner, openTickets, plannerSummary, servePlanner, ticketTypes } from '../planner.js';
 import { DocsServer, buildDocs, contentDir, docSetDir, docSets, docsInfo, initDocs, moveDocs } from '../docs.js';
 import { getComponent, listComponents, marketComponent, storyPage, testComponent } from '../components.js';
 import { agentInvocation, listPrompts, promptInvocation, shellLine } from '../launch.js';
@@ -638,12 +638,15 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
 
   /* ----- git ----- */
   route('GET', '/api/workspaces/:ws/git', ({ ws }) => gitops.gitRepos(root, ws).map(({ id: rid, name, dir }) => ({ id: rid, name, path: rel(dir) })));
+  route('GET', '/api/workspaces/:ws/git-all', ({ ws }) => gitops.overview(root, ws));
+  // El planner y el Notebook juntan los commits unos segundos: se hacen antes de cambiar de branch o de hacer push.
+  const settle = (id) => (id === '~planner' ? flushPlanner(root) : id === '~notebook' ? notebook.flush(root) : null);
   const gdir = (ws, repo) => gitops.repoPath(root, ws, repo);
   route('GET', '/api/workspaces/:ws/git/:repo/status', ({ ws, repo }) => gitops.status(gdir(ws, repo)));
   route('GET', '/api/workspaces/:ws/git/:repo/log', ({ ws, repo }, _, q) => gitops.log(gdir(ws, repo), { ref: q.get('ref') || 'HEAD', limit: q.get('limit') || 150, all: q.get('all') === '1' }));
   route('GET', '/api/workspaces/:ws/git/:repo/branches', ({ ws, repo }) => gitops.branches(gdir(ws, repo)));
   route('GET', '/api/workspaces/:ws/git/:repo/diff', ({ ws, repo }, _, q) => ({ diff: gitops.diff(gdir(ws, repo), { file: q.get('file') || undefined, staged: q.get('staged') === '1', commit: q.get('commit') || undefined }) }));
-  route('POST', '/api/workspaces/:ws/git/:repo/:action', ({ ws, repo, action }, b) => offload('gitops', 'act', gdir(ws, repo), action, b));
+  route('POST', '/api/workspaces/:ws/git/:repo/:action', async ({ ws, repo, action }, b) => { await settle(repo); return offload('gitops', 'act', gdir(ws, repo), action, b); });
   route('POST', '/api/git/init', () => { const r = gitops.act(root, 'init'); ensureGitignore(root, loadManifest(root)); return r; });
 
   /* ----- memoria y decisiones ----- */

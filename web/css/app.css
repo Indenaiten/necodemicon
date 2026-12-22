@@ -2411,3 +2411,10 @@ textarea.code-text { flex: 1; border: 0 !important; box-shadow: none !important;
 .vault-open span:last-child { display: grid; min-width: 0; } .vault-open small, .vault-open b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vault-open small { color: var(--text-3); } .vault-open:hover b { color: var(--accent-text); }
 @media (max-width: 620px) { .note-add { grid-template-columns: 1fr; } .hbars li { grid-template-columns: 40% 1fr 34px; } }
+
+/* ───────── Git: todos los repositorios ───────── */
+.git-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px; }
+.git-cards .card { margin: 0; }
+.git-last { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gitb .lrow-meta { flex-wrap: wrap; justify-content: flex-end; }
+.gitb-when { min-width: 120px; text-align: right; white-space: nowrap; }

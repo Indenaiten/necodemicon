@@ -69,7 +69,7 @@ export const Tabs = ({ value, tabs, href, onChange }) => html`
 // La guía de cada página (website/docs), a un clic de su título.
 const GUIDE = {
   hub: { assistants: 'asistentes', services: 'servicios', marketplaces: 'plantillas-marketplace', settings: 'consola-web' },
-  project: { planner: 'planner', assistants: 'asistentes', office: 'actividad', resources: 'recursos', market: 'recursos', memory: 'memoria', mcp: 'mcp-necodemicon', workspace: 'workspace', catalog: 'catalogo', todos: 'workspace', code: 'terminal', openapi: 'api', docs: 'documentacion', pocket: 'pocket', media: 'medios', services: 'servicios', scripts: 'scripts', secrets: 'secretos', activity: 'actividad', settings: 'config-sync' },
+  project: { planner: 'planner', assistants: 'asistentes', office: 'actividad', resources: 'recursos', market: 'recursos', memory: 'memoria', mcp: 'mcp-necodemicon', workspace: 'workspace', git: 'workspace', profile: 'perfil', me: 'perfil', catalog: 'catalogo', todos: 'workspace', code: 'terminal', openapi: 'api', docs: 'documentacion', pocket: 'pocket', media: 'medios', services: 'servicios', scripts: 'scripts', secrets: 'secretos', activity: 'actividad', settings: 'config-sync' },
 };
 function Guide() {
   const r = currentRoute(), id = GUIDE[r.scope]?.[r.view];
