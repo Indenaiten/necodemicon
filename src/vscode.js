@@ -154,10 +154,12 @@ export class CodeServer {
       // `code` del sistema es un .cmd en Windows: necesita shell.
       const child = spawn(cli.bin, args, { cwd: this.root, windowsHide: true, shell: win && /\.(cmd|bat)$/i.test(cli.bin) });
       this.child = child;
-      child.on('error', (e) => { this.push(e.message); this.state = 'error'; this.child = null; });
+      // Uno que se cerró y termina tarde no cambia el estado del que ya haya arrancado después.
+      const mine = () => this.child === child || !this.child;
+      child.on('error', (e) => { this.push(e.message); if (mine()) { this.state = 'error'; this.child = null; } });
       child.stdout.on('data', (d) => this.push(d));
       child.stderr.on('data', (d) => this.push(d));
-      child.on('exit', (code) => { this.push(`[code serve-web terminó con código ${code}]`); this.state = 'stopped'; this.child = null; });
+      child.on('exit', (code) => { this.push(`[code serve-web terminó con código ${code}]`); if (mine()) { this.state = 'stopped'; this.child = null; } });
       const base = `http://127.0.0.1:${port}${this.basePath || ''}`;
       // La primera vez descarga el servidor: puede tardar.
       if (!(await waitHttp(`${base}/?tkn=${token}`, child, 240e3))) { this.stop(); throw new NecoError(`VS Code no arrancó: ${this.log.slice(-3).join(' · ')}`); }

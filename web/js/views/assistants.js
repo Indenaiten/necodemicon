@@ -1,7 +1,7 @@
 // Asistentes: instalarlos en el equipo, conectar la cuenta y, en un proyecto, elegir cuáles se usan, sus permisos y el
 // chat de OpenCode en el navegador.
 import { html, useEffect, useState, cx } from '../lib.js';
-import { AssistantMark, Mage } from '../icons.js';
+import { AssistantMark, Icon, Mage } from '../icons.js';
 import { Btn, Card, Copy, Empty, Field, Menu, Note, PageHead, Skeleton, Spinner, Switch, Tabs, Tag, attempt, fail, useLoad } from '../ui.js';
 import { change, connectAccount, href, hub, launch, loadAssistants, manageAssistant, project, uninstallAssistant, withAssistant } from '../state.js';
 import { dropFrame, frameOf, setFrame, useFrame } from '../frames.js';
@@ -10,7 +10,7 @@ const ABOUT = {
   opencode: 'Código abierto. Funciona con cualquier modelo: Claude, GPT, Gemini, GLM de Z.ai («Z.AI Coding Plan» al conectar la cuenta), modelos locales… Es el que propone Necodemicon.',
   claude: 'El asistente de Anthropic. Necesita una cuenta de Claude o una clave de su API.',
   codex: 'El asistente de OpenAI. Entra con tu cuenta de ChatGPT o con una clave de API.',
-  gemini: 'El asistente de Google. Entra con tu cuenta de Google.',
+  gemini: 'El asistente de Google. Necesita una clave de la API de Gemini o Vertex AI.',
   qwen: 'El asistente de Qwen (Alibaba), derivado de Gemini CLI. Entra con tu cuenta de Qwen o con la clave de un proveedor compatible con OpenAI.',
   copilot: 'El asistente de GitHub para la terminal. Necesita una suscripción de Copilot.',
   grok: 'El agente de xAI para la terminal, que ahora incluye el antiguo Cursor CLI. Entra con tu cuenta de xAI o con una clave de su API.',
@@ -22,6 +22,11 @@ const ABOUT = {
   openharness: 'Código abierto (HKUDS). Funciona con APIs compatibles con Anthropic u OpenAI y con las suscripciones de Claude, Codex o Copilot.',
 };
 
+// Lo que conviene saber antes de instalar o de conectar la cuenta.
+const NOTICE = {
+  gemini: html`Google ya no deja entrar con una cuenta personal: al conectar la cuenta elige «Use Gemini API Key» (la clave se saca en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">AI Studio</a>) o «Vertex AI». Para las cuentas personales, Google propone <a href="https://antigravity.google" target="_blank" rel="noreferrer">Antigravity</a>.`,
+};
+
 function AssistantCard({ a, update, inProject }) {
   const outdated = a.installed && update?.outdated;
   const toggle = (on) => change((api) => { const list = project.get().data.assistants.filter((x) => x.active).map((x) => x.id); return api.w.post('/assistants', { assistants: on ? [...list, a.id] : list.filter((x) => x !== a.id) }); }, on ? `${a.name} activado en este proyecto` : `${a.name} desactivado`);
@@ -30,6 +35,7 @@ function AssistantCard({ a, update, inProject }) {
       ${inProject && html`<${Switch} checked=${a.active} label=${`Usar ${a.name} en este proyecto`} title=${a.active ? 'Se usa en este proyecto' : 'No se usa en este proyecto'} onChange=${toggle} />`}
     </header>
     <p class="desc">${ABOUT[a.id]}</p>
+    ${NOTICE[a.id] && html`<p class="notice small"><${Icon} name="info" size=${14} /><span>${NOTICE[a.id]}</span></p>`}
     <div class="facts">
       ${a.installed ? html`<${Tag} kind="ok" icon="check">v${a.version}<//>` : a.broken ? html`<${Tag} kind="warn" icon="alert">no responde<//>` : html`<${Tag}>sin instalar<//>`}
       ${outdated && html`<${Tag} kind="warn">hay ${update.latest}<//>`}

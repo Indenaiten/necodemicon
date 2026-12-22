@@ -23,7 +23,7 @@ const TEMPLATES = [
   { id: 'tasks', icon: '✅', name: 'Tareas (base de datos)', database: true },
 ];
 
-const pageHref = (id) => href('notebook', ['p', ...String(id).split('/')].map(encodeURIComponent).join('/'));
+const pageHref = (id) => href('notebook', `p/${id}`);
 const titleOf = (id) => String(id).slice(String(id).lastIndexOf('/') + 1);
 const flat = (nodes, out = []) => { for (const n of nodes) { out.push(n); flat(n.children || [], out); } return out; };
 const fold = (s) => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');

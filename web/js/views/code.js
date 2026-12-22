@@ -3,6 +3,8 @@ import { html, store$, useEffect, useRef, useState } from '../lib.js';
 import { post } from '../api.js';
 import { Btn, Empty, Loaded, Log, Note, PageHead, Spinner, attempt, toast, useLoad } from '../ui.js';
 import { useFrame, setFrame, dropFrame } from '../frames.js';
+import { navigate } from '../router.js';
+import { href } from '../state.js';
 
 const BUSY = { starting: 'Arrancando VS Code…', installing: 'Descargando VS Code (solo la primera vez, unos 10 MB)…' };
 const WHERE = 'neco-code-where'; // 'here' (dentro del dashboard) o 'tab' (pestaña aparte): se recuerda lo último elegido
@@ -53,7 +55,8 @@ export function code({ p, route }) {
   // Mientras arranca o descarga, se consulta cada segundo para enseñar el progreso.
   useEffect(() => { if (!BUSY[s?.state]) return undefined; const t = setInterval(() => void st.reload(), 1000); return () => clearInterval(t); }, [s?.state]);
   const start = () => { void p.api.post('/code/start').catch(() => null).then(() => st.reload()); setTimeout(() => void st.reload(), 300); };
-  const stop = async () => { dropFrame(key); tabs[p.id]?.close(); await attempt(() => p.api.post('/code/stop')); await st.reload(); };
+  // Sin el fichero de la dirección (?open=…): si se quedara, VS Code se volvería a arrancar para abrirlo.
+  const stop = async () => { if (open) await navigate(href('code'), { replace: true }); dropFrame(key); tabs[p.id]?.close(); await attempt(() => p.api.post('/code/stop')); await st.reload(); };
   const inTab = () => { choose('tab'); if (running) openTab(p.id, url); else { pending.current = openTab(p.id); start(); } };
   const inside = () => { choose('here'); tabs[p.id]?.close(); if (!running) start(); };
   const ToDesktop = html`<${Btn} size="sm" kind="ghost" icon="code" onClick=${() => desktop(p.id)}>Abrir el de escritorio<//>`;

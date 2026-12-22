@@ -1,14 +1,17 @@
 // `neco doctor`: comprueba que el equipo y el proyecto están listos.
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { ASSISTANTS } from './assistants.js';
 import { loadManifest, runtimeDir } from './manifest.js';
-import { resolveResources } from './resources.js';
+import { PKG_ROOT, resolveResources } from './resources.js';
 import { installedFiles } from './install.js';
 import { isBuilt, hasPlanner } from './planner.js';
 import { hasDocs } from './docs.js';
 import { getSystem, store } from './memory/index.js';
 import { engineStatus } from './memory/engines.js';
-import { count, exists, git, which } from './util.js';
+import { count, exists, git, which, whichAll } from './util.js';
+import { VERSION } from './version.js';
+import { isSourceCheckout } from './update.js';
 import { install } from './install.js';
 import { detectAssistant, installCommand } from './harness.js';
 import { defaultAssistant } from './manifest.js';
@@ -20,6 +23,21 @@ import { listComponents, testComponent } from './components.js';
 import { listEvals } from './evals.js';
 import { repoFolder } from './repos.js';
 
+/** Los `neco` del PATH que no son esta versión: los asistentes podrían lanzar uno antiguo o roto. */
+export function otherNecos() {
+  const shims = path.join(PKG_ROOT, 'bin', 'shims'), out = [], seen = new Set();
+  for (const file of whichAll('neco')) {
+    const dir = path.dirname(file);
+    if (seen.has(dir) || path.resolve(dir) === path.resolve(shims)) continue;
+    seen.add(dir);
+    const win = process.platform === 'win32';
+    const r = spawnSync(win ? `"${file}"` : file, ['--version'], { shell: win, encoding: 'utf8', timeout: 8000, windowsHide: true });
+    const v = /\d+\.\d+\.\d+\S*/.exec(r.stdout || '')?.[0];
+    if (r.status !== 0 || !v) out.push({ file, message: `Hay un neco que no funciona en ${dir}: si un asistente lo encuentra antes, no podrá usar el MCP de Necodemicon`, fix: `Borra ${file} o quita esa carpeta del PATH` });
+    else if (v !== VERSION && !isSourceCheckout()) out.push({ file, message: `Hay otro neco (${v}) en ${dir}, y este es el ${VERSION}: los asistentes pueden lanzar el que no toca`, fix: 'Actualízalo o desinstálalo, y reinicia el dashboard si lo tenías abierto al actualizar' });
+  }
+  return out;
+}
 
 /**
  * Lista de comprobaciones: { level: ok | warn | error | info, area, message, fix?, action? }.
@@ -34,6 +52,9 @@ export async function doctor(root, ws, { deep = false } = {}) {
   add(major >= 20 ? 'ok' : 'error', 'equipo', `Node ${process.versions.node}`, major >= 20 ? null : 'Instala Node 20 o posterior');
   add(which('git') ? 'ok' : 'error', 'equipo', which('git') ? 'git disponible' : 'git no está en el PATH', 'Instala git');
   add(isBuilt() ? 'ok' : 'error', 'equipo', isBuilt() ? 'Planner compilado' : 'Planner sin compilar', 'npm run setup en la carpeta de Necodemicon');
+
+  // Los asistentes lanzan el MCP con el primer `neco` del PATH: si es otra versión, puede no conocer lo que se le pide.
+  for (const w of otherNecos()) add('warn', 'equipo', w.message, w.fix);
 
   if (!root) { add('warn', 'proyecto', 'No estás en un proyecto de Necodemicon', 'neco init'); return out; }
   const m = loadManifest(root, ws);

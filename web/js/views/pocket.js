@@ -199,7 +199,7 @@ export function pocket({ p, route }) {
   useEffect(() => { const k = (e) => { if (e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && !document.querySelector('dialog[open]')) { e.preventDefault(); search.current?.focus(); } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
   const folders = () => st.data?.folders || [];
   const act = useSiteActions(p, st, folders);
-  const go = (...sub) => navigate(href('pocket', sub.filter(Boolean).map(encodeURIComponent).join('/')));
+  const go = (...sub) => navigate(href('pocket', sub.filter(Boolean).join('/')));
   const setTag = (t) => go('etiqueta', t);
   const add = () => open(SiteForm, { p, folders: folders(), defaults: { folder: section === 'carpeta' ? arg : '', favorite: section === 'favoritos' }, onSaved: () => st.reload() });
 
