@@ -41,6 +41,7 @@ import * as profile from '../profile.js';
 import * as scripts from '../scripts.js';
 import * as pieces from '../catalog.js';
 import { changeRefs, ticketsFor } from '../refs.js';
+import * as remotes from '../remotes.js';
 import * as media from '../media.js';
 import * as pocket from '../pocket.js';
 import * as notebook from '../notebook.js';
@@ -507,6 +508,13 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('POST', '/api/openapi/check', (_, b) => openapi.check(b.text, b.format));
   route('POST', '/api/openapi/new', (_, b) => openapi.newSpec(root, b));
   route('POST', '/api/openapi/try', (_, b) => openapi.tryRequest(root, b));
+  // Las carpetas con su propio git (notebook, pocket, catálogo, memoria) y el repositorio con el que se sincronizan.
+  route('GET', '/api/remotes', () => remotes.listRemotes(root));
+  route('GET', '/api/remotes/:rid', ({ rid }) => remotes.getRemote(root, rid));
+  route('PUT', '/api/remotes/:rid', ({ rid }, b) => remotes.setAuto(root, rid, b.auto));
+  route('POST', '/api/remotes/:rid/connect', ({ rid }, b) => remotes.connect(root, rid, { url: b.url, create: b.create }));
+  route('POST', '/api/remotes/:rid/sync', ({ rid }) => remotes.syncFolder(root, rid));
+  route('DELETE', '/api/remotes/:rid', ({ rid }) => remotes.disconnect(root, rid));
   route('GET', '/api/notebook', () => { notebook.ensureNotebook(root); return notebook.tree(root); });
   route('GET', '/api/notebook/page', (_, __, q) => notebook.getPage(root, q.get('id')));
   route('PUT', '/api/notebook/page', (_, b) => notebook.savePage(root, b.id, b));
@@ -876,6 +884,9 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
         return undefined;
       }
       if (!(await handle(req, res, pathname, query, { quiet }))) json(res, 404, { error: 'No encontrado' });
+      // Las carpetas conectadas a un repositorio se sincronizan solas: al abrir su página y un rato después de cambiarlas.
+      const own = /^\/api\/(?:workspaces\/[^/]+\/)?(notebook|pocket|catalog)(\/|$)/.exec(pathname);
+      if (own && (req.method !== 'GET' || !own[2])) remotes.nudge(root, own[1], { wrote: req.method !== 'GET' });
       return undefined;
     },
     /** Todo lo que cuelga de /p/<id>/code lo contesta VS Code. */

@@ -126,6 +126,12 @@ ${c.b('Config sync')}  (la configuración del equipo vive en una rama del repo d
   sync save-branches           Guarda la rama actual de cada repo en el manifiesto
   sync diff                    Cambios locales sin publicar
 
+${c.b('Repositorios de notebook, pocket, catálogo y memoria')}  (cada uno con su git)
+  remote [list]                A cuál está conectado cada uno y si está al día
+  remote connect <carpeta> <repositorio>   Lo conecta (o lo descarga, en el segundo equipo); --create nombre: uno nuevo en GitHub
+  remote sync [carpeta]        Guarda, trae, junta y sube; si chocan, se quedan las dos versiones
+  remote disconnect <carpeta>
+
 ${c.b('Herramientas (scripts)')}  (añádelas con \`neco add tool <nombre>\`)
   tools [list]                 Estado, health y alcance de cada herramienta
   tools info <n>               Descriptor, comandos y goals
@@ -799,6 +805,7 @@ export async function main(argv) {
     case 'pocket': return pocketCmd(root, rest, opts, out);
     case 'notebook': case 'nb': return notebookCmd(root, rest, opts, out);
     case 'api': case 'openapi': return apiCmd(root, rest, opts, out);
+    case 'remote': case 'remotes': return remoteCmd(root, rest, opts, out);
     case 'catalog': case 'catalogo': return catalogCmd(root, ws, rest, opts, out);
     case 'scripts': case 'script': return scriptsCmd(root, ws, rest, opts, out);
     case 'sync': return syncCmd(root, rest, opts, out);
@@ -844,6 +851,28 @@ async function apiCmd(root, [sub, file, title], opts, out) {
   }
   if (sub && sub !== 'list') throw new NecoError('Uso: neco api [list] | check [fichero] | new [fichero.yaml] "Título"');
   out(specs, (l) => { if (!l.length) console.log(c.d('No hay especificaciones OpenAPI. Créalas desde el dashboard (API → Nueva) o con un openapi.yaml.')); l.forEach((s) => console.log(`  ${c.b(s.path)}  ${s.title} ${c.d(`· ${s.kind} ${s.version}`)}`)); });
+}
+
+async function remoteCmd(root, [sub = 'list', id, url], opts, out) {
+  const R = await import('./remotes.js');
+  if (sub === 'connect') {
+    if (!id || !(url || opts.create)) throw new NecoError('Uso: neco remote connect <notebook|pocket|catalog|memory> <repositorio> | --create nombre [--public]');
+    const r = await R.connect(root, id, opts.create ? { create: { name: String(opts.create), public: !!opts.public } } : { url });
+    console.log(`${c.g('✔')} ${r.name} ${r.cloned ? 'descargado de' : 'sincronizado con'} ${r.remote}`);
+    return;
+  }
+  if (sub === 'disconnect') { const r = await R.disconnect(root, id); console.log(`${c.g('✔')} ${r.name} ya no se sincroniza (no se ha borrado nada)`); return; }
+  const list = await R.listRemotes(root);
+  if (sub === 'sync') {
+    const some = list.filter((f) => f.remote && (!id || f.id === id));
+    if (!some.length) throw new NecoError('No hay ninguna carpeta conectada. Con: neco remote connect notebook <repositorio>');
+    for (const f of some) {
+      try { const r = await R.syncFolder(root, f.id); console.log(`${c.g('✔')} ${f.name}: ${r.pulled} traídos, ${r.pushed} subidos${r.copies.length ? c.y(`. Dos versiones guardadas de: ${r.copies.join(', ')}`) : ''}`); } catch (e) { console.error(`${c.r('✖')} ${f.name}: ${e.message}`); process.exitCode = 1; }
+    }
+    return;
+  }
+  if (sub !== 'list') throw new NecoError('Uso: neco remote [list] | connect <carpeta> <repositorio> | sync [carpeta] | disconnect <carpeta>');
+  out(list, () => list.forEach((f) => console.log(`  ${c.b(f.id.padEnd(10))} ${f.remote || c.d(f.exists ? 'solo en este equipo' : 'sin nada todavía')}${f.remote ? c.d(`  ${f.pending + (f.ahead || 0) + (f.behind || 0) ? 'por sincronizar' : 'al día'}`) : ''}${f.error ? c.r(`  ${f.error}`) : ''}`)));
 }
 
 async function catalogCmd(root, ws, [sub = 'list', name, dest], opts, out) {

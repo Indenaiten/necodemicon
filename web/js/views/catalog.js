@@ -12,6 +12,7 @@ import { Diff } from '../diff.js';
 import { Frame } from '../pieces.js';
 import { Markdown } from '../md.js';
 import { Tickets } from '../tickets.js';
+import { RemoteButton } from '../remotes.js';
 
 const KIND = {
   component: { name: 'Interfaz', one: 'elemento de interfaz', icon: 'cube', what: 'Elementos de interfaz con vista previa, para no rehacer botones, tablas o diálogos en cada app.' },
@@ -236,7 +237,7 @@ export function catalog({ route, p }) {
   if (name) return html`<div class="page"><${Detail} p=${p} kind=${kind} name=${name} reloadAll=${st.reload} /></div>`;
   return html`<div class="page wide">
     <${PageHead} title="Catálogo" icon="cube" desc="Lo que ya está hecho y probado, para no volver a escribirlo. La IA busca aquí antes de empezar de cero.">
-      <${Btn} icon="download" title="Convierte código de una app en una pieza reutilizable" onClick=${harvest}>Guardar código<//><${Btn} kind="primary" icon="plus" onClick=${() => newPiece(p, KIND[kind] ? kind : 'component')}>Nueva pieza<//>
+      ${d?.exists && html`<${RemoteButton} p=${p} id="catalog" onSynced=${st.reload} />`}<${Btn} icon="download" title="Convierte código de una app en una pieza reutilizable" onClick=${harvest}>Guardar código<//><${Btn} kind="primary" icon="plus" onClick=${() => newPiece(p, KIND[kind] ? kind : 'component')}>Nueva pieza<//>
     <//>
     <${Tabs} value=${kind} href=${(k) => href('catalog', k)} tabs=${[...Object.entries(KIND).map(([id, k]) => ({ id, name: k.name, icon: k.icon, count: d ? total(id) : undefined })), { id: 'uses', name: 'En uso', icon: 'folder', count: d ? uses.length : undefined }]} />
     <${Loaded} from=${st} rows=${2} height=${220}>${() => {

@@ -9,6 +9,7 @@ import { BlockEditor } from '../blocks.js';
 import { GraphView } from '../graph.js';
 import { Markdown } from '../md.js';
 import { Tickets } from '../tickets.js';
+import { RemoteButton } from '../remotes.js';
 
 const TYPE_ICON = { text: 'type', number: 'ol', select: 'down', multi: 'tag', date: 'clock', checkbox: 'check', url: 'link' };
 const TYPE_NAME = { text: 'Texto', number: 'Número', select: 'Selección', multi: 'Selección múltiple', date: 'Fecha', checkbox: 'Casilla', url: 'Enlace' };
@@ -375,7 +376,7 @@ function Sidebar({ p, tree, cur, nb, section, show, setShow }) {
         onDrop=${async (e) => { if (e.target !== e.currentTarget) return; e.preventDefault(); const from = dragId.current; dragId.current = null; if (from && from.includes('/')) { const r = await attempt(() => p.api.post('/notebook/move', { id: from, parent: '' }), 'Movida a la raíz'); if (r) { await nb.reload(); if (cur === from) navigate(pageHref(r.id), { replace: true }); } } }}>
       ${tree.pages.map((n) => html`<${TreeNode} key=${n.id} n=${n} depth=${0} cur=${cur} openSet=${openSet} toggle=${toggle} nb=${nb} p=${p} dragId=${dragId} />`)}
     </ul>`}
-    <p class="nb-git muted"><${Icon} name="git" size=${13} />${tree.git ? 'Cada cambio queda en el git de notebook/' : 'notebook/ se versiona en cuanto haya git'}</p>
+    <div class="own-git"><p class="nb-git muted"><${Icon} name="git" size=${13} />${tree.git ? 'Cada cambio queda en el git de notebook/' : 'notebook/ se versiona en cuanto haya git'}</p>${tree.git && html`<${RemoteButton} p=${p} id="notebook" onSynced=${nb.reload} />`}</div>
   </aside>`;
 }
 

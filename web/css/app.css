@@ -2044,3 +2044,10 @@ textarea.code-text { flex: 1; border: 0 !important; box-shadow: none !important;
 .market-stage { height: 240px; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .chips.small { margin-block: 2px 12px; }
 .chips.small button { font-size: 12.5px; padding-block: 3px; min-height: 28px; }
+
+/* ---------- sincronizar carpetas ---------- */
+.remote-btn { position: relative; }
+.own-git { display: flex; align-items: center; gap: 6px; }
+.own-git > p { flex: 1; min-width: 0; }
+.remote-btn.is-ok .icon { color: var(--ok); } .remote-btn.is-warn .icon { color: var(--warn); } .remote-btn.is-danger .icon { color: var(--danger); }
+.remote-auto { display: inline-flex; align-items: center; gap: 6px; color: var(--text-3); }

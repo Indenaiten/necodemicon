@@ -207,3 +207,14 @@ Tipos: `agents`, `skills`, `rules`, `hooks`, `prompts`, `mcps`, `tools`, `compon
 | `sync resolve --continue\|--abort` | Cerrar o descartar un merge con conflictos |
 | `sync save-branches` | Guardar la rama actual de cada repo |
 | `sync diff` | Cambios sin publicar |
+
+### Notebook, Pocket, Catálogo y Memoria
+
+Cada uno tiene su propio git, que se sincroniza con su propio repositorio:
+
+| Comando | Descripción |
+|---|---|
+| `remote [list]` | A qué repositorio está conectado cada uno y si está al día |
+| `remote connect <notebook\|pocket\|catalog\|memory> <repositorio>` | Lo conecta o, en el segundo equipo, lo descarga. Con `--create nombre`, crea antes un repositorio privado en GitHub (`--public`: público) |
+| `remote sync [carpeta]` | Guarda, trae, junta y sube. Si hay choques, se quedan las dos versiones |
+| `remote disconnect <carpeta>` | Deja de sincronizar, sin borrar nada |

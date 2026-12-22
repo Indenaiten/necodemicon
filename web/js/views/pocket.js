@@ -6,6 +6,7 @@ import { Icon } from '../icons.js';
 import { Btn, Dialog, Empty, Loaded, Menu, PageHead, Seg, Switch, Tag, attempt, confirm, form, open, toast, useLoad } from '../ui.js';
 import { href } from '../state.js';
 import { navigate } from '../router.js';
+import { RemoteButton } from '../remotes.js';
 
 const STATUS = [['pending', 'Por ver', 'eye'], ['exploring', 'Explorando', 'search'], ['seen', 'Visto', 'check'], ['reference', 'De referencia', 'star']];
 const STATUS_NAME = Object.fromEntries(STATUS.map(([id, name]) => [id, name]));
@@ -259,6 +260,7 @@ export function pocket({ p, route }) {
 
   return html`<div class="page wide pocket">
     <${PageHead} title="Pocket" icon="pin" desc="Los sitios web del proyecto: referencias, inspiración, documentación y herramientas. Se guardan en pocket/, con su propio git.">
+      <${RemoteButton} p=${p} id="pocket" onSynced=${st.reload} />
       <input ref=${file} type="file" hidden accept=".html,.htm,.json,text/html,application/json" onChange=${(e) => { void doImport(e.target.files[0]); e.target.value = ''; }} />
       <${Menu} label="Importar o exportar" icon="download" items=${() => [{ label: 'Importar marcadores…', icon: 'upload', hint: 'El HTML que exporta el navegador, o un JSON', run: () => file.current.click() }, '-', { label: 'Exportar como marcadores (HTML)', icon: 'download', hint: 'Se importa en cualquier navegador', run: () => doExport('html') }, { label: 'Exportar en JSON', icon: 'download', run: () => doExport('json') }]} />
       <${Btn} kind="primary" icon="plus" onClick=${add}>Añadir sitio<//>

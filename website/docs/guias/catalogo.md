@@ -61,7 +61,8 @@ guardan lo nuevo que merezca reutilizarse.
 
 ## Compartirlo entre proyectos
 
-`catalog/` tiene su propio git y la misma forma que un marketplace. Súbelo a un repositorio y, en otro proyecto:
+`catalog/` tiene su propio git y la misma forma que un marketplace. Conéctalo a un repositorio con el botón de la nube (o
+`neco remote connect catalog tu-org/tu-catalogo`) y, en otro proyecto:
 
 ```bash
 neco marketplace add github:tu-org/tu-catalogo

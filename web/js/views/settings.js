@@ -11,6 +11,7 @@ import { Diff } from '../diff.js';
 import { LocationRows } from './hub-settings.js';
 import { Problems, editProject } from './home.js';
 import { downloadRepos as download } from '../dialogs.js';
+import { RemotesCard } from '../remotes.js';
 
 /* ---------- proyecto y workspaces ---------- */
 function General({ p }) {
@@ -32,6 +33,9 @@ function SyncDiff({ close }) {
   return html`<${Dialog} side width=${820} icon="sync" title="Cambios sin publicar" onClose=${() => close()}><${Loaded} from=${st} rows=${2} height=${120}>${(d) => html`<${Diff} text=${d.diff} />`}<//><//>`;
 }
 function Sync({ p }) {
+  return html`<div class="stack"><${ConfigSync} p=${p} /><${RemotesCard} p=${p} /></div>`;
+}
+function ConfigSync({ p }) {
   const st = useLoad(() => p.api.get('/sync'), [p.id]);
   const run = (path, body, ok) => attempt(async () => { const r = await p.api.post(`/sync/${path}`, body); await st.reload(); await refresh(); return r; }, ok);
   const setup = () => form({ title: 'Compartir la configuración', icon: 'sync', submit: 'Conectar', intro: 'La carpeta .necodemicon se guarda en una rama propia del repositorio del proyecto. Así el equipo comparte agentes, reglas, planner y memoria sin mezclarlo con el código.', fields: [{ name: 'remote', label: 'Repositorio', required: true, mono: true, placeholder: 'git@github.com:org/proyecto.git' }, { name: 'branch', label: 'Rama', value: 'necodemicon', mono: true, required: true }, { name: 'mode', label: 'Cómo se publican los cambios', type: 'choice', value: 'push', options: [{ value: 'push', label: 'Directamente', icon: 'up' }, { value: 'pull-request', label: 'Con pull request', hint: 'Alguien los revisa antes', icon: 'pr' }] }], onSubmit: async (v) => { await p.api.post('/sync/setup', v); await st.reload(); } });
@@ -42,7 +46,7 @@ function Sync({ p }) {
         ${s.lastCommit && html`<p class="muted small">Último: ${s.lastCommit}</p>`}
         ${s.status === 'conflict' || s.status === 'diverged' ? html`<${Note} kind="error" title="Hay que decidir qué versión vale." actions=${html`${s.merging ? html`<${Btn} size="sm" onClick=${() => run('resolve', { op: 'continue' }, 'Conflicto resuelto')}>Ya lo he arreglado<//><${Btn} size="sm" onClick=${() => run('resolve', { op: 'abort' }, 'Cancelado')}>Cancelar<//>` : html`<${Btn} size="sm" onClick=${() => run('resolve', { strategy: 'ours' }, 'Se queda tu versión')}>La mía<//><${Btn} size="sm" onClick=${() => run('resolve', { strategy: 'theirs' }, 'Se queda la del equipo')}>La del equipo<//><${Btn} size="sm" onClick=${() => run('resolve', { strategy: 'merge' }, 'Fusionado')}>Juntar las dos<//>`}`}>${s.conflicts.length ? `En conflicto: ${s.conflicts.join(', ')}` : 'Tú y el remoto tenéis cambios distintos.'}<//>` : ''}
         <div class="toolbar"><${Btn} icon="down" onClick=${() => run('pull', {}, 'Configuración actualizada')}>Traer${s.behind ? ` ${s.behind}` : ''}<//><${Btn} kind=${s.changes.length || s.ahead ? 'primary' : ''} icon="up" onClick=${publish}>Publicar<//>${s.changes.length > 0 && html`<${Btn} kind="ghost" icon="eye" onClick=${() => open(SyncDiff, {})}>Ver los cambios<//>`}<span class="grow" /><${Btn} kind="ghost" icon="refresh" onClick=${() => attempt(async () => st.set(await p.api.get('/sync?fetch=1')))}>Comprobar<//></div>
-        ${s.branchBackup?.some((b) => b.differs) && html`<${Note} title="Hay repositorios en otra rama de la guardada." actions=${html`<${Btn} size="sm" onClick=${() => run('update-saved-branches', {}, 'Ramas guardadas')}>Guardar las actuales<//>`}>${s.branchBackup.filter((b) => b.differs).map((b) => `${b.repo}: ${b.current} (guardada ${b.saved})`).join(' · ')}<//>`}
+        ${s.branchBackup?.some((b) => b.differs) && html`<${Note} title="Hay repositorios en otra rama de la guardada." actions=${html`<${Btn} size="sm" onClick=${() => run('update-saved-branches', {}, 'Ramas guardadas')}>Guardar las actuales<//>`}>${s.branchBackup.filter((b) => b.differs).map((b) => `${b.repo}: ${b.current} (${b.saved ? `guardada, ${b.saved}` : 'sin guardar'})`).join(' · ')}<//>`}
       <//>`; }}<//>`;
 }
 

@@ -80,3 +80,19 @@ El MCP de Necodemicon tiene dos herramientas:
 - `pocket_search`: busca por texto, etiqueta, carpeta o estado.
 - `pocket_save`: guarda un sitio (si no le da título, lo lee de la web). Así la IA apunta la documentación que
   consulta y la próxima vez la encuentra en Pocket.
+
+## Tenerlo en varios equipos
+
+Pocket tiene su propio git en `pocket/`. El botón de la nube lo conecta con un repositorio: uno que ya tengas o uno nuevo en
+GitHub, privado. En el segundo equipo, conéctalo al mismo y se descarga.
+
+Desde entonces se sincroniza solo al abrir la página y un rato después de cambiar algo, o cuando pulses **Sincronizar
+ahora**. Si dos equipos han cambiado lo mismo, no se pierde nada: se queda la versión del repositorio y la otra se guarda al
+lado, con «(conflicto …)» en el nombre.
+
+```bash
+neco remote connect pocket tu-usuario/sitios
+neco remote sync                # todas las que estén conectadas
+```
+
+En **Ajustes → Compartir** están juntos Notebook, Pocket, Catálogo y Memoria, con su estado.
