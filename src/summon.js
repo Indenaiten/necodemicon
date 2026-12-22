@@ -2,28 +2,37 @@
 //   neco summon planner .            proyecto Necodemicon con planner en la carpeta
 //   neco summon app --web-viaje .    app nueva desde una plantilla (también: summon app web-viaje .)
 //   neco summon service postgres     servicio de desarrollo con Docker
-//   neco summon component boton src  componente o snippet de la biblioteca
+//   neco summon component boton src  componente o snippet del catálogo
+//   neco summon doc rfc "Pagos"      documento desde una plantilla
 // Traduce a los comandos de siempre, así que todo lo que hace summon también se puede hacer a mano.
 import fs from 'node:fs';
 import path from 'node:path';
+import { findProjectRoot } from './manifest.js';
 
 // Opciones reales de los comandos de destino: cualquier otra --x se toma como el nombre (--journey).
 const OPTIONS = new Set(['from', 'force', 'yes', 'dry-run', 'git', 'neco', 'install', 'json', 'var', 'workspace', 'name', 'assistants',
-  'planner', 'no-planner', 'port', 'open', 'no-open', 'assistant', 'agent', 'issue', 'global', 'here', 'path', 'description', 'help']);
+  'planner', 'no-planner', 'title', 'notes', 'in', 'type', 'kind', 'dest', 'parent', 'tags', 'folder', 'db', 'own', 'dockerfile', 'snippet', 'secrets', 'app', 'port', 'open', 'no-open', 'assistant', 'agent', 'issue', 'global', 'here', 'path', 'description', 'help']);
 
-const WITH_VALUE = new Set(['from', 'workspace', 'name', 'assistants', 'port', 'assistant', 'agent', 'issue', 'path', 'description']);
+const WITH_VALUE = new Set(['from', 'var', 'title', 'notes', 'in', 'type', 'kind', 'dest', 'parent', 'tags', 'folder', 'app', 'workspace', 'name', 'assistants', 'port', 'assistant', 'agent', 'issue', 'path', 'description']);
 
 export const SUMMONABLE = [
   ['planner', '[carpeta]', 'Proyecto Necodemicon con planner (crea la carpeta si no existe)'],
   ['app', '<plantilla> [carpeta]', 'App nueva desde una plantilla (también --<plantilla>)'],
-  ['service', '<servicio…>', 'Servicio de desarrollo con Docker (postgres, redis, mailpit…)'],
-  ['component', '<nombre> [carpeta]', 'Copia un componente o snippet de la biblioteca'],
+  ['service', '<servicio…>', 'Servicio de desarrollo con Docker (postgres, redis, mailpit…); con --own, uno propio en service/'],
+  ['component', '<nombre> [carpeta]', 'Copia un componente o snippet del catálogo'],
+  ['doc', '[plantilla] "Título"', 'Página de documentación, en blanco o desde una plantilla (rfc, reunion, incidente…)'],
+  ['note', '"Título"', 'Página del notebook'],
+  ['ticket', '"Título" [--type bug]', 'Ticket en el planner'],
+  ['api', '<fichero> "Título"', 'Especificación OpenAPI de partida'],
+  ['site', '<url>', 'Guarda un sitio en Pocket'],
+  ['script', '<nombre>', 'Lanza un script del proyecto (dev, test, build…)'],
+  ['template', '<nombre>', 'Añade una plantilla de recursos: agentes, reglas y herramientas de golpe'],
   ['agent', '<nombre> [tarea]', 'Invoca un agente en el asistente'],
   ['prompt', '<nombre> [argumentos]', 'Lanza un prompt'],
   ['skill | mcp | rule | hook | tool', '<nombre>', 'Añade el recurso al workspace'],
   ['memory', '<sistema>', 'Inicia una memoria para la IA (facts, karpathy, notes, journal, lessons, graph, decisions)'],
   ['assistant', '<id>', 'Abre un harness: opencode, claude, codex, gemini, qwen, copilot, grok, kilo, kiro, kimi, vibe, muse, openharness'],
-  ['docs', '', 'Documentación del proyecto (Docusaurus)'],
+  ['docs', '', 'Abre la web de la documentación del proyecto (Docusaurus)'],
   ['code', '', 'VS Code en el navegador para el proyecto'],
   ['dashboard', '', 'La aplicación web de Necodemicon'],
   ['secret', '<NOMBRE> [valor]', 'Guarda un secreto fuera del repo'],
@@ -68,14 +77,27 @@ export async function summon(argv, { run, log = console.log, help, fallback }) {
     case 'app': {
       const tpl = take();
       if (!tpl) return run(['create']);
-      return run(['create', tpl, positional[0] || '.', ...positional.slice(1), ...flags]);
+      // Dentro de un proyecto es una app suya, con su git; fuera, una carpeta suelta.
+      const root = findProjectRoot(process.cwd());
+      if (!root) return run(['create', tpl, positional[0] || '.', ...positional.slice(1), ...flags]);
+      const [dir, vars] = [positional.find((x) => !x.includes('=')), positional.filter((x) => x.includes('='))];
+      const folder = dir ? path.relative(root, path.resolve(dir)).split(path.sep).join('/') : undefined;
+      return run(['repo', 'new', path.basename(folder || tpl), '--template', tpl, ...(folder ? ['--folder', folder] : []), ...vars.flatMap((v) => ['--var', v]), ...flags]);
     }
     case 'service': case 'services': {
       const names = [...(name ? [name] : []), ...positional];
       if (!names.length) return run(['service', 'catalog']);
+      if (flags.includes('--own')) return run(['service', 'new', names[0], ...flags.filter((f) => f !== '--own')]);
       return run(['service', 'up', ...names, ...flags]);
     }
-    case 'component': case 'snippet': { const n = take(); return run(n ? ['component', 'use', n, ...positional, ...flags] : ['component', 'list']); }
+    case 'component': case 'snippet': { const n = take(); return run(n ? ['catalog', 'use', n, ...positional, ...flags] : ['catalog', 'list', '--kind', what]); }
+    case 'doc': case 'document': { const n = take(); return run(!n ? ['catalog', 'doc'] : positional.length ? ['catalog', 'doc', n, ...positional, ...flags] : ['doc', 'new', n, ...flags]); }
+    case 'note': case 'page': case 'notebook': { const n = take(); return run(n ? ['notebook', 'new', n, ...flags] : ['notebook', 'list']); }
+    case 'ticket': case 'issue': { const n = take(); return run(n ? ['planner', 'new', n, ...flags] : ['planner', 'ls']); }
+    case 'api': case 'openapi': { const n = take(); return run(n ? ['api', 'new', n, ...positional, ...flags] : ['api', 'list']); }
+    case 'site': case 'pocket': { const n = take(); return run(n ? ['pocket', 'add', n, ...flags] : ['pocket', 'list']); }
+    case 'script': { const n = take(); return run(n ? ['scripts', 'run', n, ...flags] : ['scripts']); }
+    case 'template': { const n = take(); if (!n) return run(['marketplace', '--kind', 'templates']); await run(['template', 'add', n.includes('#') ? n : `builtin#templates/${n}`, ...flags]); log('  Aplica los cambios con: neco install'); return; }
     case 'agent': { const n = take(); return run(n ? ['agent', 'run', n, ...positional, ...flags] : ['agent', 'list']); }
     case 'prompt': { const n = take(); return run(n ? ['prompt', 'run', n, ...positional, ...flags] : ['prompt', 'list']); }
     case 'skill': case 'mcp': case 'rule': case 'hook': case 'tool': {

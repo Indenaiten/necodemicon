@@ -45,8 +45,24 @@ neco <comando> [opciones]
 | `component list` · `show <n>` · `new <n> [--snippet] [--stack a,b] [--design URL]` · `use <n> [carpeta] [--force]` · `test [n] [--verbose]` | [Componentes](../guias/catalogo.md): lo mismo que `catalog`, solo para interfaz y snippets |
 | `decide "título" ["decisión"] [--why C] [--repos a,b] [--supersedes id] [--memory n]` | [Registrar una decisión](../guias/decisiones.md) |
 | `clone <origen> [--name N] [--ref R]` | Clona un repositorio dentro del proyecto |
+| `doc [list]` · `search <texto>` · `show <página>` · `new "Título" [--in carpeta] [--template T]` | Las páginas de la [documentación](../guias/documentacion.md) |
 | `docs init` · `docs start` · `docs build` | [Documentación](../guias/documentacion.md) con Docusaurus |
 | `create` · `create show <plantilla>` · `create <plantilla> <carpeta> [var=valor…] [--var v=x] [--from m] [--yes] [--dry-run] [--force] [--git] [--neco] [--install] [--json]` | [App nueva desde una plantilla](../guias/plantillas-apps.md); funciona fuera de un proyecto (alias `new-app`) |
+
+### neco summon
+
+Un solo verbo para invocar cualquier cosa, sin acordarte del comando de cada una:
+
+| | |
+|---|---|
+| `summon app api-node apps/api` | App nueva desde una plantilla. Dentro de un proyecto, queda como app suya, con su git |
+| `summon service postgres redis` · `summon service pagos --own` | Servicios del catálogo, o uno propio en `service/` |
+| `summon component data-table src/ui` · `summon snippet debounce src/lib` | Una pieza del [catálogo](../guias/catalogo.md) |
+| `summon doc rfc "Pagos"` · `summon doc "Guía rápida"` | Página de documentación, desde una plantilla o en blanco |
+| `summon note "Ideas"` · `summon ticket "Falla el pago" --type bug` · `summon site https://…` | Notebook, planner y Pocket |
+| `summon api "Pagos"` | Especificación OpenAPI de partida |
+| `summon agent code-reviewer` · `summon prompt review-pr` · `summon skill write-tests` · `summon template fullstack` | Agentes, prompts y recursos |
+| `summon claude` · `summon postgres` · `summon dev` | También por el nombre directo de un asistente, un servicio, una pieza, un script o un agente |
 
 ## Proyecto
 
@@ -177,7 +193,7 @@ Tipos: `agents`, `skills`, `rules`, `hooks`, `prompts`, `mcps`, `tools`, `compon
 | `notebook [list]` · `search <texto>` · `new "Título" [--parent P] [--db]` | Las notas del [Notebook](../guias/notebook.md) |
 | `pocket [list] [texto] [--tag T] [--folder F]` · `pocket add <url> [--title T] [--folder F] [--tags a,b]` | Los sitios guardados en [Pocket](../guias/pocket.md) |
 | `pocket import <fichero>` · `pocket export [--json]` | Marcadores del navegador, de ida y vuelta |
-| `api [list]` · `api check [fichero]` | Las especificaciones [OpenAPI y Swagger](../guias/api.md); `check` falla si hay errores (sirve en CI) |
+| `api [list]` · `api check [fichero]` · `api new [fichero.yaml] "Título"` | Las especificaciones [OpenAPI y Swagger](../guias/api.md); `check` falla si hay errores (sirve en CI) |
 
 ## Config sync
 

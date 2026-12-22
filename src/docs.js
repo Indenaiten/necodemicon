@@ -11,7 +11,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { DIR, ROOT_WS, listWorkspaces, loadManifest, runtimeDir } from './manifest.js';
 import { repoFolder } from './repos.js';
-import { NecoError, exists, listDir, parseFrontmatter, readText, walk, writeText } from './util.js';
+import { NecoError, exists, isInside, listDir, parseFrontmatter, readText, slug, walk, writeText } from './util.js';
 
 const CONFIG = 'docusaurus.config.js';
 const CONTENT = 'docs';
@@ -74,6 +74,25 @@ export function moveDocs(root, name) {
   const next = cur.replace(/docs:\s*\{/, `docs: { path: '../../${CONTENT}', `);
   writeText(file, next === cur ? configFile(name) : next);
   return to;
+}
+
+/** Las páginas de la documentación: ruta, título y carpeta. */
+export function listPages(root) {
+  const dir = contentDir(root);
+  return walk(dir).filter((f) => /\.mdx?$/.test(f) && !f.split('/').some((s) => /^[._]|^node_modules$/.test(s))).sort((a, b) => a.localeCompare(b)).map((f) => {
+    const text = readText(path.join(dir, f), '') || '', { data, body } = parseFrontmatter(text);
+    return { path: posix(path.relative(root, path.join(dir, f))), title: String(data.title || /^#\s+(.+)$/m.exec(body)?.[1] || path.basename(f).replace(/\.mdx?$/, '')), text };
+  });
+}
+/** Una página nueva en blanco, en `folder` dentro de la documentación. */
+export function newPage(root, title, { folder = '' } = {}) {
+  const t = String(title || '').trim(), dir = contentDir(root), name = slug(t);
+  if (!name) throw new NecoError('Ponle un título');
+  const file = path.resolve(dir, String(folder || ''), `${name}.md`);
+  if (!isInside(dir, file)) throw new NecoError('La carpeta tiene que estar dentro de la documentación');
+  if (exists(file)) throw new NecoError(`Ya existe ${posix(path.relative(root, file))}`);
+  writeText(file, `# ${t}\n\n`);
+  return posix(path.relative(root, file));
 }
 
 export function docsInfo(root) {

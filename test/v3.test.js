@@ -31,6 +31,20 @@ function tmpRepo() {
   return d;
 }
 
+test('summon: cada cosa se traduce a su comando', async () => {
+  const { summon } = await import('../src/summon.js');
+  const asked = async (...argv) => { const calls = []; await summon(argv, { run: (a) => { calls.push(a.join(' ')); }, log: () => {}, help: () => calls.push('ayuda'), fallback: (w) => calls.push(`? ${w}`) }); return calls; };
+  assert.deepEqual(await asked('doc', 'rfc', 'Pagos'), ['catalog doc rfc Pagos']);
+  assert.deepEqual(await asked('doc', 'Guía'), ['doc new Guía']);
+  assert.deepEqual(await asked('note', 'Ideas', '--parent', 'Casa'), ['notebook new Ideas --parent Casa']);
+  assert.deepEqual(await asked('ticket', 'Fallo', '--type', 'bug'), ['planner new Fallo --type bug']);
+  assert.deepEqual(await asked('site', 'https://a.b', '--title', 'A'), ['pocket add https://a.b --title A']);
+  assert.deepEqual(await asked('service', 'x', '--own', '--dockerfile'), ['service new x --dockerfile']);
+  assert.deepEqual(await asked('snippet'), ['catalog list --kind snippet']);
+  assert.deepEqual(await asked('template', 'docs'), ['template add builtin#templates/docs']);
+  assert.deepEqual(await asked('rara'), ['? rara']);
+});
+
 test('summon: --nombre como nombre y opciones con su valor', () => {
   assert.deepEqual(parseSummon(['app', '--web-viaje', '.', '--from', 'x/y', '--yes']), { what: 'app', name: 'web-viaje', positional: ['.'], flags: ['--from', 'x/y', '--yes'] });
   assert.deepEqual(parseSummon(['service', 'postgres', 'redis']), { what: 'service', name: undefined, positional: ['postgres', 'redis'], flags: [] });

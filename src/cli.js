@@ -78,8 +78,10 @@ ${c.b('Necodemicon')}
   decide "título" ["decisión"] [--why contexto] [--repos a,b] [--supersedes id]
   clone <origen> [--name N] [--ref R]   Clona un repositorio dentro del proyecto
   decide list                  Decisiones del proyecto (docs/decisions o la memoria de decisiones)
-  docs init | start | build | move   Documentación en docs/, con Docusaurus (move: desde .necodemicon/docs/docs)
-  summon <qué> [nombre] [dir]  Invoca planner, app, service, component, agent, mcp, memory, harness, code… (neco summon)
+  doc [list] | search <texto> | show <página>   Las páginas de la documentación (docs/)
+  doc new "Título" [--in carpeta] [--template rfc|reunion|incidente…]
+  docs init | start | build | move   Su web, con Docusaurus (move: desde .necodemicon/docs/docs)
+  summon <qué> [nombre] [dir]  Invoca cualquier pieza: planner, app, service, component, doc, note, ticket, agent… (neco summon)
   code [--no-open]             VS Code en el navegador para el proyecto (lo descarga si no está)
 
 ${c.b('Apps nuevas')}  (plantillas de app de los marketplaces; funciona fuera de un proyecto)
@@ -179,6 +181,7 @@ Actividad de la IA
 ${c.b('API')} ${c.d('(especificaciones OpenAPI y Swagger)')}
   api [list]                   Las especificaciones del proyecto y de sus apps
   api check [fichero]          Las valida (sale con error si hay errores: sirve en CI)
+  api new [fichero.yaml] "Título"   Una de partida
 
 ${c.b('Notebook')} ${c.d('(notas del proyecto, en notebook/ con su git)')}
   notebook [list]              Las páginas, anidadas
@@ -425,6 +428,28 @@ export async function main(argv) {
     case 'planner': {
       const items = planner.importPlanner(root, rest[1]);
       console.log(`${c.g('✔')} Tablero importado: ${items.join(', ')}`);
+      return;
+    }
+    case 'doc': {
+      const [sub = 'list', name] = rest;
+      if (sub === 'new') {
+        if (!name) throw new NecoError('Uso: neco doc new "Título" [--template plantilla] [--in carpeta]');
+        const tpl = typeof opts.template === 'string' && opts.template;
+        if (tpl) return catalogCmd(root, ws, ['doc', tpl, name], opts, out);
+        console.log(`${c.g('✔')} ${docs.newPage(root, name, { folder: typeof opts.in === 'string' ? opts.in : '' })}`);
+        return;
+      }
+      const pages = docs.listPages(root);
+      if (sub === 'show') {
+        const p = pages.find((x) => x.path === name || x.path === `docs/${name}` || x.path.replace(/\.mdx?$/, '') === `docs/${name}`);
+        if (!p) throw new NecoError(`No hay ninguna página ${name || ''}. Míralas con: neco doc`);
+        out(p, () => console.log(p.text));
+        return;
+      }
+      // list, search <texto>, o directamente el texto.
+      const words = (sub === 'list' ? '' : sub === 'search' ? rest.slice(1).join(' ') : rest.join(' ')).toLowerCase().split(/\s+/).filter(Boolean);
+      const l = pages.filter((p) => words.every((w) => `${p.title} ${p.text}`.toLowerCase().includes(w))).map(({ text, ...p }) => p);
+      out(l, () => { if (!l.length) console.log(c.d(words.length ? 'Ninguna página coincide' : 'Sin documentación. Empieza con: neco doc new "Título"')); for (const p of l) console.log(`  ${p.title.padEnd(38)} ${c.d(p.path)}`); });
       return;
     }
     case 'docs': {
@@ -796,8 +821,15 @@ export async function main(argv) {
   }
 }
 
-async function apiCmd(root, [sub, file], opts, out) {
+async function apiCmd(root, [sub, file, title], opts, out) {
   const oa = await import('./openapi.js');
+  if (sub === 'new') {
+    // «neco api new "Pagos"» o «neco api new apps/api/openapi.yaml "Pagos"».
+    const given = /\.(ya?ml|json)$/i.test(file || '');
+    const r = oa.newSpec(root, { path: given ? path.relative(root, path.resolve(file)).split(path.sep).join('/') : 'openapi.yaml', title: (given ? title : file) || 'Mi API' });
+    console.log(`${c.g('✔')} ${r.path}`);
+    return;
+  }
   const specs = file ? [{ path: file }] : oa.findSpecs(root);
   if (sub === 'check') {
     if (!specs.length) throw new NecoError('No hay especificaciones OpenAPI en el proyecto');
@@ -810,7 +842,7 @@ async function apiCmd(root, [sub, file], opts, out) {
     if (res.some((r) => r.issues.some((i) => i.level === 'error'))) process.exitCode = 1;
     return;
   }
-  if (sub && sub !== 'list') throw new NecoError('Uso: neco api [list] | check [fichero]');
+  if (sub && sub !== 'list') throw new NecoError('Uso: neco api [list] | check [fichero] | new [fichero.yaml] "Título"');
   out(specs, (l) => { if (!l.length) console.log(c.d('No hay especificaciones OpenAPI. Créalas desde el dashboard (API → Nueva) o con un openapi.yaml.')); l.forEach((s) => console.log(`  ${c.b(s.path)}  ${s.title} ${c.d(`· ${s.kind} ${s.version}`)}`)); });
 }
 
@@ -1390,12 +1422,20 @@ async function createCommand(rest, opts, out) {
 function summonHelp() {
   console.log(`${c.b('neco summon')} <qué> [nombre] [carpeta]   Invoca cualquier cosa de Necodemicon\n`);
   for (const [w, a, d] of SUMMONABLE) console.log(`  ${c.b(w.padEnd(34))} ${c.d(a.padEnd(24))} ${d}`);
-  console.log(c.d('\n  Ejemplos: neco summon planner .  ·  neco summon app --web-viaje .  ·  neco summon service postgres redis'));
+  console.log(c.d('\n  Ejemplos: neco summon planner .  ·  neco summon app api-node apps/api  ·  neco summon service postgres redis  ·  neco summon doc rfc "Pagos"'));
 }
 async function summonFallback(what, rest) {
   if (ASSISTANT_IDS.includes(what)) return main(['run', what, ...rest]);
   const root = findProjectRoot();
   if (root && services.serviceCatalog(root).some((s) => s.name === what)) return main(['service', 'up', what, ...rest]);
+  // El nombre de una pieza del catálogo, de un script o de un agente.
+  if (root) {
+    const piece = catalogo.overview(root).pieces.find((p) => p.name === what);
+    if (piece) return main(piece.kind === 'app' ? ['create', what, ...(rest.length ? rest : ['.'])] : piece.kind === 'document' ? ['catalog', 'doc', what, ...rest] : ['catalog', 'use', what, ...rest]);
+    const d = scripts.listScripts(root);
+    if ([...d.custom, ...d.places.flatMap((p) => p.groups.flatMap((g) => g.list))].some((s) => s.name === what)) return main(['scripts', 'run', what, ...rest]);
+    if (resolveResources(root, loadManifest(root)).resources.agents.some((a) => a.name === what)) return main(['agent', 'run', what, ...rest]);
+  }
   throw new NecoError(`No sé invocar «${what}». Mira las opciones con \`neco summon\`.`);
 }
 
