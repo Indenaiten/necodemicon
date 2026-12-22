@@ -252,19 +252,24 @@ export function Log({ lines, class: cls }) {
   return html`<pre ref=${ref} class=${cx('log', cls)} tabindex="0" onScroll=${(e) => { const t = e.currentTarget; stick.current = t.scrollHeight - t.scrollTop - t.clientHeight < 24; }}>${lines.map((l, i) => html`<div key=${i} class=${cx(l.stream === 'info' && 'l-info', l.stream === 'success' && 'l-ok', (l.stream === 'warn') && 'l-warn', l.stream === 'error' && 'l-err')}>${plain(l.line)}</div>`)}</pre>`;
 }
 /** Ejecuta algo que va contando lo que hace y lo muestra. `run(onLine)` devuelve { ok, error? }. */
-export const runDialog = ({ title, icon = 'terminal', run, okText = 'Terminado', failText = 'No ha terminado bien', actions, width = 720, autoClose }) => open(({ close }) => {
-  const [lines, setLines] = useState([]), [end, setEnd] = useState(null);
-  const alive = useAlive();
+export const runDialog = ({ title, icon = 'terminal', run, okText = 'Terminado', failText = 'No ha terminado bien', actions, width = 720, autoClose, quiet = 'Algunas instalaciones (npm, por ejemplo) no enseñan el progreso mientras descargan y tardan un par de minutos.' }) => open(({ close }) => {
+  const [lines, setLines] = useState([]), [end, setEnd] = useState(null), [now, setNow] = useState(Date.now());
+  const alive = useAlive(), started = useRef(Date.now()), last = useRef(Date.now());
   useEffect(() => {
     const buf = [];
     let timer = null;
     const flush = () => { timer = null; if (alive.current) setLines([...buf]); };
-    const push = (l) => { buf.push(l); if (buf.length > 4000) buf.splice(0, 1000); timer ??= setTimeout(flush, 60); };
+    const push = (l) => { buf.push(l); last.current = Date.now(); if (buf.length > 4000) buf.splice(0, 1000); timer ??= setTimeout(flush, 60); };
     run(push).catch((e) => ({ ok: false, error: e.message })).then((r) => { flush(); if (!alive.current) return; setEnd(r); if (r.ok && autoClose) close(r); });
   }, []);
+  // El reloj solo corre mientras trabaja: así se ve que sigue vivo aunque no escriba nada.
+  useEffect(() => { if (end) return undefined; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [end]);
+  const secs = Math.floor((now - started.current) / 1000), clock = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  const silent = !end && now - last.current > 8000;
   return html`<${Dialog} title=${title} icon=${icon} width=${width} onClose=${() => (end ? close(end) : toast('Sigue en marcha: espera a que termine', 'info'))} foot=${html`
-      <span class="run-state">${!end ? html`<${Spinner} label="En marcha…" />` : end.ok ? html`<${Tag} kind="ok" icon="check">${okText}<//>` : html`<${Tag} kind="danger" icon="alert">${end.error || failText}<//>`}</span><span class="grow" />
+      <span class="run-state">${!end ? html`<${Spinner} label=${secs >= 3 ? `En marcha… ${clock}` : 'En marcha…'} />` : end.ok ? html`<${Tag} kind="ok" icon="check">${okText}<//>` : html`<${Tag} kind="danger" icon="alert">${end.error || failText}<//>`}</span><span class="grow" />
       ${end && actions?.(end, close)}<${Btn} kind=${end?.ok && !actions ? 'primary' : ''} disabled=${!end} onClick=${() => close(end)}>Cerrar<//>`}>
     <${Log} lines=${lines} class="tall" />
+    ${silent && quiet && html`<p class="run-quiet muted small" role="status"><${Icon} name="info" size=${14} />Sigue trabajando aunque no escriba nada. ${quiet}</p>`}
   <//>`;
 });

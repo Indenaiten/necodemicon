@@ -999,3 +999,6 @@ pre.code.tall { max-height: 46vh; white-space: pre-wrap; overflow-wrap: anywhere
 .ev-body .ev-text { display: -webkit-box; }
 .stack-bars .col { max-width: 26px; }
 .stack-bars .col { background: color-mix(in srgb, var(--surface-3) 55%, transparent); }
+/* El <dialog> recibe el foco al abrirse: el anillo va en sus controles, no alrededor de todo el diálogo. */
+.dialog:focus-visible { box-shadow: none; }
+.run-quiet { display: flex; align-items: center; gap: 7px; margin: 10px 2px 0; }
