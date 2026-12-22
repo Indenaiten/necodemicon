@@ -6,3 +6,5 @@ env:
 volumes: ["data:/meili_data"]
 secrets: [MEILI_MASTER_KEY]
 connection: "http://localhost:7700"
+category: Búsqueda e IA
+url: http://localhost:7700

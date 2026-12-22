@@ -720,16 +720,27 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   });
 
   /* ----- servicios ----- */
-  route('GET', '/api/services', async () => {
-    const [docker, list] = await Promise.all([offload('services', 'dockerAvailable'), offload('services', 'servicesStatus', root)]);
-    return { docker, services: list, catalog: services.serviceCatalog(root).map(({ name, description, image, ports }) => ({ name, description, image, ports })) };
+  // Del catálogo (id = su nombre), propios (own:<nombre>, en service/) y de las apps (app:<carpeta>).
+  route('GET', '/api/services', () => services.overview(root));
+  route('POST', '/api/services/add', (_, b, __, res) => { services.addServices(root, [b.name]); return streamRun(res, (onOutput) => services.act(root, b.name, 'up', onOutput)); });
+  route('POST', '/api/services/run', (_, b, __, res) => streamRun(res, (onOutput) => services.act(root, b.id, b.action, onOutput)));
+  route('POST', '/api/services/remove', async (_, b) => {
+    const t = services.target(root, b.id);
+    if (t.kind === 'app') throw new NecoError('El compose de una app no se quita desde aquí: es parte de su código');
+    await services.act(root, b.id, 'down');
+    if (t.kind === 'catalog') services.removeService(root, b.id);
+    else if (b.files) services.removeOwn(root, t.name);
+    return { ok: true };
   });
-  const svcStream = (res, args) => streamRun(res, (onOutput) => services.composeStream(root, args, onOutput));
-  route('POST', '/api/services/:name/add', ({ name }, _, __, res) => { services.addServices(root, [name]); return svcStream(res, ['up', '-d', name]); });
-  route('POST', '/api/services/:name/up', ({ name }, _, __, res) => svcStream(res, ['up', '-d', name]));
-  route('POST', '/api/services/:name/stop', ({ name }, _, __, res) => svcStream(res, ['stop', name]));
-  route('DELETE', '/api/services/:name', async ({ name }) => { await services.composeStream(root, ['rm', '-sf', name]); services.removeService(root, name); return { ok: true }; });
-  route('GET', '/api/services/:name/logs', async ({ name }) => ({ log: (await offload('services', 'compose', root, ['logs', '--tail', '300', '--no-color', name], { stdio: 'pipe' })).out }));
+  route('GET', '/api/services/logs', (_, __, q) => services.logs(root, q.get('id'), { tail: q.get('tail') }));
+  route('POST', '/api/services/own', (_, b) => services.createOwn(root, b));
+  route('GET', '/api/services/file', (_, __, q) => services.readFile(root, q.get('path')));
+  route('PUT', '/api/services/file', (_, b) => services.saveFile(root, b.path, b.text, { base: b.base }));
+  route('POST', '/api/services/validate', (_, b) => services.validateCompose(root, b.path));
+  route('GET', '/api/docker', () => services.dockerPanel());
+  route('POST', '/api/docker/container', (_, b, __, res) => streamRun(res, (onOutput) => services.containerAction(b.id, b.action, onOutput)));
+  route('GET', '/api/docker/logs', (_, __, q) => services.containerLogs(q.get('id'), q.get('tail')));
+  route('POST', '/api/docker/prune', (_, b, __, res) => streamRun(res, (onOutput) => services.prune(b.what, onOutput)));
 
   /* ----- sincronización de la configuración ----- */
   const syncState = async (doFetch) => ({ ...(await offload('sync', 'status', root, { doFetch })), branchBackup: sync.branchBackup(root) });

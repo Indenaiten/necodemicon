@@ -7,3 +7,6 @@ env:
 volumes: ["data:/var/lib/rabbitmq"]
 secrets: [RABBITMQ_PASSWORD]
 connection: "amqp://app:{{secret:RABBITMQ_PASSWORD|app}}@localhost:5672"
+category: Colas y mensajería
+url: http://localhost:15672
+login: "app / app (o el secreto RABBITMQ_PASSWORD)"

@@ -7,3 +7,4 @@ env:
 volumes: ["data:/data/db"]
 secrets: [MONGO_PASSWORD]
 connection: "mongodb://app:{{secret:MONGO_PASSWORD|app}}@localhost:27017"
+category: Bases de datos

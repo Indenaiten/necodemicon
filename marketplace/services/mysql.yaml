@@ -7,3 +7,4 @@ env:
 volumes: ["data:/var/lib/mysql"]
 secrets: [MYSQL_ROOT_PASSWORD]
 connection: "mysql://root:{{secret:MYSQL_ROOT_PASSWORD|root}}@localhost:3306/app"
+category: Bases de datos

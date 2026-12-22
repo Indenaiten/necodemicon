@@ -1,0 +1,59 @@
+description: Penpot — diseño de interfaces y prototipos, open source (como Figma). Incluye su servidor MCP para que la IA lea y cambie los diseños
+category: Diseño
+url: http://localhost:9010
+login: "Crea tu cuenta en la propia página (sin verificar el correo)"
+download: ~1,5 GB
+secrets: [PENPOT_SECRET_KEY]
+compose:
+  services:
+    penpot-frontend:
+      image: penpotapp/frontend:2.18
+      ports: ["9010:8080"]
+      volumes: ["penpot-assets:/opt/data/assets"]
+      depends_on: [penpot-backend, penpot-exporter, penpot-mcp]
+      environment:
+        PENPOT_FLAGS: disable-email-verification disable-secure-session-cookies enable-mcp
+        PENPOT_PUBLIC_URI: http://localhost:9010
+    penpot-backend:
+      image: penpotapp/backend:2.18
+      volumes: ["penpot-assets:/opt/data/assets"]
+      depends_on:
+        penpot-postgres: { condition: service_healthy }
+        penpot-valkey: { condition: service_healthy }
+      environment:
+        PENPOT_FLAGS: disable-email-verification disable-secure-session-cookies enable-mcp
+        PENPOT_PUBLIC_URI: http://localhost:9010
+        PENPOT_SECRET_KEY: "{{secret:PENPOT_SECRET_KEY|necodemicon-penpot-desarrollo-cambia-esta-clave-en-secretos}}"
+        PENPOT_DATABASE_URI: postgresql://penpot-postgres/penpot
+        PENPOT_DATABASE_USERNAME: penpot
+        PENPOT_DATABASE_PASSWORD: penpot
+        PENPOT_REDIS_URI: redis://penpot-valkey/0
+        PENPOT_OBJECTS_STORAGE_BACKEND: fs
+        PENPOT_OBJECTS_STORAGE_FS_DIRECTORY: /opt/data/assets
+    penpot-exporter:
+      image: penpotapp/exporter:2.18
+      depends_on:
+        penpot-valkey: { condition: service_healthy }
+      environment:
+        PENPOT_PUBLIC_URI: http://localhost:9010
+        PENPOT_SECRET_KEY: "{{secret:PENPOT_SECRET_KEY|necodemicon-penpot-desarrollo-cambia-esta-clave-en-secretos}}"
+        PENPOT_INTERNAL_URI: http://penpot-frontend:8080
+        PENPOT_REDIS_URI: redis://penpot-valkey/0
+    penpot-mcp:
+      image: penpotapp/mcp:2.18
+    penpot-postgres:
+      image: postgres:15
+      stop_signal: SIGINT
+      healthcheck: { test: ["CMD-SHELL", "pg_isready -U penpot"], interval: 2s, timeout: 10s, retries: 5 }
+      volumes: ["penpot-postgres:/var/lib/postgresql/data"]
+      environment:
+        POSTGRES_INITDB_ARGS: --data-checksums
+        POSTGRES_DB: penpot
+        POSTGRES_USER: penpot
+        POSTGRES_PASSWORD: penpot
+    penpot-valkey:
+      image: valkey/valkey:8.1
+      healthcheck: { test: ["CMD-SHELL", "valkey-cli ping | grep PONG"], interval: 1s, timeout: 3s, retries: 5 }
+  volumes:
+    penpot-assets: {}
+    penpot-postgres: {}

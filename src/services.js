@@ -1,24 +1,35 @@
-// Servicios de desarrollo (bases de datos, colas, observabilidad…) con Docker Compose.
-// Catálogo: services/<nombre>.yaml en cualquier marketplace o en .necodemicon/resources/services.
+// Servicios de desarrollo con Docker Compose: bases de datos, colas, observabilidad, herramientas (Penpot, AFFiNE…).
 //
-//   description, image, ports: ["5432:5432"], env: {CLAVE: valor}, volumes: ["data:/ruta"],
-//   command, healthcheck (formato compose), connection: "postgres://…" (para el README/la IA),
-//   secrets: [NOMBRE] (se piden con neco secrets set; en env se usan como {{secret:NOMBRE|defecto}})
+// Hay tres clases, y la página Servicios las enseña juntas:
+//  · del catálogo: services/<nombre>.yaml en cualquier marketplace o en .necodemicon/resources/services. El manifiesto
+//    root guarda la lista (`services: [postgres, penpot]`) y Necodemicon genera .necodemicon/services/compose.yaml.
+//  · propios: service/<nombre>/compose.yaml en la raíz del proyecto (con su Dockerfile si hace falta), escritos a mano o
+//    copiados de uno del catálogo para cambiarlos.
+//  · de las apps: el compose.yaml / docker-compose.yml que ya tenga el proyecto o cualquiera de sus repositorios.
 //
-// El manifiesto root guarda la lista (`services: [postgres, redis]`) y Necodemicon genera
-// .necodemicon/services/compose.yaml. Las contraseñas no se escriben: compose las lee del
-// entorno (${NOMBRE}) y `neco service up` las inyecta desde los secretos.
+// Un servicio del catálogo es un contenedor:
+//   description, image, ports: ["5432:5432"], env: {CLAVE: valor}, volumes: ["data:/ruta"], command, healthcheck,
+//   connection: "postgres://…" (para el README y la IA), url (la web), login, secrets: [NOMBRE], category, download
+// o varios, con `compose:` (servicios y volúmenes de compose cuyos nombres empiezan por el del servicio: penpot-…),
+// `jobs:` (los que se ejecutan una vez y terminan, como una migración) y `lan: true` si debe verse desde la red local.
+//
+// Las contraseñas no se escriben: en env van como {{secret:NOMBRE|defecto}}, compose las lee del entorno (${NOMBRE}) y
+// Necodemicon las inyecta desde los secretos al arrancar. Los puertos se abren solo en 127.0.0.1 salvo con `lan`.
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import YAML from 'yaml';
-import { NecoError, exists, readYaml, writeText, slug } from './util.js';
+import { NecoError, exists, isInside, readYaml, writeText, slug } from './util.js';
 import { BUILTIN_MARKETPLACE, marketplaceDir } from './resources.js';
-import { loadManifest, readRaw, updateRaw, ROOT_WS } from './manifest.js';
-import { placeholders, secretValues, PLACEHOLDER } from './secrets.js';
+import { listWorkspaces, loadManifest, readRaw, runtimeDir, updateRaw, ROOT_WS } from './manifest.js';
+import { repoFolder } from './repos.js';
+import { listSecrets, placeholders, secretValues, PLACEHOLDER } from './secrets.js';
 
 const DIR = '.necodemicon';
+export const OWN_DIR = 'service';
 export const composeFile = (root) => path.join(root, DIR, 'services', 'compose.yaml');
+const COMPOSE_NAMES = ['compose.yaml', 'compose.yml', 'docker-compose.yaml', 'docker-compose.yml'];
+const posix = (p) => p.split(path.sep).join('/');
 
 function sources(root) {
   const m = loadManifest(root, ROOT_WS);
@@ -38,7 +49,7 @@ export function serviceCatalog(root) {
       const name = f.slice(0, -5);
       if (out.has(name)) continue;
       const data = readYaml(path.join(d, f), null);
-      if (data?.image) out.set(name, { name, ...data, origin: base === BUILTIN_MARKETPLACE ? 'builtin' : path.relative(root, base) || '.' });
+      if (data?.image || data?.compose?.services) out.set(name, { name, ...data, origin: base === BUILTIN_MARKETPLACE ? 'builtin' : path.relative(root, base) || '.' });
     }
   }
   return [...out.values()];
@@ -48,6 +59,10 @@ export function getService(root, name) {
   if (!s) throw new NecoError(`No hay ningún servicio «${name}». Disponibles: ${serviceCatalog(root).map((x) => x.name).join(', ')}`);
   return s;
 }
+/** Los contenedores de un servicio del catálogo (uno, o los de su compose). */
+export const members = (s) => (s.compose?.services ? Object.keys(s.compose.services) : [s.name]);
+/** Nombres de servicio → los de compose: «penpot» → penpot-frontend, penpot-backend… */
+export function expand(root, names) { return names.flatMap((n) => { try { return members(getService(root, n)); } catch { return [n]; } }); }
 
 export function projectServices(root) { return [].concat(readRaw(root, ROOT_WS).services || []).map(String); }
 
@@ -61,8 +76,10 @@ export function removeService(root, name) {
   return writeCompose(root);
 }
 
-/** {{secret:X|def}} → ${X:-def}: compose lo resuelve del entorno que pone `neco service up`. */
+/** {{secret:X|def}} → ${X:-def}: compose lo resuelve del entorno que pone Necodemicon al arrancar. */
 const toEnvRef = (v) => String(v).replace(PLACEHOLDER, (_, n, def) => (def !== undefined ? `\${${n}:-${def}}` : `\${${n}}`));
+const envRefs = (v) => (Array.isArray(v) ? v.map(toEnvRef) : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x == null ? x : toEnvRef(x)])));
+const bindPort = (p, lan) => (lan || /^(127\.0\.0\.1|0\.0\.0\.0|\[::1\]):/.test(String(p)) ? String(p) : `127.0.0.1:${p}`);
 
 export function composeName(root) { return `neco-${slug(readRaw(root, ROOT_WS).name || path.basename(root))}`; }
 
@@ -70,10 +87,23 @@ export function writeCompose(root) {
   const list = projectServices(root).map((n) => getService(root, n));
   const doc = { name: composeName(root), services: {}, volumes: {} };
   for (const s of list) {
+    if (s.compose?.services) {
+      const jobs = new Set(s.jobs || []);
+      for (const [k, v0] of Object.entries(s.compose.services)) {
+        const v = structuredClone(v0);
+        if (!jobs.has(k)) v.restart ??= 'unless-stopped';
+        if (v.ports) v.ports = v.ports.map((p) => bindPort(p, s.lan));
+        if (v.environment) v.environment = envRefs(v.environment);
+        if (v.command && typeof v.command === 'string') v.command = toEnvRef(v.command);
+        doc.services[k] = v;
+      }
+      Object.assign(doc.volumes, s.compose.volumes || {});
+      continue;
+    }
     const svc = { image: s.image, restart: 'unless-stopped' };
     if (s.command) svc.command = s.command;
-    if (s.ports?.length) svc.ports = s.ports.map((p) => (String(p).includes('127.0.0.1') ? String(p) : `127.0.0.1:${p}`));
-    if (s.env) svc.environment = Object.fromEntries(Object.entries(s.env).map(([k, v]) => [k, toEnvRef(v)]));
+    if (s.ports?.length) svc.ports = s.ports.map((p) => bindPort(p, s.lan));
+    if (s.env) svc.environment = envRefs(s.env);
     if (s.volumes?.length) {
       svc.volumes = s.volumes.map((v) => {
         const [src, ...rest] = String(v).split(':');
@@ -82,21 +112,151 @@ export function writeCompose(root) {
       });
     }
     if (s.healthcheck) svc.healthcheck = s.healthcheck;
+    if (s.shm_size) svc.shm_size = s.shm_size;
     doc.services[s.name] = svc;
   }
   if (!Object.keys(doc.volumes).length) delete doc.volumes;
   const file = composeFile(root);
-  writeText(file, `# Generado por Necodemicon (neco service). No contiene secretos: se leen del entorno.\n${YAML.stringify(doc)}`);
+  writeText(file, `# Generado por Necodemicon (neco service). No contiene secretos: se leen del entorno.\n${YAML.stringify(doc, { aliasDuplicateObjects: false })}`);
   return { file, services: list.map((s) => s.name) };
 }
 
 export function servicesSecrets(root) {
-  return [...new Set(projectServices(root).flatMap((n) => { const s = getService(root, n); return [...(s.secrets || []), ...placeholders(s.env || {})]; }))];
+  return [...new Set(projectServices(root).flatMap((n) => { try { const s = getService(root, n); return [...(s.secrets || []), ...placeholders(s.env || {}), ...placeholders(s.compose || {})]; } catch { return []; } }))];
 }
 
+/* ---------- propios (service/<nombre>) y de las apps ---------- */
+const findCompose = (dir) => COMPOSE_NAMES.map((n) => path.join(dir, n)).find(exists);
+
+/** service/<nombre>/compose.yaml del proyecto. */
+export function ownServices(root) {
+  const base = path.join(root, OWN_DIR);
+  if (!exists(base)) return [];
+  return fs.readdirSync(base, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith('.')).map((e) => {
+    const dir = path.join(base, e.name), file = findCompose(dir);
+    return file ? { kind: 'own', name: e.name, dir: posix(path.relative(root, dir)), file: posix(path.relative(root, file)), project: `${composeName(root)}-${slug(e.name)}`, dockerfile: exists(path.join(dir, 'Dockerfile')) } : null;
+  }).filter(Boolean);
+}
+
+/** El compose del proyecto y los de sus repositorios (las apps). */
+export function appComposes(root) {
+  const dirs = new Map([[root, 'Proyecto']]);
+  for (const ws of listWorkspaces(root)) {
+    try { const m = loadManifest(root, ws); for (const r of m.repos || []) dirs.set(repoFolder(root, runtimeDir(root, m), r), r.name); } catch { /* espacio sin manifiesto */ }
+  }
+  const out = [];
+  for (const [dir, name] of dirs) {
+    const file = exists(dir) && findCompose(dir);
+    if (!file) continue;
+    let project = path.basename(dir).toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    try { const n = YAML.parse(fs.readFileSync(file, 'utf8'))?.name; if (typeof n === 'string' && n) project = n; } catch { /* se valida al abrirlo */ }
+    out.push({ kind: 'app', name, dir: posix(path.relative(root, dir)) || '.', file: posix(path.relative(root, file)), project });
+  }
+  return out;
+}
+
+const OWN_TEMPLATE = (name) => `# Servicio propio del proyecto: ${name}. Lo arranca Necodemicon (Servicios) o «docker compose up -d» en esta carpeta.
+# Las contraseñas no van aquí: usa \${NOMBRE} y guárdalas en Secretos (neco secrets set NOMBRE); se inyectan al arrancar.
+services:
+  ${slug(name)}:
+    image: nginx:alpine
+    # build: .            # o constrúyelo con el Dockerfile de esta carpeta
+    ports:
+      - "127.0.0.1:8088:80"
+    # environment:
+    #   API_KEY: \${API_KEY}
+    restart: unless-stopped
+`;
+const DOCKERFILE = `# Imagen del servicio. compose.yaml la construye con «build: .»
+FROM node:22-alpine
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev
+COPY . .
+EXPOSE 3000
+CMD ["node", "server.js"]
+`;
+/** Crea service/<nombre>/ vacío, con Dockerfile o copiando uno del catálogo (para cambiarlo a mano). */
+export function createOwn(root, { name, from, dockerfile } = {}) {
+  const n = slug(name || from || '');
+  if (!n) throw new NecoError('Ponle un nombre');
+  const dir = path.join(root, OWN_DIR, n);
+  if (exists(dir)) throw new NecoError(`Ya existe ${OWN_DIR}/${n}`);
+  let text = OWN_TEMPLATE(n);
+  if (from) {
+    const s = getService(root, from);
+    const doc = { services: {}, volumes: {} };
+    if (s.compose?.services) { for (const [k, v] of Object.entries(s.compose.services)) doc.services[k] = { ...v, ...(v.environment ? { environment: envRefs(v.environment) } : {}), ...((s.jobs || []).includes(k) ? {} : { restart: 'unless-stopped' }) }; Object.assign(doc.volumes, s.compose.volumes || {}); }
+    else doc.services[n] = { image: s.image, ...(s.command ? { command: s.command } : {}), ...(s.ports ? { ports: s.ports.map((p) => bindPort(p, s.lan)) } : {}), ...(s.env ? { environment: envRefs(s.env) } : {}), ...(s.volumes ? { volumes: s.volumes.map((v) => (/^[\w-]+:/.test(v) ? `${n}-${v}` : v)) } : {}), ...(s.healthcheck ? { healthcheck: s.healthcheck } : {}), restart: 'unless-stopped' };
+    if (!s.compose) for (const v of s.volumes || []) { const src = String(v).split(':')[0]; if (/^[\w-]+$/.test(src)) doc.volumes[`${n}-${src}`] = {}; }
+    if (!Object.keys(doc.volumes).length) delete doc.volumes;
+    text = `# Copiado del servicio «${from}» del catálogo para cambiarlo a mano. ${s.description || ''}\n${s.url ? `# Web: ${s.url}${s.login ? ` · ${s.login}` : ''}\n` : ''}${YAML.stringify(doc, { aliasDuplicateObjects: false })}`;
+  }
+  writeText(path.join(dir, 'compose.yaml'), text);
+  if (dockerfile && !from) { writeText(path.join(dir, 'Dockerfile'), DOCKERFILE); writeText(path.join(dir, 'compose.yaml'), text.replace('    image: nginx:alpine\n    # build: .            # o constrúyelo con el Dockerfile de esta carpeta\n', '    build: .\n').replace('8088:80', '8088:3000')); }
+  return ownServices(root).find((s) => s.name === n);
+}
+export function removeOwn(root, name) {
+  const dir = path.join(root, OWN_DIR, slug(name));
+  if (!isInside(path.join(root, OWN_DIR), dir) || !exists(dir)) throw new NecoError(`No existe ${OWN_DIR}/${name}`);
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+/* ---------- los ficheros (compose, Dockerfile, .env.example) ---------- */
+const EDITABLE = /(^|\/)((docker-)?compose(\.[\w-]+)?\.ya?ml|Dockerfile(\.[\w-]+)?|[\w.-]+\.Dockerfile|\.env\.example|\.dockerignore)$/;
+function editablePath(root, rel) {
+  const abs = path.resolve(root, String(rel || ''));
+  const r = posix(path.relative(root, abs));
+  if (!isInside(root, abs) || !EDITABLE.test(r) || r.startsWith(`${DIR}/`)) throw new NecoError('Solo se editan aquí los compose.yaml, Dockerfile y .env.example del proyecto');
+  return abs;
+}
+export function readFile(root, rel) {
+  const abs = editablePath(root, rel);
+  return { path: posix(path.relative(root, abs)), text: exists(abs) ? fs.readFileSync(abs, 'utf8') : '', exists: exists(abs), modified: exists(abs) ? fs.statSync(abs).mtime.toISOString() : null };
+}
+export function saveFile(root, rel, text, { base } = {}) {
+  const abs = editablePath(root, rel);
+  if (base && exists(abs) && fs.statSync(abs).mtime.toISOString() !== base) throw new NecoError('El fichero ha cambiado fuera de aquí desde que lo abriste');
+  if (/\.ya?ml$/.test(abs)) { const d = YAML.parseDocument(String(text)); if (d.errors.length) throw new NecoError(`No se guarda: YAML no válido (${d.errors[0].message.split('\n')[0]})`); }
+  writeText(abs, String(text));
+  return readFile(root, rel);
+}
+
+/* ---------- docker ---------- */
+const run = (args, { cwd, env, timeout = 20000 } = {}) => new Promise((resolve) => {
+  execFile('docker', args, { cwd, env: env ? { ...process.env, ...env } : undefined, windowsHide: true, timeout, maxBuffer: 20 * 1024 * 1024 }, (err, stdout, stderr) => resolve({ ok: !err, code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, out: stdout || '', err: stderr || (err && !stdout ? err.message : '') }));
+});
+let dockerCache = { at: 0, ok: false };
+/** ¿Hay Docker con compose y el motor arrancado? (se recuerda 15 s: la página pregunta a menudo) */
+export async function dockerState() {
+  if (Date.now() - dockerCache.at < 15000) return dockerCache.ok;
+  const r = await run(['version', '--format', '{{.Server.Version}}'], { timeout: 8000 });
+  dockerCache = { at: Date.now(), ok: r.ok && !!r.out.trim() };
+  return dockerCache.ok;
+}
 export function dockerAvailable() {
   const r = spawnSync('docker', ['compose', 'version'], { encoding: 'utf8', windowsHide: true });
   return r.status === 0;
+}
+
+/** Los secretos que usa un compose propio o de una app: los ${NOMBRE} de su texto que estén guardados. */
+function fileEnv(root, abs) {
+  let text = '';
+  try { text = fs.readFileSync(abs, 'utf8'); } catch { return {}; }
+  const want = [...new Set([...text.matchAll(/\$\{([A-Za-z_][A-Za-z0-9_]*)/g)].map((m) => m[1]))];
+  const have = new Set(listSecrets(root).map((s) => s.name));
+  const names = want.filter((n) => have.has(n));
+  return names.length ? secretValues(root, names) : {};
+}
+
+/** El destino de una orden: «penpot» (del catálogo), «own:api» o «app:<carpeta>». */
+export function target(root, id) {
+  const s = String(id || '');
+  if (s.startsWith('own:')) { const t = ownServices(root).find((x) => x.name === s.slice(4)); if (!t) throw new NecoError(`No existe ${OWN_DIR}/${s.slice(4)}`); return { ...t, args: ['-p', t.project, '-f', path.join(root, t.file)], cwd: path.join(root, t.dir), env: () => fileEnv(root, path.join(root, t.file)), names: [] }; }
+  if (s.startsWith('app:')) { const t = appComposes(root).find((x) => x.dir === s.slice(4)); if (!t) throw new NecoError(`No hay compose en ${s.slice(4)}`); return { ...t, args: ['-f', path.join(root, t.file)], cwd: path.join(root, t.dir), env: () => fileEnv(root, path.join(root, t.file)), names: [] }; }
+  const svc = getService(root, s);
+  if (!exists(composeFile(root))) writeCompose(root);
+  return { kind: 'catalog', name: s, args: ['-f', composeFile(root)], cwd: root, env: () => { const n = servicesSecrets(root); return n.length ? secretValues(root, n) : {}; }, names: members(svc) };
 }
 
 /** Ejecuta docker compose con los secretos de los servicios en el entorno. */
@@ -109,20 +269,67 @@ export function compose(root, args, { stdio = 'inherit' } = {}) {
   return { ok: r.status === 0, code: r.status, out: r.stdout || '', err: r.stderr || '' };
 }
 
-/** Como compose(), pero sin bloquear y emitiendo cada línea (descargar una imagen puede tardar minutos). */
-export function composeStream(root, args, onOutput = () => {}) {
-  if (!exists(composeFile(root))) writeCompose(root);
-  const names = servicesSecrets(root);
-  const vals = names.length ? secretValues(root, names) : {};
+function streamDocker(args, { cwd, env }, onOutput) {
   return new Promise((resolve) => {
-    const child = spawn('docker', ['compose', '--ansi', 'never', '--progress', 'plain', '-f', composeFile(root), ...args], { cwd: root, env: { ...process.env, ...vals }, windowsHide: true });
+    const child = spawn('docker', args, { cwd, env: { ...process.env, ...env }, windowsHide: true });
     for (const s of ['stdout', 'stderr']) child[s].on('data', (d) => String(d).split(/\r?\n/).filter((l) => l.trim()).forEach((l) => onOutput(s, l)));
     child.on('error', (e) => { onOutput('stderr', e.code === 'ENOENT' ? 'Docker no está instalado o no está en el PATH.' : e.message); resolve({ ok: false, code: 127 }); });
     child.on('close', (code) => resolve({ ok: code === 0, code }));
   });
 }
+/** Como compose(), pero sin bloquear y emitiendo cada línea (descargar una imagen puede tardar minutos). */
+export function composeStream(root, args, onOutput = () => {}) {
+  if (!exists(composeFile(root))) writeCompose(root);
+  const names = servicesSecrets(root);
+  return streamDocker(['compose', '--ansi', 'never', '--progress', 'plain', '-f', composeFile(root), ...args], { cwd: root, env: names.length ? secretValues(root, names) : {} }, onOutput);
+}
 
-/** Estado de cada servicio del proyecto (docker compose ps). */
+const ACTIONS = { up: ['up', '-d', '--remove-orphans'], stop: ['stop'], restart: ['restart'], pull: ['pull'], build: ['build', '--pull'], down: ['down'] };
+/** up | stop | restart | pull | build | down de un servicio, uno propio o el compose de una app. */
+export function act(root, id, action, onOutput = () => {}) {
+  const base = ACTIONS[action];
+  if (!base) throw new NecoError(`Acción no válida: ${action}`);
+  const t = target(root, id);
+  // En el compose generado, «down» quitaría todos los servicios: para uno solo es «rm -sf» de sus contenedores.
+  const verb = t.kind === 'catalog' && action === 'down' ? ['rm', '-sf'] : t.kind === 'catalog' && action === 'up' ? ['up', '-d'] : base;
+  return streamDocker(['compose', '--ansi', 'never', '--progress', 'plain', ...t.args, ...verb, ...t.names], { cwd: t.cwd, env: t.env() }, onOutput);
+}
+export async function logs(root, id, { tail = 300 } = {}) {
+  const t = target(root, id);
+  const r = await run(['compose', ...t.args, 'logs', '--tail', String(Math.min(5000, Number(tail) || 300)), '--no-color', '--timestamps', ...t.names], { cwd: t.cwd, env: t.env(), timeout: 30000 });
+  return { log: r.out || r.err };
+}
+/** `docker compose config`: dice si un compose es válido (y por qué no) sin arrancar nada. */
+export async function validateCompose(root, rel) {
+  const abs = path.resolve(root, String(rel));
+  if (!isInside(root, abs)) throw new NecoError('Fuera del proyecto');
+  const r = await run(['compose', '-f', abs, 'config', '--quiet'], { cwd: path.dirname(abs), env: fileEnv(root, abs), timeout: 20000 });
+  return { ok: r.ok, message: (r.err || r.out).trim().replace(/^validating .*?: /, '') };
+}
+
+/* ---------- estado ---------- */
+/** Todos los contenedores de la máquina, con su proyecto y servicio de compose (una sola llamada a docker). */
+export async function containers() {
+  const r = await run(['ps', '-a', '--no-trunc', '--format', '{{json .}}'], { timeout: 15000 });
+  if (!r.ok) return null;
+  return r.out.split(/\r?\n/).filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean).map((c) => {
+    const labels = Object.fromEntries(String(c.Labels || '').split(',').map((x) => { const i = x.indexOf('='); return i > 0 ? [x.slice(0, i), x.slice(i + 1)] : null; }).filter(Boolean));
+    const health = /\((healthy|unhealthy|health: starting)\)/.exec(c.Status || '')?.[1]?.replace('health: ', '') || '';
+    return { id: c.ID, name: c.Names, image: c.Image, state: c.State, status: c.Status, health, ports: c.Ports || '', created: c.CreatedAt, project: labels['com.docker.compose.project'] || '', service: labels['com.docker.compose.service'] || '', size: c.Size || '' };
+  });
+}
+
+/** El estado de un grupo de contenedores: en marcha si lo están todos (menos los trabajos que terminan bien). */
+function summarize(list, jobs = new Set()) {
+  const live = list.filter((c) => !(jobs.has(c.service) && c.state === 'exited' && /Exited \(0\)/.test(c.status)));
+  if (!list.length) return { state: 'stopped', health: '' };
+  const states = new Set(live.map((c) => c.state));
+  const state = !live.length ? 'stopped' : states.size === 1 ? [...states][0] : live.some((c) => c.state === 'running') ? 'partial' : [...states][0];
+  const health = live.some((c) => c.health === 'unhealthy') ? 'unhealthy' : live.some((c) => c.health === 'starting') ? 'starting' : live.some((c) => c.health === 'healthy') ? 'healthy' : '';
+  return { state, health, running: live.filter((c) => c.state === 'running').length, total: live.length };
+}
+
+/** Estado de cada servicio del proyecto (también síncrono, para la CLI y el MCP). */
 export function servicesStatus(root) {
   const names = projectServices(root);
   const state = {};
@@ -135,14 +342,91 @@ export function servicesStatus(root) {
   return names.map((n) => {
     let s = {};
     try { s = getService(root, n); } catch { return { name: n, missing: true }; }
-    return { name: n, description: s.description || '', image: s.image, ports: s.ports || [], connection: s.connection || '', secrets: [...new Set([...(s.secrets || []), ...placeholders(s.env || {})])], ...(state[n] || { state: 'stopped' }) };
+    const m = members(s).map((x) => state[x]).filter(Boolean);
+    return { name: n, description: s.description || '', image: s.image || members(s).join(', '), ports: s.ports || [], connection: s.connection || '', secrets: [...new Set([...(s.secrets || []), ...placeholders(s.env || {})])], ...(m.length ? { state: m.every((x) => x.state === 'running') ? 'running' : m.some((x) => x.state === 'running') ? 'partial' : m[0].state, health: m[0].health } : { state: 'stopped' }) };
   });
+}
+
+/** Los puertos de este equipo que ocupa un servicio del catálogo: «127.0.0.1:5432:5432» → 5432. */
+const portOf = (p) => { const parts = String(p).replace(/\/(tcp|udp)$/, '').split(':'); return Number(parts.length >= 3 ? parts[parts.length - 2] : parts[0]); };
+export const hostPorts = (s) => [...new Set((s.compose?.services ? Object.values(s.compose.services).flatMap((v) => v.ports || []) : s.ports || []).map(portOf).filter(Boolean))];
+/** «0.0.0.0:5432->5432/tcp, :::5432->5432/tcp» → [5432] */
+const publishedPorts = (txt) => [...String(txt || '').matchAll(/:(\d+)->/g)].map((m) => Number(m[1]));
+
+/** Todo para la página: catálogo, los del proyecto (los tres tipos) con su estado, y si Docker está. */
+export async function overview(root) {
+  const docker = await dockerState();
+  const all = docker ? await containers() : null;
+  const byProject = (p) => (all || []).filter((c) => c.project === p);
+  const have = new Set(listSecrets(root).map((s) => s.name));
+  const gen = byProject(composeName(root));
+  const catalog = serviceCatalog(root);
+  const added = projectServices(root).map((n) => {
+    const s = catalog.find((x) => x.name === n);
+    if (!s) return { kind: 'catalog', id: n, name: n, missing: true, state: 'stopped' };
+    const mem = members(s), mine = gen.filter((c) => mem.includes(c.service));
+    const secrets = [...new Set([...(s.secrets || []), ...placeholders(s.env || {}), ...placeholders(s.compose || {})])];
+    return { kind: 'catalog', id: n, name: n, description: s.description || '', image: s.image || '', members: mem.length, ports: hostPorts(s), url: s.url || '', login: s.login || '', connection: s.connection || '', lan: !!s.lan, secrets, missingSecrets: secrets.filter((x) => !have.has(x)), containers: mine.map(({ id, name, service, state, status, health }) => ({ id, name, service, state, status, health })), ...summarize(mine, new Set(s.jobs || [])) };
+  });
+  const files = [...ownServices(root), ...appComposes(root)].map((t) => {
+    const mine = byProject(t.project);
+    let svcNames = [], ports = [];
+    try { const d = YAML.parse(fs.readFileSync(path.join(root, t.file), 'utf8')) || {}; svcNames = Object.keys(d.services || {}); ports = [...new Set(Object.values(d.services || {}).flatMap((v) => v?.ports || []).map((p) => portOf(typeof p === 'object' ? p.published : p)).filter(Boolean))]; } catch { /* se ve al editarlo */ }
+    return { ...t, id: `${t.kind}:${t.kind === 'own' ? t.name : t.dir}`, members: svcNames.length, ports, containers: mine.map(({ id, name, service, state, status, health }) => ({ id, name, service, state, status, health })), ...summarize(mine) };
+  });
+  // Quién ocupa cada puerto: los servicios ya añadidos y los contenedores en marcha de la máquina.
+  const used = new Map();
+  for (const n of projectServices(root)) { const s = catalog.find((x) => x.name === n); if (s) for (const p of hostPorts(s)) used.set(p, n); }
+  for (const c of all || []) if (c.state === 'running' && c.project !== composeName(root)) for (const p of publishedPorts(c.ports)) if (!used.has(p)) used.set(p, c.name);
+  return {
+    docker,
+    project: composeName(root),
+    services: [...added, ...files],
+    catalog: catalog.map((s) => {
+      const isAdded = projectServices(root).includes(s.name);
+      return { name: s.name, description: s.description || '', image: s.image || '', ports: hostPorts(s), url: s.url || '', category: s.category || 'Otros', download: s.download || '', lan: !!s.lan, members: members(s).length, added: isAdded,
+        conflicts: isAdded ? [] : hostPorts(s).filter((p) => used.has(p)).map((p) => ({ port: p, by: used.get(p) })) };
+    }),
+  };
+}
+
+/* ---------- panel de Docker ---------- */
+export async function dockerPanel() {
+  if (!(await dockerState())) return { docker: false };
+  const [list, df, info] = await Promise.all([containers(), run(['system', 'df', '--format', '{{json .}}']), run(['info', '--format', '{{json .}}'], { timeout: 10000 })]);
+  let i = {};
+  try { i = JSON.parse(info.out); } catch { /* sin info */ }
+  return {
+    docker: true,
+    engine: { version: i.ServerVersion || '', os: i.OperatingSystem || '', cpus: i.NCPU || 0, memory: i.MemTotal || 0, images: i.Images || 0, running: i.ContainersRunning || 0, root: i.DockerRootDir || '' },
+    usage: df.out.split(/\r?\n/).filter(Boolean).map((l) => { try { const x = JSON.parse(l); return { type: x.Type, total: Number(x.TotalCount) || 0, active: Number(x.Active) || 0, size: x.Size, reclaimable: x.Reclaimable }; } catch { return null; } }).filter(Boolean),
+    containers: list || [],
+  };
+}
+const ID = /^[a-f0-9]{12,64}$/;
+export function containerAction(id, action, onOutput = () => {}) {
+  if (!ID.test(String(id))) throw new NecoError('Contenedor no válido');
+  const args = { start: ['start'], stop: ['stop'], restart: ['restart'], remove: ['rm', '-f'] }[action];
+  if (!args) throw new NecoError(`Acción no válida: ${action}`);
+  return streamDocker([...args, id], {}, onOutput);
+}
+export async function containerLogs(id, tail = 300) {
+  if (!ID.test(String(id))) throw new NecoError('Contenedor no válido');
+  const r = await run(['logs', '--tail', String(Math.min(5000, Number(tail) || 300)), '--timestamps', id], { timeout: 20000 });
+  return { log: [r.out, r.err].filter(Boolean).join('\n') };
+}
+/** Libera espacio sin tocar nada en uso: imágenes sin etiqueta, la caché de construcción o los contenedores parados. */
+export function prune(what, onOutput = () => {}) {
+  const args = { images: ['image', 'prune', '-f'], build: ['builder', 'prune', '-f'], containers: ['container', 'prune', '-f'] }[what];
+  if (!args) throw new NecoError('Qué limpiar: images, build o containers');
+  return streamDocker(args, {}, onOutput);
 }
 
 /** Sección para AGENTS.md: qué servicios hay y cómo conectarse (sin contraseñas). */
 export function agentsSection(root) {
   let list;
   try { list = projectServices(root).map((n) => getService(root, n)); } catch { return ''; }
-  if (!list.length) return '';
-  return `## Servicios de desarrollo\n\nArráncalos con \`neco service up\` (Docker). Las contraseñas son secretos de Necodemicon: no las busques ni las escribas en el código; usa variables de entorno.\n\n${list.map((s) => `- **${s.name}**: ${s.description || s.image}${s.connection ? ` · \`${toEnvRef(s.connection)}\`` : ''}`).join('\n')}\n`;
+  const own = (() => { try { return ownServices(root); } catch { return []; } })();
+  if (!list.length && !own.length) return '';
+  return `## Servicios de desarrollo\n\nArráncalos con \`neco service up\` o desde la página Servicios (Docker). Las contraseñas son secretos de Necodemicon: no las busques ni las escribas en el código; usa variables de entorno.\n\n${list.map((s) => `- **${s.name}**: ${s.description || s.image}${s.connection ? ` · \`${toEnvRef(s.connection)}\`` : ''}${s.url && !s.connection ? ` · ${s.url}` : ''}`).join('\n')}${own.length ? `${list.length ? '\n' : ''}${own.map((s) => `- **${s.name}** (propio): \`${s.file}\``).join('\n')}` : ''}\n`;
 }

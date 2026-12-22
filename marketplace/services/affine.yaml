@@ -1,0 +1,47 @@
+description: AFFiNE — documentos, pizarras y bases de datos en un mismo espacio (alternativa a Notion y Miro), autoalojado
+category: Notas y conocimiento
+url: http://localhost:3010
+login: "La primera cuenta que creas es la de administración"
+download: ~1 GB
+jobs: [affine-migration]
+compose:
+  services:
+    affine:
+      image: ghcr.io/toeverything/affine:stable
+      ports: ["3010:3010"]
+      depends_on:
+        affine-redis: { condition: service_healthy }
+        affine-postgres: { condition: service_healthy }
+        affine-migration: { condition: service_completed_successfully }
+      volumes: ["affine-storage:/root/.affine/storage", "affine-config:/root/.affine/config"]
+      environment:
+        REDIS_SERVER_HOST: affine-redis
+        DATABASE_URL: postgresql://affine@affine-postgres:5432/affine
+        DEPLOYMENT_TYPE: selfhosted
+    affine-migration:
+      image: ghcr.io/toeverything/affine:stable
+      command: ["sh", "-c", "node ./scripts/self-host-predeploy.js"]
+      volumes: ["affine-storage:/root/.affine/storage", "affine-config:/root/.affine/config"]
+      depends_on:
+        affine-redis: { condition: service_healthy }
+        affine-postgres: { condition: service_healthy }
+      environment:
+        REDIS_SERVER_HOST: affine-redis
+        DATABASE_URL: postgresql://affine@affine-postgres:5432/affine
+        DEPLOYMENT_TYPE: selfhosted
+    affine-redis:
+      image: redis:7-alpine
+      healthcheck: { test: ["CMD", "redis-cli", "--raw", "incr", "ping"], interval: 10s, timeout: 5s, retries: 5 }
+    affine-postgres:
+      image: pgvector/pgvector:pg16
+      volumes: ["affine-postgres:/var/lib/postgresql/data"]
+      environment:
+        POSTGRES_USER: affine
+        POSTGRES_DB: affine
+        POSTGRES_INITDB_ARGS: --data-checksums
+        POSTGRES_HOST_AUTH_METHOD: trust
+      healthcheck: { test: ["CMD", "pg_isready", "-U", "affine", "-d", "affine"], interval: 10s, timeout: 5s, retries: 5 }
+  volumes:
+    affine-storage: {}
+    affine-config: {}
+    affine-postgres: {}

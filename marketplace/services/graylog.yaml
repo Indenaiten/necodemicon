@@ -1,0 +1,40 @@
+description: Graylog — centraliza y busca los registros (logs) de todas las apps; recibe GELF por 12201/udp y syslog por 5140/udp
+category: Observabilidad
+url: http://localhost:9900
+login: "La primera vez configura el Data Node (la contraseña inicial sale en los registros de graylog); después admin / admin"
+download: ~2 GB
+secrets: [GRAYLOG_PASSWORD_SECRET, GRAYLOG_ROOT_PASSWORD_SHA2]
+compose:
+  services:
+    graylog-mongodb:
+      image: mongo:7.0
+      volumes: ["graylog-mongodb:/data/db", "graylog-mongodb-config:/data/configdb"]
+    graylog-datanode:
+      image: graylog/graylog-datanode:7.2
+      hostname: graylog-datanode
+      environment:
+        GRAYLOG_DATANODE_NODE_ID_FILE: /var/lib/graylog-datanode/node-id
+        GRAYLOG_DATANODE_PASSWORD_SECRET: "{{secret:GRAYLOG_PASSWORD_SECRET|necodemicon-graylog-desarrollo-0001}}"
+        GRAYLOG_DATANODE_MONGODB_URI: mongodb://graylog-mongodb:27017/graylog
+      ulimits:
+        memlock: { hard: -1, soft: -1 }
+        nofile: { soft: 65536, hard: 65536 }
+      volumes: ["graylog-datanode:/var/lib/graylog-datanode"]
+    graylog:
+      image: graylog/graylog:7.2
+      depends_on: [graylog-mongodb, graylog-datanode]
+      entrypoint: "/usr/bin/tini -- /docker-entrypoint.sh"
+      environment:
+        GRAYLOG_NODE_ID_FILE: /usr/share/graylog/data/data/node-id
+        GRAYLOG_PASSWORD_SECRET: "{{secret:GRAYLOG_PASSWORD_SECRET|necodemicon-graylog-desarrollo-0001}}"
+        GRAYLOG_ROOT_PASSWORD_SHA2: "{{secret:GRAYLOG_ROOT_PASSWORD_SHA2|8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918}}"
+        GRAYLOG_HTTP_BIND_ADDRESS: 0.0.0.0:9000
+        GRAYLOG_HTTP_EXTERNAL_URI: http://localhost:9900/
+        GRAYLOG_MONGODB_URI: mongodb://graylog-mongodb:27017/graylog
+      ports: ["9900:9000", "12201:12201/udp", "5140:5140/udp"]
+      volumes: ["graylog-data:/usr/share/graylog/data"]
+  volumes:
+    graylog-mongodb: {}
+    graylog-mongodb-config: {}
+    graylog-datanode: {}
+    graylog-data: {}

@@ -8,3 +8,6 @@ env:
 volumes: ["data:/data"]
 secrets: [MINIO_ROOT_PASSWORD]
 connection: "http://localhost:9000 (usuario app)"
+category: Almacenamiento
+url: http://localhost:9001
+login: "app / app-secret (o el secreto MINIO_ROOT_PASSWORD)"

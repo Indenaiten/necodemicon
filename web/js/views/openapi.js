@@ -6,6 +6,7 @@ import { Btn, Empty, Loaded, Menu, PageHead, Spinner, Tabs, Tag, form, toast, us
 import { href } from '../state.js';
 import { navigate } from '../router.js';
 import { Markdown } from '../md.js';
+import { CodeArea, goToLine } from '../codearea.js';
 
 const METHODS = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'trace'];
 const resolve = (spec, ref) => String(ref).replace(/^#\//, '').split('/').reduce((o, k) => o?.[k.replace(/~1/g, '/').replace(/~0/g, '~')], spec);
@@ -205,7 +206,7 @@ function Docs({ p, path: rel, spec, issues }) {
 function SpecEditor({ p, data, onSaved }) {
   const [text, setText] = useState(data.text), [chk, setChk] = useState({ spec: data.spec, error: data.error, issues: data.issues });
   const [busy, setBusy] = useState(false), [side, setSide] = useState('issues');
-  const base = useRef(data.modified), ta = useRef(), gutter = useRef();
+  const base = useRef(data.modified), ta = useRef();
   const dirty = text !== data.text;
   useEffect(() => { const t = setTimeout(() => { void p.api.post('/openapi/check', { text, format: data.format }).then(setChk, () => {}); }, 450); return () => clearTimeout(t); }, [text]);
   const save = async () => {
@@ -217,11 +218,10 @@ function SpecEditor({ p, data, onSaved }) {
   };
   useEffect(() => { const k = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); void save(); } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); });
   useEffect(() => { const b = (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } }; addEventListener('beforeunload', b); return () => removeEventListener('beforeunload', b); }, [dirty]);
-  const lines = text.split('\n').length;
-  const goLine = (n) => { const t = ta.current; if (!t || !n) return; const pos = text.split('\n').slice(0, n - 1).join('\n').length + (n > 1 ? 1 : 0); t.focus(); t.setSelectionRange(pos, pos + (text.split('\n')[n - 1] || '').length); t.scrollTop = Math.max(0, (n - 5) * 20); };
+  const goLine = (n) => goToLine(ta.current, n);
   const lineOf = (where) => { // «GET /users» → la línea de «/users:»; «info.title» → la de «title:»
-    const route = /^[A-Z]+ (\/\S*)/.exec(where)?.[1], key = route || where.split('.').pop();
-    const i = text.split('\n').findIndex((l) => l.trimStart().replace(/^["']/, '').startsWith(`${key}${route ? '' : ''}`) && /[:"']/.test(l));
+    const key = /^[A-Z]+ (\/\S*)/.exec(where)?.[1] || where.split('.').pop();
+    const i = text.split('\n').findIndex((l) => l.trimStart().replace(/^["']/, '').startsWith(key) && /[:"']/.test(l));
     return i >= 0 ? i + 1 : null;
   };
   const all = [...(chk.error ? [{ level: 'error', path: '', message: chk.error.message, line: chk.error.line }] : []), ...chk.issues];
@@ -230,12 +230,7 @@ function SpecEditor({ p, data, onSaved }) {
       ${dirty && html`<${Btn} kind="ghost" size="sm" onClick=${() => setText(data.text)}>Descartar<//>`}
       <${Btn} kind="primary" size="sm" icon="check" busy=${busy} disabled=${!dirty || !!chk.error} title=${chk.error ? 'Corrige el error para poder guardar' : 'Guardar (Ctrl+S)'} onClick=${save}>Guardar<//></div>
     <div class="oa-ed-split">
-      <div class="oa-code-wrap">
-        <div ref=${gutter} class="oa-gutter" aria-hidden="true">${Array.from({ length: lines }, (_, i) => html`<span key=${i} class=${cx(chk.error?.line === i + 1 && 'bad')}>${i + 1}</span>`)}</div>
-        <textarea ref=${ta} class="mono oa-code" value=${text} spellcheck="false" aria-label="Especificación" wrap="off"
-          onInput=${(e) => setText(e.target.value)} onScroll=${(e) => { gutter.current.scrollTop = e.target.scrollTop; }}
-          onKeyDown=${(e) => { if (e.key === 'Tab') { e.preventDefault(); const t = e.target, s = t.selectionStart; t.setRangeText('  ', s, t.selectionEnd, 'end'); setText(t.value); } }} />
-      </div>
+      <${CodeArea} value=${text} onChange=${setText} errorLine=${chk.error?.line} label="Especificación" taRef=${ta} />
       <aside class="oa-side">
         <div class="seg">${[['issues', `Avisos${all.length ? ` (${all.length})` : ''}`], ['preview', 'Vista previa']].map(([id, n]) => html`<button key=${id} type="button" role="radio" aria-checked=${side === id} onClick=${() => setSide(id)}>${n}</button>`)}</div>
         ${side === 'preview' ? (chk.spec ? html`<div class="oa-preview"><${Docs} p=${p} path=${data.path} spec=${chk.spec} issues=${chk.issues} /></div>` : html`<p class="muted">Corrige el error para ver la vista previa.</p>`)

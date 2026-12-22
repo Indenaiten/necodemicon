@@ -1450,7 +1450,12 @@ async function serviceCmd(root, [sub = 'list', ...names], opts, out) {
     }
     case 'add': { const r = services.addServices(root, names); console.log(`${c.g('✔')} ${r.services.join(', ')} → ${path.relative(root, r.file)}`); return; }
     case 'remove': case 'rm': {
-      for (const n of names) { services.compose(root, ['rm', '-sf', n]); services.removeService(root, n); console.log(`${c.g('✔')} ${n} quitado (los datos siguen en su volumen)`); }
+      for (const n of names) { services.compose(root, ['rm', '-sf', ...services.expand(root, [n])]); services.removeService(root, n); console.log(`${c.g('✔')} ${n} quitado (los datos siguen en su volumen)`); }
+      return;
+    }
+    case 'new': {
+      const s = services.createOwn(root, { name: names[0], from: opts.from, dockerfile: !!opts.dockerfile });
+      console.log(`${c.g('✔')} ${s.file}${s.dockerfile ? ' y su Dockerfile' : ''}. Arráncalo desde Servicios o con: docker compose -f ${s.file} up -d`);
       return;
     }
     case 'up': case 'start': {
@@ -1458,13 +1463,13 @@ async function serviceCmd(root, [sub = 'list', ...names], opts, out) {
       else services.writeCompose(root);
       const missing = services.servicesSecrets(root).filter((n) => !secrets.listSecrets(root).some((x) => x.name === n));
       if (missing.length) console.log(c.y(`! Sin secreto, se usa el valor de desarrollo: ${missing.join(', ')}  (neco secrets set NOMBRE)`));
-      const r = services.compose(root, ['up', '-d', ...names]);
+      const r = services.compose(root, ['up', '-d', ...services.expand(root, names)]);
       if (!r.ok) process.exitCode = r.code || 1;
       else console.log(`${c.g('✔')} Servicios arrancados. Estado: neco service list`);
       return;
     }
-    case 'down': case 'stop': { const r = services.compose(root, [names.length ? 'stop' : 'down', ...names]); if (!r.ok) process.exitCode = r.code || 1; return; }
-    case 'logs': { services.compose(root, ['logs', '--tail', '200', ...(opts.follow ? ['-f'] : []), ...names]); return; }
-    default: throw new NecoError('Uso: neco service catalog | list | add|up|down|remove <servicio…> | logs [servicio]');
+    case 'down': case 'stop': { const r = services.compose(root, [names.length ? 'stop' : 'down', ...services.expand(root, names)]); if (!r.ok) process.exitCode = r.code || 1; return; }
+    case 'logs': { services.compose(root, ['logs', '--tail', '200', ...(opts.follow ? ['-f'] : []), ...services.expand(root, names)]); return; }
+    default: throw new NecoError('Uso: neco service catalog | list | add|up|down|remove <servicio…> | logs [servicio] | new <nombre> [--from servicio] [--dockerfile]');
   }
 }

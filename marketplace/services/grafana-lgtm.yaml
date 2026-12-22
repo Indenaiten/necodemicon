@@ -3,3 +3,6 @@ image: grafana/otel-lgtm:latest
 ports: ["3000:3000", "4317:4317", "4318:4318"]
 volumes: ["data:/data"]
 connection: "OTLP http://localhost:4318 · Grafana http://localhost:3000 (admin/admin)"
+category: Observabilidad
+url: http://localhost:3000
+login: "admin / admin"

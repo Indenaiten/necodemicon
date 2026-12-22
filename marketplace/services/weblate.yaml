@@ -1,0 +1,46 @@
+description: Weblate — plataforma de traducción conectada a git (proyectos, revisiones, glosario)
+category: Traducción
+url: http://localhost:8082
+login: "admin / admin (o el secreto WEBLATE_ADMIN_PASSWORD)"
+download: ~1 GB
+secrets: [WEBLATE_ADMIN_PASSWORD]
+compose:
+  services:
+    weblate:
+      image: weblate/weblate:latest
+      ports: ["8082:8080"]
+      depends_on: [weblate-database, weblate-cache]
+      volumes: ["weblate-data:/app/data", "weblate-cache:/app/cache"]
+      read_only: true
+      tmpfs: [/run, /tmp]
+      environment:
+        WEBLATE_ADMIN_NAME: Administración
+        WEBLATE_ADMIN_EMAIL: admin@localhost
+        WEBLATE_ADMIN_PASSWORD: "{{secret:WEBLATE_ADMIN_PASSWORD|admin}}"
+        WEBLATE_SITE_DOMAIN: localhost:8082
+        WEBLATE_ALLOWED_HOSTS: "*"
+        WEBLATE_REGISTRATION_OPEN: "0"
+        WEBLATE_DEBUG: "0"
+        POSTGRES_HOST: weblate-database
+        POSTGRES_DB: weblate
+        POSTGRES_DATABASE: weblate
+        POSTGRES_USER: weblate
+        POSTGRES_PASSWORD: weblate
+        REDIS_HOST: weblate-cache
+        REDIS_PORT: "6379"
+    weblate-database:
+      image: postgres:17-alpine
+      volumes: ["weblate-postgres:/var/lib/postgresql/data"]
+      environment:
+        POSTGRES_DB: weblate
+        POSTGRES_USER: weblate
+        POSTGRES_PASSWORD: weblate
+    weblate-cache:
+      image: valkey/valkey:8-alpine
+      command: ["valkey-server", "--save", "60", "1", "--loglevel", "warning"]
+      volumes: ["weblate-redis:/data"]
+  volumes:
+    weblate-data: {}
+    weblate-cache: {}
+    weblate-postgres: {}
+    weblate-redis: {}

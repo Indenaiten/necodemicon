@@ -26,7 +26,7 @@ const sidebars = {
         'guias/recursos',
         'guias/plantillas-marketplace',
         'guias/workspaces-repos',
-        'guias/workspace', 'guias/api', 'guias/notebook', 'guias/pocket', 'guias/medios',
+        'guias/workspace', 'guias/api', 'guias/notebook', 'guias/pocket', 'guias/medios', 'guias/servicios',
         'guias/memoria',
         'guias/decisiones',
         'guias/documentacion',
