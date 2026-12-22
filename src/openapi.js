@@ -128,6 +128,107 @@ export function saveSpec(root, rel, text, { base } = {}) {
   return readSpec(root, rel);
 }
 
+/* ---------- edición visual: cambios sueltos, sin tocar el resto del fichero (ni sus comentarios) ---------- */
+const keyOf = (pair) => String(pair.key?.value ?? pair.key);
+const pairAt = (map, key) => (YAML.isMap(map) ? map.items.find((p) => keyOf(p) === String(key)) : undefined);
+const nodeAt = (doc, where) => where.reduce((n, k) => (YAML.isSeq(n) ? n.items[Number(k)] : pairAt(n, k)?.value), doc.contents);
+/** Deja `node` con lo que dice `value`, cambiando solo lo distinto: los comentarios y el estilo de lo demás se conservan. */
+function merge(doc, node, value) {
+  const plain = value && typeof value === 'object' && !Array.isArray(value);
+  if (plain && YAML.isMap(node)) {
+    const keys = Object.keys(value);
+    node.items = node.items.filter((p) => keys.includes(keyOf(p)));
+    for (const k of keys) { const p = pairAt(node, k); if (p) p.value = merge(doc, p.value, value[k]); else node.items.push(doc.createPair(k, value[k])); }
+    node.items.sort((a, b) => keys.indexOf(keyOf(a)) - keys.indexOf(keyOf(b)));
+    return node;
+  }
+  if (Array.isArray(value) && YAML.isSeq(node)) { node.items = value.map((v, i) => merge(doc, node.items[i], v)); return node; }
+  if (YAML.isScalar(node) && !plain && !Array.isArray(value)) { if (node.value !== value) node.value = value; return node; }
+  if (YAML.isAlias(node) && JSON.stringify(node.toJS(doc)) === JSON.stringify(value)) return node;
+  return doc.createNode(value);
+}
+function setAt(doc, where, value) {
+  if (!YAML.isMap(doc.contents)) doc.contents = doc.createNode({});
+  let n = doc.contents;
+  for (const k of where.slice(0, -1)) {
+    let next = YAML.isSeq(n) ? n.items[Number(k)] : pairAt(n, k)?.value;
+    if (!YAML.isCollection(next)) { next = doc.createNode({}); const p = pairAt(n, k); if (p) p.value = next; else n.items.push(new YAML.Pair(doc.createNode(k), next)); }
+    if (next.flow && !next.items.length) next.flow = false;
+    n = next;
+  }
+  const last = where.at(-1);
+  if (YAML.isSeq(n)) { n.items[Number(last)] = merge(doc, n.items[Number(last)], value); return; }
+  const p = pairAt(n, last);
+  if (p) p.value = merge(doc, p.value, value); else n.items.push(value instanceof YAML.Pair ? value : doc.createPair(String(last), value));
+}
+function removeAt(doc, where) {
+  const parent = nodeAt(doc, where.slice(0, -1)), last = where.at(-1);
+  if (YAML.isSeq(parent)) parent.items.splice(Number(last), 1); else if (YAML.isMap(parent)) parent.items = parent.items.filter((p) => keyOf(p) !== String(last));
+}
+/** Cambia el nombre de una clave sin moverla de sitio. */
+function renameAt(doc, where, name) {
+  const parent = nodeAt(doc, where.slice(0, -1)), p = pairAt(parent, where.at(-1));
+  if (!p) throw new NecoError(`No existe «${where.at(-1)}» en la especificación`);
+  if (String(name) === keyOf(p)) return;
+  if (pairAt(parent, name)) throw new NecoError(`Ya existe «${name}»`);
+  if (YAML.isScalar(p.key)) p.key.value = String(name); else p.key = doc.createNode(String(name));
+}
+function changeRefs(doc, from, to) {
+  YAML.visit(doc, { Pair(_, p) { if (keyOf(p) === '$ref' && p.value?.value === from) p.value.value = to; } });
+}
+const EDIT_ROOTS = ['info', 'servers', 'tags', 'paths', 'components', 'definitions', 'externalDocs', 'security'];
+function applyEdit(doc, e) {
+  const where = Array.isArray(e.path) ? e.path.map(String) : [];
+  if (!where.length || !EDIT_ROOTS.includes(where[0]) || where.some((k) => k === '__proto__')) throw new NecoError('Esa parte de la especificación no se puede editar así');
+  if (e.op === 'remove') { removeAt(doc, where); return; }
+  if (e.op === 'rename') {
+    renameAt(doc, where, e.to);
+    const kind = where.slice(0, -1).join('/');
+    if (/^(components\/\w+|definitions)$/.test(kind)) changeRefs(doc, `#/${kind}/${where.at(-1)}`, `#/${kind}/${e.to}`);
+    return;
+  }
+  if (e.op === 'operation') { // una operación entera, que puede cambiar de método o de ruta: path = ['paths', ruta, método]
+    const [, route, method] = where, to = { route: String(e.route || ''), method: String(e.method || '').toLowerCase() };
+    if (!to.route.startsWith('/')) throw new NecoError('La ruta debe empezar por /');
+    if (!METHODS.includes(to.method)) throw new NecoError('Ese método no existe');
+    const moved = to.route !== route || to.method !== method;
+    if ((e.create || moved) && nodeAt(doc, ['paths', to.route, to.method])) throw new NecoError(`Ya existe ${to.method.toUpperCase()} ${to.route}`);
+    if (moved && !e.create) {
+      const item = nodeAt(doc, ['paths', route]);
+      if (to.route !== route && item?.items.filter((p) => METHODS.includes(keyOf(p))).length === 1 && !nodeAt(doc, ['paths', to.route])) renameAt(doc, ['paths', route], to.route);
+      else if (to.route !== route) {
+        const pair = pairAt(item, method);
+        removeAt(doc, where);
+        if (pair) setAt(doc, ['paths', to.route, method], doc.createNode({})), pairAt(nodeAt(doc, ['paths', to.route]), method).value = pair.value;
+      }
+      if (to.method !== method) renameAt(doc, ['paths', to.route, method], to.method);
+    }
+    setAt(doc, ['paths', to.route, to.method], e.value || {});
+    return;
+  }
+  if (e.op !== 'set') throw new NecoError('Cambio desconocido');
+  setAt(doc, where, e.value);
+}
+/** Las líneas que solo cambian en los espacios de `[ a ]` o `{ a }` vuelven a como las escribió su autor. */
+function keepLines(before, after) {
+  const norm = (l) => l.replace(/([[{]) +/g, '$1').replace(/ +([\]}])/g, '$1').trimEnd();
+  const lines = before.split(/\r?\n/), exact = new Set(lines), by = new Map(lines.map((l) => [norm(l), l]));
+  return after.split('\n').map((l) => (exact.has(l) ? l : by.get(norm(l)) ?? l)).join('\n');
+}
+/** Aplica cambios sueltos ({ op, path, … }) y guarda. El YAML conserva comentarios, orden y estilo; el JSON, su sangría. */
+export function editSpec(root, rel, edits, { base } = {}) {
+  const now = readSpec(root, rel);
+  if (now.error) throw new NecoError(`No se puede editar hasta corregirla: ${now.error.message}`);
+  const json = now.format === 'json', text = now.text;
+  const doc = json ? new YAML.Document(now.spec) : YAML.parseDocument(text, { uniqueKeys: false });
+  for (const e of (Array.isArray(edits) ? edits : []).slice(0, 200)) applyEdit(doc, e || {});
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const out = json
+    ? `${JSON.stringify(doc.toJS(), null, /\n(\s+)"/.exec(text)?.[1]?.replace(/\r/g, '') || 2)}\n`
+    : keepLines(text, doc.toString({ lineWidth: 0, singleQuote: (text.match(/(^|[\s[{])'/gm) || []).length >= (text.match(/(^|[\s[{])"/gm) || []).length, indent: Math.min(8, Math.max(2, /^( +)[^\s#-]/m.exec(text)?.[1].length || 2)), indentSeq: !/^( *)[^\s#-][^\n]*:\r?\n\1- /m.test(text), flowCollectionPadding: /[[{] +[^\s\]}]/.test(text) }));
+  return saveSpec(root, rel, eol === '\n' ? out : out.replace(/\r?\n/g, eol), { base: base || now.modified });
+}
+
 const STARTER = (title) => `openapi: 3.1.0
 info:
   title: ${title}

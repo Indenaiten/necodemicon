@@ -4,9 +4,8 @@ import { get, enc } from '../api.js';
 import { Icon } from '../icons.js';
 import { Btn, Loaded, Note, PageHead, Search, useLoad } from '../ui.js';
 import { Markdown } from '../md.js';
-import { navigate } from '../router.js';
+import { helpHref as pageHref, navigate } from '../router.js';
 
-const pageHref = (id) => `/help/${id}`;
 /** Enlace relativo entre guías → id. */
 const resolve = (from, to) => {
   const [file, hash] = to.split('#'), parts = from.split('/').slice(0, -1);

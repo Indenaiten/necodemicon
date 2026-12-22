@@ -1,11 +1,13 @@
-// Terminal integrada: un cajón con pestañas. Las sesiones viven en el servidor, así que al recargar siguen ahí.
+// Terminal integrada, con pestañas: abajo, en una columna a la derecha, a pantalla completa o en su propia pestaña del
+// navegador (/p/<proyecto>/<ws>/terminal). Las sesiones viven en el servidor, así que al recargar o cambiar siguen ahí.
 import { html, store, useEffect, useLayoutEffect, useRef, cx, store$ } from './lib.js';
 import { get, post, put, del } from './api.js';
+import { projectHref } from './router.js';
 import { Icon } from './icons.js';
 import { Btn, Menu, Tag, attempt, confirm, form } from './ui.js';
 
 const live = new Map(); // id → { xt, fit, pane, socket, tries, ended }
-export const term = store({ scope: null, base: '', token: '', mode: 'pty', ptyError: null, open: false, max: false, height: Number(store$.get('neco-term-h')) || 320, tabs: [], active: null });
+export const term = store({ scope: null, base: '', token: '', mode: 'pty', ptyError: null, open: false, page: false, dock: store$.get('neco-term-dock') || 'bottom', height: Number(store$.get('neco-term-h')) || 320, width: Number(store$.get('neco-term-w')) || 560, tabs: [], active: null });
 
 const THEME = {
   background: '#0d0a14', foreground: '#e6dff2', cursor: '#5ee87a', cursorAccent: '#0d0a14', selectionBackground: 'rgba(139,92,246,.45)',
@@ -26,7 +28,7 @@ export function termSize() {
 /** Cambia de proyecto (o a la pantalla de proyectos) y recupera sus terminales. */
 export async function setScope({ scope, base, token, mode, ptyError }) {
   if (term.get().scope === scope && term.get().token === token) return;
-  term.set({ scope, base, token, mode, ptyError, tabs: [], active: null, open: false, max: false });
+  term.set({ scope, base, token, mode, ptyError, tabs: [], active: null, open: term.get().page });
   const list = await get(`${base}/terminals`).catch(() => []);
   if (term.get().scope !== scope) return;
   term.set((s) => {
@@ -37,7 +39,15 @@ export async function setScope({ scope, base, token, mode, ptyError }) {
 
 export function toggleTerminal(open = !term.get().open) {
   store$.set('neco-term-open', open ? '1' : null);
-  term.set({ open, ...(open ? {} : { max: false }) });
+  term.set({ open });
+}
+const DOCKS = [['bottom', 'Abajo', 'dockBottom'], ['side', 'En una columna a la derecha', 'dockSide'], ['full', 'A pantalla completa', 'max']];
+export function dockTerminal(dock) { store$.set('neco-term-dock', dock); term.set({ dock, open: true }); }
+/** La terminal en una pestaña del navegador. Aquí se oculta: las sesiones son las mismas. */
+export function terminalInTab(project) {
+  const { active } = term.get();
+  window.open(`${project ? projectHref(project.id, project.ws, 'terminal') : '/terminal'}${active ? `?t=${active}` : ''}`, '_blank', 'noopener');
+  toggleTerminal(false);
 }
 /** Muestra una terminal recién creada. */
 export function showTerminal(session) {
@@ -56,7 +66,7 @@ export async function closeTerminal(id, { ask = true } = {}) {
   del(`${term.get().base}/terminals/${id}`).catch(() => {});
   term.set((s) => {
     const at = s.tabs.findIndex((x) => x.id === id), tabs = s.tabs.filter((x) => x.id !== id);
-    return { tabs, active: s.active === id ? (tabs[Math.max(0, at - 1)]?.id ?? null) : s.active, ...(tabs.length ? {} : { max: false }) };
+    return { tabs, active: s.active === id ? (tabs[Math.max(0, at - 1)]?.id ?? null) : s.active };
   });
 }
 const rename = (tab) => form({ title: 'Nombre de la terminal', submit: 'Cambiar', width: 420, fields: [{ name: 'title', label: 'Nombre', value: tab.title, required: true }],
@@ -105,36 +115,39 @@ async function mount(id, body) {
   return t;
 }
 
-export function TerminalDrawer({ project }) {
-  const s = term.use(), body = useRef();
+export function TerminalDrawer({ project, page }) {
+  const s = term.use(), body = useRef(), side = !page && s.dock === 'side';
+  // En su pestaña siempre está abierta, y empieza por la terminal que se estaba viendo.
+  useEffect(() => { if (page) { term.set({ page: true, open: true }); const want = new URLSearchParams(location.search).get('t'); if (want) term.set((x) => ({ active: x.tabs.some((t) => t.id === want) ? want : x.active })); } }, [page, s.scope, s.tabs.length > 0]);
   useLayoutEffect(() => {
     if (!s.open || !body.current) return undefined;
     let off = false;
     for (const [id, t] of live) t.pane.hidden = id !== s.active;
     if (s.active) void mount(s.active, body.current).then((t) => { if (off || !t) return; for (const [id, o] of live) o.pane.hidden = id !== s.active; requestAnimationFrame(() => { fit(t); t.xt.focus(); }); });
     return () => { off = true; };
-  }, [s.active, s.open, s.scope]);
+  }, [s.active, s.open, s.scope, s.dock]);
   useEffect(() => {
     if (!body.current) return undefined;
     const ro = new ResizeObserver(() => fit(live.get(term.get().active)));
     ro.observe(body.current);
     return () => ro.disconnect();
   }, []);
-  const size = (hgt) => { const height = Math.round(Math.min(innerHeight - 160, Math.max(150, hgt))); store$.set('neco-term-h', String(height)); term.set({ height, max: false }); };
+  const size = (hgt) => { const height = Math.round(Math.min(innerHeight - 160, Math.max(150, hgt))); store$.set('neco-term-h', String(height)); term.set({ height }); };
+  const wide = (w) => { const width = Math.round(Math.min(innerWidth - 520, Math.max(320, w))); store$.set('neco-term-w', String(width)); term.set({ width }); };
   const drag = (e) => {
     e.preventDefault();
-    const start = e.clientY, from = e.currentTarget.parentElement.offsetHeight;
-    document.body.classList.add('resizing');
-    const move = (ev) => size(from + start - ev.clientY);
-    const up = () => { document.body.classList.remove('resizing'); removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
+    const x = e.clientX, y = e.clientY, { offsetHeight: h0, offsetWidth: w0 } = e.currentTarget.parentElement;
+    document.body.classList.add(side ? 'resizing-x' : 'resizing');
+    const move = (ev) => (side ? wide(w0 + x - ev.clientX) : size(h0 + y - ev.clientY));
+    const up = () => { document.body.classList.remove('resizing', 'resizing-x'); removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
     addEventListener('pointermove', move);
     addEventListener('pointerup', up);
   };
   const create = project
     ? [{ label: 'En el proyecto', hint: 'La carpeta del código', icon: 'folder', run: () => newTerminal({ cwd: 'root', workspace: project.ws }) }, { label: 'En la carpeta de los asistentes', hint: 'Donde se abren OpenCode, Claude…', icon: 'bot', run: () => newTerminal({ cwd: 'runtime', workspace: project.ws }) }]
     : null;
-  return html`<section class=${cx('term', s.max && 'max')} hidden=${!s.open} style=${`--term-h:${s.height}px`} aria-label="Terminal integrada">
-    <div class="term-resize" role="separator" aria-orientation="horizontal" aria-label="Altura de la terminal" tabindex="0" onPointerDown=${drag} onKeyDown=${(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); size(s.height + (e.key === 'ArrowUp' ? 24 : -24)); } }} />
+  return html`<section class=${cx('term', page ? 'in-tab' : s.dock)} hidden=${!s.open} style=${`--term-h:${s.height}px`} aria-label="Terminal integrada">
+    ${!page && s.dock !== 'full' && html`<div class="term-resize" role="separator" aria-orientation=${side ? 'vertical' : 'horizontal'} aria-label="Tamaño de la terminal" tabindex="0" onPointerDown=${drag} onKeyDown=${(e) => { if (side && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); wide(s.width + (e.key === 'ArrowLeft' ? 24 : -24)); } if (!side && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); size(s.height + (e.key === 'ArrowUp' ? 24 : -24)); } }} />`}
     <div class="term-bar">
       <div class="term-tabs" role="tablist" aria-label="Terminales">${s.tabs.map((t) => html`
         <div key=${t.id} class=${cx('term-tab', t.id === s.active && 'on', t.exited && 'ended')}>
@@ -145,8 +158,9 @@ export function TerminalDrawer({ project }) {
       ${create ? html`<${Menu} icon="plus" size="sm" title="Nueva terminal" align="start" items=${create} />` : html`<${Btn} icon="plus" size="sm" title="Nueva terminal" aria-label="Nueva terminal" onClick=${() => newTerminal()} />`}
       <span class="grow" />
       ${s.mode !== 'pty' && html`<${Tag} kind="warn" title=${s.ptyError}>modo básico<//>`}
-      <${Btn} icon="max" size="sm" title=${s.max ? 'Restaurar' : 'Maximizar'} aria-label="Maximizar o restaurar" onClick=${() => term.set({ max: !s.max })} />
-      <${Btn} icon="down" size="sm" title="Ocultar (las terminales siguen abiertas)" aria-label="Ocultar la terminal" onClick=${() => toggleTerminal(false)} />
+      ${!page && html`<span class="term-docks" role="radiogroup" aria-label="Dónde se ve la terminal">${DOCKS.map(([id, name, icon]) => html`<button key=${id} type="button" role="radio" class=${cx('icon-btn', s.dock === id && 'on')} aria-checked=${s.dock === id} aria-label=${name} title=${name} onClick=${() => dockTerminal(id)}><${Icon} name=${icon} size=${16} /></button>`)}
+        <button type="button" class="icon-btn" aria-label="En una pestaña nueva" title="En una pestaña nueva" onClick=${() => terminalInTab(project)}><${Icon} name="external" size=${15} /></button></span>
+      <${Btn} icon="down" size="sm" title="Ocultar (las terminales siguen abiertas)" aria-label="Ocultar la terminal" onClick=${() => toggleTerminal(false)} />`}
     </div>
     <div class="term-body" ref=${body} />
     ${!s.tabs.length && html`<div class="term-empty"><p>No hay ninguna terminal abierta.</p><div class="actions">${create ? create.map((c) => html`<${Btn} key=${c.label} icon=${c.icon} onClick=${c.run}>${c.label}<//>`) : html`<${Btn} icon="plus" onClick=${() => newTerminal()}>Nueva terminal<//>`}</div></div>`}

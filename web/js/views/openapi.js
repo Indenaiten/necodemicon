@@ -8,6 +8,7 @@ import { navigate } from '../router.js';
 import { Markdown } from '../md.js';
 import { CodeArea, goToLine } from '../codearea.js';
 import { Tickets } from '../tickets.js';
+import { OperationEdit, SchemaForm, editInfo, editTag } from './openapi-edit.js';
 
 const METHODS = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'trace'];
 const resolve = (spec, ref) => String(ref).replace(/^#\//, '').split('/').reduce((o, k) => o?.[k.replace(/~1/g, '/').replace(/~0/g, '~')], spec);
@@ -140,10 +141,11 @@ function TryIt({ p, path: specPathRel, spec, method, route, op, params, base }) 
   </div>`;
 }
 
-function Operation({ p, specPathRel, spec, route, method, op, item, base, openId, setOpen }) {
+function Operation({ p, specPathRel, spec, route, method, op, item, base, openId, setOpen, save }) {
   const id = `${method} ${route}`;
   const open = openId === id;
   const [tab, setTab] = useState('docs');
+  useEffect(() => { if (!open) setTab('docs'); }, [open]);
   const params = [...(item.parameters || []), ...(op.parameters || [])].map((x) => deref(spec, x)).filter(Boolean).filter((x, i, a) => a.findIndex((y) => y.name === x.name && y.in === x.in) === i);
   const body = deref(spec, op.requestBody);
   const codes = Object.entries(op.responses || {});
@@ -157,8 +159,8 @@ function Operation({ p, specPathRel, spec, route, method, op, item, base, openId
       <${Icon} name=${open ? 'up' : 'down'} size=${15} />
     </button>
     ${open && html`<div class="oa-op-body">
-      <div class="seg oa-op-tabs">${[['docs', 'Documentación'], ['try', 'Probar']].map(([t, n]) => html`<button key=${t} type="button" role="radio" aria-checked=${tab === t} onClick=${() => setTab(t)}><${Icon} name=${t === 'try' ? 'play' : 'docs'} size=${14} />${n}</button>`)}</div>
-      ${tab === 'try' ? html`<${TryIt} p=${p} path=${specPathRel} spec=${spec} method=${method} route=${route} op=${op} params=${params} base=${base} />` : html`
+      <div class="seg oa-op-tabs">${[['docs', 'Documentación'], ['try', 'Probar'], save && ['edit', 'Editar']].filter(Boolean).map(([t, n]) => html`<button key=${t} type="button" role="radio" aria-checked=${tab === t} onClick=${() => setTab(t)}><${Icon} name=${t === 'try' ? 'play' : t === 'edit' ? 'edit' : 'docs'} size=${14} />${n}</button>`)}</div>
+      ${tab === 'edit' ? html`<${OperationEdit} spec=${spec} route=${route} method=${method} op=${op} item=${item} save=${save} close=${(to) => { setTab('docs'); if (to) setOpen(to); }} />` : tab === 'try' ? html`<${TryIt} p=${p} path=${specPathRel} spec=${spec} method=${method} route=${route} op=${op} params=${params} base=${base} />` : html`
         ${op.description && html`<div class="oa-desc"><${Markdown} text=${op.description} /></div>`}
         ${op.operationId && html`<p class="oa-opid"><small class="muted">operationId</small> <code>${op.operationId}</code></p>`}
         ${params.length > 0 && html`<section><h4>Parámetros</h4><table class="oa-params"><tbody>${params.map((x) => html`<tr key=${`${x.in}:${x.name}`}><td><code class="oa-name">${x.name}</code>${x.required && html`<span class="oa-req" title="Obligatorio">*</span>`}<div><small class="muted">${x.in}</small></div></td><td><span class="oa-type">${typeOf(spec, x.schema || x)}</span>${limits(x.schema) && html` <small class="muted">${limits(x.schema)}</small>`}${x.schema?.enum && html`<span class="oa-enum">${x.schema.enum.map((e) => html`<code key=${String(e)}>${JSON.stringify(e)}</code>`)}</span>`}${x.description && html`<p class="oa-prop-desc">${x.description}</p>`}</td></tr>`)}</tbody></table></section>`}
@@ -169,37 +171,47 @@ function Operation({ p, specPathRel, spec, route, method, op, item, base, openId
 }
 
 /* ---------- la documentación ---------- */
-function Docs({ p, path: rel, spec, issues }) {
+function Docs({ p, path: rel, spec, issues, save }) {
+  const [adding, setAdding] = useState(null), [schema, setSchema] = useState(null); // adding: null o { tag }; schema: null, '' (nuevo) o su nombre
+  const [method, setMethod] = useState(''), [order, setOrder] = useState('');
   const [q, setQ] = useState(''), [openId, setOpen] = useState(null);
   const servers = (spec.servers || []).map((s) => ({ ...s, url: String(s.url).replace(/\{([^}]+)\}/g, (_, n) => s.variables?.[n]?.default ?? n) }));
   if (!servers.length && spec.host) servers.push({ url: `${(spec.schemes || ['http'])[0]}://${spec.host}${spec.basePath || ''}` });
   const [base, setBase] = useState(() => store$.get(`neco-oa-base-${rel}`) || servers[0]?.url || '');
   useEffect(() => { if (base) store$.set(`neco-oa-base-${rel}`, base); }, [base]);
   const ops = useMemo(() => Object.entries(spec.paths || {}).flatMap(([route, item]) => METHODS.filter((m) => item?.[m]).map((m) => ({ route, method: m, op: item[m], item }))), [spec]);
-  const shown = ops.filter(({ route, method, op }) => !q || `${method} ${route} ${op.summary || ''} ${op.operationId || ''} ${(op.tags || []).join(' ')}`.toLowerCase().includes(q.toLowerCase()));
+  const shown = ops.filter(({ method: m, op }) => !method || (method === 'deprecated' ? op.deprecated : m === method)).filter(({ route, method, op }) => !q || `${method} ${route} ${op.summary || ''} ${op.operationId || ''} ${(op.tags || []).join(' ')}`.toLowerCase().includes(q.toLowerCase()));
   const tagOrder = [...(spec.tags || []).map((t) => t.name), ...new Set(ops.flatMap((o) => o.op.tags || []))].filter((t, i, a) => a.indexOf(t) === i);
+  if (order) shown.sort((a, b) => (order === 'method' ? METHODS.indexOf(a.method) - METHODS.indexOf(b.method) : 0) || a.route.localeCompare(b.route) || METHODS.indexOf(a.method) - METHODS.indexOf(b.method));
   const groups = [...tagOrder.map((t) => [t, shown.filter((o) => (o.op.tags || []).includes(t))]), ['Sin etiqueta', shown.filter((o) => !(o.op.tags || []).length)]].filter(([, l]) => l.length);
   const schemas = Object.entries(spec.components?.schemas || spec.definitions || {});
   const errs = issues.filter((i) => i.level === 'error').length, warns = issues.filter((i) => i.level === 'warning').length;
   return html`<div class="oa-docs">
     <header class="oa-info">
       <div class="oa-info-top"><h2>${spec.info?.title || 'Sin título'}</h2><${Tag}>${spec.info?.version || '¿versión?'}<//><${Tag} kind="accent">${spec.openapi ? `OpenAPI ${spec.openapi}` : `Swagger ${spec.swagger}`}<//>
-        ${errs + warns > 0 && html`<a class=${cx('oa-issues-chip', errs ? 'err' : 'warn')} href=${specHref(rel, 'editar')}><${Icon} name="alert" size=${13} />${errs ? plural(errs, 'error', 'errores') : ''}${errs && warns ? ' · ' : ''}${warns ? plural(warns, 'aviso') : ''}</a>`}</div>
+        ${errs + warns > 0 && html`<a class=${cx('oa-issues-chip', errs ? 'err' : 'warn')} href=${specHref(rel, 'editar')}><${Icon} name="alert" size=${13} />${errs ? plural(errs, 'error', 'errores') : ''}${errs && warns ? ' · ' : ''}${warns ? plural(warns, 'aviso') : ''}</a>`}
+        ${save && html`<span class="grow" /><${Btn} size="sm" icon="edit" onClick=${() => editInfo(spec, save)}>Editar información<//>`}</div>
       ${spec.info?.description && html`<div class="oa-desc"><${Markdown} text=${spec.info.description} /></div>`}
       <div class="oa-meta">${spec.info?.contact?.email && html`<a href=${`mailto:${spec.info.contact.email}`}><${Icon} name="chat" size=${13} />${spec.info.contact.name || spec.info.contact.email}</a>`}${spec.info?.license?.name && html`<span><${Icon} name="scale" size=${13} />${spec.info.license.name}</span>`}${spec.externalDocs?.url && html`<a href=${spec.externalDocs.url} target="_blank" rel="noopener noreferrer"><${Icon} name="external" size=${13} />${spec.externalDocs.description || 'Más documentación'}</a>`}</div>
     </header>
     <div class="oa-bar">
       <label class="search"><${Icon} name="search" size=${14} /><input type="search" value=${q} placeholder="Buscar operaciones" aria-label="Buscar operaciones" onInput=${(e) => setQ(e.target.value)} /></label>
+      <select value=${method} aria-label="Filtrar por método" onChange=${(e) => setMethod(e.target.value)}><option value="">Todos los métodos</option>${METHODS.filter((m) => ops.some((o) => o.method === m)).map((m) => html`<option key=${m} value=${m}>${m.toUpperCase()}</option>`)}${ops.some((o) => o.op.deprecated) && html`<option value="deprecated">Obsoletas</option>`}</select>
+      <select value=${order} aria-label="Ordenar" onChange=${(e) => setOrder(e.target.value)}><option value="">Como en el fichero</option><option value="route">Por ruta</option><option value="method">Por método</option></select>
       <span class="grow" />
       <label class="oa-server"><span class="muted">Servidor</span>
         ${servers.length ? html`<select value=${base} aria-label="Servidor" onChange=${(e) => setBase(e.target.value)}>${servers.map((s) => html`<option key=${s.url} value=${s.url}>${s.url}${s.description ? ` · ${s.description}` : ''}</option>`)}</select>`
           : html`<input class="mono" value=${base} placeholder="http://localhost:3000" aria-label="Servidor" onInput=${(e) => setBase(e.target.value)} />`}</label>
+      ${save && html`<${Btn} icon="plus" onClick=${() => setAdding({})}>Operación<//>`}
     </div>
-    ${ops.length === 0 ? html`<${Empty} small icon="api" title="Sin operaciones">Añade rutas en <code>paths</code> desde la pestaña Editar.<//>`
-    : groups.map(([tag, list]) => { const info = (spec.tags || []).find((t) => t.name === tag); return html`<section key=${tag} class="oa-group"><h3>${tag}<span class="count">${list.length}</span></h3>${info?.description && html`<p class="muted oa-tag-desc">${info.description}</p>`}
-        <ul class="oa-ops">${list.map((o) => html`<${Operation} key=${`${o.method} ${o.route}`} p=${p} specPathRel=${rel} spec=${spec} ...${o} base=${base} openId=${openId} setOpen=${setOpen} />`)}</ul></section>`; })}
-    ${shown.length === 0 && ops.length > 0 && html`<p class="muted">Ninguna operación coincide con «${q}».</p>`}
-    ${schemas.length > 0 && html`<section class="oa-group"><h3>Esquemas<span class="count">${schemas.length}</span></h3><ul class="oa-schemas">${schemas.map(([name, s]) => html`<li key=${name}><details><summary><code class="oa-name">${name}</code><span class="muted">${typeOf(spec, s)}</span></summary><${Schema} spec=${spec} s=${s} /></details></li>`)}</ul></section>`}
+    ${adding && html`<section class="oa-op open oa-new" ref=${(el) => el && !el.dataset.seen && (el.dataset.seen = 1, el.scrollIntoView({ block: 'nearest' }), el.querySelector('input')?.focus())}><h3>Nueva operación</h3><${OperationEdit} create spec=${spec} focusTag=${adding.tag} save=${save} close=${(to) => { setAdding(null); if (to) setOpen(to); }} /></section>`}
+    ${ops.length === 0 ? html`<${Empty} small icon="api" title="Sin operaciones" actions=${save && !adding && html`<${Btn} kind="primary" icon="plus" onClick=${() => setAdding({})}>Añadir la primera<//>`}>Aquí saldrán las rutas de la API.<//>`
+    : groups.map(([tag, list]) => { const info = (spec.tags || []).find((t) => t.name === tag); return html`<section key=${tag} class="oa-group"><h3>${tag}<span class="count">${list.length}</span>${save && html`<span class="oa-group-acts">${tag !== 'Sin etiqueta' && html`<button type="button" class="icon-btn sm" title="Describir la etiqueta" aria-label=${`Describir ${tag}`} onClick=${() => editTag(spec, tag, save)}><${Icon} name="edit" size=${14} /></button>`}<button type="button" class="icon-btn sm" title="Añadir una operación aquí" aria-label=${`Añadir una operación en ${tag}`} onClick=${() => setAdding({ tag: tag === 'Sin etiqueta' ? undefined : tag })}><${Icon} name="plus" size=${14} /></button></span>`}</h3>${info?.description && html`<p class="muted oa-tag-desc">${info.description}</p>`}
+        <ul class="oa-ops">${list.map((o) => html`<${Operation} key=${`${o.method} ${o.route}`} p=${p} specPathRel=${rel} spec=${spec} ...${o} base=${base} openId=${openId} setOpen=${setOpen} save=${save} />`)}</ul></section>`; })}
+    ${shown.length === 0 && ops.length > 0 && html`<p class="muted">Ninguna operación coincide. <button type="button" class="link-btn" onClick=${() => { setQ(''); setMethod(''); }}>Quitar los filtros</button></p>`}
+    ${(schemas.length > 0 || save) && html`<section class="oa-group"><h3>Esquemas<span class="count">${schemas.length}</span>${save && html`<span class="oa-group-acts"><button type="button" class="icon-btn sm" title="Nuevo esquema" aria-label="Nuevo esquema" onClick=${() => setSchema('')}><${Icon} name="plus" size=${14} /></button></span>`}</h3>
+      ${schema === '' && html`<div class="oa-op open oa-new"><${SchemaForm} spec=${spec} save=${save} close=${() => setSchema(null)} /></div>`}
+      ${!schemas.length && schema === null && html`<p class="muted small">Los datos que usan varias operaciones (Pedido, Usuario…) se definen aquí una vez. <button type="button" class="link-btn" onClick=${() => setSchema('')}>Crear un esquema</button></p>`}<ul class="oa-schemas">${schemas.map(([name, s]) => html`<li key=${name}><details open=${schema === name || undefined}><summary><code class="oa-name">${name}</code><span class="muted">${typeOf(spec, s)}</span><span class="grow" />${save && html`<button type="button" class="icon-btn sm" title="Editar" aria-label=${`Editar ${name}`} onClick=${(e) => { e.preventDefault(); setSchema(schema === name ? null : name); }}><${Icon} name="edit" size=${14} /></button>`}</summary>${schema === name ? html`<${SchemaForm} spec=${spec} name=${name} schema=${s} save=${save} close=${() => setSchema(null)} />` : html`<${Schema} spec=${spec} s=${s} />`}</details></li>`)}</ul></section>`}
   </div>`;
 }
 
@@ -245,28 +257,36 @@ function SpecEditor({ p, data, onSaved }) {
 /* ---------- la página ---------- */
 function SpecView({ p, rel, mode }) {
   const st = useLoad(() => p.api.get(`/openapi/spec?path=${encodeURIComponent(rel)}`), [rel]);
+  // Cada cambio visual se guarda al momento y se puede deshacer: vuelve a escribir el texto de antes.
+  const save = async (d, edits, ok) => {
+    const r = await p.api.post('/openapi/edit', { path: d.path, base: d.modified, edits });
+    st.set(r);
+    toast(ok, 'ok', { label: 'Deshacer', run: async () => { try { st.set(await p.api.put('/openapi/spec', { path: d.path, text: d.text, base: r.modified })); toast('Deshecho'); } catch (e) { toast(e.message, 'error'); } } });
+    return r;
+  };
   return html`<${Loaded} from=${st} rows=${4} height=${48}>${(d) => (mode === 'editar' ? html`<${SpecEditor} key=${d.path} p=${p} data=${d} onSaved=${(r) => st.set(r)} />`
-    : d.spec ? html`<${Docs} p=${p} path=${d.path} spec=${d.spec} issues=${d.issues} />`
+    : d.spec ? html`<${Docs} p=${p} path=${d.path} spec=${d.spec} issues=${d.issues} save=${(edits, ok) => save(d, edits, ok)} />`
     : html`<${Empty} icon="alert" title="No se puede leer" actions=${html`<${Btn} kind="primary" icon="edit" href=${specHref(rel, 'editar')}>Corregirla<//>`}>${d.error?.message}<//>`)}<//>`;
 }
 
 export function openapi({ p, route }) {
   const st = useLoad(() => p.api.get('/openapi'), [p.id]);
   const rel = route.sub.join('/');
+  const json = /\.json$/i.test(rel);
   const mode = route.query.get('modo') === 'editar' ? 'editar' : 'docs';
   useEffect(() => { if (st.data?.length && !rel) navigate(specHref(st.data[0].path), { replace: true }); }, [st.data, rel]);
   const create = () => form({ title: 'Nueva especificación OpenAPI', icon: 'api', submit: 'Crear', intro: 'Se crea con una ruta de ejemplo (/health) para empezar.',
     fields: [{ name: 'title', label: 'Nombre de la API', required: true, placeholder: 'API de la tienda' }, { name: 'path', label: 'Fichero', value: 'openapi.yaml', mono: true, required: true, hint: 'Relativo a la raíz del proyecto: apps/api/openapi.yaml, docs/api.json…' }],
     onSubmit: async (v) => { const r = await p.api.post('/openapi/new', v); await st.reload(); navigate(specHref(r.path, 'editar')); } });
   return html`<div class="page wide openapi">
-    <${PageHead} title="API" icon="api" desc="Las especificaciones OpenAPI y Swagger del proyecto: documentación, pruebas contra la API y editor con avisos.">
+    <${PageHead} title="API" icon="api" desc="Las especificaciones OpenAPI y Swagger del proyecto: léelas, pruébalas contra la API y cámbialas aquí mismo o en su fichero.">
       ${st.data?.length > 1 && html`<${Menu} label=${rel ? rel.split('/').pop() : 'Especificaciones'} icon="file" items=${() => st.data.map((s) => ({ label: s.title, hint: s.path, checked: s.path === rel, run: () => navigate(specHref(s.path, mode === 'editar' ? 'editar' : '')) }))} />`}
       <${Btn} icon="plus" onClick=${create}>Nueva<//>
     <//>
     <${Loaded} from=${st} rows=${3} height=${60}>${(list) => (list.length === 0
       ? html`<${Empty} icon="api" title="No hay especificaciones OpenAPI" actions=${html`<${Btn} kind="primary" icon="plus" onClick=${create}>Crear una<//>`}>Se buscan ficheros como <code>openapi.yaml</code>, <code>swagger.json</code> o <code>*.openapi.yaml</code> en el proyecto y en sus apps.<//>`
       : html`<div class="oa-layout">
-        <div class="oa-head"><${Tabs} value=${mode} href=${(id) => specHref(rel, id === 'editar' ? 'editar' : '')} tabs=${[{ id: 'docs', name: 'Documentación', icon: 'docs' }, { id: 'editar', name: 'Editar', icon: 'edit' }]} />
+        <div class="oa-head"><${Tabs} value=${mode} href=${(id) => specHref(rel, id === 'editar' ? 'editar' : '')} tabs=${[{ id: 'docs', name: 'Documentación', icon: 'docs' }, { id: 'editar', name: json ? 'JSON' : 'YAML', icon: 'code' }]} />
           <span class="grow" /><small class="muted oa-file">${rel}</small>${rel && html`<${Tickets} p=${p} refId=${`api:${rel}`} about=${list.find((s) => s.path === rel)?.title || rel} />`}</div>
         ${rel ? html`<${SpecView} key=${`${rel}:${mode}`} p=${p} rel=${rel} mode=${mode} />` : html`<${Spinner} />`}
       </div>`)}<//>

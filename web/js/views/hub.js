@@ -117,7 +117,7 @@ export function projects() {
         <p class="kicker">Necodemicon · Invoca orden en el caos</p>
         <h1>${all.length ? 'Tus proyectos' : 'Invoca tu primer proyecto'}</h1>
         <p class="lead">${all.length ? html`${plural(all.length, 'proyecto')}${busy ? ` · ${busy} con cambios sin commit` : ''}. Elige uno para seguir donde lo dejaste.` : 'Planner, asistentes de IA, memoria y documentación en una sola carpeta, listos para trabajar.'}</p>
-        <div class="actions"><${Btn} kind="primary" size="lg" icon="plus" href="/new">Nuevo proyecto<//><${Btn} size="lg" icon="folderOpen" onClick=${openFolderAsProject}>Abrir carpeta<//><${Btn} size="lg" kind="ghost" icon="search" onClick=${scan}>Buscar en mi equipo<//></div>
+        <div class="actions"><${Btn} kind="primary" size="lg" icon="plus" href="/new">Nuevo proyecto<//><${Btn} size="lg" icon="folderOpen" onClick=${openFolderAsProject}>Abrir carpeta<//><${Btn} size="lg" kind="ghost" icon="search" onClick=${scan}>Buscar en mi ordenador<//></div>
       </div>
     </section>
     <${UpdateBanner} />

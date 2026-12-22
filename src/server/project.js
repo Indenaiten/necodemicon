@@ -524,6 +524,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('GET', '/api/openapi', () => openapi.findSpecs(root));
   route('GET', '/api/openapi/spec', (_, __, q) => openapi.readSpec(root, q.get('path')));
   route('PUT', '/api/openapi/spec', (_, b) => openapi.saveSpec(root, b.path, b.text, { base: b.base }));
+  route('POST', '/api/openapi/edit', (_, b) => openapi.editSpec(root, b.path, b.edits, { base: b.base }));
   route('POST', '/api/openapi/check', (_, b) => openapi.check(b.text, b.format));
   route('POST', '/api/openapi/new', (_, b) => openapi.newSpec(root, b));
   route('POST', '/api/openapi/try', (_, b) => openapi.tryRequest(root, b));

@@ -1,7 +1,7 @@
 // Componentes comunes: botones, avisos, menús, diálogos, formularios y estados vacíos.
 import { html, store, useState, useEffect, useLayoutEffect, useRef, useCallback, useAlive, cx, plain, copy } from './lib.js';
 import { Icon, Mage } from './icons.js';
-import { currentRoute } from './router.js';
+import { currentRoute, helpHref } from './router.js';
 import { cancelTask, loadTasks, showing } from './tasks.js';
 
 /* ---------- avisos ---------- */
@@ -73,7 +73,7 @@ const GUIDE = {
 };
 function Guide() {
   const r = currentRoute(), id = GUIDE[r.scope]?.[r.view];
-  return id && html`<a class="icon-btn sm page-guide" href=${`/help/guias/${id}`} target="_blank" rel="noopener" title="Cómo funciona esta página" aria-label="Cómo funciona esta página"><${Icon} name="help" size=${15} /></a>`;
+  return id && html`<a class="icon-btn sm page-guide" href=${helpHref(`guias/${id}`)} title="Cómo funciona esta página" aria-label="Cómo funciona esta página"><${Icon} name="help" size=${15} /></a>`;
 }
 export const PageHead = ({ title, desc, icon, children, back }) => html`
   <header class="page-head">

@@ -2,9 +2,9 @@
 import { html, render, useEffect, useRef, useState, useErrorBoundary, cx, store$, plural } from './lib.js';
 import { Emblem, Icon, ProjectIcon, AssistantMark } from './icons.js';
 import { Btn, Dialogs, Empty, Kbd, Menu, Note, Skeleton, Toasts, attempt, closeDialogs, form } from './ui.js';
-import { OWN_APPS, appOf, currentRoute, navigate, plannerUrl, projectHref, useRoute } from './router.js';
+import { helpHref, OWN_APPS, appOf, currentRoute, navigate, plannerUrl, projectHref, useRoute } from './router.js';
 import { apply, apps, checkUpdate, closeProject, defaultAssistant, hub, launch, loadApps, loadAssistants, loadGit, loadHub, loadMcpPending, openFolder, openProject, project, refresh, saveSettings, settings } from './state.js';
-import { TerminalDrawer, newTerminal, setScope, term, toggleTerminal } from './terminal.js';
+import { TerminalDrawer, dockTerminal, newTerminal, terminalInTab, setScope, term, toggleTerminal } from './terminal.js';
 import { Frames, dropOtherFrames } from './frames.js';
 import { openPalette } from './palette.js';
 import { newAppDialog, newDecision, newDoc, newNote, newResource, newSite, newTicket, openFolderAsProject } from './dialogs.js';
@@ -26,7 +26,7 @@ const NAV = [
 const HUB_VIEWS = { projects: 'hub', new: 'new', assistants: 'assistants', services: 'services', marketplaces: 'hub-settings', settings: 'hub-settings', changelog: 'hub-settings', help: 'help' };
 // Páginas del proyecto que no salen en la barra lateral. Ayuda y Novedades son las del panel general, pero sin salir del proyecto.
 const VIEWS = { ...Object.fromEntries(NAV.flatMap(([, items]) => items.map(([id]) => [id, id]))), profile: 'profile', help: 'help', changelog: 'hub-settings' };
-const NAMES = { profile: 'Perfil del proyecto', help: 'Ayuda', changelog: 'Novedades' };
+const NAMES = { terminal: 'Terminal', profile: 'Perfil del proyecto', help: 'Ayuda', changelog: 'Novedades' };
 const viewName = (id) => NAV.flatMap(([, i]) => i).find(([x]) => x === id)?.[1] || NAMES[id];
 // Páginas que han cambiado de sitio: Repositorios y Git están ahora dentro de Workspace.
 const MOVED = {
@@ -211,10 +211,11 @@ function commands(route) {
   const base = [
     everyone, !single && { group: 'Acciones', label: 'Nuevo proyecto', icon: 'plus', run: () => navigate('/new') },
     !single && { group: 'Acciones', label: 'Abrir una carpeta como proyecto', icon: 'folderOpen', run: openFolderAsProject }, { group: 'Acciones', label: 'Nueva terminal', icon: 'terminal', run: () => newTerminal(route.scope === 'project' ? { cwd: 'root', workspace: route.ws } : {}) },
+    { group: 'Acciones', label: 'Terminal en una columna a la derecha', icon: 'dockSide', run: () => dockTerminal('side') }, { group: 'Acciones', label: 'Terminal a pantalla completa', icon: 'max', run: () => dockTerminal('full') }, { group: 'Acciones', label: 'Terminal en una pestaña nueva', icon: 'external', run: () => terminalInTab(route.scope === 'project' ? route : null) },
     { group: 'Ir a', label: 'Tareas en segundo plano', icon: 'activity', words: 'instalaciones descargas progreso', run: openTasks },
     { group: 'Acciones', label: 'Cambiar entre tema claro y oscuro', icon: 'sun', run: () => saveSettings({ theme: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark' }) },
     { group: 'Ir a', label: 'Asistentes de este ordenador', icon: 'bot', run: () => navigate('/assistants') }, { group: 'Ir a', label: 'Servicios y programas de este ordenador', icon: 'server', words: 'herramientas git docker java node', run: () => navigate('/services') }, { group: 'Ir a', label: 'Preferencias de Necodemicon', icon: 'settings', run: () => navigate('/settings') }, { group: 'Ir a', label: 'Novedades', icon: 'gift', run: () => navigate('/changelog') },
-    { group: 'Ir a', label: 'Ayuda y guías', icon: 'help', words: 'documentación manual cómo', run: () => navigate('/help') },
+    { group: 'Ir a', label: 'Ayuda y guías', icon: 'help', words: 'documentación manual cómo', run: () => navigate(helpHref()) },
   ].filter(Boolean);
   if (route.scope !== 'project') return base.sort((a, b) => a.group.localeCompare(b.group));
   const active = project.get().data?.assistants.filter((a) => a.active) || [];
@@ -230,18 +231,19 @@ function commands(route) {
 
 /* ---------- Notebook y Pocket: cada uno, su aplicación ---------- */
 function OwnApp({ route, p, name, down, search, children }) {
-  const theme = hub.use().data?.settings?.theme || 'dark', { info } = p, [label, icon] = { notebook: ['Notebook', 'notebook'], pocket: ['Pocket', 'pin'] }[name];
+  const inProject = route.scope === 'project';
+  const theme = hub.use().data?.settings?.theme || 'dark', { info } = p, [label, icon] = { notebook: ['Notebook', 'notebook'], pocket: ['Pocket', 'pin'], terminal: ['Terminal', 'terminal'] }[name];
   return html`<div class=${cx('own-app', `is-${name}`)}>
     <header class="own-bar">
-      <a class="own-brand" href=${projectHref(route.id, route.ws, name)} title=${`${label} de ${info?.name || 'este proyecto'}`}><span class="own-logo"><${Icon} name=${icon} size=${18} /></span><b>${label}</b></a>
-      ${info && html`<span class="own-proj"><${ProjectIcon} name=${info.name} size=${20} src=${info.avatar ? `${info.base}/api/profile/avatar?v=${info.avatar}` : null} /><span>${info.name}</span></span>`}
+      <a class="own-brand" href=${inProject ? projectHref(route.id, route.ws, name) : '/terminal'} title=${inProject ? `${label} de ${info?.name || 'este proyecto'}` : label}><span class="own-logo"><${Icon} name=${icon} size=${18} /></span><b>${label}</b></a>
+      ${inProject && info && html`<span class="own-proj"><${ProjectIcon} name=${info.name} size=${20} src=${info.avatar ? `${info.base}/api/profile/avatar?v=${info.avatar}` : null} /><span>${info.name}</span></span>`}
       <span class="grow" />
-      <button type="button" class="searchbox" onClick=${search}><${Icon} name="search" size=${16} /><span>Buscar en ${label}…</span><${Kbd}>Ctrl K<//></button>
-      <span class="grow" />
+      ${name !== 'terminal' && html`<button type="button" class="searchbox" onClick=${search}><${Icon} name="search" size=${16} /><span>Buscar en ${label}…</span><${Kbd}>Ctrl K<//></button>
+      <span class="grow" />`}
       <${Menu} icon=${theme === 'light' ? 'sun' : 'moon'} title="Tema" items=${[['dark', 'Oscuro', 'moon'], ['light', 'Claro', 'sun'], ['auto', 'El del sistema', 'settings']].map(([id, l, i]) => ({ label: l, icon: i, checked: theme === id, run: () => saveSettings({ theme: id }) }))} />
     </header>
     ${down && html`<div class="down"><${Note} kind="error" title="Necodemicon se ha cerrado.">Vuelve a abrirlo con <code>neco</code> en una terminal: esta página se conecta sola.<//></div>`}
-    <main class="view" tabindex="-1">${children}</main>
+    ${name === 'terminal' ? html`<${TerminalDrawer} page project=${inProject ? { id: route.id, ws: route.ws } : null} />` : html`<main class="view" tabindex="-1">${children}</main>`}
     <${Dialogs} /><${Toasts} />
   </div>`;
 }
@@ -252,8 +254,8 @@ function App() {
   const [mini, setMiniState] = useState(store$.get('neco-mini') === '1'), [drawer, setDrawer] = useState(false);
   const setMini = (v) => { setMiniState(v); store$.set('neco-mini', v ? '1' : null); };
   const inProject = route.scope === 'project';
-  const own = inProject ? appOf() : null;
-  const search = () => (own ? appSearch.get().open?.() : openPalette(commands(currentRoute())));
+  const own = appOf(), t = term.use();
+  const search = () => (own === 'terminal' ? null : own ? appSearch.get().open?.() : openPalette(commands(currentRoute())));
 
   useEffect(() => { void loadHub().then((d) => { if (d) { window.necoTheme.set(d.settings.theme); window.necoTheme.skin(d.skin?.css || ''); } }); void loadAssistants().catch(() => {}); void checkUpdate(); }, []);
   // En la pantalla de proyectos, el git de todos; dentro de uno se pide el suyo al cargarlo.
@@ -285,7 +287,7 @@ function App() {
       // Dentro de la terminal las teclas son del programa que esté abierto.
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.target.closest?.('.term-pane')) return;
       if (e.key === 'k') { e.preventDefault(); void search(); }
-      if (e.key === 'j') { e.preventDefault(); toggleTerminal(); }
+      if (e.key === 'j' && !appOf()) { e.preventDefault(); toggleTerminal(); }
     };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
@@ -303,7 +305,7 @@ function App() {
   return html`<div class=${cx('app', mini && !small && 'mini')}>
     <${Sidebar} route=${route} mini=${mini && !small} setMini=${setMini} drawer=${drawer} close=${() => setDrawer(false)} />
     ${drawer && html`<div class="scrim" onClick=${() => setDrawer(false)} />`}
-    <div class="shell-main">
+    <div class=${cx('shell-main', t.open && t.dock === 'side' && !small && 'term-side')} style=${`--term-w:${t.width}px`}>
       <${Topbar} route=${route} openMenu=${() => setDrawer(true)} search=${search} />
       ${down && html`<div class="down"><${Note} kind="error" title="Necodemicon se ha cerrado.">Vuelve a abrirlo con <code>${single ? 'neco start' : 'neco'}</code> en una terminal: esta página se conecta sola.<//></div>`}
       <div class="stage"><main class="view" tabindex="-1">${body}</main><${Frames} /></div>
