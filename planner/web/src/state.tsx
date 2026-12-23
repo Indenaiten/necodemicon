@@ -151,23 +151,36 @@ export function ProjectProvider({ children, onMissing }: { children: ReactNode; 
   }, [load, reloadGit])
   // Cambios en disco (otro editor, git pull…) → recarga
   useEffect(() => {
-    const es = new EventSource(at('/api/events'))
-    let t: ReturnType<typeof setTimeout>
-    es.addEventListener('change', () => {
-      clearTimeout(t)
-      t = setTimeout(() => {
-        if (busy.current) return
-        void load()
-        void reloadGit()
-      }, 150)
-    })
-    es.addEventListener('project', () => location.assign(at('/board')))
-    es.addEventListener('index', (ev) => {
-      const pr = JSON.parse((ev as MessageEvent).data) as { phase: string; done: number; total: number }
-      setState((s) => (s ? { ...s, indexing: pr.phase === 'done' ? undefined : pr } : s))
-      if (pr.phase === 'done') void load()
-    })
-    return () => es.close()
+    let es: EventSource | undefined, t: ReturnType<typeof setTimeout>, idle: ReturnType<typeof setTimeout>
+    const listen = () => {
+      es = new EventSource(at('/api/events'))
+      es.addEventListener('change', () => {
+        clearTimeout(t)
+        t = setTimeout(() => {
+          if (busy.current) return
+          void load()
+          void reloadGit()
+        }, 150)
+      })
+      es.addEventListener('project', () => location.assign(at('/board')))
+      es.addEventListener('index', (ev) => {
+        const pr = JSON.parse((ev as MessageEvent).data) as { phase: string; done: number; total: number }
+        setState((s) => (s ? { ...s, indexing: pr.phase === 'done' ? undefined : pr } : s))
+        if (pr.phase === 'done') void load()
+      })
+    }
+    // El navegador solo permite seis conexiones a la vez con la misma dirección. Una página de la que se ha salido (se queda
+    // guardada para «Atrás») suelta la suya enseguida, y una pestaña que no se ve, al rato. Al volver se ponen al día.
+    const quiet = () => { clearTimeout(idle); es?.close(); es = undefined }
+    const seen = () => {
+      clearTimeout(idle)
+      if (document.hidden) idle = setTimeout(quiet, 10_000)
+      else if (!es) { listen(); void load(); void reloadGit() }
+    }
+    const events = [[document, 'visibilitychange', seen], [window, 'pageshow', seen], [window, 'pagehide', quiet]] as const
+    listen()
+    for (const [on, name, fn] of events) on.addEventListener(name, fn)
+    return () => { for (const [on, name, fn] of events) on.removeEventListener(name, fn); quiet() }
   }, [load, reloadGit])
 
   const run = useCallback(
