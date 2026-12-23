@@ -224,21 +224,42 @@ export async function projectRuntimes(root, { refresh = false } = {}) {
 const suggestion = (id, range) => { const all = String(range).split('||').map((p) => /(\d+(?:\.\d+)?)/.exec(p)?.[1]).filter(Boolean).sort(compareVersions); return all.length ? nums(all.at(-1)).slice(0, RUNTIMES[id].line).join('.') : 'latest'; };
 const missingOf = (folders) => { const out = []; for (const f of folders) for (const w of f.wants) if (w.state === 'missing' && !out.some((x) => x.id === w.id && x.version === w.suggest)) out.push({ id: w.id, name: w.name, version: w.suggest, folder: f.path, file: w.file }); return out; };
 
+// Las listas las publica mise. Con él instalado se le piden a él, que sabe cuáles hay para este sistema; antes, a la misma
+// web de donde las saca, para poder elegir la versión sin tenerlo todavía.
+const HOST = 'https://mise-versions.jdx.dev/tools';
+/** Las líneas de una lista publicada: `"22.11.0" = { created_at = 2024-10-29T00:00:00.000Z }`. */
+export const readPublished = (text) => [...String(text).matchAll(/^"?([^"\s=]+)"?\s*=\s*\{(?:[^}]*?created_at\s*=\s*"?([\d-]{10}))?/gm)].map(([, version, date]) => ({ version, created_at: date }));
+async function published(id) {
+  const r = await fetch(`${process.env.NECO_VERSIONS_HOST || HOST}/${id}.toml`, { signal: AbortSignal.timeout(15e3) }).catch(() => null);
+  if (!r?.ok) throw new NecoError('No se puede ver qué versiones hay: comprueba la conexión a internet.');
+  return readPublished(await r.text());
+}
 const remote = new Map();
+const listed = (id) => {
+  const own = !!miseExe(), hit = remote.get(id);
+  if (hit && hit.own === own && Date.now() - hit.at < 6 * 3600e3) return hit.job;
+  const job = own ? json(['ls-remote', id, '--json']) : published(id);
+  remote.set(id, { at: Date.now(), own, job }); job.catch(() => remote.delete(id));
+  return job;
+};
 /** Las versiones que se pueden instalar: { lines: [{ line, latest, date, lts }], all: […] }, de la más nueva a la más antigua. */
 export async function availableVersions(id, { vendor = '' } = {}) {
   const t = spec(id), v = t.vendors ? vendor || t.vendors[0][0] : '';
   if (v && !t.vendors?.some(([x]) => x === v)) throw new NecoError(`Distribución desconocida: ${v}`);
-  const hit = remote.get(id);
-  const job = hit && Date.now() - hit.at < 3600e3 ? hit.job : json(['ls-remote', id, '--json']);
-  remote.set(id, { at: hit?.job === job ? hit.at : Date.now(), job }); job.catch(() => remote.delete(id));
+  const job = listed(id);
   const mine = v && v !== 'openjdk' ? `${v}-` : '';
   const all = (await job).map((x) => ({ version: x.version, date: x.created_at?.slice(0, 10) || null }))
     .filter((x) => x.version.startsWith(mine) && /^\d/.test(x.version.slice(mine.length)) && !/(alpha|beta|rc|dev|canary|nightly|preview|milestone|snapshot|-ea|[-.]?m\d+$|\d[ab]\d)/i.test(x.version.slice(mine.length)))
     .sort((a, b) => compareVersions(b.version.slice(mine.length), a.version.slice(mine.length)));
   const lines = [];
   for (const x of all) { const line = lineOf(id, x.version); if (!lines.some((l) => l.line === line)) lines.push({ line, latest: x.version, date: x.date, lts: !!t.lts?.(splitVendor(line)[1]) }); }
-  return { id, vendor: v, lines, all: all.slice(0, 600) };
+  return { id, vendor: v, lines, all: all.slice(0, 1500) };
+}
+/** Las ramas más nuevas de cada tecnología, para elegir sin abrir nada: { node: [{ line, latest, date, lts }], … }. Las que no se han podido leer no salen. */
+export async function newestLines({ limit = 10 } = {}) {
+  const out = {}, queue = ids();
+  await Promise.all(Array.from({ length: 5 }, async () => { for (let id = queue.shift(); id; id = queue.shift()) try { out[id] = (await availableVersions(id)).lines.slice(0, limit); } catch { /* sin conexión, o mise no la conoce */ } }));
+  return out;
 }
 
 /* ---------- instalar, quitar y elegir ---------- */

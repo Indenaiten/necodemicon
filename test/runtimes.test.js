@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -58,4 +59,32 @@ test('lo que abre Necodemicon usa las versiones de mise, si hay alguna', () => {
   for (const v of ['temurin-21.0.4', 'temurin-21.0.10', 'corretto-21.0.9']) fs.mkdirSync(path.join(base, 'mise', 'installs', 'java', v), { recursive: true });
   put('j/x/y.txt', ''); put('j/mise.toml', '[tools]\njava = "temurin-21"\n');
   assert.equal(R.javaHome(path.join(base, 'j', 'x'), path.join(base, 'j')), path.join(base, 'mise', 'installs', 'java', 'temurin-21.0.10'));
+});
+
+test('sin mise se ven las versiones publicadas, y la que se pide puede ser cualquiera', async () => {
+  const web = http.createServer((q, r) => {
+    const own = { '/node.toml': ['# lista', '[versions]', '"22.9.0" = { created_at = 2024-09-17T00:00:00.000Z }', '"22.11.0" = { created_at = 2024-10-29T00:00:00.000Z }', '"23.1.0" = { created_at = 2024-10-24T00:00:00.000Z }', '"24.0.0-rc.1" = { created_at = 2025-04-01T00:00:00.000Z }', '"20.18.0" = { }'],
+      '/java.toml': ['"temurin-21.0.5+11.0.LTS" = { created_at = 2024-10-16T00:00:00.000Z }', '"corretto-21.0.6" = { created_at = 2025-01-21T00:00:00.000Z }', '"temurin-17.0.13" = {}'] }[q.url];
+    r.writeHead(own ? 200 : 404).end(own?.join('\n'));
+  });
+  await new Promise((ok) => web.listen(0, '127.0.0.1', ok));
+  // Un ordenador sin mise: ni en el PATH ni en la carpeta personal.
+  const clean = { PATH: base, Path: base, HOME: base, USERPROFILE: base, LOCALAPPDATA: base, NECO_VERSIONS_HOST: `http://127.0.0.1:${web.address().port}` }, was = Object.fromEntries(Object.keys(clean).map((k) => [k, process.env[k]]));
+  Object.assign(process.env, clean);
+  try {
+    assert.equal(R.miseExe(), null);
+    const node = await R.availableVersions('node');
+    assert.deepEqual(node.lines, [{ line: '23', latest: '23.1.0', date: '2024-10-24', lts: false }, { line: '22', latest: '22.11.0', date: '2024-10-29', lts: true }, { line: '20', latest: '20.18.0', date: null, lts: true }]);
+    assert.deepEqual(node.all.map((x) => x.version), ['23.1.0', '22.11.0', '22.9.0', '20.18.0'], 'sin versiones de prueba, de la más nueva a la más antigua');
+    assert.deepEqual((await R.availableVersions('java', { vendor: 'corretto' })).all.map((x) => x.version), ['corretto-21.0.6']);
+    const lines = await R.newestLines({ limit: 2 });
+    assert.deepEqual(Object.keys(lines).sort(), ['java', 'node'], 'las que no se pueden leer no salen');
+    assert.deepEqual(lines.node.map((x) => x.line), ['23', '22']);
+    await assert.rejects(R.availableVersions('go'), /comprueba la conexión/);
+    await assert.rejects(R.installRuntime('node', '22; rm -rf x'), /Versión no válida/);
+    await assert.rejects(R.installRuntime('node', '22.9.0'), /Falta mise/);
+  } finally {
+    for (const [k, v] of Object.entries(was)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    web.closeAllConnections(); await new Promise((ok) => web.close(ok));
+  }
 });

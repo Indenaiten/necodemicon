@@ -167,6 +167,7 @@ export function hubApp({ terms, token, currentId = null, single = null, quit = (
 
   /* ----- tecnologías: Node, Java, Python… y sus versiones ----- */
   route('GET', '/api/hub/runtimes', (_, __, q) => runtimes.runtimes({ refresh: q.get('refresh') === '1' }));
+  route('GET', '/api/hub/runtimes/lines', () => runtimes.newestLines());
   route('GET', '/api/hub/runtimes/:id/versions', ({ id }, _, q) => runtimes.availableVersions(id, { vendor: q.get('vendor') || '' }));
   const RUNTIME = { install: ['Instalar', 'installRuntime', 'download'], uninstall: ['Quitar', 'uninstallRuntime', 'trash'], default: ['Elegir', 'setDefault', 'pin'] };
   route('POST', '/api/hub/runtimes/:id/:action', ({ id, action }, b, __, res) => {

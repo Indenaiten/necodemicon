@@ -22,10 +22,13 @@ vez.
 
 ## Instalar una versión
 
-Elige la tecnología y la versión. Las que tienen **soporte largo** (LTS) van marcadas, porque son las recomendadas para
-trabajar. En Java eliges además la distribución; si tu empresa no pide una, deja la primera.
+Cada tarjeta lleva un selector con sus ramas más nuevas: elige una y pulsa **Instalar**. Las que tienen **soporte largo**
+(LTS) van marcadas, porque son las recomendadas para trabajar. La primera que instales de una tecnología queda por defecto
+en este ordenador.
 
-Al instalarla se pregunta dónde se va a usar: en el proyecto, en una app, en todo el ordenador o, de momento, en ninguno.
+Para una versión exacta, **Otra versión…**: busca entre todas las publicadas, o escribe la que necesites (`20.11.1`) aunque
+no salga. Ahí se elige también dónde se va a usar: en el proyecto, en una app, en todo el ordenador o, de momento, en
+ninguno. En Java eliges además la distribución; si tu empresa no pide una, deja la primera.
 
 ## Fijar la del proyecto
 

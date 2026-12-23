@@ -22,10 +22,13 @@ time.
 
 ## Installing a version
 
-Choose the technology and the version. The ones with **long-term support** (LTS) are marked, because they're the recommended ones to
-work with. For Java you also choose the distribution; if your company doesn't ask for one, leave the first.
+Each card has a selector with its newest lines: choose one and press **Install**. The ones with **long-term support** (LTS) are
+marked, because they're the recommended ones to work with. The first version of a technology you install becomes the default on
+this computer.
 
-When installing it you're asked where it's going to be used: in the project, in an app, on the whole computer or, for now, nowhere.
+For an exact version, **Another version…**: search all the published ones, or type the one you need (`20.11.1`) even if it isn't
+listed. That's also where you choose where it's going to be used: in the project, in an app, on the whole computer or, for now,
+nowhere. For Java you also choose the distribution; if your company doesn't ask for one, leave the first.
 
 ## Setting the project's one
 

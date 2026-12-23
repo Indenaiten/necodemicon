@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parse } from '../src/i18n.js';
 
 const JS = fileURLToPath(new URL('../web/js/', import.meta.url));
 const files = fs.readdirSync(JS, { recursive: true }).map(String).filter((f) => f.endsWith('.js')).map((f) => path.join(JS, f));
@@ -44,4 +45,24 @@ test('web: todo lo que se importa existe, y lo que se usa está importado', () =
     }
   }
   assert.deepEqual(bad, []);
+});
+
+/** Las etiquetas de una plantilla html`…` que no casan: htm no avisa, y la página deja de pintarse al llegar a ella. */
+function unbalanced(chunks) {
+  const s = chunks.map((c, n) => (n ? `\0${n - 1}\0` : '') + c).join('').replace(/<!--[\s\S]*?-->/g, ''), open = [];
+  for (const m of s.matchAll(/<(\/?)(\0\d+\0|[A-Za-z][\w-]*|\/|)((?:"[^"]*"|'[^']*'|[^"'>])*?)(\/?)>/g)) {
+    const [, end, name, , self] = m, near = s.slice(m.index, m.index + 60).replace(/\0\d+\0/g, '${…}');
+    if (!end) { if (!self) open.push([name, near]); continue; }
+    const last = open.pop();
+    if (!last) return `sobra ${near}`;
+    if (name && name !== '/' && !name.startsWith('\0') && last[0] !== name) return `${last[1]} … se cierra con ${near}`;
+  }
+  return open.length ? `sin cerrar ${open.at(-1)[1]}` : '';
+}
+test('web: las plantillas cierran lo que abren', () => {
+  const bad = [];
+  const walk = (nodes, f) => { for (const n of nodes) if (n?.holes) { if (n.kind === 'html') { const b = unbalanced(n.chunks); if (b) bad.push(`${path.relative(JS, f)}: ${b}`); } for (const h of n.holes) walk(h, f); } };
+  for (const f of files) walk(parse(read.get(f)), f);
+  assert.deepEqual(bad, []);
+  assert.match(unbalanced(['<div><b>x</b></div></div>']), /sobra/); assert.match(unbalanced(['<', '><p>x<//>']), /sin cerrar/); assert.equal(unbalanced(['<', ' on=', '><br />', '<//>']), '');
 });
