@@ -5,9 +5,11 @@ description: Save the project's documentation, references, inspiration and web t
 
 # Pocket
 
-**Pocket** opens in its own tab, like the planner. It's the project's library of websites: the documentation you look up, the design references,
+**Pocket** is the project's library of websites: the documentation you look up, the design references,
 the online tools, what's left to read… Each bookmark has its notes, folder, tags, a status and a
 rating. The AI can also search Pocket and save what it finds, with the Necodemicon MCP.
+
+It opens inside the dashboard and, with **In a new tab**, in its own one, as a separate application.
 
 ![The bookmarks saved in Pocket](/img/guias/en/pocket.webp)
 

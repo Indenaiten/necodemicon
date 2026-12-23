@@ -5,7 +5,9 @@ description: Nested pages with a Notion-style block editor, databases with table
 
 # Notebook
 
-The **Notebook** opens in its own tab, like the planner. It's where the project's notes go: decisions, guides, meeting minutes, ideas, to-do lists…
+The **Notebook** is where the project's notes go: decisions, guides, meeting minutes, ideas, to-do lists…
+It opens inside the dashboard and, with **In a new tab**, in its own one, as a separate application.
+
 It works like Notion (pages inside pages, blocks, databases), but everything is kept in **ordinary Markdown**, so
 it reads the same in Obsidian, in VS Code or on GitHub, and the AI can read and write it.
 

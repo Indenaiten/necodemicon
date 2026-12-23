@@ -35,10 +35,11 @@ En su menú está lo que vale para todo el ordenador:
 | Página | Para qué |
 |---|---|
 | **Asistentes** | Instalar y actualizar OpenCode, Claude Code, Codex, Gemini… |
+| **Memoria** | Lo que la IA sabe [de ti](memoria.md#tu-memoria-personal), en todos tus proyectos |
 | **Servicios** | [Programas y servicios](servicios.md) globales: Docker, GitHub CLI, un PostgreSQL para todos tus proyectos |
 | **Tecnologías** | [Node, Java, Python…](tecnologias.md) con varias versiones |
 | **Marketplaces** | Las [colecciones de recursos](plantillas-marketplace.md) que se ofrecen en todos tus proyectos, con un buscador de lo que trae cada una |
-| **Mi perfil** | Quién eres, tu memoria personal y tus contraseñas. Ver [Tu perfil](perfil.md) |
+| **Mi perfil** | Quién eres y tus contraseñas. Ver [Tu perfil](perfil.md) |
 | **Salud** | [En qué estado está Necodemicon](salud.md) |
 | **Ajustes** | Aspecto, idioma, dónde se abren los asistentes y otras preferencias |
 | **Novedades** | Qué trae cada versión, y actualizar |
@@ -52,7 +53,7 @@ proyecto. Mientras falte algo por preparar, enseña los primeros pasos.
 
 | Grupo | Páginas |
 |---|---|
-| | [Planner](planner.md), [Notebook](notebook.md) y [Pocket](pocket.md). Se abren en su propia pestaña, como aplicaciones aparte |
+| | [Planner](planner.md), [Notebook](notebook.md) y [Pocket](pocket.md). Se abren aquí mismo; el icono **↗** los lleva a una pestaña del navegador, como aplicaciones aparte |
 | **IA** | [Asistentes](asistentes.md), [Oficina](actividad.md), [Recursos](recursos.md), [Marketplace](plantillas-marketplace.md), [Memoria](memoria.md) y [MCP](mcp-necodemicon.md) |
 | **Código** | [Workspace](workspace.md), [Git](git.md), [Catálogo](catalogo.md), [TODOs](workspace.md#todos), [Editor](terminal.md#vs-code) y [API](api.md) |
 | **Conocimiento** | [Documentación](documentacion.md) y [Medios](medios.md) |

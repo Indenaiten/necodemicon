@@ -5,7 +5,9 @@ description: Páginas anidadas con un editor de bloques al estilo de Notion, bas
 
 # Notebook
 
-El **Notebook** se abre en su propia pestaña, como el planner. Es donde van las notas del proyecto: decisiones, guías, actas de reuniones, ideas, listas de tareas…
+El **Notebook** es donde van las notas del proyecto: decisiones, guías, actas de reuniones, ideas, listas de tareas…
+Se abre dentro del dashboard y, con **En una pestaña nueva**, en la suya, como una aplicación aparte.
+
 Funciona como Notion (páginas dentro de páginas, bloques, bases de datos), pero todo se guarda en **Markdown normal**, así
 que se lee igual en Obsidian, en VS Code o en GitHub, y la IA lo puede leer y escribir.
 

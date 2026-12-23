@@ -2,7 +2,7 @@
 import { html, render, useEffect, useRef, useState, useErrorBoundary, useMedia, cx, store$, plural } from './lib.js';
 import { Emblem, Icon, ProjectIcon, AssistantMark } from './icons.js';
 import { Btn, Dialogs, Empty, Kbd, Menu, NARROW, Note, Skeleton, Toasts, attempt, closeDialogs, form } from './ui.js';
-import { helpHref, OWN_APPS, appOf, currentRoute, navigate, plannerUrl, projectHref, useRoute } from './router.js';
+import { helpHref, OWN_APPS, appOf, currentRoute, navigate, projectHref, tabHref, useRoute } from './router.js';
 import { apply, apps, checkUpdate, closeProject, defaultAssistant, hub, launch, loadApps, loadAssistants, loadGit, loadHub, loadMcpPending, loadPending, openFolder, openProject, project, refresh, saveSettings, settings } from './state.js';
 import { TerminalDrawer, dockTerminal, newTerminal, terminalInTab, setScope, term, toggleTerminal, usePlace } from './terminal.js';
 import { Frames, dropOtherFrames } from './frames.js';
@@ -12,10 +12,10 @@ import { appSearch } from './own-apps.js';
 import { get, post } from './api.js';
 import { TasksButton, openTasks } from './tasks-panel.js';
 import { pickContainer } from './containers.js';
-import { MeMenu, meHref } from './people.js';
+import { MeMenu, meHref, myMemoryHref } from './people.js';
 
 const HUB_NAV = [
-  ['projects', 'Proyectos', 'layers', '/'], ['assistants', 'Asistentes', 'bot', '/assistants'], ['services', 'Servicios', 'server', '/services'], ['runtimes', 'Tecnologías', 'stack', '/runtimes'], ['marketplaces', 'Marketplaces', 'store', '/marketplaces'],
+  ['projects', 'Proyectos', 'layers', '/'], ['assistants', 'Asistentes', 'bot', '/assistants'], ['memory', 'Memoria', 'memory', '/memory'], ['services', 'Servicios', 'server', '/services'], ['runtimes', 'Tecnologías', 'stack', '/runtimes'], ['marketplaces', 'Marketplaces', 'store', '/marketplaces'],
   ['me', 'Mi perfil', 'user', '/me'], ['health', 'Salud', 'heart', '/health'], ['settings', 'Ajustes', 'settings', '/settings'], ['changelog', 'Novedades', 'gift', '/changelog'], ['docs', 'Ayuda', 'help', '/docs'],
 ];
 const NAV = [
@@ -25,11 +25,13 @@ const NAV = [
   ['Conocimiento', [['docs', 'Documentación', 'docs'], ['media', 'Medios', 'media']]],
   ['Operación', [['services', 'Servicios', 'server'], ['runtimes', 'Tecnologías', 'stack'], ['scripts', 'Scripts', 'terminal'], ['secrets', 'Secretos', 'key'], ['activity', 'Actividad', 'activity'], ['health', 'Salud', 'heart'], ['settings', 'Ajustes', 'settings']]],
 ];
-const HUB_VIEWS = { projects: 'hub', new: 'new', assistants: 'assistants', services: 'services', runtimes: 'runtimes', marketplaces: 'hub-settings', settings: 'hub-settings', changelog: 'hub-settings', docs: 'guide', me: 'me', health: 'health' };
+const HUB_VIEWS = { projects: 'hub', new: 'new', assistants: 'assistants', memory: 'memory', services: 'services', runtimes: 'runtimes', marketplaces: 'hub-settings', settings: 'hub-settings', changelog: 'hub-settings', docs: 'guide', me: 'me', health: 'health' };
 // Páginas del proyecto que no salen en la barra lateral. Novedades es la del panel general, pero sin salir del proyecto.
 const VIEWS = { ...Object.fromEntries(NAV.flatMap(([, items]) => items.map(([id]) => [id, id]))), editor: 'code', profile: 'profile', changelog: 'hub-settings', me: 'me', diagram: 'diagram' };
 const NAMES = { me: 'Mi perfil', diagram: 'Diagrama', terminal: 'Terminal', profile: 'Perfil del proyecto', changelog: 'Novedades' };
 const viewName = (id) => NAV.flatMap(([, i]) => i).find(([x]) => x === id)?.[1] || NAMES[id];
+/** Las aplicaciones: se ven aquí y también solas, en su pestaña. */
+const APPS = ['planner', ...OWN_APPS];
 // Páginas que han cambiado de sitio: Repositorios está ahora dentro de Workspace.
 const MOVED = {
   repos: (r) => projectHref(r.id, 'workspace'), help: (r) => helpHref(r.sub.join('/')),
@@ -95,8 +97,8 @@ function Sidebar({ route, mini, setMini, drawer, close }) {
       ${inProject && html`<${Switcher} route=${route} />`}
     </div>
     <nav class="side-nav" aria-label="Secciones" ref=${nav}>
-      ${inProject ? NAV.map(([group, items], i) => html`<div class="nav-group" key=${i}>${group && html`<h2><button type="button" aria-expanded=${!folded(group)} title=${folded(group) ? `Mostrar ${group}` : `Plegar ${group}`} onClick=${() => fold(group)}><span>${group}</span><${Icon} name=${folded(group) ? 'right' : 'down'} size=${12} /></button></h2>`}${items.filter(([id]) => !folded(group) || route.view === id || (id === 'mcp' && asking)).map(([id, name, icon]) => id === 'planner' || OWN_APPS.includes(id)
-        ? html`<a key=${id} href=${id === 'planner' ? plannerUrl(route.id) : projectHref(route.id, id)} target="_blank" rel="noopener" class="nav" aria-current=${route.view === id ? 'page' : undefined} title=${mini ? `${name} (se abre en una pestaña nueva)` : 'Se abre en una pestaña nueva'} onClick=${close}><${Icon} name=${icon} /><span>${name}</span><${Icon} name="external" size=${13} class="nav-ext" /></a>`
+      ${inProject ? NAV.map(([group, items], i) => html`<div class="nav-group" key=${i}>${group && html`<h2><button type="button" aria-expanded=${!folded(group)} title=${folded(group) ? `Mostrar ${group}` : `Plegar ${group}`} onClick=${() => fold(group)}><span>${group}</span><${Icon} name=${folded(group) ? 'right' : 'down'} size=${12} /></button></h2>`}${items.filter(([id]) => !folded(group) || route.view === id || (id === 'mcp' && asking)).map(([id, name, icon]) => APPS.includes(id)
+        ? html`<div key=${id} class="nav-with-toggle">${link(id, name, icon, projectHref(route.id, id))}${!mini && html`<a class="nav-toggle" href=${tabHref(route.id, id)} target="_blank" rel="noopener" title="Abrir en una pestaña nueva" aria-label=${`Abrir ${name} en una pestaña nueva`} onClick=${close}><${Icon} name="external" size=${13} /></a>`}</div>`
         : id === 'workspace' ? html`<${WorkspaceNav} key=${id} route=${route} mini=${mini} close=${close} link=${link} badge=${badge(id)} />`
         : link(id, name, icon, projectHref(route.id, id), badge(id)))}</div>`)
         : html`<div class="nav-group">${single && link('back', 'Volver al proyecto', 'undo', home)}${HUB_NAV.filter(([id]) => !single || id !== 'projects').map(([id, name, icon, to]) => link(id, name, icon, to, id === 'changelog' && update?.state === 'outdated' ? html`<b class="count">nueva</b>` : null))}</div>
@@ -160,6 +162,9 @@ function LaunchButton() {
     ]} /></span>`;
 }
 
+/** El planner, el Notebook y Pocket, a su pestaña: por donde se iba. */
+const InTab = ({ route }) => APPS.includes(route.view) && html`<${Btn} class="in-tab" icon="external" href=${tabHref(route.id, route.view, route.sub, route.view === 'planner' ? '' : route.query.toString())} target="_blank" rel="noopener" title=${`Abrir ${viewName(route.view)} en una pestaña nueva`} aria-label=${`Abrir ${viewName(route.view)} en una pestaña nueva`}><span class="wide-only">En una pestaña nueva</span><//>`;
+
 const createItems = (single) => CREATE.filter((c) => !(single && c?.[0] === 'Proyecto')).map((c) => (c ? { label: c[0], icon: c[1], run: c[2] } : '-'));
 
 /** En el móvil: dónde estás, lo que pide atención y tu perfil. Lo demás va en la barra de abajo. */
@@ -169,7 +174,7 @@ function SmallTopbar({ route }) {
     ${inProject ? html`<a class="here" href=${projectHref(route.id)} title="Inicio del proyecto"><${ProjectIcon} name=${info?.name || '…'} size=${30} src=${info?.avatar ? `${info.base}/api/profile/avatar?v=${info.avatar}` : null} /><span><b>${info?.name || 'Cargando…'}</b><small>${branch ? html`<${Icon} name="branch" size=${11} />${branch}` : viewName(route.view) || 'Proyecto'}</small></span></a>`
       : html`<a class="here" href=${data?.single ? projectHref(data.single) : '/'}><span class="logo"><${Emblem} size=${21} /></span><span><b>Necodemicon</b></span></a>`}
     <span class="grow" />
-    ${inProject && html`<${RuntimePill} />`}
+    ${inProject && html`<${InTab} route=${route} /><${RuntimePill} />`}
     <${TasksButton} />
     <${MeMenu} project=${inProject ? { id: route.id } : null} />
   </header>`;
@@ -199,6 +204,7 @@ function Topbar({ route, search }) {
   const t = term.use(), inProject = route.scope === 'project', live = t.tabs.filter((x) => !x.exited).length, single = hub.use().data?.single;
   return html`<header class="topbar">
     <button type="button" class="searchbox" aria-label="Buscar o ir a…" onClick=${search}><${Icon} name="search" size=${16} /><span>Buscar o ir a…</span><${Kbd}>Ctrl K<//></button>
+    ${inProject && html`<${InTab} route=${route} />`}
     <span class="grow" />
     ${inProject && html`<${RuntimePill} />`}
     <${TasksButton} />
@@ -249,7 +255,8 @@ function commands(route) {
     { group: 'Acciones', label: 'Terminal de un servicio', icon: 'terminal', words: 'docker contenedor exec máquina', run: () => pickContainer() },
     { group: 'Acciones', label: 'Cambiar entre tema claro y oscuro', icon: 'sun', run: () => saveSettings({ theme: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark' }) },
     { group: 'Ir a', label: 'Asistentes de este ordenador', icon: 'bot', run: () => navigate('/assistants') }, { group: 'Ir a', label: 'Servicios y programas de este ordenador', icon: 'server', words: 'herramientas git docker java node', run: () => navigate('/services') }, { group: 'Ir a', label: 'Tecnologías de este ordenador', icon: 'stack', words: 'node java python go versiones nvm jdk instalar mise', run: () => navigate('/runtimes') }, { group: 'Ir a', label: 'Preferencias de Necodemicon', icon: 'settings', run: () => navigate('/settings') }, { group: 'Ir a', label: 'Novedades', icon: 'gift', run: () => navigate('/changelog') },
-    ...[['', 'Mi perfil', 'user', 'yo usuario cuenta foto'], ['memory', 'Memoria personal', 'memory', 'ia sabe de mí gustos personalidad'], ['passwords', 'Mis contraseñas', 'lock', 'claves accesos gestor']].map(([tab, label, icon, words]) => ({ mine: true, group: 'Ir a', label, icon, words, run: () => navigate(meHref(tab)) })),
+    ...[['', 'Mi perfil', 'user', 'yo usuario cuenta foto'], ['passwords', 'Mis contraseñas', 'lock', 'claves accesos gestor']].map(([tab, label, icon, words]) => ({ mine: true, group: 'Ir a', label, icon, words, run: () => navigate(meHref(tab)) })),
+    { mine: true, group: 'Ir a', label: 'Memoria personal', icon: 'memory', words: 'ia sabe de mí gustos personalidad', run: () => navigate(myMemoryHref()) },
     { group: 'Ir a', label: 'Salud de Necodemicon', icon: 'heart', words: 'health doctor diagnóstico problemas estado versión', run: () => navigate(route.scope === 'project' ? projectHref(route.id, 'health', 'necodemicon') : '/health') },
     { group: 'Ajustes', label: 'Idioma', icon: 'globe', words: 'language idioma english inglés español spanish', run: () => navigate('/settings') }, { group: 'Ajustes', label: 'Tema y colores', icon: 'sun', words: 'apariencia aspecto oscuro claro piel', run: () => navigate('/settings') }, { group: 'Ajustes', label: 'Buscar actualizaciones', icon: 'refresh', words: 'versión nueva update', run: () => { void navigate('/settings'); void checkUpdate(); } },
     { group: 'Ajustes', label: 'Carpeta para proyectos nuevos', icon: 'folder', words: 'dónde se crean ruta', run: () => navigate('/settings') }, { group: 'Ajustes', label: 'Dónde se abren los asistentes', icon: 'terminal', words: 'ventana terminal integrada', run: () => navigate('/settings') },
@@ -353,7 +360,7 @@ function App() {
     <div class=${cx('shell-main', t.open && place === 'side' && 'term-side')} style=${`--term-w:${t.width}px`}>
       ${small ? html`<${SmallTopbar} route=${route} />` : html`<${Topbar} route=${route} search=${search} />`}
       ${down && html`<div class="down"><${Note} kind="error" title="Necodemicon se ha cerrado.">Vuelve a abrirlo con <code>${single ? 'neco start' : 'neco'}</code> en una terminal: esta página se conecta sola.<//></div>`}
-      <div class="stage"><main class="view" tabindex="-1">${body}</main><${Frames} /></div>
+      <div class="stage"><main class=${cx('view', inProject && OWN_APPS.includes(route.view) && `is-${route.view}`)} tabindex="-1">${body}</main><${Frames} /></div>
       <${TerminalDrawer} project=${inProject ? { id: route.id } : null} />
       ${small && html`<${DockBar} route=${route} openMenu=${() => setDrawer(true)} search=${search} />`}
     </div>

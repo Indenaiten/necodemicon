@@ -5,9 +5,11 @@ description: Guarda la documentación, las referencias, la inspiración y las he
 
 # Pocket
 
-**Pocket** se abre en su propia pestaña, como el planner. Es la biblioteca de sitios web del proyecto: la documentación que se consulta, las referencias de diseño,
+**Pocket** es la biblioteca de sitios web del proyecto: la documentación que se consulta, las referencias de diseño,
 las herramientas online, lo que queda por leer… Cada sitio tiene sus notas, carpeta, etiquetas, un estado y una
 valoración. La IA también puede buscar en Pocket y guardar lo que encuentre, con el MCP de Necodemicon.
+
+Se abre dentro del dashboard y, con **En una pestaña nueva**, en la suya, como una aplicación aparte.
 
 ![Los sitios guardados en Pocket](/img/guias/pocket.webp)
 

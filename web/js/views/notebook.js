@@ -483,7 +483,7 @@ function NoteForm({ close, p, tree, preset }) {
     const r = await attempt(() => p.api.post('/notebook/pages', { title: v.title, icon: v.icon || undefined, parent: v.private ? '' : v.parent, private: v.private, body: v.parent && !v.private ? body.current.replace(/\]\(adjuntos\//g, `](${'../'.repeat(v.parent.split('/').length)}adjuntos/`) : body.current, database: database.current || undefined }));
     setBusy(false);
     if (!r) return;
-    toast(`«${r.title}» creada`, 'ok', { label: 'Abrirla', run: () => window.open(projectHref(p.id, 'notebook', `p/${r.id}`), '_blank', 'noopener') });
+    toast(`«${r.title}» creada`, 'ok', { label: 'Abrirla', run: () => navigate(projectHref(p.id, 'notebook', `p/${r.id}`)) });
     close(r);
   };
   return html`<${Dialog} icon="notebook" title="Nueva nota" width=${860} class="note-form" onClose=${async () => { if (busy) return; if (!body.current.trim() && !v.title.trim()) { close(); return; } if (await confirm({ title: '¿Descartar la nota?', text: 'Lo que has escrito no se ha guardado.', yes: 'Descartar', danger: true })) close(); }}

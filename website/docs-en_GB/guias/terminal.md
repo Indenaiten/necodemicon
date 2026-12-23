@@ -55,9 +55,9 @@ A terminal open in the browser is a door to your computer, so the connection req
 
 ## VS Code
 
-**Editor** (Code group), or `neco code`, opens VS Code inside the dashboard, in full: explorer, search, Git, extensions and conflict editor.
+**Editor** (Code group), or `neco code`, opens VS Code inside the dashboard with the project, in full: explorer, search, Git, extensions and conflict editor.
 
-- The first time it downloads the official VS Code server (about 10 MB) to `~/.necodemicon/vscode`, unless you already have VS Code installed.
+- The first time it asks before downloading the official VS Code server (about 10 MB) to `~/.necodemicon/vscode`, unless you already have VS Code installed.
 - It only listens on your computer and you get in through Necodemicon.
 - Each **app** has in its menu **Open in VS Code here**, **in another tab** or in **desktop** VS Code.
 
@@ -65,4 +65,4 @@ A terminal open in the browser is a door to your computer, so the connection req
 
 At the top there's a tab per open folder. **Open another folder** (`+`) offers the project, its apps or any folder on your computer. Each one is a different VS Code, and you can take it out to its own browser tab: **Bring it here** is left in its place.
 
-Closing one unloads it from the browser. VS Code keeps running until you close the last one, and the ones you had are offered next time in **It closed with this open**.
+Closing one unloads it from the browser. VS Code keeps running until you close the last one; then it stays closed until you go into **Editor** again.

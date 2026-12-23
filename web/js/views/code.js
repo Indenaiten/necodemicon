@@ -1,6 +1,6 @@
-// Editor: VS Code dentro del dashboard o en una pestaña aparte (el servidor web oficial de VS Code), o el de escritorio.
-// Un solo servidor por proyecto y tantos VS Code como carpetas se abran: cada una es una pestaña, aquí o en el navegador.
-import { html, store$, useEffect, useState, baseName, cx } from '../lib.js';
+// Editor: VS Code dentro del dashboard (la página lo abre directamente), en una pestaña aparte o el de escritorio. Es el
+// servidor web oficial de VS Code. Un solo servidor por proyecto y tantos VS Code como carpetas se abran: cada una es una pestaña, aquí o en el navegador.
+import { html, store$, useEffect, useRef, useState, baseName, cx } from '../lib.js';
 import { post } from '../api.js';
 import { Icon } from '../icons.js';
 import { Btn, Empty, Loaded, Log, Menu, Note, PageHead, Spinner, attempt, toast, useLoad } from '../ui.js';
@@ -102,13 +102,13 @@ function Tab({ p, x, on, close }) {
   return html`<div class=${cx('code-tab', on && 'on')} title=${x.f === ALL ? 'Todo el proyecto' : x.f}><a href=${at(x.f)} aria-current=${on ? 'page' : undefined}><${Icon} name=${x.tab ? 'external' : x.f === ALL ? 'home' : 'folder'} size=${15} /><span>${label}</span></a><button type="button" aria-label=${`Cerrar ${label}`} title="Cerrar" onClick=${() => close(x)}><${Icon} name="x" size=${13} /></button></div>`;
 }
 
-function Start({ p, folders, list, here, inTab, s }) {
+/** Antes de la primera descarga, tras cerrarlo o si no arranca: qué carpeta abrir. */
+function Start({ p, folders, here, inTab, s }) {
   const other = async (fn) => { const f = await pick(p); if (f) fn(f); };
   const actions = (f) => html`<${Btn} size="sm" kind="primary" icon="play" onClick=${() => here(f)}>Abrir aquí<//><${Btn} size="sm" icon="external" title="En una pestaña nueva" aria-label="En una pestaña nueva" onClick=${() => inTab(f)} />${!outside(f) && html`<${Btn} size="sm" kind="ghost" icon="code" title="En el VS Code de escritorio" aria-label="En el VS Code de escritorio" onClick=${() => desktop(p.id, f === ALL ? '' : f)} />`}`;
   return html`<div class="page"><${PageHead} title="Editor" icon="code" desc="VS Code en el navegador, con tus extensiones. Abre las carpetas que quieras a la vez: cada una en su pestaña, aquí dentro o en el navegador."
       actions=${html`<${Btn} icon="folderOpen" onClick=${() => other(here)}>Otra carpeta…<//>`} />
     ${s.state === 'error' && html`<${Note} kind="error" title="VS Code no ha arrancado."><${Log} lines=${s.log.map((line) => ({ line }))} /><//>`}
-    ${list.length > 0 && html`<${Note} kind="info" title="Se cerró con esto abierto:" actions=${html`<${Btn} size="sm" kind="ghost" onClick=${() => writeOpen(p.id, [])}>Olvidarlo<//><${Btn} size="sm" kind="primary" icon="undo" onClick=${() => here(null)}>Volver a abrirlo<//>`}>${list.map((x) => nameOf(p, x.f)).join(', ')}<//>`}
     <ul class="lrows">${folders.map((d) => html`<${Row} key=${d.f} icon=${d.icon} title=${d.name} text=${d.hint} actions=${actions(d.f)} />`)}</ul>
     ${!s.cli && html`<p class="muted small">La primera vez se descarga el servidor oficial de VS Code (unos 10 MB). Solo se entra a través de Necodemicon.</p>`}
   </div>`;
@@ -122,11 +122,24 @@ export function editor({ p, route }) {
   const file = route?.query.get('open'), line = route?.query.get('line'), asked = route?.query.get('folder') || (file ? holder(list, file) : null);
   const now = asked || (list.find((x) => x.f === lastSeen[p.id]) || list[0])?.f || null, x = list.find((i) => i.f === now);
   const key = keyOf(p.id, now), here = running && !!x && !x.tab, slot = useFrame(key, here);
+  // Se abre al entrar, salvo si se acaba de cerrar (?closed=1) o si aún hay que descargarlo: eso se pide una vez.
+  const closed = route?.query.get('closed') === '1', auto = !!s && !asked && !closed && !!s.cli && (s.state === 'stopped' || (running && !list.length)), opening = useRef(false);
+  const soon = auto || (asked && s?.cli && s.state === 'stopped' && x && !x.tab);
   useEffect(() => { if (now) lastSeen[p.id] = now; }, [now]);
   // Con la misma sesión de VS Code, la dirección solo cambia para abrir otro fichero: si no, se recargaría al volver.
   useEffect(() => { if (here && (file || frameOf(key)?.session !== s.url)) setFrame(key, { url: address(s.url, p.info.root, now, file, line), session: s.url, title: `VS Code: ${nameOf(p, now)}`, project: p.id }); }, [here, key, file, line, s?.url]);
   // Mientras arranca o descarga, se consulta cada segundo para enseñar el progreso.
   useEffect(() => { if (!BUSY[s?.state]) return undefined; const t = setInterval(() => void st.reload(), 1000); return () => clearInterval(t); }, [s?.state]);
+  useEffect(() => {
+    if (!auto) { opening.current = false; return; }
+    if (opening.current) return;
+    opening.current = true;
+    // Al pararse el servidor, las que estaban en otra pestaña dejaron de funcionar: vuelven aquí.
+    if (list.length) writeOpen(p.id, list.map((i) => ({ ...i, tab: false }))); else mark(p.id, ALL, false);
+    if (!running) start();
+  }, [auto]);
+  // La pestaña del navegador se ha cerrado: se ve aquí.
+  useEffect(() => { if (running && !asked && x?.tab && windows[key]?.closed) { delete windows[key]; mark(p.id, now, false); } }, [running, asked, key, x?.tab]);
   const start = () => { void p.api.post('/code/start').catch(() => null).then(() => st.reload()); setTimeout(() => void st.reload(), 300); };
   const inTab = (f) => { void openFolderTab(p, f).then(() => st.reload()); setTimeout(() => void st.reload(), 300); void navigate(at(f), { replace: true }); };
   const inside = (f) => {
@@ -146,7 +159,7 @@ export function editor({ p, route }) {
 
   // Se quita antes de la dirección: si se quedara (?folder=…), se volvería a abrir.
   const closeAll = async () => {
-    await navigate(href('editor'), { replace: true });
+    await navigate(href('editor', '', 'closed=1'), { replace: true });
     for (const i of list) { dropFrame(keyOf(p.id, i.f)); closeWindow(p.id, i.f, i.tab); }
     writeOpen(p.id, []);
     await attempt(() => p.api.post('/code/stop')); await st.reload();
@@ -160,8 +173,8 @@ export function editor({ p, route }) {
   const add = async () => { const f = await pick(p); if (f) inside(f); };
 
   if (!s) return html`<div class="page"><${Loaded} from=${st} rows=${2} height=${120}>${() => null}<//></div>`;
-  if (BUSY[s.state]) return html`<div class="page"><${PageHead} title="Editor" icon="code" /><div class="card"><${Spinner} label=${BUSY[s.state]} />${s.log.length > 0 && html`<${Log} lines=${s.log.map((l) => ({ line: l }))} />`}</div></div>`;
-  if (!running || !x) return html`<${Start} p=${p} folders=${folders} list=${running ? [] : list} here=${inside} inTab=${inTab} s=${s} />`;
+  if (BUSY[s.state] || soon) return html`<div class="page"><${PageHead} title="Editor" icon="code" /><div class="card"><${Spinner} label=${BUSY[s.state] || BUSY.starting} />${s.log.length > 0 && html`<${Log} lines=${s.log.map((l) => ({ line: l }))} />`}</div></div>`;
+  if (!running || !x) return html`<${Start} p=${p} folders=${folders} here=${inside} inTab=${inTab} s=${s} />`;
   const rest = folders.filter((d) => !list.some((i) => i.f === d.f));
   return html`<div class="page full framed">
     <div class="frame-bar code-bar">

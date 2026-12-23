@@ -18,7 +18,7 @@ neco planner              # tablero web (http://127.0.0.1:4647, o un puerto libr
 neco planner --no-open    # sin abrir el navegador
 ```
 
-Desde el [dashboard](consola-web.md), **Planner** en el menú lateral lo abre **en su propia pestaña**, con el mismo tema que el dashboard. Cualquier enlace del dashboard a un ticket te lleva a esa pestaña, directamente al ticket. Los tickets se crean también sin salir del dashboard, con **Crear → Ticket**.
+Desde el [dashboard](consola-web.md), **Planner** en el menú lateral lo abre dentro, con el mismo tema, y cualquier enlace a un ticket te lleva a él. Para tenerlo aparte, **En una pestaña nueva**, arriba, lo lleva a su propia pestaña por donde ibas. Los tickets se crean también desde cualquier página, con **Crear → Ticket**.
 
 Las **personas** son las del [equipo del proyecto](equipo.md): no hay que darlas de alta otra vez.
 

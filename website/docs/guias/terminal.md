@@ -55,9 +55,9 @@ Una terminal abierta en el navegador es una puerta a tu ordenador, así que la c
 
 ## VS Code
 
-**Editor** (grupo Código), o `neco code`, abre VS Code dentro del dashboard, completo: explorador, búsqueda, Git, extensiones y editor de conflictos.
+**Editor** (grupo Código), o `neco code`, abre VS Code dentro del dashboard con el proyecto, completo: explorador, búsqueda, Git, extensiones y editor de conflictos.
 
-- La primera vez descarga el servidor oficial de VS Code (unos 10 MB) en `~/.necodemicon/vscode`, salvo que ya tengas VS Code instalado.
+- La primera vez pide permiso para descargar el servidor oficial de VS Code (unos 10 MB) en `~/.necodemicon/vscode`, salvo que ya tengas VS Code instalado.
 - Solo escucha en tu ordenador y se entra a través de Necodemicon.
 - Cada **app** tiene en su menú **Abrir en VS Code aquí**, **en otra pestaña** o **de escritorio**.
 
@@ -65,4 +65,4 @@ Una terminal abierta en el navegador es una puerta a tu ordenador, así que la c
 
 Arriba hay una pestaña por carpeta abierta. **Abrir otra carpeta** (`+`) ofrece el proyecto, sus apps o cualquier carpeta de tu ordenador. Cada una es un VS Code distinto, y puedes sacarla a su propia pestaña del navegador: en su lugar queda **Traerlo aquí**.
 
-Al cerrar una se descarga del navegador. VS Code sigue arrancado hasta que cierras la última, y las que tenías se ofrecen la próxima vez en **Se cerró con esto abierto**.
+Al cerrar una se descarga del navegador. VS Code sigue arrancado hasta que cierras la última; entonces se queda cerrado hasta que vuelvas a entrar en **Editor**.

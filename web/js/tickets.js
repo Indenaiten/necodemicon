@@ -4,10 +4,10 @@ import { html } from './lib.js';
 import { enc } from './api.js';
 import { Menu, attempt, confirm, form, toast, useLoad } from './ui.js';
 import { project } from './state.js';
-import { plannerUrl } from './router.js';
+import { navigate, projectHref } from './router.js';
 import { newTicket } from './dialogs.js';
 
-const openTicket = (id) => window.open(plannerUrl(project.get().id, `/issue/${id}`), '_blank', 'noopener');
+const openTicket = (id) => navigate(projectHref(project.get().id, 'planner', `issue/${id}`));
 
 async function linkExisting(api, ref, have) {
   const { tickets = [] } = await api.get('/planner').catch(() => ({}));

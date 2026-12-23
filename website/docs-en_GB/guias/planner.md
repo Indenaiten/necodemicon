@@ -18,7 +18,7 @@ neco planner              # web board (http://127.0.0.1:4647, or a free port)
 neco planner --no-open    # without opening the browser
 ```
 
-From the [dashboard](consola-web.md), **Planner** in the side menu opens it **in its own tab**, with the same theme as the dashboard. Any link in the dashboard to a ticket takes you to that tab, straight to the ticket. You can also create tickets without leaving the dashboard, with **Create → Ticket**.
+From the [dashboard](consola-web.md), **Planner** in the side menu opens it inside, with the same theme, and any link to a ticket takes you to it. To have it apart, **In a new tab**, at the top, takes it to its own tab right where you were. You can also create tickets from any page, with **Create → Ticket**.
 
 The **people** are the ones in the [project's team](equipo.md): there's no need to add them again.
 

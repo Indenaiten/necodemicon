@@ -35,10 +35,11 @@ Its menu has what applies to the whole computer:
 | Page | What for |
 |---|---|
 | **Assistants** | Installing and updating OpenCode, Claude Code, Codex, Gemini… |
+| **Memory** | What the AI knows [about you](memoria.md#your-personal-memory), in all your projects |
 | **Services** | Global [programs and services](servicios.md): Docker, GitHub CLI, a PostgreSQL for all your projects |
 | **Technologies** | [Node, Java, Python…](tecnologias.md) with several versions |
 | **Marketplaces** | The [collections of resources](plantillas-marketplace.md) offered in all your projects, with a search of what each one brings |
-| **My profile** | Who you are, your personal memory and your passwords. See [Your profile](perfil.md) |
+| **My profile** | Who you are and your passwords. See [Your profile](perfil.md) |
 | **Health** | [The state Necodemicon is in](salud.md) |
 | **Settings** | Appearance, language, where assistants open and other preferences |
 | **What's new** | What each version brings, and updating |
@@ -52,7 +53,7 @@ project knows. While there's something left to set up, it shows the first steps.
 
 | Group | Pages |
 |---|---|
-| | [Planner](planner.md), [Notebook](notebook.md) and [Pocket](pocket.md). They open in their own tab, as separate applications |
+| | [Planner](planner.md), [Notebook](notebook.md) and [Pocket](pocket.md). They open right here; the **↗** icon takes them to a browser tab, as separate applications |
 | **AI** | [Assistants](asistentes.md), [Office](actividad.md), [Resources](recursos.md), [Marketplace](plantillas-marketplace.md), [Memory](memoria.md) and [MCP](mcp-necodemicon.md) |
 | **Code** | [Workspace](workspace.md), [Git](git.md), [Catalogue](catalogo.md), [TODOs](workspace.md#todos), [Editor](terminal.md#vs-code) and [API](api.md) |
 | **Knowledge** | [Documentation](documentacion.md) and [Media](medios.md) |
