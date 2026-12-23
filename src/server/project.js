@@ -43,6 +43,7 @@ import { locations } from '../locations.js';
 import * as col from '../collections.js';
 import { layoutInfo, migrateLayout } from '../layout.js';
 import { listApps, newApp } from '../apps.js';
+import { adopt, findApps } from '../adopt.js';
 import * as wsp from '../workspace.js';
 import * as profile from '../profile.js';
 import { detectStack } from '../stack.js';
@@ -535,6 +536,9 @@ export function projectApp({ root, id, terms, token, quiet }) {
   // Apps nuevas dentro del proyecto, con su propio git (vacías o desde una plantilla de app de los marketplaces).
   route('GET', '/api/apps', () => { const apps = listApps({ cwd: root }); return { apps: apps.map(({ name, description, source, stack, variables, after, notes }) => ({ name, description, source, stack, variables, after, notes })), warnings: apps.warnings || [] }; });
   route('POST', '/api/workspaces/:ws/apps', ({ ws }, b) => newApp(root, ws, b));
+  // Proyectos que hay en la carpeta y todavía no son apps (copiados o clonados a mano): se añaden con un clic.
+  route('GET', '/api/workspaces/:ws/found', () => findApps(root).apps);
+  route('POST', '/api/workspaces/:ws/found', (_, b) => adopt(root, { only: b.only }));
   route('POST', '/api/workspaces/:ws/repos/fetch', ({ ws }) => offload('repos', 'fetchRepos', root, ws));
   route('DELETE', '/api/workspaces/:ws/repos/:name', ({ ws, name }) => { removeRepo(root, ws, name); return { ok: true }; });
   route('GET', '/api/workspaces/:ws/repos/:name/changes', ({ ws, name }) => repoChanges(root, ws, name));

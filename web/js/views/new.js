@@ -30,8 +30,33 @@ function useFolder(dir) {
   return st?.dir === dir ? st : null;
 }
 
+/** Qué proyectos hay en esa carpeta, para que cada uno sea una app del workspace. */
+function useFound(dir, on) {
+  const [st, setSt] = useState(null);
+  useEffect(() => {
+    if (!dir || !on) { setSt(null); return undefined; }
+    let off = false;
+    get(`/api/hub/adopt?path=${encodeURIComponent(dir)}`).then((r) => !off && setSt({ dir, ...r }), () => !off && setSt(null));
+    return () => { off = true; };
+  }, [dir, on]);
+  return st?.dir === dir && st.apps.length ? st : null;
+}
+
+/** El código que ya hay: como apps del workspace (cada una con su git) o tal cual, con Necodemicon al lado. */
+function Adopt({ found, v, set }) {
+  const one = found.kind === 'one', picked = v.only || found.apps.map((a) => a.name);
+  return html`<div class="field adopt"><span class="label">${one ? 'La carpeta es un proyecto' : `Hay ${plural(found.apps.length, 'proyecto')} en la carpeta`}</span>
+    <div class="choices" role="radiogroup" aria-label="Qué se hace con el código">
+      <button type="button" role="radio" aria-checked=${v.adopt} class="choice" onClick=${() => set({ adopt: true })}><${Icon} name="repo" size=${20} /><span><strong>${one ? 'Que sea una app del workspace' : 'Una app del workspace por cada uno'}</strong><small>Se mueve a <code>workspace/</code> con su git y su historial</small></span></button>
+      <button type="button" role="radio" aria-checked=${!v.adopt} class="choice" onClick=${() => set({ adopt: false })}><${Icon} name="folder" size=${20} /><span><strong>Dejarlo donde está</strong><small>Necodemicon se añade al lado del código</small></span></button>
+    </div>
+    ${v.adopt && html`<ul class="found">${found.apps.map((a) => { const on = one || picked.includes(a.name); return html`<li key=${a.name}><label><input type="checkbox" checked=${on} disabled=${one} onChange=${() => set({ only: on ? picked.filter((n) => n !== a.name) : [...picked, a.name] })} /><span class="grow"><b>${a.name}</b><small class="mono">${a.path === '.' ? 'toda la carpeta' : a.path} → workspace/${a.name}</small></span>${a.stack.slice(0, 3).map((s) => html`<${Tag} key=${s}>${s}<//>`)}${!a.git && html`<${Tag} kind="warn" title="Se le crea un repositorio, sin ningún commit">sin git<//>`}</label></li>`; })}</ul>`}
+    ${v.adopt && found.skipped.map((s) => html`<small key=${s}>${s}.</small>`)}
+  </div>`;
+}
+
 /** Lo que quedará en el disco, para que se vea antes de crearlo. */
-function Tree({ dir, v, st }) {
+function Tree({ dir, v, st, apps }) {
   const rows = v.origin === 'summon' ? [
     ['manifest/', 'el repositorio que has indicado', true], ['workspace/', 'las apps, cada una de su repositorio', true], ['planner/, notebook/, pocket/', 'lo que el equipo tenga publicado', true], ['.necodemicon/', 'lo tuyo: sesiones, caché y contenido privado', true],
   ] : [
@@ -39,11 +64,11 @@ function Tree({ dir, v, st }) {
     v.planner && ['planner/', 'tickets y sprints, con su git', true],
     ['.necodemicon/', `lo tuyo: sesiones, caché${v.memory ? ' y la memoria' : ''}; no se sube a git`, true],
     v.docs && ['docs/', st?.names?.includes('docs') ? 'la que ya tienes' : 'documentación', !st?.names?.includes('docs')],
-    ['workspace/', 'las apps y donde arrancan los asistentes', true],
-    v.git && ['.git/', st?.git ? 'el repositorio que ya tienes' : v.origin === 'clone' ? 'el del repositorio clonado' : 'repositorio nuevo', !st?.git && v.origin !== 'clone'],
+    ['workspace/', apps ? `${plural(apps, 'app')} con su git, y donde arrancan los asistentes` : 'las apps y donde arrancan los asistentes', true],
+    v.git && ['.git/', st?.git && !(apps && v.found === 'one') ? 'el repositorio que ya tienes' : v.origin === 'clone' ? 'el del repositorio clonado' : 'repositorio nuevo', (!st?.git || (apps && v.found === 'one')) && v.origin !== 'clone'],
   ].filter(Boolean);
   return html`<div class="tree"><p class="mono"><${Icon} name="folderOpen" size=${16} />${dir || 'Elige un nombre'}</p>
-    <ul>${v.origin !== 'new' && v.origin !== 'summon' && html`<li class="old"><code>…</code><span>${v.origin === 'app' ? 'la aplicación' : 'tu código, sin tocar'}</span></li>`}${rows.map(([name, what, fresh]) => html`<li key=${name} class=${fresh ? '' : 'old'}><code>${name}</code><span>${what}</span></li>`)}</ul></div>`;
+    <ul>${v.origin !== 'new' && v.origin !== 'summon' && html`<li class="old"><code>…</code><span>${v.origin === 'app' ? 'la aplicación' : apps ? (v.found === 'one' ? 'nada más: todo pasa a ser la app' : 'lo demás, sin tocar') : 'tu código, sin tocar'}</span></li>`}${rows.map(([name, what, fresh]) => html`<li key=${name} class=${fresh ? '' : 'old'}><code>${name}</code><span>${what}</span></li>`)}</ul></div>`;
 }
 
 function Working({ lines, end, retry }) {
@@ -65,7 +90,7 @@ export default function New({ route }) {
   const { data, assistants } = hub.use();
   const catalog = useLoad(() => get('/api/hub/templates'), []);
   const given = route.query.get('path') || '', from = route.query.get('from') || 'new';
-  const [v, setV] = useState({ origin: from, name: from === 'new' ? '' : baseName(given), description: '', parent: data.projectsDir, folder: from === 'new' ? '' : baseName(given), dir: given, url: '', board: from === 'board' ? given : '', app: '', vars: {}, assistants: null, templates: [], planner: true, memory: 'facts', docs: true, git: true });
+  const [v, setV] = useState({ origin: from, name: from === 'new' ? '' : baseName(given), description: '', parent: data.projectsDir, folder: from === 'new' ? '' : baseName(given), dir: given, url: '', board: from === 'board' ? given : '', app: '', vars: {}, assistants: null, templates: [], planner: true, memory: 'facts', docs: true, git: true, adopt: true, only: null });
   const [touched, setTouched] = useState({ name: from !== 'new' && !!given, folder: false }), [run, setRun] = useState(null), [error, setError] = useState(null), [more, setMore] = useState(false);
   const set = (patch) => { setError(null); setV((x) => ({ ...x, ...patch })); };
   // OpenCode por defecto; si no está y hay otro instalado, ese.
@@ -73,14 +98,15 @@ export default function New({ route }) {
 
   const own = v.origin === 'folder' || v.origin === 'board', summon = v.origin === 'summon';
   const dir = own ? v.dir : v.folder && v.parent ? v.parent.replace(/[\\/]+$/, '') + data.sep + v.folder : '';
-  const st = useFolder(dir);
+  const st = useFolder(dir), found = useFound(dir, v.origin === 'folder' && !!st?.exists && !st.empty && st.kind !== 'project');
+  const apps = found && v.adopt ? (found.kind === 'one' ? 1 : v.only ? v.only.length : found.apps.length) : 0;
   const setName = (name) => { setTouched((t) => ({ ...t, name: true })); set({ name, ...(touched.folder ? {} : { folder: folderName(name) }) }); };
-  const setOrigin = (origin) => { setTouched({ name: false, folder: false }); set({ origin, name: '', folder: '', dir: '', board: '' }); };
+  const setOrigin = (origin) => { setTouched({ name: false, folder: false }); set({ origin, name: '', folder: '', dir: '', board: '', only: null }); };
   const choose = async (key, title, start) => {
     const path = await pickFolder({ title, start: start || data.projectsDir });
     if (!path) return;
     if (key === 'parent') { set({ parent: path }); return; }
-    set({ [key]: path, ...(key === 'board' && !v.dir ? { dir: path } : {}), ...(touched.name ? {} : { name: baseName(path) }) });
+    set({ [key]: path, only: null, ...(key === 'board' && !v.dir ? { dir: path } : {}), ...(touched.name ? {} : { name: baseName(path) }) });
   };
   const setUrl = (url) => { const n = summon ? repoName(url).replace(/[-_.]?(manifest|manifiesto)$/i, '') || repoName(url) : repoName(url); set({ url, ...(touched.name ? {} : { name: n, folder: folderName(n) }) }); };
 
@@ -92,6 +118,7 @@ export default function New({ route }) {
   else if (!v.name.trim() && !summon) problem = 'Ponle un nombre';
   else if (!dir) problem = 'Elige dónde se crea';
   else if (st?.kind === 'project') problem = 'Esa carpeta ya es un proyecto';
+  else if (found && v.adopt && !apps) problem = 'Elige al menos un proyecto, o deja el código donde está';
   else if (['clone', 'summon', 'app'].includes(v.origin) && st?.exists && !st.empty) problem = 'Esa carpeta no está vacía: elige otra';
 
   const app = catalog.data?.apps.find((a) => a.name === v.app);
@@ -101,7 +128,7 @@ export default function New({ route }) {
     setRun({ lines, end: null });
     let timer = null;
     const paint = () => { timer = null; setRun((r) => r && { ...r, lines: [...lines] }); };
-    const body = { dir, name: v.name.trim(), description: v.description.trim(), assistants: v.assistants || [], templates: v.templates, planner: v.planner, memory: v.memory || undefined, docs: v.docs, git: v.git, clone: v.origin === 'clone' ? v.url.trim() : undefined, summon: summon ? v.url.trim() : undefined, board: v.origin === 'board' ? v.board : undefined, app: v.origin === 'app' ? v.app : undefined, vars: v.vars };
+    const body = { dir, name: v.name.trim(), description: v.description.trim(), assistants: v.assistants || [], templates: v.templates, planner: v.planner, memory: v.memory || undefined, docs: v.docs, git: v.git, adopt: apps ? { only: found.kind === 'one' ? undefined : v.only || undefined } : undefined, clone: v.origin === 'clone' ? v.url.trim() : undefined, summon: summon ? v.url.trim() : undefined, board: v.origin === 'board' ? v.board : undefined, app: v.origin === 'app' ? v.app : undefined, vars: v.vars };
     const end = await stream('POST', '/api/hub/projects', body, (l) => { lines.push(l); timer ??= setTimeout(paint, 50); }).catch((e) => ({ ok: false, error: e.message }));
     setRun({ lines: [...lines], end });
     if (end.ok) { await loadHub(); void loadGit(); }
@@ -122,7 +149,8 @@ export default function New({ route }) {
           ${v.origin === 'app' && html`<${Field} f=${{ name: 'app', label: 'Plantilla', type: 'choice', options: catalog.data.apps.map((a) => ({ value: a.name, label: a.name, hint: a.description, icon: 'cube' })) }} value=${v.app} set=${(x) => set({ app: x, vars: {} })} />
             ${app?.variables.map((x) => html`<${Field} key=${x.name} f=${{ name: x.name, label: x.description || x.name, placeholder: String(x.default ?? '') }} value=${v.vars[x.name]} set=${(val) => set({ vars: { ...v.vars, [x.name]: val } })} />`)}`}
           ${v.origin === 'board' && html`<div class="field"><span class="label">Carpeta del tablero</span><div class="with-end"><input class="mono" readonly value=${v.board} placeholder="La que tiene necodemicon.yaml" /><${Btn} icon="folder" onClick=${() => choose('board', 'Carpeta del tablero')}>Elegir…<//></div><small>Se copian sus tickets y sprints. El original no se toca.</small></div>`}
-          ${own && html`<div class="field"><span class="label">${v.origin === 'board' ? 'Carpeta del proyecto' : 'Carpeta de tu código'}</span><div class="with-end"><input class="mono" value=${v.dir} placeholder="Elige la carpeta" aria-label="Carpeta del proyecto" onInput=${(e) => set({ dir: e.target.value, ...(touched.name ? {} : { name: baseName(e.target.value) }) })} /><${Btn} icon="folder" onClick=${() => choose('dir', 'Carpeta del proyecto', v.dir)}>Elegir…<//></div></div>`}
+          ${own && html`<div class="field"><span class="label">${v.origin === 'board' ? 'Carpeta del proyecto' : 'Carpeta de tu código'}</span><div class="with-end"><input class="mono" value=${v.dir} placeholder="Elige la carpeta" aria-label="Carpeta del proyecto" onInput=${(e) => set({ dir: e.target.value, only: null, ...(touched.name ? {} : { name: baseName(e.target.value) }) })} /><${Btn} icon="folder" onClick=${() => choose('dir', 'Carpeta del proyecto', v.dir)}>Elegir…<//></div></div>`}
+          ${found && html`<${Adopt} found=${found} v=${v} set=${set} />`}
           ${!summon && html`<${Field} f=${{ name: 'name', label: 'Nombre', required: true, placeholder: 'tienda' }} value=${v.name} set=${setName} />`}
           ${!own && html`<div class="field-row">
             <div class="field"><label class="label" for="np-parent">Se crea dentro de</label><div class="with-end"><input id="np-parent" class="mono" value=${v.parent} onInput=${(e) => set({ parent: e.target.value })} /><${Btn} icon="folder" title="Elegir otra carpeta" aria-label="Elegir otra carpeta" onClick=${() => choose('parent', 'Dónde se crea', v.parent)} /></div></div>
@@ -168,7 +196,7 @@ export default function New({ route }) {
       <aside class="summary"><div class="card">
         <${Mage} size=${132} />
         <h2>${(summon ? v.folder : v.name.trim()) || 'Tu proyecto'}</h2>
-        <${Tree} dir=${dir} v=${v} st=${st} />
+        <${Tree} dir=${dir} v=${{ ...v, found: found?.kind }} st=${st} apps=${apps} />
         ${fromTemplates.length > 0 && html`<p class="muted small">Con ${plural(fromTemplates.length, 'recurso')} de partida.</p>`}
         ${error && html`<${Note} kind="error">${error}<//>`}
         <${Btn} kind="primary" size="lg" icon="wand" class="block" onClick=${create}>${summon ? 'Invocar el proyecto' : 'Crear proyecto'}<//>

@@ -19,7 +19,7 @@ export const repoName = (source) => path.basename(source.replace(/^github:/, '')
 export const isFlat = (rt) => [rt, path.dirname(rt)].some((d) => path.basename(d) === 'workspace');
 export const repoHome = (rt, name) => (isFlat(rt) && !exists(path.join(rt, 'repos', name)) ? path.join(rt, name) : path.join(rt, 'repos', name));
 // Lo que Necodemicon genera junto a las apps.
-const TAKEN = new Set(['repos', 'worktrees', 'components', 'agents', 'prompts', 'skills']);
+export const TAKEN = new Set(['repos', 'worktrees', 'components', 'agents', 'prompts', 'skills']);
 
 /**
  * Carpeta de un repositorio. Los que se traen (clone o worktree) van a workspace/<nombre>; las apps del proyecto

@@ -524,6 +524,13 @@ a.lrow-main:hover b, button.lrow-main:hover b { color: var(--accent-text); }
 .pick > button:first-child { display: flex; align-items: center; gap: 11px; padding: 9px 11px; flex: 1; min-width: 0; }
 .pick strong { display: block; font-weight: 600; }
 .pick small { color: var(--text-3); font-size: 12px; display: block; line-height: 1.35; }
+.adopt .choices { margin-bottom: 8px; }
+.found { list-style: none; margin: 0; padding: 0; display: grid; border: 1px solid var(--border); border-radius: 10px; }
+.found li + li { border-top: 1px solid var(--border); }
+.found label { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 9px 12px; cursor: pointer; }
+.found .grow { flex: 1 1 170px; min-width: 0; }
+.found b { display: block; font-weight: 600; }
+.found small { color: var(--text-3); overflow-wrap: anywhere; }
 .options { display: grid; }
 .option { display: flex; align-items: center; gap: 13px; padding: 10px 0; border-top: 1px solid var(--border); cursor: pointer; }
 .option:first-child { border-top: 0; padding-top: 0; }

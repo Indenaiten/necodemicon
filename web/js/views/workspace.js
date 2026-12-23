@@ -114,6 +114,14 @@ function AppCard({ p, a, reload }) {
   </article>`;
 }
 
+/** Proyectos que están en la carpeta y aún no son apps: copiados o clonados a mano. */
+function Found({ p, reload }) {
+  const st = useLoad(() => p.api.w.get('/found').catch(() => []), [p.id, p.version]), apps = st.data || [];
+  if (!apps.length) return null;
+  const add = async () => { if (await change((api) => api.w.post('/found', { only: apps.map((a) => a.name) }), apps.length === 1 ? 'App añadida' : 'Apps añadidas')) { await st.reload(); await reload(); void loadApps(); } };
+  return html`<${Note} title=${apps.length === 1 ? `${apps[0].name} está en la carpeta, pero no es una app del proyecto.` : `Hay ${apps.length} proyectos en la carpeta que no son apps: ${apps.map((a) => a.name).join(', ')}.`} actions=${html`<${Btn} size="sm" kind="primary" icon="plus" onClick=${add}>${apps.length === 1 ? 'Añadirla' : 'Añadirlos'}<//>`}>Al ${apps.length === 1 ? 'añadirla' : 'añadirlos'}, ${apps.length === 1 ? 'queda' : 'quedan'} en <code>workspace/</code> con su git y su historial.<//>`;
+}
+
 function Overview({ p, st }) {
   const list = st.data || [], l = useList('apps', st.data, APPS);
   const missing = list.filter((a) => !a.exists && !a.project && a.mode !== 'local'), lost = list.filter((a) => !a.exists && a.mode === 'local');
@@ -122,6 +130,7 @@ function Overview({ p, st }) {
     <${PageHead} icon="repo" title="Workspace" desc="El proyecto y sus apps, cada una con su git, su README, su CHANGELOG y lo que queda pendiente. Los asistentes las ven todas y pueden cambiarlas en la misma sesión.">
       ${list.length > 1 && html`<${Btn} icon="refresh" onClick=${fetchAll}>Hacer fetch<//>`}<${NewApp} reload=${st.reload} />
     <//>
+    <${Found} p=${p} reload=${st.reload} />
     <${Loaded} from=${st} rows=${2} height=${150}>${() => html`
       ${lost.length > 0 && html`<${Note} kind="warn" title=${lost.length === 1 ? `La app ${lost[0].name} ya no está en ${lost[0].path}.` : `${lost.length} apps ya no están en su carpeta.`}>Vuelve a ponerla en su sitio o quítala del proyecto.<//>`}
       ${missing.length > 0 && html`<${Note} kind="warn" title=${missing.length === 1 ? `Falta descargar ${missing[0].name}.` : `Faltan por descargar ${missing.length} repositorios.`} actions=${html`<${Btn} size="sm" kind="primary" icon="download" onClick=${async () => { await download(); await st.reload(); }}>Descargar<//>`}>Hasta entonces los asistentes no los ven.<//>`}

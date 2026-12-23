@@ -106,6 +106,9 @@ ${c.b('Proyecto')}
   init [nombre] [--folder carpeta] [--assistants opencode,claude,…] [--template basic,fullstack…]   (neco assistants list: todos)
        [--memory facts|karpathy|notes|journal|lessons|graph|decisions|hindsight|engram|beads | --no-memory] [--docs] [--no-planner] [--no-git]
                                Crea el proyecto en su carpeta (o en la actual, sin nombre) y lo deja listo
+  adopt [carpeta] [--only a,b] [--keep] [--name N] [--assistants a,b] [--yes] [--dry-run]
+                               Con el código que ya tienes: cada proyecto de la carpeta pasa a ser una app del workspace, con su git.
+                               En la carpeta de un proyecto, ese es la app. Enseña lo que va a hacer y pregunta (--keep: no mueve nada)
   update [--check] [--yes]     Comprueba si hay una versión nueva (branch release) y la instala; --check solo consulta
   status                       Resumen del proyecto
   config                       Muestra el manifiesto resuelto (YAML)
@@ -374,6 +377,7 @@ export async function main(argv) {
     return;
   }
 
+  if (cmd === 'adopt') return adoptCmd(rest, opts, out);
   if (cmd === 'create' || cmd === 'new-app') return createCommand(rest, opts, out);
   if ((cmd === 'secrets' || cmd === 'secret') && (opts.global || !findProjectRoot())) return secretsCmd(null, rest, { ...opts, global: true }, out);
   if ((cmd === 'marketplace' || cmd === 'market') && opts.global) {
@@ -709,9 +713,9 @@ export async function main(argv) {
       return;
     }
     case 'workspace': case 'workspaces': {
-      if (rest[0] === 'create') throw new NecoError('Cada proyecto tiene un solo workspace, con todas sus apps. Para añadir una: neco app new <nombre> o neco repo add <origen>');
+      if (rest[0] === 'create') throw new NecoError('Cada proyecto tiene un solo workspace, con todas sus apps. Para añadir una: neco repo new <nombre>, neco repo add <origen> o, si ya la tienes en el disco, neco adopt');
       const { appList } = await import('./workspace.js'), list = appList(root, ws).filter((a) => !a.project).map((a) => ({ id: a.id, name: a.name, path: path.relative(root, a.dir).split(path.sep).join('/'), downloaded: exists(a.dir) }));
-      out(list, (l) => (l.length ? l.forEach((a) => console.log(`  ${c.b(a.id.padEnd(24))} ${a.path}${a.downloaded ? '' : c.y('  sin descargar')}`)) : console.log(c.d('El workspace no tiene apps todavía: neco app new <nombre> o neco repo add <origen>'))));
+      out(list, (l) => (l.length ? l.forEach((a) => console.log(`  ${c.b(a.id.padEnd(24))} ${a.path}${a.downloaded ? '' : c.y('  sin descargar')}`)) : console.log(c.d('El workspace no tiene apps todavía: neco repo new <nombre>, neco repo add <origen> o neco adopt'))));
       return;
     }
     case 'assistants': case 'assistant': {
@@ -1476,6 +1480,31 @@ async function waitExit(pid) {
     try { process.kill(pid, 0); } catch { return; }
     await new Promise((r) => setTimeout(r, 200));
   }
+}
+
+/** `neco adopt`: enseña qué proyectos hay en la carpeta, pregunta y los convierte en las apps de uno de Necodemicon. */
+async function adoptCmd([folder = '.'], opts, out) {
+  const { adopt, findApps } = await import('./adopt.js'), found = findApps(folder), { root, kind } = found;
+  const names = (v) => (typeof v === 'string' ? v.split(',').map((s) => s.trim()).filter(Boolean) : []), only = names(opts.only), apps = only.length ? found.apps.filter((a) => only.includes(a.name)) : found.apps;
+  if (!apps.length) throw new NecoError(kind === 'project' ? 'Este proyecto ya tiene en el workspace todas las apps que hay en su carpeta' : `No encuentro ningún proyecto en ${root}. Para empezar uno de cero: neco init`);
+  if (opts['dry-run'] && opts.json) { out(found); return; }
+  const to = (a) => (opts.keep || a.path.startsWith('workspace/') ? a.path : `workspace/${a.name}`);
+  if (!opts.json) {
+    console.log(kind === 'one' ? `${c.b(path.basename(root))} es un proyecto: pasará a ser la app de uno de Necodemicon en esta misma carpeta` : kind === 'project' ? `${c.b(projects.projectName(root))} ya es de Necodemicon: se le ${apps.length === 1 ? 'añade una app' : `añaden ${apps.length} apps`}` : `He encontrado ${c.b(apps.length === 1 ? 'un proyecto' : `${apps.length} proyectos`)} en ${root}: serán las apps de uno de Necodemicon`);
+    for (const a of apps) console.log(`  ${c.b(a.name.padEnd(20))} ${a.path === to(a) ? a.path : `${a.path === '.' ? 'toda la carpeta' : a.path} ${c.d('→')} ${to(a)}`}  ${c.d([a.git ? a.remote || 'git sin remoto' : 'sin git: se le crea', ...a.stack].join(' · '))}`);
+    for (const s of found.skipped) console.log(`  ${c.y('!')} ${s}`);
+    if (kind === 'many') console.log(c.d(`  Lo demás que haya en la carpeta no se toca${opts.keep ? '' : '. Con --keep, las apps tampoco se mueven'}`));
+  }
+  if (opts['dry-run']) return;
+  if (!opts.yes) {
+    if (!process.stdin.isTTY) { console.log(c.d('  Añade --yes para hacerlo')); return; }
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout }), a = await rl.question(`${c.b('?')} ¿Lo hago? ${c.d('[s/N]')}: `);
+    rl.close();
+    if (!/^(s|si|sí|y|yes)$/i.test(a.trim())) { console.log('  No se ha tocado nada'); return; }
+  }
+  const r = await adopt(root, { only, keep: !!opts.keep, project: { name: typeof opts.name === 'string' ? opts.name : undefined, assistants: names(opts.assistants), planner: opts.planner !== false, memory: opts.memory === false ? '' : typeof opts.memory === 'string' ? opts.memory : undefined, docs: !!opts.docs, git: opts.git } },
+    { onLog: (level, msg) => { if (!opts.json) console.log(`${{ warn: c.y('!'), error: c.r('✖'), success: c.g('✔') }[level] || c.d('·')} ${msg}`); } });
+  out(r, () => { const rel = path.relative(process.cwd(), r.root); console.log(`  ${rel ? `${c.c(`cd ${/\s/.test(rel) ? `"${rel}"` : rel}`)} y ` : ''}${c.c('neco')} para abrir el dashboard`); });
 }
 
 /** Abre el dashboard de todos los proyectos. Si ya está abierto, se usa ese: un solo proceso para todos. */

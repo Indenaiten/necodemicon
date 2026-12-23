@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import * as projects from '../projects.js';
 import { recreate } from '../recreate.js';
+import { adopt, findApps } from '../adopt.js';
 import { HARNESS_PACKAGES, assistantUpdates, detectAssistants, manageAssistant } from '../harness.js';
 import * as runtimes from '../runtimes.js';
 import { MACHINE_TOOLS, PLATFORM, TOOL_GROUPS, detectTool, detectTools, manageTool, toolPlan } from '../machine.js';
@@ -93,7 +94,8 @@ export function hubApp({ terms, token, currentId = null, single = null, quit = (
   route('POST', '/api/hub/projects', (_, b, __, res) => solo() || streamRun(res, async (onOutput) => {
     const onLog = (level, msg) => onOutput(level, msg);
     // `summon`: el repositorio del manifiesto de un proyecto que ya existe.
-    const r = b.summon ? await recreate({ source: b.summon, dir: b.dir }, { onLog }) : await projects.createProject(b, { onLog });
+    // `adopt`: con código que ya existe, cada proyecto de la carpeta pasa a ser una app del workspace.
+    const r = b.summon ? await recreate({ source: b.summon, dir: b.dir }, { onLog }) : b.adopt ? await adopt(b.dir, { only: b.adopt.only, keep: !!b.adopt.keep, project: b }, { onLog }) : await projects.createProject(b, { onLog });
     return { ok: true, ...r };
   }));
   /** Abre una carpeta. Si no es un proyecto lo dice, para que el dashboard ofrezca convertirla en uno. */
@@ -123,6 +125,7 @@ export function hubApp({ terms, token, currentId = null, single = null, quit = (
   });
   route('POST', '/api/hub/clean', () => solo() || { removed: projects.forgetMissing() });
   route('GET', '/api/hub/browse', (_, __, q) => projects.browse(q.get('dir') || newProjectsDir(projects.listProjects())));
+  route('GET', '/api/hub/adopt', (_, __, q) => { const f = findApps(String(q.get('path') || '')); return { kind: f.kind, apps: f.apps, skipped: f.skipped }; });
   route('POST', '/api/hub/mkdir', (_, b) => ({ path: projects.makeFolder(b.parent, b.name) }));
   route('POST', '/api/hub/scan', (_, b) => solo() || projects.scan(b.from || undefined));
 
