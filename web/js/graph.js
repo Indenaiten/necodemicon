@@ -58,7 +58,7 @@ export function GraphView({ data, onOpen, height = 560, focus = null, depth = 2,
     const links = data.links.map((l) => ({ ...l, s: byId.get(l.source), t: byId.get(l.target) })).filter((l) => l.s && l.t);
     const nbrs = new Map(nodes.map((n) => [n.id, new Set()]));
     for (const l of links) { nbrs.get(l.s.id).add(l.t.id); nbrs.get(l.t.id).add(l.s.id); }
-    const s = state.current = { nodes, links, nbrs, byId, alpha: 1, target: 0, view: state.current?.view || { k: 1, x: 0, y: 0 }, hover: null, drag: null, w: 0, h: 0, raf: 0, fitted: !!state.current?.fitted, visible, q: '' };
+    const s = state.current = { nodes, links, nbrs, byId, alpha: 1, target: 0, view: state.current?.view || { k: 1, x: 0, y: 0 }, hover: null, drag: null, w: 0, h: 0, raf: 0, held: !!state.current?.held, visible, q: '' };
     const colors = () => ({ text: css('--text', '#ddd'), muted: css('--text-3', '#888'), line: css('--border', '#444'), accent: css('--accent', '#7c3aed'), bg: css('--surface', '#111') });
     let theme = colors();
 
@@ -88,6 +88,7 @@ export function GraphView({ data, onOpen, height = 560, focus = null, depth = 2,
       }
       s.alpha += (s.target - s.alpha) * 0.025;
     };
+    // Se encuadra mientras el grafo se coloca, hasta que se mueve algo a mano (s.held).
     const fit = () => {
       const vis = nodes.filter((n) => s.visible.has(n.id));
       if (!vis.length || !s.w) return;
@@ -97,7 +98,7 @@ export function GraphView({ data, onOpen, height = 560, focus = null, depth = 2,
       const k = Math.max(0.25, Math.min(2.2, Math.min((s.w - side * 2) / (x1 - x0 || 1), (s.h - top - bottom) / (y1 - y0 || 1))));
       s.view = { k, x: -((x0 + x1) / 2) * k, y: -((y0 + y1) / 2) * k + (top - bottom) / 2 };
     };
-    s.fit = () => { fit(); draw(); };
+    s.fit = () => { s.held = false; fit(); draw(); };
     const toScreen = (n) => [n.x * s.view.k + s.view.x + s.w / 2, n.y * s.view.k + s.view.y + s.h / 2];
     const toWorld = (px, py) => [(px - s.w / 2 - s.view.x) / s.view.k, (py - s.h / 2 - s.view.y) / s.view.k];
 
@@ -148,7 +149,7 @@ export function GraphView({ data, onOpen, height = 560, focus = null, depth = 2,
     };
     const loop = () => {
       s.raf = 0;
-      if (s.alpha > 0.004 || s.target > 0) { tick(); if (!s.fitted && s.alpha < 0.25) { fit(); s.fitted = true; } s.raf = requestAnimationFrame(loop); }
+      if (s.alpha > 0.004 || s.target > 0) { tick(); if (!s.held && s.alpha < 0.25) fit(); s.raf = requestAnimationFrame(loop); }
       draw();
     };
     s.heat = (a = 0.6) => { s.alpha = Math.max(s.alpha, a); if (!s.raf) s.raf = requestAnimationFrame(loop); };
@@ -159,7 +160,7 @@ export function GraphView({ data, onOpen, height = 560, focus = null, depth = 2,
     const resize = () => {
       const r = box.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
       s.w = r.width; s.h = r.height; el.width = Math.round(r.width * dpr); el.height = Math.round(r.height * dpr);
-      if (!s.fitted && s.alpha < 0.3) { fit(); s.fitted = true; }
+      if (!s.held && s.alpha < 0.3) fit();
       draw();
     };
     const ro = new ResizeObserver(resize); ro.observe(box);
@@ -182,7 +183,7 @@ export function GraphView({ data, onOpen, height = 560, focus = null, depth = 2,
     const move = (e) => {
       const { n, px, py } = pick(e);
       if (s.drag) {
-        if (Math.hypot(px - s.drag.px, py - s.drag.py) > 3) s.drag.moved = true;
+        if (Math.hypot(px - s.drag.px, py - s.drag.py) > 3) s.drag.moved = s.held = true;
         if (s.drag.node) { const [wx, wy] = toWorld(px, py); s.drag.node.x = wx; s.drag.node.y = wy; }
         else { s.view.x = s.drag.vx + px - s.drag.px; s.view.y = s.drag.vy + py - s.drag.py; }
         s.redraw(); return;
@@ -198,6 +199,7 @@ export function GraphView({ data, onOpen, height = 560, focus = null, depth = 2,
       e.preventDefault();
       const r = el.getBoundingClientRect(), px = e.clientX - r.left - s.w / 2, py = e.clientY - r.top - s.h / 2;
       const k = Math.max(0.15, Math.min(5, s.view.k * Math.exp(-e.deltaY * 0.0015)));
+      s.held = true;
       s.view.x = px - ((px - s.view.x) * k) / s.view.k; s.view.y = py - ((py - s.view.y) * k) / s.view.k; s.view.k = k;
       s.redraw();
     };
@@ -213,7 +215,7 @@ export function GraphView({ data, onOpen, height = 560, focus = null, depth = 2,
     };
   }, [data]);
 
-  useEffect(() => { const s = state.current; if (!s) return; s.visible = visible; s.fitted = false; s.heat(0.35); }, [visible]);
+  useEffect(() => { const s = state.current; if (!s) return; s.visible = visible; s.held = false; s.heat(0.35); }, [visible]);
   useEffect(() => { const s = state.current; if (!s) return; s.q = q; s.redraw(); }, [q]);
 
   const shown = data.nodes.filter((n) => visible.has(n.id)).length, edges = data.links.filter((l) => visible.has(l.source) && visible.has(l.target)).length;

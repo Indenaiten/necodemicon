@@ -100,7 +100,7 @@ const BRANDS = {
   "cloudflare-docs": ["Cloudflare Docs","cloudflare"],
   "cloudinary": ["Cloudinary","cloudinary"],
   "deepl": ["DeepL","deepl"],
-  "drawio": ["diagrams.net","diagramsdotnet"],
+  "drawio": ["draw.io","diagramsdotnet"],
   "duckdb": ["DuckDB","duckdb"],
   "gemini-cli": ["Gemini CLI","googlegemini"],
   "git": ["Git","git"],

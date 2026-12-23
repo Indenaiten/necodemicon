@@ -935,7 +935,7 @@ b.del { color: var(--danger); font-weight: 600; }
   .hero-mage { width: 120px; height: auto; }
   .page > .strip { order: 1; }
   .setting > div:first-child { flex: 1 1 60%; }
-  .banner { padding: 70px 14px 14px; gap: 14px; } .cover { height: 70px; }
+  .banner { align-items: flex-start; padding: 70px 14px 14px; gap: 14px; } .cover { height: 70px; } .banner-avatar { margin-top: -26px; }
   .banner-mage { display: none; }
   .banner h1 { font-size: 21px; }
   .tickets small { display: none; }
