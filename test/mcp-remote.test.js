@@ -170,3 +170,10 @@ test('solo contesta a sus direcciones y se apaga con el interruptor', async () =
   assert.equal(R.configure({ publicUrl: 'https://x.trycloudflare.com/' }).publicUrl, 'https://x.trycloudflare.com');
   R.configure({ publicUrl: '' });
 });
+
+test('una dirección mal escrita no cierra la puerta', async () => {
+  assert.equal((await req('GET', '//')).status, 400);
+  assert.notEqual((await req('GET', '/%zz')).status, 200);
+  assert.notEqual((await req('GET', '/mcp/%zz')).status, 200);
+  assert.equal((await req('GET', '/.well-known/oauth-authorization-server')).status, 200, 'sigue contestando');
+});

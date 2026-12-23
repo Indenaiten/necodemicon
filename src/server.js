@@ -23,6 +23,7 @@ import { hubApp } from './server/hub.js';
 import { MIME, json, sendFile } from './server/http.js';
 import { stopGateway, syncGateway } from './mcp-remote.js';
 import { stopQuickTunnel } from './tunnel.js';
+import { recordFailure } from './health.js';
 
 export const DEFAULT_PORT = 4666;
 /** Puertos de `neco start`: el primero libre a partir de este, para que se puedan encontrar. */
@@ -79,7 +80,15 @@ export function startServer({ root = null, single = false, port = 0, fallback = 
   const localHost = (h = '') => ['127.0.0.1', 'localhost', '[::1]', host].includes(h.replace(/:\d+$/, ''));
   const projectUrl = (pathname) => /^\/p\/([^/]+)(\/.*)?$/.exec(pathname);
 
-  const server = http.createServer(async (req, res) => {
+  // Una petición mal escrita (`//`, `/%zz`…) se contesta con un error: sin esto tumbaba el servidor, con sus terminales.
+  const server = http.createServer((req, res) => {
+    answer(req, res).catch((e) => {
+      const bad = e instanceof URIError || e?.code === 'ERR_INVALID_URL';
+      if (!bad) recordFailure(e, 'servidor');
+      if (res.headersSent) res.destroy(); else json(res, bad ? 400 : 500, { error: bad ? 'Dirección no válida' : e?.message || 'Error interno' });
+    });
+  });
+  const answer = async (req, res) => {
     const url = new URL(req.url, 'http://x');
     // Contra DNS rebinding: solo se contesta a nombres locales.
     if (!localHost(req.headers.host)) { res.writeHead(403); res.end('Host no permitido'); return; }
@@ -148,21 +157,23 @@ export function startServer({ root = null, single = false, port = 0, fallback = 
     // acaban como un fichero (…/docs/pagos.md, …/openapi/tienda.yaml) y son de la aplicación.
     if (MIME[path.extname(url.pathname).toLowerCase()] && !/text\/html/.test(req.headers.accept || '')) { res.writeHead(404); res.end(); return; }
     sendFile(res, path.join(WEB, 'index.html'), { 'cache-control': 'no-cache' });
-  });
+  };
 
   // Terminales por WebSocket: /api/terminal/<id>?token=… (con o sin el prefijo del proyecto).
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
   server.on('upgrade', (req, socket, head) => {
     const deny = (code, msg) => { socket.write(`HTTP/1.1 ${code} ${msg}\r\nConnection: close\r\n\r\n`); socket.destroy(); };
-    const url = new URL(req.url, 'http://x');
+    socket.on('error', () => socket.destroy());
+    let url, id;
+    try { url = new URL(req.url, 'http://x'); id = decodeURIComponent(projectUrl(url.pathname)?.[1] || ''); } catch { return deny(400, 'Bad Request'); }
     // Sin esto cualquier web abierta en el navegador podría conectarse a la shell.
     const origin = req.headers.origin;
     const trusted = localHost(req.headers.host) && (origin === `http://${req.headers.host}` || (allowedOrigin && origin === allowedOrigin));
     const p = projectUrl(url.pathname);
     const rest = p ? p[2] || '/' : url.pathname;
     if (p && rest.startsWith('/code/')) {
-      const app = appFor(decodeURIComponent(p[1]));
-      if (!trusted || !app) return deny(403, 'Forbidden');
+      const app = trusted && appFor(id);
+      if (!app) return deny(403, 'Forbidden');
       return app.upgradeCode(req, socket, head);
     }
     const m = /^\/api\/terminal\/([a-f0-9]+)$/.exec(rest);

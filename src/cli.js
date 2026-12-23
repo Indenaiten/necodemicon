@@ -14,6 +14,7 @@ import { listSystems, addMemory, convertMemory, removeMemory, findStore, getSyst
 import { NOW, readNow } from './memory/now.js';
 import * as memGit from './memory/git.js';
 import { DEFAULT_PORT, START_PORT, ping, projectPath, startServer } from './server.js';
+import { recordFailure } from './health.js';
 import * as projects from './projects.js';
 import { locations } from './locations.js';
 import { necoHome } from './home.js';
@@ -1225,6 +1226,11 @@ async function pocketCmd(root, [sub, ...args], opts, out) {
   }
 }
 
+/** Con el dashboard en marcha, un fallo suelto se apunta en Salud en vez de cerrarlo con las terminales que tenga abiertas. */
+function keepAlive() {
+  for (const ev of ['uncaughtException', 'unhandledRejection']) process.on(ev, (e) => { console.error(e); recordFailure(e instanceof Error ? e : new Error(String(e)), 'servidor'); });
+}
+
 async function memoryCmd(root, ws, [sub, name, arg], opts, out) {
   const m = loadManifest(root, ws);
   switch (sub) {
@@ -1526,6 +1532,7 @@ async function openDashboard(root, opts) {
     return undefined;
   }
   await startServer({ root, port, fallback: !opts.port, host, open: opts.open !== false, allowedOrigin: opts['allowed-origin'] });
+  keepAlive();
   return new Promise(() => {}); // mantener vivo
 }
 
@@ -1548,6 +1555,7 @@ async function startProject(dir, opts) {
     return undefined;
   }
   await startServer({ root, single: true, port: opts.port ? Number(opts.port) : START_PORT, fallback: !opts.port, host, open: opts.open !== false, allowedOrigin: opts['allowed-origin'] });
+  keepAlive();
   return new Promise(() => {}); // mantener vivo
 }
 

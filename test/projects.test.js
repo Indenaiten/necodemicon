@@ -161,6 +161,18 @@ test('asistentes: detectar, instalar y desinstalar con npm', async () => {
   assert.ok(newer('2.6.6', '2.4.1') && newer('2.0.0', '2.0.0-beta.1') && !newer('1.19.6', '2.4.1'));
 });
 
+test('una petición mal escrita se contesta y no tumba el servidor', async () => {
+  const http = await import('node:http'), net = await import('node:net');
+  const s = await startServer({ port: 0, open: false, quiet: true });
+  servers.push(s);
+  const raw = (p) => new Promise((resolve, reject) => { http.get({ host: '127.0.0.1', port: s.port, path: p }, (r) => { r.resume(); r.on('end', () => resolve(r.statusCode)); }).on('error', reject); });
+  for (const p of ['//', '/%zz', '/p/%zz/api/info', '/p/%zz/code/x']) assert.equal(await raw(p), 400, p);
+  const upgrade = (p) => new Promise((resolve) => { const c = net.connect(s.port, '127.0.0.1', () => c.write(`GET ${p} HTTP/1.1\r\nHost: 127.0.0.1:${s.port}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`)); c.once('data', (d) => { resolve(d.toString().split('\r\n')[0]); c.destroy(); }); });
+  assert.match(await upgrade('//'), /400/);
+  assert.match(await upgrade('/p/%zz/code/x'), /400/);
+  assert.equal(await raw('/api/ping'), 200);
+});
+
 test('pantalla de proyectos: API sin ningún proyecto abierto', async () => {
   const s = await startServer({ port: 0, open: false, quiet: true });
   servers.push(s);

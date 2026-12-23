@@ -372,7 +372,8 @@ export function createGateway({ readFresh = readState } = {}) {
 
   const server = http.createServer(async (req, res) => {
     const s = readFresh();
-    const url = new URL(req.url, 'http://x');
+    let url;
+    try { url = new URL(req.url, 'http://x'); } catch { sendJson(res, 400, { error: 'Dirección no válida' }); return; }
     const ip = String(req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
     const issuer = issuerOf(s);
     // Contra DNS rebinding: solo se contesta a las direcciones de esta puerta.
