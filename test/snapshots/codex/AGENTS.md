@@ -71,9 +71,3 @@ Las claves, tokens y contraseñas los guarda Necodemicon fuera del repositorio (
 ## MCP de Necodemicon
 
 El MCP `necodemicon` te da el proyecto entero. Empieza con `project_overview`; busca con `search_code` y `memory_search` antes de abrir ficheros enteros; la documentación está en `docs_list` y `docs_read`, y las decisiones en `decisions_list`. Los secretos solo se ven por su nombre (`secrets_list`). Si algo no funciona, `project_health` dice qué es y cómo se arregla. Para crear o configurar cosas (apps, servicios, documentos, recursos) está el comando `neco`: la skill `necodemicon` dice cuál. Cada llamada queda registrada.
-
-## Agentes especializados
-
-Si tu herramienta no soporta subagentes, lee el fichero del rol y adóptalo cuando la tarea encaje:
-
-- **architect** (`.codex/agents/architect.md`): Diseña planes de implementación y evalúa decisiones de arquitectura antes de escribir código.

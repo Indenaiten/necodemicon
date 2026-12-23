@@ -1,73 +1,78 @@
 // Asistentes: instalarlos en el equipo, conectar la cuenta y, en un proyecto, elegir cuáles se usan, sus permisos y el
 // chat de OpenCode en el navegador.
-import { html, useEffect, useState, cx, LOCAL } from '../lib.js';
+import { html, useEffect, useState, cx, plural, LOCAL } from '../lib.js';
 import { AssistantMark, Icon, Mage } from '../icons.js';
-import { Btn, Card, Copy, Empty, Field, Menu, Note, PageHead, Skeleton, Spinner, Switch, Tabs, Tag, attempt, fail, useLoad } from '../ui.js';
+import { Btn, Card, Copy, Empty, Field, Menu, Note, PageHead, Skeleton, Spinner, Tabs, Tag, attempt, fail, useLoad } from '../ui.js';
 import { change, connectAccount, href, hub, launch, loadAssistants, manageAssistant, project, uninstallAssistant, withAssistant } from '../state.js';
 import { dropFrame, frameOf, setFrame, useFrame } from '../frames.js';
-import { byName, useList } from '../list.js';
 
 const ABOUT = {
   opencode: 'Código abierto. Funciona con cualquier modelo: Claude, GPT, Gemini, GLM de Z.ai («Z.AI Coding Plan» al conectar la cuenta), modelos locales… Es el que propone Necodemicon.',
   claude: 'El asistente de Anthropic. Necesita una cuenta de Claude o una clave de su API.',
   codex: 'El asistente de OpenAI. Entra con tu cuenta de ChatGPT o con una clave de API.',
   gemini: 'El asistente de Google. Necesita una clave de la API de Gemini o Vertex AI.',
-  qwen: 'El asistente de Qwen (Alibaba), derivado de Gemini CLI. Entra con tu cuenta de Qwen o con la clave de un proveedor compatible con OpenAI.',
   copilot: 'El asistente de GitHub para la terminal. Necesita una suscripción de Copilot.',
   grok: 'El agente de xAI para la terminal, que ahora incluye el antiguo Cursor CLI. Entra con tu cuenta de xAI o con una clave de su API.',
-  kilo: 'Código abierto, derivado de OpenCode. Funciona con cualquier modelo y con la cuenta de Kilo.',
-  kiro: 'El asistente de Kiro (AWS) para la terminal. Entra con tu cuenta de Kiro, de Google o de GitHub.',
-  kimi: 'El asistente de Moonshot AI. Entra con tu cuenta de Kimi. No acepta un primer mensaje al abrirse: Necodemicon se lo escribe.',
-  vibe: 'El asistente de Mistral AI. Entra con tu cuenta de Mistral o con una clave de su API.',
-  muse: 'El asistente de Meta. Es de pago (suscripción o clave de su API) y solo lee los MCP de su configuración personal.',
-  openharness: 'Código abierto (HKUDS). Funciona con APIs compatibles con Anthropic u OpenAI y con las suscripciones de Claude, Codex o Copilot.',
 };
 
-// Lo que conviene saber antes de instalar o de conectar la cuenta.
+// Lo que conviene saber antes de conectar la cuenta.
 const NOTICE = {
   gemini: html`Google ya no deja entrar con una cuenta personal: al conectar la cuenta elige «Use Gemini API Key» (la clave se saca en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">AI Studio</a>) o «Vertex AI». Para las cuentas personales, Google propone <a href="https://antigravity.google" target="_blank" rel="noreferrer">Antigravity</a>.`,
 };
 
-function AssistantCard({ a, update, inProject }) {
-  const outdated = a.installed && update?.outdated;
-  const toggle = (on) => change((api) => { const list = project.get().data.assistants.filter((x) => x.active).map((x) => x.id); return api.w.post('/assistants', { assistants: on ? [...list, a.id] : list.filter((x) => x !== a.id) }); }, on ? `${a.name} activado en este proyecto` : `${a.name} desactivado`);
-  return html`<article class=${cx('assistant', inProject && !a.active && 'off', a.default && 'main')}>
-    <header><${AssistantMark} id=${a.id} size=${46} /><div class="grow"><h3>${a.name}${a.default && html` <${Tag} kind="accent">por defecto<//>`}</h3><p>${a.maker}</p></div>
-      ${inProject && html`<${Switch} checked=${a.active} label=${`Usar ${a.name} en este proyecto`} title=${a.active ? 'Se usa en este proyecto' : 'No se usa en este proyecto'} onChange=${toggle} />`}
-    </header>
+// Lo que hay que aceptar una vez en cada proyecto para que cargue todo lo que Necodemicon le prepara.
+const FIRST = {
+  codex: html`La primera vez que lo abras escribe <code>/hooks</code> y acepta los del proyecto: sin eso, lo que hace no sale en la Oficina ni en Actividad.`,
+  copilot: html`La primera vez pregunta si confías en la carpeta: di que sí para que cargue los agentes, las conexiones y la actividad.`,
+  grok: html`La primera vez pide confiar en la carpeta y en sus hooks (<code>/hooks-trust</code>): hazlo para que lo que hace salga en la Oficina y en Actividad.`,
+};
+
+/** Lo que se sabe de él en este ordenador: versión, si hay otra más nueva, y la cuenta. */
+function Facts({ a, update }) {
+  return html`${a.installed ? html`<${Tag} kind="ok" icon="check">v${a.version}<//>` : a.broken ? html`<${Tag} kind="warn" icon="alert">no responde<//>` : html`<${Tag}>sin instalar<//>`}
+    ${a.installed && update?.outdated && html`<${Tag} kind="warn">hay ${update.latest}<//>`}${a.installed && a.account && html`<${Tag} icon="user">cuenta conectada<//>`}`;
+}
+const setActive = (a, on) => change((api) => { const list = project.get().data.assistants.filter((x) => x.active).map((x) => x.id); return api.w.post('/assistants', { assistants: on ? [...list, a.id] : list.filter((x) => x !== a.id) }); }, on ? `${a.name} activado en este proyecto` : `${a.name} ya no se usa en este proyecto`);
+const installButton = (a, label, kind = 'primary') => (a.installable ? html`<${Btn} kind=${kind} icon="download" onClick=${() => manageAssistant(a, 'install')}>${a.broken ? 'Reinstalar' : label}<//>` : html`<${Btn} kind=${kind} icon="external" href=${a.docs} target="_blank">Cómo instalarlo<//>`);
+const menuOf = (a, update, inProject) => [
+  inProject && a.active && !a.default && { label: 'Usar por defecto', icon: 'star', run: () => change((api) => api.w.post(`/assistants/${a.id}/default`), `${a.name} es el asistente por defecto`) },
+  inProject && a.active && a.installed && { label: 'Abrir en otra ventana', icon: 'external', run: () => launch(a.id, 'external') },
+  a.installed && { label: a.account ? 'Cambiar de cuenta' : 'Conectar cuenta', icon: 'user', run: () => connectAccount(a) },
+  { label: 'Documentación', icon: 'docs', href: a.docs, target: '_blank' },
+  a.installed && a.installable && !update?.outdated && { label: 'Reinstalar la última versión', icon: 'refresh', run: () => manageAssistant(a, 'update') },
+  inProject && a.active && '-', inProject && a.active && { label: 'Dejar de usarlo aquí', hint: 'Sigue instalado en el ordenador', icon: 'x', run: () => setActive(a, false) },
+  a.installed && a.uninstallable && { label: 'Desinstalar', hint: 'Del ordenador, para todos los proyectos', icon: 'trash', danger: true, run: () => uninstallAssistant(a) },
+];
+
+/** Uno que se usa en el proyecto (o que está instalado, en la página general). */
+function AssistantCard({ a, update, inProject, projects }) {
+  return html`<article class=${cx('assistant', a.default && 'main')}>
+    <header><${AssistantMark} id=${a.id} size=${46} /><div class="grow"><h3>${a.name}${a.default && html` <${Tag} kind="accent">por defecto<//>`}</h3><p>${a.maker}</p></div><${Menu} title=${`Más opciones de ${a.name}`} items=${menuOf(a, update, inProject)} /></header>
     <p class="desc">${ABOUT[a.id]}</p>
-    ${NOTICE[a.id] && html`<p class="notice small"><${Icon} name="info" size=${14} /><span>${NOTICE[a.id]}</span></p>`}
-    <div class="facts">
-      ${a.installed ? html`<${Tag} kind="ok" icon="check">v${a.version}<//>` : a.broken ? html`<${Tag} kind="warn" icon="alert">no responde<//>` : html`<${Tag}>sin instalar<//>`}
-      ${outdated && html`<${Tag} kind="warn">hay ${update.latest}<//>`}
-      ${a.installed && a.account && html`<${Tag} icon="user">cuenta conectada<//>`}
-      ${!a.installed && a.requires && html`<${Tag} kind="warn" icon="alert" title=${a.requires}>${a.requiresTag || 'Falta un requisito'}<//>`}
-    </div>
-    <footer>
-      ${!a.installed ? (a.installable && !a.requires ? html`<${Btn} kind="primary" icon="download" onClick=${() => manageAssistant(a, 'install')}>${a.broken ? 'Reinstalar' : 'Instalar'}<//>`
-          : html`<${Btn} kind="primary" icon="external" href=${a.download || a.docs} target="_blank">${a.download ? 'Descargar' : 'Cómo instalarlo'}<//>`)
-        : html`${inProject && a.active && html`<${Btn} kind=${a.default ? 'primary' : ''} icon="play" onClick=${() => launch(a.id)}>Abrir<//>`}${outdated && html`<${Btn} icon="download" onClick=${() => manageAssistant(a, 'update')}>Actualizar<//>`}${a.account === false && html`<${Btn} icon="user" onClick=${() => connectAccount(a)}>Conectar cuenta<//>`}`}
-      <span class="grow" />
-      <${Menu} title=${`Más opciones de ${a.name}`} items=${[
-        inProject && a.active && !a.default && { label: 'Usar por defecto', icon: 'star', run: () => change((api) => api.w.post(`/assistants/${a.id}/default`), `${a.name} es el asistente por defecto`) },
-        inProject && a.active && a.installed && { label: 'Abrir en otra ventana', icon: 'external', run: () => launch(a.id, 'external') },
-        a.installed && { label: a.account ? 'Cambiar de cuenta' : 'Conectar cuenta', icon: 'user', run: () => connectAccount(a) },
-        { label: 'Documentación', icon: 'docs', href: a.docs, target: '_blank' },
-        a.installed && a.installable && !outdated && { label: 'Reinstalar la última versión', icon: 'refresh', run: () => manageAssistant(a, 'update') },
-        a.installed && a.uninstallable && '-', a.installed && a.uninstallable && { label: 'Desinstalar', icon: 'trash', danger: true, run: () => uninstallAssistant(a) },
-      ]} />
-    </footer>
+    ${[!a.account && NOTICE[a.id], inProject && FIRST[a.id]].filter(Boolean).map((t, i) => html`<p key=${i} class="notice small"><${Icon} name="info" size=${14} /><span>${t}</span></p>`)}
+    <div class="facts"><${Facts} a=${a} update=${update} />${projects > 0 && html`<${Tag} icon="layers">${plural(projects, 'proyecto')}<//>`}</div>
+    ${(inProject || !a.installed || update?.outdated || a.account === false) && html`<footer>
+      ${!a.installed ? installButton(a, 'Instalar') : html`${inProject && html`<${Btn} kind=${a.default ? 'primary' : ''} icon="play" onClick=${() => launch(a.id)}>Abrir<//>`}${update?.outdated && html`<${Btn} icon="download" onClick=${() => manageAssistant(a, 'update')}>Actualizar<//>`}${a.account === false && html`<${Btn} icon="user" onClick=${() => connectAccount(a)}>Conectar cuenta<//>`}`}
+    </footer>`}
   </article>`;
 }
 
-function Cards({ list, inProject }) {
-  const { updates } = hub.use();
-  const l = useList(inProject ? 'assistants' : 'hub-assistants', list, {
-    noun: ['asistente', 'asistentes'], placeholder: 'Buscar un asistente', text: (a) => [a.name, a.id, ABOUT[a.id]],
-    filters: [{ id: 'state', name: 'Estado', seg: true, order: ['active', 'installed', 'outdated', 'off'], of: (a) => [inProject && a.active && 'active', a.installed ? 'installed' : 'off', updates[a.id]?.outdated && a.installed && 'outdated'].filter(Boolean), label: (v) => ({ active: 'En el proyecto', installed: 'Instalados', outdated: 'Por actualizar', off: 'Sin instalar' })[v] }],
-    sorts: [{ id: 'own', name: 'Recomendados primero' }, { id: 'name', name: 'Nombre', cmp: byName() }],
-  });
-  return html`${l.bar}${l.empty && l.none}<div class="assistants">${l.list.map((a) => html`<${AssistantCard} key=${a.id} a=${a} update=${updates[a.id]} inProject=${inProject} />`)}</div>
+/** Los que se pueden añadir, en una fila cada uno. */
+function AssistantRow({ a, update, inProject }) {
+  // Activarlo sin tenerlo no sirve de nada: primero se instala y, si sale bien, se activa.
+  const use = async () => { if (!a.installed && !(await manageAssistant(a, 'install'))) return; await setActive(a, true); };
+  return html`<li class="assistant-row"><${AssistantMark} id=${a.id} size=${36} /><div class="grow"><b>${a.name}</b><small>${ABOUT[a.id]}</small></div><span class="tags"><${Facts} a=${a} update=${update} /></span>
+    ${inProject && (a.installed || a.installable) ? html`<${Btn} icon=${a.installed ? 'plus' : 'download'} onClick=${use}>${a.installed ? 'Usar en el proyecto' : 'Instalar y usar'}<//>` : installButton(a, 'Instalar', '')}
+    <${Menu} class="row-menu" title=${`Más opciones de ${a.name}`} items=${menuOf(a, update, inProject)} /></li>`;
+}
+
+function List({ list, inProject }) {
+  const { updates, data } = hub.use();
+  const on = list.filter((a) => (inProject ? a.active : a.installed || a.broken)).sort((a, b) => !!b.default - !!a.default), off = list.filter((a) => !on.includes(a));
+  const uses = (id) => (inProject ? 0 : (data?.projects || []).filter((p) => p.assistants?.includes(id)).length), lost = inProject ? on.filter((a) => !a.installed) : [];
+  return html`${lost.length > 0 && html`<${Note} kind="warn" title=${`${lost.map((a) => a.name).join(', ')} ${lost.length === 1 ? 'se usa en este proyecto, pero no está instalado' : 'se usan en este proyecto, pero no están instalados'} en este ordenador.`}>Instálalo desde su tarjeta o quítalo del proyecto en su menú.<//>`}
+    ${on.length > 0 && html`<section class="block"><h2 class="section-title">${inProject ? 'En este proyecto' : 'En este ordenador'}</h2><div class="assistants">${on.map((a) => html`<${AssistantCard} key=${a.id} a=${a} update=${updates[a.id]} inProject=${inProject} projects=${uses(a.id)} />`)}</div></section>`}
+    ${off.length > 0 && html`<section class="block"><h2 class="section-title">${inProject ? 'También puedes usar' : 'Puedes instalar'}</h2><ul class="assistant-rows">${off.map((a) => html`<${AssistantRow} key=${a.id} a=${a} update=${updates[a.id]} inProject=${inProject} />`)}</ul></section>`}
     <p class="muted small foot-note">Se instalan para todo el ordenador con su paquete o su instalador oficial. Tus cuentas y claves las guarda cada asistente: Necodemicon no las ve.</p>`;
 }
 const recheck = () => attempt(async () => { await loadAssistants(true); if (project.get().id) await (await import('../state.js')).refresh(); }, 'Comprobado');
@@ -118,12 +123,12 @@ export function assistants({ route, p }) {
   const h = hub.use();
   const tab = p ? route.sub[0] || 'list' : 'list';
   if (!p) return html`<div class="page wide"><${PageHead} title="Asistentes" icon="bot" desc="Los programas de IA que escriben el código. Instálalos aquí y úsalos en cualquier proyecto."><${Btn} icon="refresh" onClick=${recheck}>Comprobar de nuevo<//><//>
-    ${h.assistants ? html`<${Cards} list=${h.assistants} />` : html`<${Skeleton} rows=${3} height=${150} />`}</div>`;
+    ${h.assistants ? html`<${List} list=${h.assistants} />` : html`<${Skeleton} rows=${3} height=${150} />`}</div>`;
   const active = p.data.assistants.filter((a) => a.active), chat = active.some((a) => a.id === 'opencode');
   return html`<div class=${cx('page wide', tab === 'chat' && 'framed')}>
     <${PageHead} title="Asistentes" icon="bot" desc="Quién trabaja en este proyecto. Todos comparten los mismos recursos, reglas y memoria."><${Btn} icon="refresh" onClick=${recheck}>Comprobar de nuevo<//><//>
     <${Tabs} value=${tab} href=${(id) => href('assistants', id === 'list' ? '' : id)} tabs=${[{ id: 'list', name: 'Asistentes', icon: 'bot', count: active.length }, { id: 'permissions', name: 'Permisos', icon: 'shield' }, chat && { id: 'chat', name: 'Chat', icon: 'chat' }]} />
     ${tab === 'permissions' ? html`<${Permissions} data=${p.data} />` : tab === 'chat' ? html`<${Chat} p=${p} />`
-      : html`${!active.length && html`<section class="callout"><${Mage} size=${84} /><div class="grow"><h2>Este proyecto no tiene asistente</h2><p>Activa al menos uno: Necodemicon le prepara los agentes, las reglas y las conexiones.</p></div></section>`}<${Cards} list=${p.data.assistants} inProject />`}
+      : html`${!active.length && html`<section class="callout"><${Mage} size=${84} /><div class="grow"><h2>Este proyecto no tiene asistente</h2><p>Activa al menos uno: Necodemicon le prepara los agentes, las reglas y las conexiones.</p></div></section>`}${p.data.gone?.length > 0 && html`<${Note} title=${`${p.data.gone.join(', ')} ya no ${p.data.gone.length === 1 ? 'está' : 'están'} en Necodemicon.`} actions=${html`<${Btn} size="sm" onClick=${() => change((api) => api.w.post('/assistants', { assistants: active.map((a) => a.id) }), 'Lista de asistentes guardada')}>Entendido<//>`}>El proyecto sigue con ${active.map((a) => a.name).join(', ')}. En tu ordenador ${p.data.gone.length === 1 ? 'sigue instalado' : 'siguen instalados'}.<//>`}<${List} list=${p.data.assistants} inProject />`}
   </div>`;
 }

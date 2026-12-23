@@ -132,15 +132,8 @@ const MARKS = {
   opencode: ['#5ee87a', 'M9 4.5H5v15h4M15 4.5h4v15h-4M12 9v6'],
   codex: ['#8b9dff', 'M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM8.5 9.5l2.5 2.5-2.5 2.5M13 14.5h3'],
   gemini: ['#6aa5ff', 'M12 3c.8 5 4 8.2 9 9-5 .8-8.2 4-9 9-.8-5-4-8.2-9-9 5-.8 8.2-4 9-9z'],
-  qwen: ['#8f7bff', 'M11.5 4a7.5 7.5 0 1 1 0 15 7.5 7.5 0 0 1 0-15zM14.5 15l5 5'],
   copilot: ['#c79bff', 'M5 12.5V9.5C5 6.5 7 5 9 5s3 1 3 3c0-2 1-3 3-3s4 1.5 4 4.5v3M4 12.5h16v4c-2 2-5 3-8 3s-6-1-8-3zM9.5 14.5v2M14.5 14.5v2'],
   grok: ['#d6dbe6', 'M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16zM6.5 17.5l11-11'],
-  kilo: ['#f2e85c', 'M7 4v16M17 4l-8 8 8 8'],
-  kiro: ['#a274ff', 'M6 20v-9a6 6 0 0 1 12 0v9l-3-2-3 2-3-2zM10 10.5v1M14 10.5v1'],
-  kimi: ['#5aa9ff', 'M15.5 4a8 8 0 1 0 4.5 12.5A6.5 6.5 0 0 1 15.5 4z'],
-  vibe: ['#ff8f3a', 'M3 9c3-3 6 3 9 0s6 3 9 0M3 15c3-3 6 3 9 0s6 3 9 0'],
-  muse: ['#3d8bff', 'M6.5 8.5c-3.5 0-3.5 7 0 7 3 0 4.5-3.5 5.5-3.5s2.5 3.5 5.5 3.5c3.5 0 3.5-7 0-7-3 0-4.5 3.5-5.5 3.5S9.5 8.5 6.5 8.5z'],
-  openharness: ['#40d4c8', 'M12 3l7.5 4.3v9.4L12 21l-7.5-4.3V7.3zM12 12l7.5-4.7M12 12v9M12 12L4.5 7.3'],
 };
 // Herramientas del equipo (página Herramientas).
 const TOOL_MARKS = {
@@ -180,7 +173,7 @@ export const AssistantMark = ({ id, size = 36 }) => {
   return html`<span class="mark" style=${`--c:${color};width:${size}px;height:${size}px`}><svg width=${size * 0.56} height=${size * 0.56} viewBox="0 0 24 24" fill=${id === 'gemini' ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${d} /></svg></span>`;
 };
 
-const CLIENT_MARKS = [['claude|anthropic', 'claude'], ['opencode', 'opencode'], ['codex', 'codex'], ['gemini', 'gemini'], ['qwen', 'qwen'], ['copilot', 'copilot'], ['grok', 'grok'], ['kimi', 'kimi'], ['kilo', 'kilo'], ['kiro', 'kiro'], ['vibe|mistral', 'vibe']].map(([re, id]) => [new RegExp(re, 'i'), id]);
+const CLIENT_MARKS = [['claude|anthropic', 'claude'], ['opencode', 'opencode'], ['codex', 'codex'], ['gemini', 'gemini'], ['copilot', 'copilot'], ['grok', 'grok']].map(([re, id]) => [new RegExp(re, 'i'), id]);
 /** La marca de un cliente MCP (ChatGPT, Claude…): la del asistente si se conoce; si no, sus iniciales. */
 export function ClientMark({ name = '', size = 26 }) {
   const id = CLIENT_MARKS.find(([re]) => re.test(name))?.[1];

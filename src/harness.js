@@ -13,9 +13,6 @@ import { track } from './tasks.js';
 
 const win = process.platform === 'win32';
 
-// Instalador de uv (el gestor de Python con el que se instala Mistral Vibe en Windows) si no está, y su carpeta en el PATH.
-const UV = 'if (-not (Get-Command uv -ErrorAction SilentlyContinue)) { irm https://astral.sh/uv/install.ps1 | iex; $env:Path = "$env:USERPROFILE\\.local\\bin;$env:Path" }';
-
 /**
  * Cómo se instala y actualiza cada harness: con npm (`npm`) o con su instalador oficial (`install`/`update`/`uninstall`,
  * con `win` en PowerShell y `unix` en sh). Con qué comando se conecta la cuenta (los que no tienen uno la piden al
@@ -27,41 +24,13 @@ export const HARNESS_PACKAGES = {
   opencode: { npm: '@opencode/cli', replaces: 'opencode-ai', docs: 'https://opencode.ai/docs', maker: 'Código abierto · cualquier modelo', login: 'opencode auth login', auth: ['.local/share/opencode/auth.json'] },
   codex: { npm: '@openai/codex', docs: 'https://github.com/openai/codex', maker: 'OpenAI', login: 'codex login', auth: ['.codex/auth.json'] },
   gemini: { npm: '@google/gemini-cli', docs: 'https://github.com/google-gemini/gemini-cli', maker: 'Google', login: 'gemini', auth: ['.gemini/oauth_creds.json'] },
-  qwen: { npm: '@qwen-code/qwen-code', docs: 'https://github.com/QwenLM/qwen-code', maker: 'Alibaba · Qwen', login: 'qwen', auth: ['.qwen/oauth_creds.json'] },
   copilot: { npm: '@github/copilot', docs: 'https://docs.github.com/copilot/how-tos/use-copilot-agents/use-copilot-cli', maker: 'GitHub', login: 'copilot', auth: [] },
   grok: {
     install: { win: 'irm https://x.ai/cli/install.ps1 | iex', unix: 'curl -fsSL https://x.ai/cli/install.sh | bash' },
     update: { win: 'grok update', unix: 'grok update' }, bin: ['.grok/bin'],
     docs: 'https://github.com/xai-org/grok-build', maker: 'xAI · incluye el antiguo Cursor CLI', login: 'grok login', auth: ['.grok/auth.json'],
   },
-  kilo: { npm: '@kilocode/cli', docs: 'https://kilo.ai/docs/code-with-ai/platforms/cli', maker: 'Kilo Code · código abierto', login: 'kilo auth login', auth: [] },
-  kiro: {
-    // En Windows no hay un instalador por línea de comandos documentado: se descarga de su web.
-    install: { unix: 'curl -fsSL https://cli.kiro.dev/install | bash' }, download: 'https://kiro.dev/downloads/', bin: ['.local/bin'],
-    docs: 'https://kiro.dev/docs/cli/', maker: 'Kiro · AWS', login: 'kiro-cli login', auth: [],
-  },
-  kimi: { npm: '@moonshot-ai/kimi-code', node: '22.19.0', docs: 'https://github.com/MoonshotAI/kimi-code', maker: 'Moonshot AI · Kimi', login: 'kimi login', auth: [] },
-  vibe: {
-    install: { win: `${UV}; uv tool install --python 3.14 mistral-vibe`, unix: 'curl -LsSf https://mistral.ai/vibe/install.sh | bash' },
-    update: { win: 'uv tool upgrade mistral-vibe', unix: 'uv tool upgrade mistral-vibe' }, uninstall: { win: 'uv tool uninstall mistral-vibe', unix: 'uv tool uninstall mistral-vibe' }, bin: ['.local/bin'],
-    docs: 'https://docs.mistral.ai/vibe/code/', maker: 'Mistral AI', login: 'vibe --setup', auth: [],
-  },
-  muse: {
-    install: { win: 'irm https://dev.meta.ai/install.ps1 | iex', unix: 'curl -fsSL https://dev.meta.ai/install.sh | bash' },
-    docs: 'https://dev.meta.ai/docs/muse-code', maker: 'Meta · de pago', login: 'muse', auth: [],
-  },
-  openharness: {
-    install: { win: "iex (Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/HKUDS/OpenHarness/main/scripts/install.ps1').Content", unix: 'curl -fsSL https://raw.githubusercontent.com/HKUDS/OpenHarness/main/scripts/install.sh | bash' },
-    docs: 'https://github.com/HKUDS/OpenHarness', maker: 'HKUDS · código abierto', login: win ? 'openh setup' : 'oh setup', auth: [],
-  },
 };
-
-/** Lo que hace falta y no hay en este ordenador para instalarlo (p. ej. una versión de Node), o null. */
-export function missingRequirement(id) {
-  const p = HARNESS_PACKAGES[id];
-  if (p?.node && newer(p.node, process.versions.node)) return `Necesita Node ${p.node} o superior y este ordenador tiene ${process.versions.node}.`;
-  return null;
-}
 
 /**
  * Cómo hacer `action` (install, update o uninstall) en este sistema: { line, ps } (`ps`: es PowerShell), o null si
@@ -140,7 +109,6 @@ export async function detectAssistant(id, { refresh = false } = {}) {
     // null: no se puede saber desde fuera (lo guarda en el llavero del sistema o no lo documenta).
     account: p.auth.length ? p.auth.some((f) => exists(path.join(os.homedir(), f))) : null,
     via: p.npm ? 'npm' : 'instalador oficial', installable: !!installSpec(id, 'install'), uninstallable: !!installSpec(id, 'uninstall'),
-    download: p.download || null, requires: missingRequirement(id), requiresTag: missingRequirement(id) && p.node ? `Necesita Node ${p.node}` : null,
   };
   detected.set(id, { at: Date.now(), state });
   return state;
@@ -181,10 +149,8 @@ export async function assistantUpdates() {
 export async function manageAssistant(id, action, onOutput = () => {}) {
   if (!['install', 'update', 'uninstall'].includes(action)) throw new NecoError('Acción no válida');
   const name = ASSISTANTS[id]?.name || id, p = HARNESS_PACKAGES[id];
-  const need = action !== 'uninstall' && missingRequirement(id);
-  if (need) throw new NecoError(`${name}: ${need}`);
   const spec = installSpec(id, action);
-  if (!spec) throw new NecoError(action === 'uninstall' ? `${name} no documenta cómo desinstalarlo: sigue su guía (${p.docs}).` : `${name} no tiene instalador para este sistema: descárgalo de ${p.download || p.docs}.`);
+  if (!spec) throw new NecoError(action === 'uninstall' ? `${name} no documenta cómo desinstalarlo: sigue su guía (${p.docs}).` : `${name} no tiene instalador para este sistema: mira su guía (${p.docs}).`);
   onOutput('info', `$ ${spec.line}`);
   const env = { ...process.env, NO_COLOR: '1', npm_config_fund: 'false', npm_config_audit: 'false', npm_config_progress: 'false' };
   const code = await new Promise((resolve) => {
@@ -208,7 +174,7 @@ export async function manageAssistant(id, action, onOutput = () => {}) {
 export function installCommand(id, action = 'install') {
   const p = HARNESS_PACKAGES[id];
   if (!p) throw new NecoError(`Harness desconocido: ${id}`);
-  return installSpec(id, action)?.line || `descárgalo de ${p.download || p.docs}`;
+  return installSpec(id, action)?.line || `mira su guía: ${p.docs}`;
 }
 
 function npmLine(id, action) {

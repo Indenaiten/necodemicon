@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "hooks": {
+    "agentStop": [
+      {
+        "type": "command",
+        "command": "git status --short"
+      },
+      {
+        "type": "command",
+        "bash": "neco-hook copilot stop || true",
+        "powershell": "neco-hook copilot stop; exit 0"
+      }
+    ],
+    "sessionStart": [
+      {
+        "type": "command",
+        "bash": "neco-hook copilot session-start || true",
+        "powershell": "neco-hook copilot session-start; exit 0"
+      }
+    ],
+    "userPromptSubmitted": [
+      {
+        "type": "command",
+        "bash": "neco-hook copilot prompt-submit || true",
+        "powershell": "neco-hook copilot prompt-submit; exit 0"
+      }
+    ],
+    "preToolUse": [
+      {
+        "type": "command",
+        "bash": "neco-hook copilot pre-tool || true",
+        "powershell": "neco-hook copilot pre-tool; exit 0"
+      }
+    ],
+    "notification": [
+      {
+        "type": "command",
+        "bash": "neco-hook copilot notification || true",
+        "powershell": "neco-hook copilot notification; exit 0"
+      }
+    ],
+    "sessionEnd": [
+      {
+        "type": "command",
+        "bash": "neco-hook copilot session-end || true",
+        "powershell": "neco-hook copilot session-end; exit 0"
+      }
+    ]
+  }
+}

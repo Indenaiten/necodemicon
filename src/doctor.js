@@ -2,7 +2,7 @@
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { ASSISTANTS } from './assistants.js';
-import { loadManifest, runtimeDir } from './manifest.js';
+import { OLD_ASSISTANTS, defaultAssistant, loadManifest, runtimeDir } from './manifest.js';
 import { PKG_ROOT, resolveResources } from './resources.js';
 import { installedFiles } from './install.js';
 import { isBuilt, hasPlanner } from './planner.js';
@@ -14,7 +14,6 @@ import { VERSION } from './version.js';
 import { isSourceCheckout } from './update.js';
 import { install } from './install.js';
 import { detectAssistant, installCommand } from './harness.js';
-import { defaultAssistant } from './manifest.js';
 import { ghAvailable, listRecords } from './branches.js';
 import { projectServices, dockerAvailable } from './services.js';
 import { hasGitHook } from './secrets.js';
@@ -68,6 +67,7 @@ export async function doctor(root, ws, { deep = false } = {}) {
     else if (st.broken) add('warn', 'asistentes', `\`${a.command}\` existe pero no responde a --version`, `Reinstala ${a.name} (${installCommand(id)})`, { type: 'assistant-install', id, label: `Reinstalar ${a.name}` });
     else add('warn', 'asistentes', `${a.name} está activo pero no está instalado en este ordenador`, `Instálalo (${installCommand(id)}) o desactívalo con neco assistants remove ${id}`, { type: 'assistant-install', id, label: `Instalar ${a.name}` });
   }
+  if (m.gone.length) { const names = m.gone.map((id) => OLD_ASSISTANTS[id]); add('info', 'asistentes', `${names.join(', ')} ya no ${names.length === 1 ? 'está' : 'están'} en Necodemicon: el proyecto sigue con ${m.assistants.map((id) => ASSISTANTS[id].name).join(', ')}`, `En tu ordenador ${names.length === 1 ? 'sigue instalado' : 'siguen instalados'}. Para quitar el aviso, vuelve a elegir los asistentes: neco assistants set ${m.assistants.join(',')}`, { type: 'view', view: 'assistants', label: 'Elegir asistentes' }); }
   if (!m.assistants.length) add('warn', 'asistentes', 'Ningún asistente activo', 'neco assistants set opencode', { type: 'view', view: 'assistants', label: 'Elegir asistente' });
   else if (m.default && !m.assistants.includes(m.default)) add('warn', 'asistentes', `El asistente por defecto (${m.default}) no está activo; se usa ${defaultAssistant(m)}`, `neco assistants default ${defaultAssistant(m)}`, { type: 'assistant-default', id: defaultAssistant(m), label: `Usar ${ASSISTANTS[defaultAssistant(m)]?.name}` });
 

@@ -14,7 +14,7 @@ import { codeAttribution, countRanges, parseNote, aiName } from '../src/attribut
 
 const HOOK = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'neco-hook.js');
 
-function tmpProject(assistants = ['claude', 'opencode', 'gemini', 'grok', 'codex']) {
+function tmpProject(assistants = ['claude', 'opencode', 'gemini', 'grok', 'codex', 'copilot']) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'neco-act-'));
   initProject(root, { name: 'demo', assistants });
   return root;
@@ -47,6 +47,17 @@ test('neco-hook apunta lo que hace el asistente, sin escribir nada ni fallar nun
   // Las búsquedas y los filtros
   assert.equal(readActivity(root, { days: 1, q: 'login' }).total, 2);
   assert.equal(readActivity(root, { days: 1, event: 'tool' }).total, 1);
+});
+
+test('neco-hook entiende a Codex y a Copilot, también cuando Copilot lanza los hooks de Claude', () => {
+  const root = tmpProject();
+  hook(root, 'codex', 'pre-tool', { session_id: 'c1', tool_name: 'apply_patch', tool_input: { command: '*** Begin Patch\n*** Update File: src/a.js\n+x\n*** Add File: b.js\n+y\n*** End Patch' }, cwd: root });
+  hook(root, 'codex', 'notification', { session_id: 'c1', tool_name: 'Bash', tool_input: { command: 'npm test' }, cwd: root });
+  hook(root, 'copilot', 'pre-tool', { sessionId: 'p1', timestamp: 1, toolName: 'edit', toolArgs: JSON.stringify({ path: 'c.js' }), cwd: root });
+  const r = spawnSync(process.execPath, [HOOK, 'claude', 'prompt-submit'], { cwd: root, input: JSON.stringify({ session_id: 'p1', timestamp: '2026-01-01T00:00:00Z', prompt: 'hola', cwd: root }), encoding: 'utf8', env: { ...process.env, NECO_PROJECT: '', COPILOT_CLI: '1' } });
+  assert.equal(r.status, 0);
+  const got = readActivity(root, { days: 1 }).items.reverse().map((e) => [e.assistant, e.session, e.event, e.target || null, e.text || null]);
+  assert.deepEqual(got, [['codex', 'c1', 'tool', 'src/a.js, b.js', null], ['codex', 'c1', 'waiting', 'npm test', 'Permiso para Bash'], ['copilot', 'p1', 'tool', 'c.js', null], ['copilot', 'p1', 'prompt', null, 'hola']]);
 });
 
 test('oficina: cada sesión con su estado según su último evento', () => {
@@ -86,10 +97,15 @@ test('los hooks de actividad se generan para cada asistente y se pueden quitar',
   install(root, ROOT_WS);
   const rt = (rel) => fs.readFileSync(path.join(root, 'workspace', rel), 'utf8');
   const claude = JSON.parse(rt('.claude/settings.json')).hooks;
-  assert.equal(claude.PreToolUse[0].hooks[0].command, 'neco-hook claude pre-tool');
+  const cmd = process.platform === 'win32' ? 'neco-hook.cmd' : 'neco-hook';
+  assert.equal(claude.PreToolUse[0].hooks[0].command, `${cmd} claude pre-tool`);
   assert.ok(claude.SessionStart && claude.UserPromptSubmit && claude.Notification && claude.Stop && claude.SessionEnd);
   assert.ok(!claude.PostToolUse, 'sin post-tool: el asistente espera la mitad');
-  assert.equal(JSON.parse(rt('.gemini/settings.json')).hooks.BeforeTool[0].hooks[0].command, 'neco-hook gemini pre-tool');
+  assert.equal(JSON.parse(rt('.gemini/settings.json')).hooks.BeforeTool[0].hooks[0].command, `${cmd} gemini pre-tool`);
+  const codex = JSON.parse(rt('.codex/hooks.json')).hooks;
+  assert.equal(codex.PermissionRequest[0].hooks[0].command, `${cmd} codex notification`);
+  // Copilot lee los de Claude: con Claude activo no se repiten.
+  assert.ok(!fs.existsSync(path.join(root, 'workspace', '.github', 'hooks')));
   const plugin = rt('.opencode/plugins/neco-hooks.js');
   assert.match(plugin, /activity\('tool'/);
   assert.match(plugin, /appendFileSync/, 'OpenCode escribe desde dentro, sin lanzar procesos');

@@ -7,11 +7,6 @@ import { resolveResources } from './resources.js';
 import { ensureRuntime } from './install.js';
 import { NecoError, necoEnv } from './util.js';
 
-/**
- * Kimi Code, Mistral Vibe, Muse Code y OpenHarness no aceptan un primer mensaje al abrir la sesión interactiva:
- * Necodemicon lo escribe en su terminal cuando el asistente está listo (`typed` en la invocación).
- */
-export const TYPED = ['kimi', 'vibe', 'muse', 'openharness'];
 const agentText = (agent, task) => (task ? `Usa el agente «${agent}» para esta tarea: ${task}` : `Usa el agente «${agent}».`);
 
 /**
@@ -19,42 +14,26 @@ const agentText = (agent, task) => (task ? `Usa el agente «${agent}» para esta
  * (en OpenCode solo `run`, que no es interactivo): se pide en el texto y el asistente delega en el subagente.
  */
 export function agentArgs(assistant, agent, task) {
-  if (assistant === 'claude' || assistant === 'kiro') return ['--agent', agent, ...(task ? [task] : [])];
+  if (assistant === 'claude') return ['--agent', agent, ...(task ? [task] : [])];
   if (assistant === 'copilot') return ['--agent', agent, ...(task ? ['-i', task] : [])];
-  if (assistant === 'kilo') return ['--agent', agent, ...(task ? ['--prompt', task] : [])];
-  if (assistant === 'kimi') return ['--agent', agent];
   return textArgs(assistant, agentText(agent, task));
 }
-/** Lo que hay que escribir en la terminal al empezar con un agente (solo los de TYPED). */
-export function agentTyped(assistant, agent, task) {
-  if (!TYPED.includes(assistant)) return null;
-  return assistant === 'kimi' ? task || null : agentText(agent, task);
-}
-
 /** Argumentos para empezar una sesión interactiva con un primer mensaje. */
 export function textArgs(assistant, text) {
   if (!text) return [];
   switch (assistant) {
-    case 'claude': case 'codex': case 'grok': case 'kiro': return [text];
-    case 'opencode': case 'kilo': return ['--prompt', text];
-    case 'gemini': case 'qwen': case 'copilot': return ['-i', text];
-    case 'kimi': case 'vibe': case 'muse': case 'openharness': return [];
+    case 'claude': case 'codex': case 'grok': return [text];
+    case 'opencode': return ['--prompt', text];
+    case 'gemini': case 'copilot': return ['-i', text];
     default: throw new NecoError(`Asistente desconocido: ${assistant}`);
   }
 }
-/** El primer mensaje que se escribe en la terminal, para los que no lo aceptan al arrancar. */
-export const typedText = (assistant, text) => (TYPED.includes(assistant) && text ? text : null);
-
 /** Fichero que se genera para cada prompt en los asistentes donde no se invoca como comando al arrancar. */
 const PROMPT_FILE = {
-  codex: (n) => `.agents/skills/prompt-${n}/SKILL.md`, kimi: (n) => `.agents/skills/prompt-${n}/SKILL.md`, vibe: (n) => `.agents/skills/prompt-${n}/SKILL.md`,
-  muse: (n) => `.agents/skills/prompt-${n}/SKILL.md`, openharness: (n) => `.agents/skills/prompt-${n}/SKILL.md`, grok: (n) => `.grok/skills/prompt-${n}/SKILL.md`,
-  copilot: (n) => `.github/prompts/${n}.prompt.md`, opencode: (n) => `.opencode/commands/${n}.md`, kilo: (n) => `.kilo/commands/${n}.md`, kiro: (n) => `.kiro/prompts/${n}.md`,
+  codex: (n) => `.agents/skills/prompt-${n}/SKILL.md`, grok: (n) => `.grok/skills/prompt-${n}/SKILL.md`,
+  copilot: (n) => `.github/prompts/${n}.prompt.md`, opencode: (n) => `.opencode/commands/${n}.md`,
 };
 const promptRead = (assistant, name, args) => `Sigue las instrucciones de ${PROMPT_FILE[assistant](name)}${args ? ` con estos datos: ${args}` : '.'}`;
-/** Lo que hay que escribir en la terminal al empezar con un prompt (solo los de TYPED). */
-export const promptTyped = (assistant, name, args) => (TYPED.includes(assistant) ? promptRead(assistant, name, args) : null);
-
 /**
  * Argumentos para empezar con un prompt del proyecto. Donde el prompt es un comando del asistente
  * se invoca como /nombre; en el resto se le indica el fichero generado, que es corto.
@@ -64,11 +43,10 @@ export function promptArgs(assistant, name, args) {
   const read = () => promptRead(assistant, name, args);
   switch (assistant) {
     case 'claude': return [slash];
-    case 'gemini': case 'qwen': return ['-i', slash];
-    case 'opencode': case 'kilo': return ['--prompt', read()];
-    case 'codex': case 'grok': case 'kiro': return [read()];
+    case 'gemini': return ['-i', slash];
+    case 'opencode': return ['--prompt', read()];
+    case 'codex': case 'grok': return [read()];
     case 'copilot': return ['-i', read()];
-    case 'kimi': case 'vibe': case 'muse': case 'openharness': return [];
     default: throw new NecoError(`Asistente desconocido: ${assistant}`);
   }
 }
@@ -87,7 +65,7 @@ export function agentInvocation(root, ws, name, task, { assistant } = {}) {
   const { m, id, cwd } = prepare(root, ws, assistant);
   if (!resolveResources(root, m).resources.agents.some((a) => a.name === name && !a.missing)) throw new NecoError(`No existe el agente ${name}. Míralos con \`neco agent list\`.`);
   const spec = launchSpec(id, cwd);
-  return { assistant: id, cwd, command: spec.command, args: [...spec.args, ...agentArgs(id, name, task)], typed: agentTyped(id, name, task) };
+  return { assistant: id, cwd, command: spec.command, args: [...spec.args, ...agentArgs(id, name, task)] };
 }
 
 /** Prepara la invocación de un prompt (también los de memoria, como wiki-ingest). */
@@ -96,7 +74,7 @@ export function promptInvocation(root, ws, name, args, { assistant } = {}) {
   const known = listPrompts(root, ws).some((p) => p.name === name);
   if (!known) throw new NecoError(`No existe el prompt ${name}. Míralos con \`neco prompt list\`.`);
   const spec = launchSpec(id, cwd);
-  return { assistant: id, cwd, command: spec.command, args: [...spec.args, ...promptArgs(id, name, args)], typed: promptTyped(id, name, args) };
+  return { assistant: id, cwd, command: spec.command, args: [...spec.args, ...promptArgs(id, name, args)] };
 }
 
 /** Prompts del proyecto, incluidos los que añade cada memoria. */
@@ -118,7 +96,6 @@ function cmdQuote(arg) {
 /** Ejecuta la invocación en esta terminal. */
 export function runInvocation(inv, env = {}) {
   const win = process.platform === 'win32';
-  if (inv.typed) console.log(`\n${ASSISTANTS[inv.assistant]?.name || inv.assistant} no acepta un primer mensaje al abrirse. Cuando arranque, escríbele:\n\n  ${inv.typed}\n`);
   const r = spawnSync(inv.command, win ? inv.args.map(cmdQuote) : inv.args, { cwd: inv.cwd, stdio: 'inherit', shell: win, env: necoEnv(env) });
   return r.status ?? 1;
 }

@@ -113,11 +113,8 @@ export class TerminalManager {
     return s;
   }
 
-  /**
-   * Crea una sesión. `command` (opcional) se escribe en la shell al arrancar; `type`, en el programa que lanza
-   * cuando su interfaz está lista (para los asistentes que no aceptan un primer mensaje como argumento).
-   */
-  create({ cwd, title, command, type, workspace, project, env = {}, cols = 100, rows = 30 }) {
+  /** Crea una sesión. `command` (opcional) se escribe en la shell al arrancar. */
+  create({ cwd, title, command, workspace, project, env = {}, cols = 100, rows = 30 }) {
     if ([...this.sessions.values()].filter((s) => !s.exited).length >= MAX_SESSIONS) throw new NecoError(`Máximo ${MAX_SESSIONS} terminales abiertas`);
     const id = crypto.randomBytes(6).toString('hex');
     const shell = defaultShell();
@@ -126,7 +123,6 @@ export class TerminalManager {
     const s = { id, title: title || 'Terminal', cwd, workspace, project: project || null, command: command || null, mode: this.mode, tape: new Recording({ cols, rows }), clients: new Set(), exited: false, exitCode: null, createdAt: new Date().toISOString() };
 
     const onData = (d) => {
-      s.chunks = (s.chunks || 0) + 1; s.lastOutput = Date.now();
       s.tape.write(d);
       this.#broadcast(s, { type: 'output', data: d });
     };
@@ -174,23 +170,8 @@ export class TerminalManager {
       onData(`\x1b[33m[necodemicon] Terminal en modo básico (sin PTY: ${ptyError || 'forzado'}). Las aplicaciones a pantalla completa pueden no mostrarse bien.\x1b[0m\r\n`);
     }
     this.sessions.set(id, s);
-    if (command) setTimeout(() => { if (s.exited) return; s.write(`${command}\r`); if (type && this.mode === 'pty') this.#typeWhenReady(s, type); }, this.mode === 'pty' ? 400 : 50);
+    if (command) setTimeout(() => { if (s.exited) return; s.write(`${command}\r`); }, this.mode === 'pty' ? 400 : 50);
     return { id, title: s.title, mode: s.mode, project: s.project };
-  }
-
-  /** Escribe `text` cuando el programa recién lanzado ha pintado su interfaz y lleva un rato quieto (como mucho, a los 25 s). */
-  #typeWhenReady(s, text) {
-    const t0 = Date.now(), base = s.chunks || 0;
-    const timer = setInterval(() => {
-      if (s.exited) { clearInterval(timer); return; }
-      const painted = (s.chunks || 0) - base > 3 && Date.now() - t0 > 2500;
-      if ((painted && Date.now() - s.lastOutput > 1800) || Date.now() - t0 > 25000) {
-        clearInterval(timer);
-        s.write(String(text).replace(/[\r\n]+/g, ' '));
-        setTimeout(() => !s.exited && s.write('\r'), 300);
-      }
-    }, 300);
-    timer.unref?.();
   }
 
   /**

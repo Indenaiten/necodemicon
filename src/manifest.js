@@ -10,7 +10,9 @@ export const CONFIG = 'manifest';
 export const ROOT_WS = 'root';
 /** La carpeta del workspace, donde también arrancan los asistentes. */
 export const WORKSPACE = 'workspace';
-export const ASSISTANT_IDS = ['claude', 'opencode', 'codex', 'gemini', 'qwen', 'copilot', 'grok', 'kilo', 'kiro', 'kimi', 'vibe', 'muse', 'openharness'];
+export const ASSISTANT_IDS = ['claude', 'opencode', 'codex', 'gemini', 'copilot', 'grok'];
+/** Los que tuvo hasta la 2.6: un proyecto que los tenga activos sigue funcionando con los demás. */
+export const OLD_ASSISTANTS = { qwen: 'Qwen Code', kilo: 'Kilo Code', kiro: 'Kiro CLI', kimi: 'Kimi Code', vibe: 'Mistral Vibe', muse: 'Muse Code', openharness: 'OpenHarness' };
 
 // manifest/manifest.yaml es un nombre corriente: solo cuenta si lo ha escrito Necodemicon.
 const known = new Map();
@@ -167,7 +169,11 @@ function normalize(m, ws) {
   // Un manifiesto anterior que no decía dónde arrancan los asistentes: en runtimes/, como entonces.
   const out = { ...defaultManifest(m.name || 'project'), runtime: 'runtimes/{workspace}', ...m };
   for (const k of KINDS) out[k] = toList(out[k]).map(entry);
-  out.assistants = (out.assistants || []).filter((a) => ASSISTANT_IDS.includes(a));
+  const list = out.assistants || [];
+  out.assistants = list.filter((a) => ASSISTANT_IDS.includes(a));
+  // Si solo tenía de los que ya no están, se queda con OpenCode. `gone` es para avisarlo; no se guarda.
+  Object.defineProperty(out, 'gone', { value: list.filter((a) => OLD_ASSISTANTS[a]), enumerable: false });
+  if (!out.assistants.length && out.gone.length) out.assistants = ['opencode'];
   if (out.default && !out.assistants.includes(out.default)) out.default = null;
   out.workspace = ws;
   return out;

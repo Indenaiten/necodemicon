@@ -11,7 +11,7 @@ if (!src) { console.error('Uso: node scripts/brands.mjs <carpeta del paquete sim
 // Los que en Simple Icons se llaman de otra forma.
 const ALIAS = {
   argocd: 'argo', 'chrome-devtools': 'googlechrome', 'cloudflare-docs': 'cloudflare', drawio: 'diagramsdotnet', sonarqube: 'sonarqubeserver', 'grafana-lgtm': 'grafana', postgres: 'postgresql',
-  'gemini-cli': 'googlegemini', oxlint: 'oxc', 'qwen-code': 'qwen', 'mcp-inspector': 'modelcontextprotocol', 'spec-kit': 'github', npkill: 'npm', 'claude-code': 'claude', filesystem: null, time: null, memory: null, fetch: null,
+  'gemini-cli': 'googlegemini', oxlint: 'oxc', 'mcp-inspector': 'modelcontextprotocol', 'spec-kit': 'github', npkill: 'npm', 'claude-code': 'claude', filesystem: null, time: null, memory: null, fetch: null,
 };
 const TITLE = { 'chrome-devtools': 'Chrome DevTools', 'cloudflare-docs': 'Cloudflare Docs', 'grafana-lgtm': 'Grafana LGTM', 'mcp-inspector': 'MCP Inspector', 'spec-kit': 'Spec Kit', npkill: 'npkill', 'gemini-cli': 'Gemini CLI', 'qwen-code': 'Qwen Code', oxlint: 'Oxlint', 'claude-code': 'Claude Code', argocd: 'Argo CD', sonarqube: 'SonarQube' };
 

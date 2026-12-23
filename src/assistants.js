@@ -6,7 +6,7 @@ import { withFrontmatter, tomlString, tomlMultiline } from './util.js';
 import { placeholders } from './secrets.js';
 import { findProjectRoot } from './manifest.js';
 import { INLINE_WRITER } from './activity.js';
-import { resolvePermissions, claudePermissions, claudeAgentPermissions, opencodePermissions, codexPermissions, geminiPermissions, copilotArgs, grokPermissions, vibePermissions } from './permissions.js';
+import { resolvePermissions, claudePermissions, claudeAgentPermissions, opencodePermissions, codexPermissions, geminiPermissions, copilotArgs, grokPermissions } from './permissions.js';
 
 /** Permisos de un agente (frontmatter `permissions:`), o null. */
 const agentPerms = (ctx, r) => (r.data?.permissions ? resolvePermissions(r.data.permissions, ctx.warn) : null);
@@ -18,6 +18,8 @@ const HOOK_EVENTS = {
   gemini: { 'session-start': 'SessionStart', 'pre-tool': 'BeforeTool', 'post-tool': 'AfterTool', 'prompt-submit': 'BeforeAgent', notification: 'Notification', stop: 'AfterAgent', 'session-end': 'SessionEnd' },
   // Grok Build usa los mismos eventos y el mismo formato que Claude Code.
   grok: { 'session-start': 'SessionStart', 'pre-tool': 'PreToolUse', 'post-tool': 'PostToolUse', 'prompt-submit': 'UserPromptSubmit', stop: 'Stop' },
+  codex: { 'session-start': 'SessionStart', 'pre-tool': 'PreToolUse', 'post-tool': 'PostToolUse', 'prompt-submit': 'UserPromptSubmit', notification: 'PermissionRequest', stop: 'Stop', 'session-end': 'SessionEnd' },
+  copilot: { 'session-start': 'sessionStart', 'pre-tool': 'preToolUse', 'post-tool': 'postToolUse', 'prompt-submit': 'userPromptSubmitted', notification: 'notification', stop: 'agentStop', 'session-end': 'sessionEnd' },
 };
 
 export const ASSISTANTS = {
@@ -33,7 +35,7 @@ export const ASSISTANTS = {
   },
   codex: {
     id: 'codex', name: 'Codex CLI', command: 'codex',
-    files: ['AGENTS.md', '.agents/skills/', '.codex/config.toml'],
+    files: ['AGENTS.md', '.agents/skills/', '.codex/'],
     generate: genCodex,
     launchArgs: addProjectDir,
   },
@@ -41,11 +43,6 @@ export const ASSISTANTS = {
     id: 'gemini', name: 'Gemini CLI', command: 'gemini',
     files: ['GEMINI.md', '.gemini/'],
     generate: genGemini,
-  },
-  qwen: {
-    id: 'qwen', name: 'Qwen Code', command: 'qwen',
-    files: ['QWEN.md', '.qwen/'],
-    generate: genQwen,
   },
   copilot: {
     id: 'copilot', name: 'GitHub Copilot', command: 'copilot',
@@ -63,44 +60,6 @@ export const ASSISTANTS = {
     files: ['AGENTS.md', '.grok/'],
     generate: genGrok,
   },
-  kilo: {
-    id: 'kilo', name: 'Kilo Code', command: 'kilo',
-    files: ['AGENTS.md', '.kilo/', 'kilo.json', '.agents/skills/'],
-    generate: genKilo,
-  },
-  kiro: {
-    id: 'kiro', name: 'Kiro CLI', command: 'kiro-cli',
-    files: ['AGENTS.md', '.kiro/'],
-    generate: genKiro,
-    // La sesión se abre con `kiro-cli chat`; el perfil «Sin preguntas» solo se puede pasar al lanzarlo.
-    launchArgs: (rt, o = {}) => ['chat', ...(o.headless ? [] : savedArgs(rt, '.kiro/neco-permissions.json'))],
-  },
-  kimi: {
-    id: 'kimi', name: 'Kimi Code', command: 'kimi',
-    files: ['AGENTS.md', '.kimi-code/', '.agents/skills/'],
-    generate: genKimi,
-    // --yolo no se puede combinar con -p (sin interfaz), que ya aprueba solo.
-    launchArgs: (rt, o = {}) => [...addProjectDir(rt), ...(o.headless ? [] : savedArgs(rt, '.kimi-code/neco-permissions.json'))],
-  },
-  vibe: {
-    id: 'vibe', name: 'Mistral Vibe', command: 'vibe',
-    files: ['AGENTS.md', '.vibe/', '.agents/skills/'],
-    generate: genVibe,
-    launchArgs: addProjectDir,
-  },
-  muse: {
-    id: 'muse', name: 'Muse Code', command: 'muse',
-    files: ['AGENTS.md', '.agents/', '.muse/'],
-    generate: genMuse,
-    launchArgs: (rt, o = {}) => (o.headless ? [] : savedArgs(rt, '.muse/neco-permissions.json')),
-  },
-  openharness: {
-    // En PowerShell «oh» es un alias de Out-Host: su propio README pide usar «openh».
-    id: 'openharness', name: 'OpenHarness', command: process.platform === 'win32' ? 'openh' : 'oh',
-    files: ['CLAUDE.md', '.agents/skills/', '.openharness/'],
-    generate: genOpenharness,
-    launchArgs: (rt, o = {}) => (o.headless ? [] : savedArgs(rt, '.openharness/neco-permissions.json')),
-  },
 };
 
 /** Argumentos que el generador dejó en un fichero del runtime (permisos que solo se pueden pasar al lanzarlo). */
@@ -108,17 +67,17 @@ function savedArgs(rt, rel) {
   try { return JSON.parse(fs.readFileSync(path.join(rt, rel), 'utf8')).args || []; } catch { return []; }
 }
 
-/** Codex, Copilot, Kimi Code y Mistral Vibe solo escriben en la carpeta donde arrancan: se les añade la del proyecto. */
+/** Codex y Copilot solo escriben en la carpeta donde arrancan: se les añade la del proyecto. */
 function addProjectDir(rt) {
   const root = findProjectRoot(rt);
   const up = root ? path.relative(rt, root).split(path.sep).join('/') : '';
   return up ? ['--add-dir', up] : [];
 }
 
-/** Comando y argumentos para lanzar un asistente en el runtime (`headless`: sin interfaz, para neco review y eval). */
-export function launchSpec(id, rt, { headless = false } = {}) {
+/** Comando y argumentos para lanzar un asistente en el workspace. */
+export function launchSpec(id, rt) {
   const a = ASSISTANTS[id];
-  return { command: a.command, args: a.launchArgs ? a.launchArgs(rt, { headless }) : [] };
+  return { command: a.command, args: a.launchArgs ? a.launchArgs(rt) : [] };
 }
 
 /* ---------- helpers ---------- */
@@ -154,34 +113,6 @@ function allPrompts(ctx) {
 /** Un prompt como skill, para los asistentes sin comandos de proyecto. */
 const promptSkill = (p) => ({ name: `prompt-${p.name}`, description: p.description, body: (p.body || '').replace(/\$ARGUMENTS/g, '(lo que indique el usuario)') });
 
-/**
- * Codex, Kilo Code, Kimi Code, Mistral Vibe, Muse Code y OpenHarness leen `.agents/skills/`: las skills, las de la
- * memoria y los prompts (como skills `prompt-<nombre>`) se escriben ahí una vez para todos.
- */
-export const SHARED_SKILLS = ['codex', 'kilo', 'kimi', 'vibe', 'muse', 'openharness'];
-function sharedSkills(ctx) {
-  for (const r of ctx.resources.skills.filter((s) => !s.missing)) copySkill(ctx, r, '.agents/skills');
-  for (const s of memorySkills(ctx)) copySkill(ctx, s, '.agents/skills');
-  for (const p of allPrompts(ctx)) copySkill(ctx, promptSkill(p), '.agents/skills');
-}
-
-/** Para los que no tienen subagentes: el rol de cada agente en un fichero que AGENTS.md enumera (Codex ya los tiene). */
-function roleFiles(ctx) {
-  if (ctx.m.assistants.includes('codex')) return;
-  for (const r of ctx.resources.agents.filter((a) => !a.missing)) ctx.write(`.agents/roles/${r.name}.md`, withFrontmatter({ name: r.name, description: r.description }, agentBody(r)));
-}
-
-/** Servidores MCP en el formato más común ({ mcpServers: { nombre: { command, args, env } | { url, headers } } }). */
-function mcpServers(mcps, { sse = false, disabled = false } = {}) {
-  const out = {};
-  for (const s of mcps) {
-    out[s.name] = s.url
-      ? { url: s.url, ...(s.headers ? { headers: s.headers } : {}), ...(sse && s.transport === 'sse' ? { transport: 'sse' } : {}) }
-      : { command: s.command, args: s.args || [], ...(s.env ? { env: s.env } : {}), ...(disabled ? { disabled: false } : {}) };
-  }
-  return out;
-}
-
 const tomlInline = (o) => `{ ${Object.entries(o).map(([k, v]) => `${JSON.stringify(k)} = ${tomlString(v)}`).join(', ')} }`;
 const tomlList = (l) => `[${l.map(tomlString).join(', ')}]`;
 
@@ -192,18 +123,21 @@ function hookList(ctx) { return ctx.resources.hooks.filter((h) => !h.missing).ma
  * Los hooks del registro de actividad, que todo proyecto trae salvo `activity: false` en el manifiesto: cada evento
  * lanza `neco-hook <asistente> <evento>` (bin/neco-hook.js), que apunta una línea en .necodemicon/logs/activity.
  * Sin «post-tool» a propósito: cada herramienta ya queda apuntada al empezar y así el asistente espera la mitad.
+ * En Windows se lanza el .cmd: en PowerShell (Gemini CLI, Copilot, Codex) el nombre a secas es el .ps1 de npm, que la
+ * directiva de ejecución de serie bloquea.
  */
 const ACTIVITY_EVENTS = ['session-start', 'prompt-submit', 'pre-tool', 'notification', 'stop', 'session-end'];
 const activityOn = (ctx) => ctx.m?.activity !== false;
 function activityHooks(ctx) {
   if (!activityOn(ctx)) return [];
-  return ACTIVITY_EVENTS.map((event) => ({ name: 'neco-activity', event, activity: true, commands: Object.fromEntries(['claude', 'gemini', 'grok'].map((a) => [a, `neco-hook ${a} ${event}`])) }));
+  return ACTIVITY_EVENTS.map((event) => ({ name: 'neco-activity', event, activity: true, commands: Object.fromEntries(Object.keys(HOOK_EVENTS).map((a) => [a, `${onWindows() ? 'neco-hook.cmd' : 'neco-hook'} ${a} ${event}`])) }));
 }
+// NECO_PLATFORM lo fija en los tests, para que las instantáneas sean iguales en todos los sistemas.
+const onWindows = () => (process.env.NECO_PLATFORM || process.platform) === 'win32';
 
 function mcpList(ctx) {
   // En Windows «neco» es un .cmd: los asistentes necesitan lanzarlo a través de cmd.
-  // NECO_PLATFORM lo fija en los tests, para que las instantáneas sean iguales en todos los sistemas.
-  const win = (d) => ((process.env.NECO_PLATFORM || process.platform) === 'win32' && d.command === 'neco' ? { ...d, command: 'cmd', args: ['/c', 'neco', ...(d.args || [])] } : d);
+  const win = (d) => (onWindows() && d.command === 'neco' ? { ...d, command: 'cmd', args: ['/c', 'neco', ...(d.args || [])] } : d);
   // Además de los del proyecto, los que aporta la memoria (el grafo de conocimiento, por ejemplo).
   const own = ctx.resources.mcps.filter((r) => !r.missing).map((r) => ({ name: r.name, ...r.data }));
   const fromMemory = (ctx.memories || []).flatMap((m) => m.mcps || []).filter((d) => !own.some((x) => x.name === d.name));
@@ -235,8 +169,10 @@ function jsonHooks(ctx, assistant) {
   for (const h of [...hookList(ctx), ...activityHooks(ctx)]) {
     const ev = map[h.event];
     if (!ev) { if (!h.activity) ctx.warn(`[${assistant}] evento de hook no soportado: ${h.event} (${h.name})`); continue; }
-    const cmd = (h.commands?.[assistant]) || h.command;
+    let cmd = (h.commands?.[assistant]) || h.command;
     if (!cmd) continue;
+    // Al terminar el turno, Codex toma lo que escribe el hook como su respuesta en JSON: lo que no lo es va a stderr.
+    if (assistant === 'codex' && h.event === 'stop' && !h.commands?.codex) cmd = `${cmd} 1>&2`;
     (out[ev] ||= []).push({ ...(h.matcher ? { matcher: mapMatcher(h.matcher, assistant) } : {}), hooks: [{ type: 'command', command: cmd, ...(h.timeout ? { timeout: h.timeout } : {}) }] });
   }
   return out;
@@ -246,6 +182,8 @@ const TOOL_NAMES = {
   claude: { shell: 'Bash', edit: 'Edit|Write|MultiEdit', read: 'Read' },
   grok: { shell: 'Bash', edit: 'Edit|Write', read: 'Read' },
   gemini: { shell: 'run_shell_command', edit: 'write_file|replace', read: 'read_file' },
+  codex: { shell: 'Bash', edit: 'apply_patch', read: 'Read' },
+  copilot: { shell: 'bash|powershell', edit: 'edit|create', read: 'view' },
   opencode: { shell: 'bash', edit: 'edit|write|patch', read: 'read' },
 };
 function mapMatcher(m, a) { return m.split('|').map((x) => TOOL_NAMES[a]?.[x] || x).join('|'); }
@@ -290,8 +228,8 @@ function genOpencode(ctx) {
     const op = ap ? opencodePermissions(ap, ctx.warn) : null;
     ctx.write(`.opencode/agents/${r.name}.md`, withFrontmatter({ description: r.description, mode: r.data?.mode || 'subagent', ...pick(r.data, 'model', 'temperature'), ...(op?.permission ? { permission: op.permission } : {}), ...(op?.tools ? { tools: op.tools } : {}), ...(r.data?.opencode || {}) }, agentBody(r)));
   }
-  // OpenCode también lee .agents/skills: si otro asistente ya las escribe ahí, se comparten.
-  if (!ctx.m.assistants.some((a) => SHARED_SKILLS.includes(a))) {
+  // OpenCode también lee .agents/skills, donde las deja Codex: si está activo, no se duplican.
+  if (!ctx.m.assistants.includes('codex')) {
     for (const r of ctx.resources.skills.filter((s) => !s.missing)) copySkill(ctx, r, '.opencode/skills');
     for (const s of memorySkills(ctx)) copySkill(ctx, s, '.opencode/skills');
   }
@@ -311,7 +249,7 @@ function genOpencode(ctx) {
   if (hooks.length || activityOn(ctx)) ctx.write('.opencode/plugins/neco-hooks.js', opencodeHooksPlugin(hooks, { activity: activityOn(ctx) }));
 }
 
-/** MCP en el formato de OpenCode (también el de Kilo Code). */
+/** MCP en el formato de OpenCode. */
 function opencodeMcp(mcps) {
   const out = {};
   for (const s of mcps) {
@@ -385,11 +323,12 @@ export default {
 
 /* ---------- Codex CLI ---------- */
 function genCodex(ctx) {
-  // Codex no tiene comandos de proyecto: los prompts se exponen como skills.
-  sharedSkills(ctx);
-  // Los agentes se describen en AGENTS.md (sección añadida por install) y en ficheros de rol.
+  // Codex no tiene comandos de proyecto: los prompts se exponen como skills `prompt-<nombre>`.
+  for (const r of ctx.resources.skills.filter((s) => !s.missing)) copySkill(ctx, r, '.agents/skills');
+  for (const s of [...memorySkills(ctx), ...allPrompts(ctx).map(promptSkill)]) copySkill(ctx, s, '.agents/skills');
   for (const r of ctx.resources.agents.filter((a) => !a.missing)) {
-    ctx.write(`.codex/agents/${r.name}.md`, withFrontmatter({ name: r.name, description: r.description }, agentBody(r)));
+    const extra = Object.entries(r.data?.codex || {}).filter(([, v]) => ['string', 'number', 'boolean'].includes(typeof v)).map(([k, v]) => `${k} = ${typeof v === 'string' ? tomlString(v) : v}\n`).join('');
+    ctx.write(`.codex/agents/${r.name}.toml`, `name = ${tomlString(r.name)}\ndescription = ${tomlString(r.description || r.name)}\n${extra}developer_instructions = ${tomlMultiline(`${agentBody(r)}\n`)}\n`);
   }
   const mcps = mcpList(ctx);
   let toml = '# Generado por necodemicon. Codex solo carga este fichero si el proyecto es de confianza.\n';
@@ -408,7 +347,9 @@ function genCodex(ctx) {
   }
   if (cpTable) toml += `\n${cpTable}\n`;
   if (mcps.length || cp) ctx.write('.codex/config.toml', toml);
-  if (hookList(ctx).length) ctx.warn('[codex] los hooks no se generan para Codex CLI');
+  // Codex no lanza los hooks de un proyecto hasta que se revisan una vez con /hooks.
+  const hooks = jsonHooks(ctx, 'codex');
+  if (Object.keys(hooks).length) ctx.write('.codex/hooks.json', JSON.stringify({ hooks }, null, 2) + '\n');
 }
 
 /* ---------- Gemini CLI ---------- */
@@ -442,40 +383,6 @@ function genGemini(ctx) {
   if (gp.mcp) settings.mcp = gp.mcp;
   if (Object.keys(settings).length) ctx.write('.gemini/settings.json', JSON.stringify(settings, null, 2) + '\n');
 }
-
-/* ---------- Qwen Code (derivado de Gemini CLI: QWEN.md y .qwen/) ---------- */
-function genQwen(ctx) {
-  ctx.write('QWEN.md', `# ${ctx.m.name}\n\n@./AGENTS.md\n`);
-  for (const r of ctx.resources.agents.filter((a) => !a.missing)) {
-    ctx.write(`.qwen/agents/${r.name}.md`, withFrontmatter({ name: r.name, description: r.description, ...(r.data?.qwen || {}) }, agentBody(r)));
-  }
-  for (const r of ctx.resources.skills.filter((s) => !s.missing)) copySkill(ctx, r, '.qwen/skills');
-  for (const s of memorySkills(ctx)) copySkill(ctx, s, '.qwen/skills');
-  for (const p of allPrompts(ctx)) {
-    const body = (p.body || '').replace(/\$ARGUMENTS/g, '{{args}}');
-    ctx.write(`.qwen/commands/${p.name}.toml`, `description = ${tomlString(p.description || p.name)}\nprompt = ${tomlMultiline(body.endsWith('\n') ? body : body + '\n')}\n`);
-  }
-  const settings = {};
-  const mcps = mcpList(ctx);
-  if (mcps.length) {
-    settings.mcpServers = {};
-    for (const s of mcps) {
-      settings.mcpServers[s.name] = s.url
-        ? { [s.transport === 'sse' ? 'url' : 'httpUrl']: s.url, ...(s.headers ? { headers: s.headers } : {}) }
-        : { command: s.command, args: s.args || [], ...(s.env ? { env: s.env } : {}) };
-    }
-  }
-  const extra = extraDirs(ctx);
-  if (extra.length) settings.context = { includeDirectories: extra };
-  const qp = geminiPermissions(ctx.perms || resolvePermissions(null), ctx.warn, { qwen: true });
-  if (qp.tools) settings.tools = qp.tools;
-  if (qp.mcp) settings.mcp = qp.mcp;
-  if (Object.keys(settings).length) ctx.write('.qwen/settings.json', JSON.stringify(settings, null, 2) + '\n');
-  if (hookList(ctx).length) ctx.warn('[qwen] los hooks no se generan para Qwen Code');
-}
-
-export function launchCommand(id) { return ASSISTANTS[id]?.command; }
-export { path };
 
 /* ---------- GitHub Copilot (VS Code y Copilot CLI) ---------- */
 function genCopilot(ctx) {
@@ -512,7 +419,24 @@ function genCopilot(ctx) {
   }
   const ca = copilotArgs(ctx.perms || resolvePermissions(null), ctx.warn);
   if (ca.length) ctx.write('.copilot/neco-permissions.json', JSON.stringify({ args: ca }, null, 2) + '\n');
-  if (hookList(ctx).length) ctx.warn('[copilot] los hooks no se generan para GitHub Copilot');
+  // También lee los hooks de .claude/settings.json: con Claude activo no se repiten (neco-hook sabe quién lo lanza).
+  if (!ctx.m.assistants.includes('claude')) {
+    const hooks = copilotHooks(ctx);
+    if (Object.keys(hooks).length) ctx.write('.github/hooks/necodemicon.json', JSON.stringify({ version: 1, hooks }, null, 2) + '\n');
+  }
+}
+
+/** Los hooks en el formato de Copilot. Si uno falla antes de una herramienta, Copilot la deniega: el nuestro nunca falla. */
+function copilotHooks(ctx) {
+  const out = {};
+  for (const h of [...hookList(ctx), ...activityHooks(ctx)]) {
+    const ev = HOOK_EVENTS.copilot[h.event], cmd = h.commands?.copilot || h.command;
+    if (!ev) { ctx.warn(`[copilot] evento de hook no soportado: ${h.event} (${h.name})`); continue; }
+    if (!cmd) continue;
+    const run = h.activity ? { bash: `${cmd} || true`, powershell: `${cmd}; exit 0` } : { command: cmd };
+    (out[ev] ||= []).push({ type: 'command', ...(h.matcher ? { matcher: mapMatcher(h.matcher, 'copilot') } : {}), ...run, ...(h.timeout ? { timeoutSec: h.timeout } : {}) });
+  }
+  return out;
 }
 
 /* ---------- Grok Build (xAI; incluye el antiguo Cursor CLI): AGENTS.md y .grok/ ---------- */
@@ -544,118 +468,4 @@ function genGrok(ctx) {
   // Grok Build pide confiar en los hooks del proyecto la primera vez (/hooks-trust).
   const hooks = jsonHooks(ctx, 'grok');
   if (Object.keys(hooks).length) ctx.write('.grok/hooks/necodemicon.json', JSON.stringify({ hooks }, null, 2) + '\n');
-}
-
-/* ---------- Kilo Code (derivado de OpenCode): kilo.json y .kilo/ ---------- */
-function genKilo(ctx) {
-  for (const r of ctx.resources.agents.filter((a) => !a.missing)) {
-    const ap = agentPerms(ctx, r);
-    const op = ap ? opencodePermissions(ap, ctx.warn, 'kilo') : null;
-    ctx.write(`.kilo/agents/${r.name}.md`, withFrontmatter({ description: r.description, mode: r.data?.mode || 'subagent', ...pick(r.data, 'model', 'color'), ...(op?.permission ? { permission: op.permission } : {}), ...(r.data?.kilo || {}) }, agentBody(r)));
-  }
-  sharedSkills(ctx);
-  for (const p of allPrompts(ctx)) {
-    ctx.write(`.kilo/commands/${p.name}.md`, withFrontmatter({ description: p.description, ...pick(p.data, 'agent', 'model') }, p.body || ''));
-  }
-  const cfg = { $schema: 'https://app.kilo.ai/config.json' };
-  const mcps = mcpList(ctx);
-  if (mcps.length) cfg.mcp = opencodeMcp(mcps);
-  const op = opencodePermissions(ctx.perms || resolvePermissions(null), ctx.warn, 'kilo');
-  // En Kilo las herramientas de un MCP también son permisos ({servidor}_{herramienta}).
-  const mcpDeny = Object.fromEntries(Object.keys(op.tools || {}).map((k) => [k, 'deny']));
-  if (op.permission || Object.keys(mcpDeny).length) cfg.permission = { ...op.permission, ...mcpDeny };
-  if (ctx.up) cfg.permission = { ...cfg.permission, external_directory: { [`${ctx.root.split(path.sep).join('/')}/**`]: 'allow' } };
-  ctx.write('kilo.json', JSON.stringify(cfg, null, 2) + '\n');
-  if (hookList(ctx).length) ctx.warn('[kilo] los hooks no se generan para Kilo Code');
-}
-
-/* ---------- Kiro CLI: AGENTS.md y .kiro/ ---------- */
-function genKiro(ctx) {
-  for (const r of ctx.resources.agents.filter((a) => !a.missing)) {
-    // Los agentes de Kiro no cargan AGENTS.md por su cuenta: se les pasa como recurso.
-    ctx.write(`.kiro/agents/${r.name}.json`, JSON.stringify({ name: r.name, description: r.description, prompt: agentBody(r), tools: ['*'], includeMcpJson: true, resources: ['file://AGENTS.md'], ...(r.data?.kiro || {}) }, null, 2) + '\n');
-  }
-  for (const r of ctx.resources.skills.filter((s) => !s.missing)) copySkill(ctx, r, '.kiro/skills');
-  for (const s of memorySkills(ctx)) copySkill(ctx, s, '.kiro/skills');
-  // Los prompts de Kiro admiten $ARGUMENTS tal cual: /nombre seguido de los datos.
-  for (const p of allPrompts(ctx)) ctx.write(`.kiro/prompts/${p.name}.md`, p.body || '');
-  const mcps = mcpList(ctx);
-  if (mcps.length) ctx.write('.kiro/settings/mcp.json', JSON.stringify({ mcpServers: mcpServers(mcps, { disabled: true }) }, null, 2) + '\n');
-  const p = ctx.perms || resolvePermissions(null);
-  if (p.profile === 'open') ctx.write('.kiro/neco-permissions.json', JSON.stringify({ args: ['--trust-all-tools'] }, null, 2) + '\n');
-  if (p.allow.length || p.deny.length) ctx.warn('[kiro] Kiro CLI no admite reglas allow/deny desde el proyecto: solo se aplica el perfil');
-  const TRIGGER = { 'pre-tool': 'PreToolUse', stop: 'Stop' };
-  const hooks = [];
-  for (const h of hookList(ctx)) {
-    const cmd = h.commands?.kiro || h.command;
-    if (!TRIGGER[h.event] || h.matcher) { ctx.warn(`[kiro] hook no soportado en Kiro CLI: ${h.name} (${h.event}${h.matcher ? `, ${h.matcher}` : ''})`); continue; }
-    if (cmd) hooks.push({ name: h.name, trigger: TRIGGER[h.event], action: { type: 'command', command: cmd } });
-  }
-  if (hooks.length) ctx.write('.kiro/hooks/necodemicon.json', JSON.stringify({ version: 'v1', hooks }, null, 2) + '\n');
-}
-
-/* ---------- Kimi Code (Moonshot AI): AGENTS.md, .kimi-code/ y .agents/skills/ ---------- */
-function genKimi(ctx) {
-  for (const r of ctx.resources.agents.filter((a) => !a.missing)) {
-    ctx.write(`.kimi-code/agents/${r.name}.md`, withFrontmatter({ name: r.name, description: r.description || r.name, ...(r.data?.kimi || {}) }, agentBody(r)));
-  }
-  sharedSkills(ctx);
-  const mcps = mcpList(ctx);
-  if (mcps.length) ctx.write('.kimi-code/mcp.json', JSON.stringify({ mcpServers: mcpServers(mcps, { sse: true }) }, null, 2) + '\n');
-  const p = ctx.perms || resolvePermissions(null);
-  if (p.profile === 'open') ctx.write('.kimi-code/neco-permissions.json', JSON.stringify({ args: ['--yolo'] }, null, 2) + '\n');
-  if (p.allow.length || p.deny.length) ctx.warn('[kimi] Kimi Code no admite reglas allow/deny desde el proyecto: solo se aplica el perfil');
-  if (hookList(ctx).length) ctx.warn('[kimi] los hooks no se generan para Kimi Code');
-}
-
-/* ---------- Mistral Vibe: AGENTS.md, .vibe/config.toml y .agents/skills/ ---------- */
-function genVibe(ctx) {
-  roleFiles(ctx);
-  sharedSkills(ctx);
-  const vp = vibePermissions(ctx.perms || resolvePermissions(null), ctx.warn);
-  // Las claves de primer nivel van antes de cualquier tabla.
-  let toml = '# Generado por necodemicon. Mistral Vibe solo lo carga si confías en la carpeta.\n';
-  if (vp.policy) toml += `default_approval_policy = ${tomlString(vp.policy)}\n`;
-  if (vp.disabled.length) toml += `disabled_tools = ${tomlList(vp.disabled)}\n`;
-  if (vp.bash) {
-    toml += '\n[tools.bash]\n';
-    for (const [k, v] of Object.entries(vp.bash)) toml += `${k} = ${Array.isArray(v) ? tomlList(v) : tomlString(v)}\n`;
-  }
-  for (const s of mcpList(ctx)) {
-    toml += `\n[[mcp_servers]]\nname = ${tomlString(s.name)}\n`;
-    if (s.url) {
-      toml += `transport = ${tomlString(s.transport === 'sse' ? 'http' : 'streamable-http')}\nurl = ${tomlString(s.url)}\n`;
-      if (s.headers) toml += `\n[mcp_servers.auth]\ntype = "static"\nheaders = ${tomlInline(s.headers)}\n`;
-    } else {
-      toml += `transport = "stdio"\ncommand = ${tomlString(s.command)}\nargs = ${tomlList(s.args || [])}\n${s.env ? `env = ${tomlInline(s.env)}\n` : ''}`;
-    }
-  }
-  ctx.write('.vibe/config.toml', toml);
-  if (hookList(ctx).length) ctx.warn('[vibe] los hooks no se generan para Mistral Vibe');
-}
-
-/* ---------- Muse Code (Meta): AGENTS.md, .agents/agents/ y .agents/skills/ ---------- */
-function genMuse(ctx) {
-  for (const r of ctx.resources.agents.filter((a) => !a.missing)) {
-    ctx.write(`.agents/agents/${r.name}.md`, withFrontmatter({ name: r.name, description: r.description, ...(r.data?.muse || {}) }, agentBody(r)));
-  }
-  sharedSkills(ctx);
-  if (mcpList(ctx).length) ctx.warn('[muse] Muse Code solo lee los MCP de ~/.config/muse/settings.json: añádelos allí (Necodemicon no toca tu carpeta personal)');
-  const p = ctx.perms || resolvePermissions(null);
-  if (p.profile === 'open') ctx.write('.muse/neco-permissions.json', JSON.stringify({ args: ['--disable-approval'] }, null, 2) + '\n');
-  if (p.allow.length || p.deny.length) ctx.warn('[muse] Muse Code no admite reglas allow/deny desde el proyecto: solo se aplica el perfil');
-  if (hookList(ctx).length) ctx.warn('[muse] los hooks no se generan para Muse Code');
-}
-
-/* ---------- OpenHarness (HKUDS): CLAUDE.md y .agents/skills/ ---------- */
-function genOpenharness(ctx) {
-  // Lee CLAUDE.md: si Claude Code no lo genera ya, se escribe uno que remite a AGENTS.md.
-  if (!ctx.m.assistants.includes('claude')) ctx.write('CLAUDE.md', `# ${ctx.m.name}\n\nLas instrucciones del proyecto están en AGENTS.md: léelo entero antes de empezar.\n\n@AGENTS.md\n`);
-  roleFiles(ctx);
-  sharedSkills(ctx);
-  const p = ctx.perms || resolvePermissions(null);
-  if (p.profile === 'open') ctx.write('.openharness/neco-permissions.json', JSON.stringify({ args: ['--permission-mode', 'auto'] }, null, 2) + '\n');
-  if (p.allow.length || p.deny.length) ctx.warn('[openharness] OpenHarness no admite reglas allow/deny desde el proyecto: solo se aplica el perfil');
-  if (mcpList(ctx).length) ctx.warn('[openharness] OpenHarness no documenta el formato de sus MCP: no se generan');
-  if (hookList(ctx).length) ctx.warn('[openharness] los hooks no se generan para OpenHarness');
 }

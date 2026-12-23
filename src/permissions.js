@@ -66,7 +66,7 @@ export function claudeAgentPermissions(p) {
 }
 
 /* ---------- OpenCode: permission en opencode.json o en el frontmatter del agente ---------- */
-export function opencodePermissions(p, warn = () => {}, tag = 'opencode') {
+export function opencodePermissions(p, warn = () => {}) {
   const base = { strict: 'ask', standard: null, open: 'allow' }[p.profile];
   const out = {};
   if (base) { out.edit = base; out.bash = base; out.webfetch = base; }
@@ -75,10 +75,10 @@ export function opencodePermissions(p, warn = () => {}, tag = 'opencode') {
   for (const [list, val] of [[p.allow, 'allow'], [p.deny, 'deny']]) {
     for (const r of list) {
       if (r.tool === 'shell') { if (r.pattern) bash[r.pattern.includes('*') ? r.pattern : `${r.pattern}*`] = val; else out.bash = val; }
-      else if (r.tool === 'edit') { if (r.pattern) warn(`[${tag}] los permisos de edición no admiten patrón (${r.pattern}): se aplica a toda edición`); out.edit = val; }
+      else if (r.tool === 'edit') { if (r.pattern) warn(`[opencode] los permisos de edición no admiten patrón (${r.pattern}): se aplica a toda edición`); out.edit = val; }
       else if (r.tool === 'web') out.webfetch = val;
       else if (r.tool === 'mcp') { if (val === 'deny') tools[`${r.pattern || '*'}_*`] = false; }
-      else if (r.tool === 'read') warn(`[${tag}] no hay permiso de lectura: la regla «read» se ignora`);
+      else if (r.tool === 'read') warn(`[opencode] no hay permiso de lectura: la regla «read» se ignora`);
     }
   }
   if (Object.keys(bash).length) out.bash = { '*': typeof out.bash === 'string' ? out.bash : 'ask', ...bash };
@@ -97,23 +97,20 @@ export function codexPermissions(p, warn = () => {}) {
   return lines.join('\n');
 }
 
-/* ---------- Gemini CLI y Qwen Code (derivado de Gemini): tools.exclude / tools.allowed ---------- */
+/* ---------- Gemini CLI: tools.exclude / tools.allowed ---------- */
 const GEMINI = { shell: ['run_shell_command'], edit: ['write_file', 'replace'], read: ['read_file', 'read_many_files'], web: ['web_fetch', 'google_web_search'] };
-// Qwen Code cambia el nombre de algunas herramientas: replace → edit y google_web_search → web_search.
-const QWEN = { shell: ['run_shell_command'], edit: ['write_file', 'edit'], read: ['read_file', 'read_many_files'], web: ['web_fetch', 'web_search'] };
-export function geminiPermissions(p, warn = () => {}, { qwen = false } = {}) {
-  const T = qwen ? QWEN : GEMINI, tag = qwen ? 'qwen' : 'gemini';
+export function geminiPermissions(p, warn = () => {}) {
   const tools = {}, mcp = {};
-  const name = (r) => (r.tool === 'shell' && r.pattern ? [`run_shell_command(${r.pattern})`] : T[r.tool] || []);
+  const name = (r) => (r.tool === 'shell' && r.pattern ? [`run_shell_command(${r.pattern})`] : GEMINI[r.tool] || []);
   const allowed = [], exclude = [], mcpExcluded = [];
-  if (p.profile === 'open') allowed.push('run_shell_command', ...T.edit, 'web_fetch');
-  for (const r of p.allow) { if (r.tool === 'mcp') continue; if (r.pattern && r.tool !== 'shell') warn(`[${tag}] «${r.tool}:${r.pattern}»: el patrón solo se admite en shell`); allowed.push(...name(r)); }
+  if (p.profile === 'open') allowed.push('run_shell_command', ...GEMINI.edit, 'web_fetch');
+  for (const r of p.allow) { if (r.tool === 'mcp') continue; if (r.pattern && r.tool !== 'shell') warn(`[gemini] «${r.tool}:${r.pattern}»: el patrón solo se admite en shell`); allowed.push(...name(r)); }
   for (const r of p.deny) {
-    if (r.tool === 'mcp') { if (r.pattern) mcpExcluded.push(r.pattern); else warn(`[${tag}] «mcp» sin nombre no se puede denegar`); continue; }
-    if (r.pattern && r.tool !== 'shell') { warn(`[${tag}] «${r.tool}:${r.pattern}»: el patrón solo se admite en shell; se omite`); continue; }
+    if (r.tool === 'mcp') { if (r.pattern) mcpExcluded.push(r.pattern); else warn(`[gemini] «mcp» sin nombre no se puede denegar`); continue; }
+    if (r.pattern && r.tool !== 'shell') { warn(`[gemini] «${r.tool}:${r.pattern}»: el patrón solo se admite en shell; se omite`); continue; }
     exclude.push(...name(r));
   }
-  if (p.profile === 'strict') warn(`[${tag}] perfil strict: ${qwen ? 'Qwen Code' : 'Gemini CLI'} ya pide confirmación por defecto`);
+  if (p.profile === 'strict') warn(`[gemini] perfil strict: Gemini CLI ya pide confirmación por defecto`);
   if (allowed.length) tools.allowed = [...new Set(allowed)].filter((x) => !exclude.includes(x));
   if (exclude.length) tools.exclude = [...new Set(exclude)];
   if (mcpExcluded.length) mcp.excluded = mcpExcluded;
@@ -157,21 +154,4 @@ export function grokPermissions(p, { deny = [] } = {}) {
   out.ask = out.ask.filter((x) => !out.deny.includes(x) && !out.allow.includes(x));
   for (const k of Object.keys(out)) { out[k] = [...new Set(out[k])]; if (!out[k].length) delete out[k]; }
   return { permission: Object.keys(out).length ? out : null, mode: p.profile === 'open' ? 'always-approve' : null };
-}
-
-/* ---------- Mistral Vibe: default_approval_policy, disabled_tools y [tools.bash] ---------- */
-export function vibePermissions(p, warn = () => {}) {
-  const out = { policy: { strict: 'ask', standard: null, open: 'auto-approve' }[p.profile], disabled: [], bash: null };
-  const bash = {};
-  for (const [list, allow] of [[p.allow, true], [p.deny, false]]) {
-    for (const r of list) {
-      if (r.tool === 'shell' && !r.pattern) bash.permission = allow ? 'always' : 'never';
-      // allowlist_extra se suma a la lista de serie; no hay una forma documentada de añadir prohibidos sin sustituirla.
-      else if (r.tool === 'shell' && allow) (bash.allowlist_extra ||= []).push(r.pattern);
-      else if (r.tool === 'edit' && !allow && !r.pattern) out.disabled.push('edit', 'write_file');
-      else warn(`[vibe] la regla «${r.tool}${r.pattern ? `:${r.pattern}` : ''}» no tiene equivalente en Mistral Vibe`);
-    }
-  }
-  if (Object.keys(bash).length) out.bash = bash;
-  return out;
 }

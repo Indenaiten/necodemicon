@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import { DIR, ROOT_WS, loadManifest } from './manifest.js';
 import { isFlat } from './repos.js';
 import { ASSISTANTS, launchSpec } from './assistants.js';
-import { agentArgs, agentTyped, textArgs, typedText, prepare } from './launch.js';
+import { agentArgs, textArgs, prepare } from './launch.js';
 import { assistantAvailable } from './ops.js';
 import { openPlanner, hasPlanner } from './planner.js';
 import { resolveResources } from './resources.js';
@@ -74,7 +74,7 @@ export async function startSession(root, ws, { issue, assistant, agent, task, dr
     + `Haz commits pequeños con la clave del ticket. Al terminar, deja en el ticket un comentario breve con lo hecho y marca su checklist.${task ? ` Indicación: ${task}` : ''}`;
   const r = resumable(asst);
   const spec = launchSpec(asst, cwd);
-  const inv = { assistant: asst, cwd, command: spec.command, args: [...spec.args, ...r.args, ...(agent ? agentArgs(asst, agent, text) : textArgs(asst, text))], typed: agent ? agentTyped(asst, agent, text) : typedText(asst, text) };
+  const inv = { assistant: asst, cwd, command: spec.command, args: [...spec.args, ...r.args, ...(agent ? agentArgs(asst, agent, text) : textArgs(asst, text))] };
 
   const session = {
     id: `${new Date().toISOString().slice(0, 10)}-${crypto.randomBytes(4).toString('hex')}`,

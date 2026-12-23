@@ -1,3 +1,0 @@
-# snap
-
-@./AGENTS.md

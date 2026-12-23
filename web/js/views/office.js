@@ -12,7 +12,7 @@ import { defaultAssistant, href, launch, withAssistant } from '../state.js';
 import { navigate } from '../router.js';
 import { showTerminal, termSize } from '../terminal.js';
 
-const NAMES = { claude: 'Claude Code', opencode: 'OpenCode', codex: 'Codex', gemini: 'Gemini CLI', qwen: 'Qwen Code', copilot: 'GitHub Copilot', grok: 'Grok Build', kilo: 'Kilo Code', kiro: 'Kiro', kimi: 'Kimi Code', vibe: 'Mistral Vibe', muse: 'Muse Code', openharness: 'OpenHarness' };
+const NAMES = { claude: 'Claude Code', opencode: 'OpenCode', codex: 'Codex', gemini: 'Gemini CLI', copilot: 'GitHub Copilot', grok: 'Grok Build' };
 const DOING = { write: ['edit', 'Escribiendo'], read: ['eye', 'Leyendo'], run: ['terminal', 'Ejecutando'], web: ['external', 'Consultando la web'], delegate: ['bot', 'Delegando en un subagente'], mcp: ['plug', 'Usando un MCP'], plan: ['check', 'Planificando'], work: ['bolt', 'Trabajando'], think: ['chat', 'Pensando'] };
 const ORDER = { waiting: 0, working: 1, idle: 2 };
 const STATE = { working: ['ok', 'Trabajando'], waiting: ['warn', 'Te espera'], idle: ['', 'En pausa'] };

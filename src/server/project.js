@@ -6,7 +6,7 @@ import http from 'node:http';
 import net from 'node:net';
 import { spawn } from 'node:child_process';
 import YAML from 'yaml';
-import { DIR, ROOT_WS, configDir, defaultAssistant, entry, ensureGitignore, loadManifest, manifestPath, readRaw, runtimeDir, toList, updateRaw } from '../manifest.js';
+import { DIR, OLD_ASSISTANTS, ROOT_WS, configDir, defaultAssistant, entry, ensureGitignore, loadManifest, manifestPath, readRaw, runtimeDir, toList, updateRaw } from '../manifest.js';
 import { PKG_ROOT, allMarketplaces, catalog, previewItem, resolveResources } from '../resources.js';
 import { install, installedFiles } from '../install.js';
 import { ASSISTANTS, launchSpec } from '../assistants.js';
@@ -136,6 +136,7 @@ export function projectApp({ root, id, terms, token, quiet }) {
     return {
       workspace: ws, name: m.name, description: m.description, runtime: rel(runtimeDir(root, m)), installed: installedFiles(root, ws).installed,
       assistants: Object.values(ASSISTANTS).map((a) => ({ ...detected[a.id], active: m.assistants.includes(a.id), default: a.id === defaultAssistant(m) })),
+      gone: m.gone.map((id) => OLD_ASSISTANTS[id]),
       permissions: m.permissions || { profile: 'standard' },
       templates: templates.map((t) => ({ ...t, own: (own.templates || []).includes(t.ref) })), marketplace: allMarketplaces(m), ownMarketplaces: toList(own.marketplace),
       resources: Object.fromEntries(KINDS.map((k) => [k, resources[k].map((r) => ({ name: r.name, description: r.description, origin: r.origin, fromTemplate: !!r.fromTemplate, missing: !!r.missing, data: ['mcps', 'hooks', 'components'].includes(k) ? r.data : undefined }))])),
@@ -235,7 +236,7 @@ export function projectApp({ root, id, terms, token, quiet }) {
   route('POST', '/api/workspaces/:ws/opencode/pair', ({ ws }) => ocweb.pairUrl(ws));
   route('POST', '/api/workspaces/:ws/opencode/stop', ({ ws }) => { ocweb.stop(ws); return ocweb.info(ws); });
 
-  const runInTerminal = async (ws, inv, title, b) => { await requireAssistant(inv.assistant); ready(ws); return terminal(ws, { cwd: inv.cwd, title, command: shellLine(inv), type: inv.typed }, b); };
+  const runInTerminal = async (ws, inv, title, b) => { await requireAssistant(inv.assistant); ready(ws); return terminal(ws, { cwd: inv.cwd, title, command: shellLine(inv) }, b); };
   route('POST', '/api/workspaces/:ws/agents/:name/run', ({ ws, name }, b) => runInTerminal(ws, agentInvocation(root, ws, name, b.task || '', { assistant: b.assistant }), name, b));
   route('GET', '/api/workspaces/:ws/prompts', ({ ws }) => listPrompts(root, ws));
   route('POST', '/api/workspaces/:ws/prompts/:name/run', ({ ws, name }, b) => runInTerminal(ws, promptInvocation(root, ws, name, b.args || '', { assistant: b.assistant }), `/${name}`, b));
@@ -247,7 +248,7 @@ export function projectApp({ root, id, terms, token, quiet }) {
     ready(ws);
     const { session, inv, env } = await startSession(root, ws, { issue: b.issue, assistant: b.assistant, agent: b.agent || undefined, task: b.task || undefined, branch: b.branch !== false, worktree: !!b.worktree, pr: !!b.pr });
     const end = `; neco session end ${session.id} --code ${process.platform === 'win32' ? '$LASTEXITCODE' : '$?'}`;
-    return terminal(ws, { cwd: inv.cwd, title: `${session.issue} · IA`, command: shellLine(inv) + end, env, type: inv.typed }, b);
+    return terminal(ws, { cwd: inv.cwd, title: `${session.issue} · IA`, command: shellLine(inv) + end, env }, b);
   };
   route('POST', '/api/workspaces/:ws/work', ({ ws }, b) => openWork(ws, b));
   /* ----- MCP de Necodemicon: herramientas y registro de llamadas ----- */

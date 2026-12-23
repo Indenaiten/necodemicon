@@ -53,16 +53,9 @@ const PROMPT_USE = {
   claude: (n) => [`/${n}`, 'en Claude Code'],
   opencode: (n) => [`/${n}`, 'en OpenCode'],
   gemini: (n) => [`/${n}`, 'en Gemini CLI'],
-  qwen: (n) => [`/${n}`, 'en Qwen Code'],
   copilot: (n) => [`/${n}`, 'en el chat de Copilot de VS Code'],
   codex: (n) => [`$prompt-${n}`, 'en Codex, que lo tiene como skill'],
   grok: (n) => [`/prompt-${n}`, 'en Grok Build, que lo tiene como skill'],
-  kilo: (n) => [`/${n}`, 'en Kilo Code'],
-  kiro: (n) => [`/${n}`, 'en Kiro CLI'],
-  kimi: (n) => [`/skill:prompt-${n}`, 'en Kimi Code, que lo tiene como skill'],
-  vibe: (n) => [`/prompt-${n}`, 'en Mistral Vibe, que lo tiene como skill'],
-  muse: (n) => [`/prompt-${n}`, 'en Muse Code, que lo tiene como skill'],
-  openharness: (n) => [`prompt-${n}`, 'en OpenHarness: pídele que use esa skill'],
 };
 function PromptUse({ p, name }) {
   const active = p.data.assistants.filter((a) => a.active && PROMPT_USE[a.id]);
