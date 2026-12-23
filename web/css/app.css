@@ -1750,7 +1750,8 @@ a.pk-title:hover { color: var(--accent-text); text-decoration: underline; text-u
 .pk-tag { font-size: 12px; padding: 1px 7px; border-radius: 999px; background: var(--surface-3); color: var(--text-2); }
 .pk-tag:hover { background: var(--accent-soft); color: var(--accent-text); }
 .pk-foot { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 6px; border-top: 1px solid var(--border); min-height: 36px; }
-.pk-foot small { white-space: nowrap; }
+.pk-foot small { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pk-foot .grow { margin-right: -8px; }
 .pk-status { font-size: 11.5px; font-weight: 650; padding: 2px 8px; border-radius: 999px; white-space: nowrap; background: var(--surface-3); color: var(--text-2); }
 .pk-status.s-pending { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
 .pk-status.s-exploring { background: var(--accent-soft); color: var(--accent-text); }
@@ -2592,9 +2593,9 @@ textarea.code-text { flex: 1; border: 0 !important; box-shadow: none !important;
 .rt-version + .rt-version { border-top: 1px solid var(--border); }
 .rt-version .mono { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rt-folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); column-gap: 14px; }
-.rt-folder { flex-wrap: wrap; }
-.rt-folder .lrow-main { flex: 0 1 220px; }
-.rt-wants { flex: 1 1 260px; display: flex; flex-wrap: wrap; gap: 7px; }
+.rt-folders > .rt-folder { flex-wrap: wrap; border-top: 1px solid var(--border); }
+.rt-folder .lrow-main { flex: 0 1 190px; }
+.rt-wants { flex: 1 1 130px; display: flex; flex-wrap: wrap; gap: 7px; }
 .rt-want { gap: 7px !important; padding: 3px 10px 3px 5px !important; min-height: 32px; border: 1px solid var(--border-strong) !important; border-radius: 9px; font-size: 13px; }
 .rt-want > span { display: inline-flex; align-items: center; gap: 7px; }
 .rt-want > span > span:not(.mark) { color: var(--text-2); font-family: var(--mono); font-size: 12.5px; }

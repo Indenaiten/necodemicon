@@ -26,7 +26,7 @@ function watch(t, action, reload) {
   watching.set(t.id, timer);
 }
 
-export async function act(t, action, reload) {
+export async function act(t, action, reload, { autoClose = false } = {}) {
   let version;
   if (action === 'install' && t.versions) {
     const v = await form({
@@ -52,7 +52,7 @@ export async function act(t, action, reload) {
     return;
   }
   const [verb, done] = VERB[action];
-  await runDialog({ title: `${verb} ${t.name}`, icon: action === 'uninstall' ? 'trash' : 'download', okText: `${t.name} ${done}`, run: (onLine) => stream('POST', `/api/hub/tools/${t.id}/${action}`, { version }, onLine) });
+  await runDialog({ autoClose, title: `${verb} ${t.name}`, icon: action === 'uninstall' ? 'trash' : 'download', okText: `${t.name} ${done}`, run: (onLine) => stream('POST', `/api/hub/tools/${t.id}/${action}`, { version }, onLine) });
   await reload();
 }
 

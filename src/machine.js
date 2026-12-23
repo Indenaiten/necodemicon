@@ -403,6 +403,8 @@ export async function toolPlan(id, action, { version } = {}) {
 }
 
 /** Ejecuta la acción mostrando la salida. Lo que pide sudo no pasa por aquí: va a una terminal. */
+// Las barras de descarga de winget y de curl llegan a trozos: «#######», «██▒▒ 47,2 %».
+export const PROGRESS = /^(?=.*[#█▒%]|\D+$)[-\\|/█▒#=\s\d.,%]+$/;
 export async function manageTool(id, action, { version, onOutput = () => {} } = {}) {
   const plan = await toolPlan(id, action, { version });
   if (plan.sudo) throw new NecoError(`${plan.tool.name} pide la contraseña de administrador: ábrelo en una terminal.`);
@@ -413,7 +415,7 @@ export async function manageTool(id, action, { version, onOutput = () => {} } = 
       ? spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', plan.line], { windowsHide: true, env })
       : spawn(plan.line, { shell: true, windowsHide: true, env }));
     // winget dibuja barras de progreso con retornos de carro: se queda la última versión de cada línea.
-    for (const s of ['stdout', 'stderr']) child[s].on('data', (d) => String(d).split(/\r?\n/).map((l) => l.split('\r').pop().trim()).filter((l) => l && !/^[-\\|/█▒\s]+$/.test(l)).forEach((l) => onOutput(s, l)));
+    for (const s of ['stdout', 'stderr']) child[s].on('data', (d) => String(d).split(/\r?\n/).map((l) => l.split('\r').pop().trim()).filter((l) => l && !PROGRESS.test(l)).forEach((l) => onOutput(s, l)));
     child.on('error', (e) => { onOutput('stderr', e.message); resolve(127); });
     child.on('close', (c) => resolve(c ?? 1));
   });

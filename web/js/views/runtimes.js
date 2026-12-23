@@ -54,12 +54,12 @@ function Picker({ t, folders, target, version = '', close }) {
 /** Los pasos comunes: elegir, comprobar mise y ejecutar. */
 function useActions({ p, data, reload }) {
   const engine = data?.engine, folders = p ? data?.folders : null;
-  const setup = () => program(engine, 'install', reload);
+  const setup = (o) => program(engine, 'install', reload, o);
   // La primera vez se instala mise y se sigue con lo que se había elegido.
   const ready = async (what) => {
     if (engine.installed) return true;
     if (!(await confirm({ title: `${what}: primero, mise`, text: 'mise es el programa que descarga y guarda las versiones de cada tecnología. Es gratis, de código abierto y ocupa muy poco. Se instala una sola vez y después se sigue con lo que has elegido.', yes: 'Instalar mise y seguir', icon: 'download' }))) return false;
-    await setup();
+    await setup({ autoClose: true });
     return (await reload()).engine.installed;
   };
   const run = async (title, icon, job, okText) => { await runDialog({ title, icon, okText, run: job }); await reload(); };

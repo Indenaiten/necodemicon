@@ -1,7 +1,7 @@
 // Herramientas del equipo: qué comando se ejecuta en cada sistema y cómo se lee la versión instalada.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MACHINE_TOOLS, parseVersion, toolSpec, trackVersion, wingetLine } from '../src/machine.js';
+import { MACHINE_TOOLS, PROGRESS, parseVersion, toolSpec, trackVersion, wingetLine } from '../src/machine.js';
 
 test('herramientas: winget en Windows, Homebrew en macOS y el gestor de la distribución en Linux', () => {
   const win = toolSpec('git', 'install', { platform: 'windows' });
@@ -58,4 +58,9 @@ test('herramientas: versión en la salida de cada programa', () => {
   assert.equal(parseVersion('Apache Maven 3.9.8 (36645f6c9b5079805ea5009217e36f2cffd34256)'), '3.9.8');
   assert.equal(parseVersion('v20.20.2'), '20.20.2');
   assert.equal(parseVersion(''), null);
+});
+
+test('las barras de descarga no llenan la salida', () => {
+  for (const l of ['#######', '####   47.2%', '64.5%', '██▒▒ 47,2 %', '- \\ |']) assert.match(l, PROGRESS);
+  for (const l of ['22.24.0', '3', 'mise: installed successfully', '# nota', '100% listo']) assert.doesNotMatch(l, PROGRESS);
 });
