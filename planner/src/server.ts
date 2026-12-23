@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { DEFAULT_ATTACHMENT_LIMIT_MB, type Member, type TeamMember } from './types.js'
+import { DEFAULT_ATTACHMENT_LIMIT_MB, type Config, type Member, type TeamMember } from './types.js'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
@@ -71,7 +71,16 @@ export type AiBridge = {
   photo?: (who: string) => string | null | Promise<string | null>
 }
 
-export function createServer(o: { root?: string; assets?: string; standalone?: boolean; ai?: AiBridge } = {}) {
+/** La interfaz en otro idioma. `current()` da el elegido y una marca que cambia con sus textos; null es el español, el de los fuentes. */
+export interface Speech {
+  current(): { lang: string; stamp: string } | null
+  file(file: string, lang: string): { body: string } | null
+  /** El nombre de un estado, tipo, prioridad o vista de los que vienen de serie. Uno puesto por el usuario se queda igual. */
+  name(text: string, lang: string): string
+}
+const NAMED = ['statuses', 'types', 'priorities', 'views'] as const
+
+export function createServer(o: { root?: string; assets?: string; standalone?: boolean; ai?: AiBridge; speech?: Speech } = {}) {
   let project: Project | undefined = o.root && isProject(o.root) ? new Project(o.root).enableCommits() : undefined
   // Dentro de un proyecto de Necodemicon 2 la lista de proyectos la lleva él.
   if (project && !o.standalone) remember(project)
@@ -160,6 +169,18 @@ export function createServer(o: { root?: string; assets?: string; standalone?: b
     const mine = members?.find((m) => m.me)
     if (mine && !process.env.NECO_USER) p.as = mine.id
     return { config: members ? { ...config, members } : config, mine }
+  }
+
+  /** La configuración con los nombres de serie en el idioma de la interfaz. En el fichero siguen como estaban: lo comparte el equipo. */
+  const named = (config: Config): Config => {
+    const lang = o.speech?.current()?.lang
+    return lang ? { ...config, ...Object.fromEntries(NAMED.map((k) => [k, config[k]?.map((x) => ({ ...x, name: o.speech!.name(x.name, lang) }))])) } : config
+  }
+  /** Al guardar, los nombres que no se han tocado vuelven a ser los del fichero. */
+  const unnamed = (config: Config, before: Config) => {
+    const shown = named(before)
+    if (shown !== before) for (const k of NAMED) config[k]?.forEach((x) => { const i = before[k]?.findIndex((y) => y.id === x.id) ?? -1; if (i >= 0 && shown[k]![i].name === x.name) x.name = before[k]![i].name })
+    return config
   }
 
   const server = http.createServer(async (req, res) => {
@@ -367,7 +388,7 @@ export function createServer(o: { root?: string; assets?: string; standalone?: b
           const { config, mine } = await withTeam(p)
           return send(200, {
             root: p.root,
-            config,
+            config: named(config),
             me: p.me(),
             user: mine?.name ?? p.user,
             count,
@@ -379,8 +400,8 @@ export function createServer(o: { root?: string; assets?: string; standalone?: b
           const { config, renames } = await body()
           // Las personas se cambian en Necodemicon; lo que manda la web lleva además su foto y su papel.
           if (o.ai?.members) config.members = p.config().members
-          p.saveConfig(config, renames)
-          return send(200, (await withTeam(p)).config)
+          p.saveConfig(unnamed(config, p.config()), renames)
+          return send(200, named((await withTeam(p)).config))
         }
         if (a === 'profile' && m === 'GET') {
           try {
@@ -676,7 +697,9 @@ export function createServer(o: { root?: string; assets?: string; standalone?: b
 
       // Interfaz web (aplicación de una sola página)
       if (req.method !== 'GET' && req.method !== 'HEAD') fail(405, 'Método no permitido.')
-      let file = path.resolve(assets, '.' + url.pathname)
+      // ./assets/en_GB~marca/x.js es ./assets/x.js en ese idioma: con otra dirección, el navegador no mezcla lo que guardó.
+      const spoken = /^\/assets\/(\w+)~[\w-]+\//.exec(url.pathname)
+      let file = path.resolve(assets, '.' + (spoken ? '/assets/' + url.pathname.slice(spoken[0].length) : url.pathname))
       if (!file.startsWith(path.resolve(assets)) || !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) file = path.join(assets, 'index.html')
       if (!fs.existsSync(file)) fail(500, 'Falta la interfaz compilada: ejecuta npm run build.')
       const types: Record<string, string> = {
@@ -699,9 +722,12 @@ export function createServer(o: { root?: string; assets?: string; standalone?: b
       if (file === path.join(assets, 'index.html')) {
         // Las direcciones de la página son relativas (./assets/…): se les pone el prefijo con el que la sirve Necodemicon.
         const given = String(req.headers['x-neco-base'] ?? ''), base = /^(\/[\w.-]+)+$/.test(given) ? given : ''
-        res.end(fs.readFileSync(file, 'utf8').replace('<html ', `<html ${o.standalone ? 'data-standalone="true" ' : ''}data-base="${base}" `).replace(/(src|href)="\.\//g, `$1="${base}/`))
+        const now = o.speech?.current(), html = (now && o.speech?.file(file, now.lang)?.body) || fs.readFileSync(file, 'utf8')
+        res.end((now ? html.replaceAll('"./assets/', `"./assets/${now.lang}~${now.stamp}/`) : html).replace('<html ', `<html ${o.standalone ? 'data-standalone="true" ' : ''}data-base="${base}" `).replace(/(src|href)="\.\//g, `$1="${base}/`))
         return
       }
+      const words = spoken && o.speech?.file(file, spoken[1])
+      if (words) return res.end(words.body)
       fs.createReadStream(file).pipe(res)
     } catch (e) {
       const status = e instanceof Problem ? e.status : 500

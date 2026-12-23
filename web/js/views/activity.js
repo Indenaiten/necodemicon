@@ -1,5 +1,5 @@
 // Actividad: sesiones de IA, lo que han costado, pull requests de los tickets, revisiones y evaluaciones.
-import { html, useEffect, useState, ago, cx, plural } from '../lib.js';
+import { html, useEffect, useState, ago, cx, plural, tenth } from '../lib.js';
 import { enc } from '../api.js';
 import { AssistantMark, Icon } from '../icons.js';
 import { Btn, Card, Dialog, Empty, Loaded, Note, PageHead, Seg, Tabs, Tag, attempt, form, open, runDialog, useLoad } from '../ui.js';
@@ -35,21 +35,21 @@ const EVAL_LIST = {
   sorts: [{ id: 'name', name: 'Nombre', cmp: byName() }],
 };
 
-const tokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n || 0));
-const money = (t) => (t.cost ? `${t.costKnown ? '' : '≥ '}${t.cost.toFixed(2)} $` : t.costKnown ? '0 $' : 'sin datos');
+const tokens = (n) => (n >= 1e6 ? `${tenth(n / 1e6)} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n || 0));
+const money = (t) => (t.cost ? `${t.costKnown ? '' : '≥ '}${tenth(t.cost, 2)} $` : t.costKnown ? '0 $' : 'sin datos');
 
 function Sessions({ p }) {
   const st = useLoad(() => p.api.get('/sessions?limit=100'), [p.id]);
   const resume = (s) => attempt(async () => showTerminal(await p.api.post(`/sessions/${s.id}/resume`, termSize())));
   return html`<${Loaded} from=${st} rows=${4} height=${56}>${(list) => (!list.length ? html`<${Empty} title="Aún no hay sesiones" actions=${html`<${Btn} kind="primary" icon="board" href=${href('planner')}>Ir al planner<//>`}>Cuando trabajes en un ticket con un asistente, aquí queda cuánto duró, qué commits hizo y lo que costó. Y se puede retomar.<//>`
-    : html`<${Rows} id="sessions" items=${list} opts=${SESSION_LIST}>${(s) => html`<li key=${s.id}><${AssistantMark} id=${s.assistant} size=${30} /><div class="grow"><b><a href=${href('planner', `issue/${s.issue}`)}>${s.issue}</a> · ${s.title}</b><small>${ago(s.started)}${s.minutes ? ` · ${s.minutes} min` : ''}${s.commits?.length ? ` · ${plural(s.commits.length, 'commit')}` : ''}${s.usage ? ` · ${tokens(s.usage.input + s.usage.output)} tokens${s.usage.cost != null ? ` · ${s.usage.cost.toFixed(2)} $` : ''}` : ''}</small></div>${!s.ended && html`<${Tag} kind="ok">en marcha<//>`}${s.resume && html`<${Btn} size="sm" icon="play" onClick=${() => resume(s)}>Seguir<//>`}</li>`}<//>`)}<//>`;
+    : html`<${Rows} id="sessions" items=${list} opts=${SESSION_LIST}>${(s) => html`<li key=${s.id}><${AssistantMark} id=${s.assistant} size=${30} /><div class="grow"><b><a href=${href('planner', `issue/${s.issue}`)}>${s.issue}</a> · ${s.title}</b><small>${ago(s.started)}${s.minutes ? ` · ${s.minutes} min` : ''}${s.commits?.length ? ` · ${plural(s.commits.length, 'commit')}` : ''}${s.usage ? ` · ${tokens(s.usage.input + s.usage.output)} tokens${s.usage.cost != null ? ` · ${tenth(s.usage.cost, 2)} $` : ''}` : ''}</small></div>${!s.ended && html`<${Tag} kind="ok">en marcha<//>`}${s.resume && html`<${Btn} size="sm" icon="play" onClick=${() => resume(s)}>Seguir<//>`}</li>`}<//>`)}<//>`;
 }
 
 function Usage({ p }) {
   const [days, setDays] = useState('30'), st = useLoad(() => p.api.get(`/usage?days=${days === 'all' ? 0 : days}`), [p.id, days]);
   return html`<div class="toolbar"><span class="grow" /><${Seg} label="Periodo" value=${days} onChange=${setDays} options=${[{ id: '7', name: '7 días' }, { id: '30', name: '30 días' }, { id: 'all', name: 'Todo' }]} /></div>
     <${Loaded} from=${st} rows=${2} height=${90}>${(u) => { const t = u.total; return html`
-      <div class="tiles">${[['Sesiones', t.sessions], ['Horas', (t.minutes / 60).toFixed(1)], ['Tokens', tokens(t.input + t.output)], ['Coste', money(t)]].map(([k, v]) => html`<div key=${k} class="tile"><small>${k}</small><b>${v}</b></div>`)}</div>
+      <div class="tiles">${[['Sesiones', t.sessions], ['Horas', tenth(t.minutes / 60)], ['Tokens', tokens(t.input + t.output)], ['Coste', money(t)]].map(([k, v]) => html`<div key=${k} class="tile"><small>${k}</small><b>${v}</b></div>`)}</div>
       ${t.sessions > 0 && html`<${Card} icon="chart" title="Minutos de trabajo por día"><${DayBars} byDay=${u.byDay} days=${days === 'all' ? 0 : +days} label="Minutos de trabajo con IA por día" value=${(v) => v.minutes} say=${(v) => `${v.minutes} min en ${plural(v.sessions, 'sesión', 'sesiones')}`} /><//>`}
       <div class="halves">${[['Por asistente', u.byAssistant, (k) => html`<${AssistantMark} id=${k} size=${22} />`, (k) => who(k)], ['Por ticket', u.byIssue, () => html`<${Icon} name="ticket" />`, (k) => (/-\d+$/.test(k) ? html`<a href=${href('planner', `issue/${k}`)}>${k}${u.titles?.[k] ? ` · ${u.titles[k]}` : ''}</a>` : k)]].map(([title, map, mark, name]) => html`<${Card} key=${title} title=${title}>${Object.keys(map).length ? html`<ul class="rows">${Object.entries(map).sort((a, b) => b[1].minutes - a[1].minutes).slice(0, 12).map(([k, v]) => html`<li key=${k}>${mark(k)}<div class="grow"><b>${name(k)}</b><small>${plural(v.sessions, 'sesión', 'sesiones')} · ${v.minutes} min · ${tokens(v.input + v.output)} tokens</small></div><span class="muted small">${money(v)}</span></li>`)}</ul>` : html`<p class="muted">Sin datos en este periodo.</p>`}<//>`)}</div>
       <p class="muted small">El coste se calcula con los tokens que informa cada asistente y los precios públicos de sus modelos. Es orientativo.</p>`; }}<//>`;

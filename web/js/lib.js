@@ -38,7 +38,8 @@ export function useAlive() {
 export function useMedia(mq) { const [on, set] = useState(mq.matches); useEffect(() => { const f = () => set(mq.matches); f(); mq.addEventListener('change', f); return () => mq.removeEventListener('change', f); }, []); return on; }
 
 export const cx = (...names) => names.filter(Boolean).join(' ');
-export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** «3 apps». Sin el plural se le añade una s, con las reglas del inglés para lo que ya viene traducido (copy → copies). */
+export const plural = (n, one, many = one.replace(/([^aeiou])y$/, '$1ie').replace(/(x|ch|sh)$/, '$1e') + 's') => `${n} ${n === 1 ? one : many}`;
 export const store$ = {
   get(key, fallback = null) { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } },
   set(key, value) { try { if (value == null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch { /* navegación privada */ } },
@@ -77,7 +78,9 @@ export const copy = async (text) => {
 export const baseName = (p) => String(p || '').split(/[\\/]/).filter(Boolean).pop() || '';
 
 /** «820 B», «14 kB», «3,2 MB». */
-export const bytes = (b) => (b >= 1073741824 ? `${(b / 1073741824).toFixed(1).replace('.', ',')} GB` : b >= 1048576 ? `${(b / 1048576).toFixed(1).replace('.', ',')} MB` : b >= 1024 ? `${Math.round(b / 1024)} kB` : `${b} B`);
+/** Un número con decimales fijos: «1,5». */
+export const tenth = (n, digits = 1) => n.toLocaleString('es', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+export const bytes = (b) => (b >= 1073741824 ? `${tenth(b / 1073741824)} GB` : b >= 1048576 ? `${tenth(b / 1048576)} MB` : b >= 1024 ? `${Math.round(b / 1024)} kB` : `${b} B`);
 
 /** Lee una imagen elegida o soltada y la devuelve como data URL. */
 export const readImage = (file) => new Promise((resolve, reject) => {

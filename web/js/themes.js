@@ -3,7 +3,7 @@
 import { html, useEffect, useRef, useState } from './lib.js';
 import { get, post, put, del } from './api.js';
 import { Icon } from './icons.js';
-import { Btn, Card, Dialog, Loaded, Menu, Seg, attempt, confirm, open, toast, useLoad } from './ui.js';
+import { Btn, Card, Dialog, Loaded, Menu, Note, Seg, attempt, confirm, open, toast, useLoad } from './ui.js';
 import { hub, saveSettings } from './state.js';
 
 const MAIN = ['accent', 'bg', 'surface', 'sidebar', 'border', 'text', 'text-2'];
@@ -140,9 +140,12 @@ export function Appearance({ s }) {
     }, (x) => `Tema «${x.theme.name}» añadido y en uso`);
     if (r) { window.necoTheme.skin(r.skin.css); hub.set((x) => ({ data: { ...x.data, settings: { ...x.data.settings, skin: r.theme.id }, skin: r.skin } })); await st.reload(); }
   };
-  return html`<${Card} icon="sun" title="Aspecto" desc="El modo y los colores del dashboard en este ordenador."
+  const { langs, spoken } = hub.use().data;
+  return html`<${Card} icon="sun" title="Aspecto" desc="El idioma, el modo y los colores del dashboard en este ordenador."
       actions=${html`<${Btn} size="sm" icon="upload" onClick=${() => file.current.click()}>Subir tema<//><${Btn} size="sm" icon="plus" onClick=${() => edit(null)} disabled=${!st.data}>Crear tema<//>`}>
     <input ref=${file} type="file" accept=".json,application/json" hidden onChange=${(e) => { void upload(e.target.files[0]); e.target.value = ''; }} />
+    <div class="setting"><div class="grow"><b>Idioma</b><small>El de Necodemicon y sus apps. Lo que escribís tú, tu equipo y la IA se queda como está.</small></div><${Seg} label="Idioma" value=${s.lang} options=${Object.entries(langs).map(([id, name]) => ({ id, name }))} onChange=${(lang) => attempt(async () => { await saveSettings({ lang }); location.reload(); })} /></div>
+    ${spoken !== s.lang && html`<${Note}>Los avisos del programa y la consola cambiarán de idioma la próxima vez que abras Necodemicon.<//>`}
     <div class="setting"><div class="grow"><b>Modo</b><small>De noche, de día o el que use tu sistema.</small></div><${Seg} label="Modo" value=${s.theme} options=${[{ id: 'dark', name: 'Oscuro', icon: 'moon' }, { id: 'light', name: 'Claro', icon: 'sun' }, { id: 'auto', name: 'Sistema', icon: 'settings' }]} onChange=${(theme) => attempt(() => saveSettings({ theme }))} /></div>
     <${Loaded} from=${st} rows=${1} height=${150}>${(d) => html`<${Gallery} st=${st} current=${d.current} onEdit=${edit} />`}<//>
     <p class="muted th-hint">Un tema es un JSON con <code>name</code> y los colores de <code>light</code> y <code>dark</code>. Los propios se guardan en <code>~/.necodemicon/themes/</code>; descarga uno para ver el formato.</p>

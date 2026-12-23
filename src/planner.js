@@ -12,6 +12,7 @@ import { openNecoTerminal } from './external.js';
 import { NecoError, exists, listDir, readText, readYaml, parseFrontmatter, writeText } from './util.js';
 import { ownRepo } from './memory/git.js';
 import { settings } from './home.js';
+import { DEFAULT_LANG, boardName, dictionary, spokenLang, translated } from './i18n.js';
 
 export const DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'planner', 'dist');
 const CONFIG = 'necodemicon.yaml';
@@ -63,7 +64,7 @@ export async function openTickets(root, limit = 100, { next = false } = {}) {
     const doing = (i) => (status.get(i.status)?.category === 'doing' ? 0 : 1), mine = (i) => (i.assignee === me ? 0 : i.assignee ? 2 : 1), open = list.filter((i) => !epic.has(i.type));
     list = (open.length ? open : list).sort((a, b) => doing(a) - doing(b) || mine(a) - mine(b) || (first.get(b.status) ?? 0) - (first.get(a.status) ?? 0) || (rank.get(a.priority) ?? 99) - (rank.get(b.priority) ?? 99)).slice(0, limit);
   }
-  return list.map((i) => ({ id: i.id, title: i.title, mine: i.assignee === me, who: people.get(i.assignee) || null, type: i.type, status: status.get(i.status)?.name || i.status, category: status.get(i.status)?.category || 'todo', color: status.get(i.status)?.color }));
+  return list.map((i) => ({ id: i.id, title: i.title, mine: i.assignee === me, who: people.get(i.assignee) || null, type: i.type, status: boardName(status.get(i.status)?.name || i.status, settings().lang), category: status.get(i.status)?.category || 'todo', color: status.get(i.status)?.color }));
 }
 
 /** Los títulos de unos tickets, leídos de sus ficheros: { 'WEB-1': 'Arreglar…' }. */
@@ -75,7 +76,7 @@ export function ticketTitles(root, ids) {
 /** Tipos que se pueden crear sueltos (las subtareas necesitan un ticket padre). */
 export async function ticketTypes(root) {
   const { p } = await openPlanner(root);
-  return p.config().types.filter((t) => t.kind !== 'subtask' && t.id !== 'question').map(({ id, name, color }) => ({ id, name, color }));
+  return p.config().types.filter((t) => t.kind !== 'subtask' && t.id !== 'question').map(({ id, name, color }) => ({ id, name: boardName(name, settings().lang), color }));
 }
 
 export async function createTicket(root, { title, type, body, refs, private: secret }) {
@@ -92,7 +93,9 @@ export async function runPlanner(root, argv, name) {
   if (BLOCKED.includes(argv[0])) throw new NecoError(`\`neco planner ${argv[0]}\` no está disponible dentro de un proyecto.`);
   await initPlanner(root, name);
   if (!argv.length || (argv[0] === 'open' && argv.length === 1)) return null;
-  const r = spawnSync(process.execPath, [path.join(DIST, 'cli.js'), ...argv], { cwd: plannerDir(root), stdio: 'inherit' });
+  // Es otro proceso: se le dice que hable en el mismo idioma que este.
+  const voice = spokenLang() === DEFAULT_LANG ? [] : ['--import', `data:text/javascript,import { speak } from ${JSON.stringify(new URL('./i18n.js', import.meta.url).href)}; speak(${JSON.stringify(spokenLang())});`];
+  const r = spawnSync(process.execPath, [...voice, path.join(DIST, 'cli.js'), ...argv], { cwd: plannerDir(root), stdio: 'inherit' });
   return r.status ?? 1;
 }
 
@@ -107,7 +110,8 @@ export async function servePlanner(root, { port = 0, onWork, link, people } = {}
   if (!hasPlanner(root)) throw new NecoError('Este proyecto aún no tiene planner. Créalo con `neco planner status`.');
   const { createServer } = await load('server.js');
   // standalone: solo este tablero. Los proyectos se eligen en el dashboard de Necodemicon.
-  const server = createServer({ root: plannerDir(root), standalone: true, ai: aiBridge(root, ROOT_WS, onWork, link, people || (async (list) => (await import('./team.js')).plannerMembers(root, list))) });
+  const speech = { current: () => { const { lang } = settings(), book = dictionary(lang); return book && { lang, stamp: Math.round(book.at).toString(36) }; }, file: translated, name: boardName };
+  const server = createServer({ root: plannerDir(root), standalone: true, speech, ai: aiBridge(root, ROOT_WS, onWork, link, people || (async (list) => (await import('./team.js')).plannerMembers(root, list))) });
   const { changes } = await import('./me.js'), again = () => server.emit('team');
   changes.on('profile', again);
   server.once('close', () => changes.off('profile', again));
@@ -152,7 +156,7 @@ const counted = new Map();
 const stamp = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
 /** Recuento de issues por estado, leyendo los Markdown. `statuses` sigue el orden del tablero. */
 export function plannerSummary(root) {
-  const dir = plannerDir(root), key = `${stamp(path.join(dir, 'issues'))}|${stamp(path.join(dir, CONFIG))}|${isBuilt()}`, hit = counted.get(dir);
+  const dir = plannerDir(root), key = `${stamp(path.join(dir, 'issues'))}|${stamp(path.join(dir, CONFIG))}|${isBuilt()}|${settings().lang}`, hit = counted.get(dir);
   if (hit?.key === key && Date.now() - hit.at < 30e3) return hit.value;
   const value = countIssues(root);
   counted.set(dir, { key, at: Date.now(), value });
@@ -173,7 +177,7 @@ function countIssues(root) {
   try { cfg = readYaml(path.join(plannerDir(root), CONFIG), {}).statuses || []; } catch { /* configuración a medio editar */ }
   const known = new Set(cfg.map((s) => s.id));
   const statuses = [...cfg, ...Object.keys(byStatus).filter((id) => !known.has(id)).map((id) => ({ id, name: id, category: 'todo' }))]
-    .map((s) => ({ id: s.id, name: s.name || s.id, category: s.category || 'todo', color: s.color, count: byStatus[s.id] || 0 }));
+    .map((s) => ({ id: s.id, name: boardName(s.name || s.id, settings().lang), category: s.category || 'todo', color: s.color, count: byStatus[s.id] || 0 }));
   const sum = (cat) => statuses.filter((s) => s.category === cat).reduce((n, s) => n + s.count, 0);
   return { available: isBuilt(), initialized: true, total, byStatus, statuses, todo: sum('todo'), doing: sum('doing'), done: sum('done') };
 }

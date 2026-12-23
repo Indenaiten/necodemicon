@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DEFAULT_LANG, LANGS } from './i18n.js';
 
 export const necoHome = () => process.env.NECO_HOME || path.join(os.homedir(), '.necodemicon');
 export const homePath = (...parts) => path.join(necoHome(), ...parts);
@@ -21,8 +22,9 @@ export function writeHomeJson(file, data) {
 }
 
 /** Preferencias del dashboard (settings.json). El planner guarda ahí también `appearance`: se respeta. */
-const DEFAULTS = { theme: 'dark', skin: 'arcano', autoApply: true, launchMode: 'integrated', projectsDir: '', githubPhotos: false, drawioUrl: 'https://embed.diagrams.net' };
+const DEFAULTS = { lang: DEFAULT_LANG, theme: 'dark', skin: 'arcano', autoApply: true, launchMode: 'integrated', projectsDir: '', githubPhotos: false, drawioUrl: 'https://embed.diagrams.net' };
 const VALID = {
+  lang: (v) => Object.hasOwn(LANGS, v),
   theme: (v) => ['dark', 'light', 'auto'].includes(v),
   skin: (v) => typeof v === 'string' && /^[a-z0-9-]{1,40}$/.test(v),
   // draw.io de diagrams.net o uno propio en este ordenador (docker run -p 8080:8080 jgraph/drawio): la cabecera CSP solo deja esos.

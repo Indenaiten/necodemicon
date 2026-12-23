@@ -43,6 +43,7 @@ import { assistantPath } from './harness.js';
 import { CodeServer } from './vscode.js';
 import * as secrets from './secrets.js';
 import * as services from './services.js';
+import { phrase } from './i18n.js';
 import * as scripts from './scripts.js';
 
 const c = process.stdout.isTTY && !process.env.NO_COLOR
@@ -521,7 +522,7 @@ export async function main(argv) {
           : listPrompts(root, ws);
         out(list, (l) => {
           if (!l.length) console.log(c.d(isAgent ? 'Sin agentes. Añade uno con `neco add agent architect`.' : 'Sin prompts. Añade uno con `neco add prompt review-pr`.'));
-          l.forEach((a) => console.log(`  ${c.b(a.name.padEnd(22))} ${c.d(a.description)}${a.hint ? c.c(` ${a.hint}`) : ''}`));
+          l.forEach((a) => console.log(`  ${c.b(a.name.padEnd(22))} ${c.d(phrase(a.description))}${a.hint ? c.c(` ${a.hint}`) : ''}`));
         });
         return;
       }
@@ -538,7 +539,7 @@ export async function main(argv) {
       if (sub === 'list') {
         out(listComponents(root, ws).map(({ dir, all, ...x }) => x), (l) => {
           if (!l.length) console.log(c.d('Sin componentes. Mira el catálogo con `neco marketplace --kind components`.'));
-          for (const x of l) console.log(`  ${c.b(x.name.padEnd(18))} ${x.type.padEnd(9)} ${c.c(x.stack.join(',').slice(0, 22).padEnd(22))} ${x.test ? c.g('test') : c.y('sin test')}  ${c.d(x.description.slice(0, 70))}`);
+          for (const x of l) console.log(`  ${c.b(x.name.padEnd(18))} ${x.type.padEnd(9)} ${c.c(x.stack.join(',').slice(0, 22).padEnd(22))} ${x.test ? c.g('test') : c.y('sin test')}  ${c.d(phrase(x.description).slice(0, 70))}`);
         });
         return;
       }
@@ -562,7 +563,7 @@ export async function main(argv) {
       if (!name) throw new NecoError('Uso: neco component list | show <n> | new <n> | use <n> [carpeta] [--force] | test [n]');
       if (sub === 'show') {
         const x = getComponent(root, ws, name);
-        console.log(`${c.b(x.name)} · ${x.type} · ${x.stack.join(', ')}\n${x.description}\n`);
+        console.log(`${c.b(x.name)} · ${x.type} · ${x.stack.join(', ')}\n${phrase(x.description)}\n`);
         if (x.usage) console.log(`${c.b('Uso')}\n${x.usage}`);
         console.log(`${c.b('Ficheros')} ${x.files.join(', ')}${x.preview ? `   ${c.b('Vista previa')} ${x.preview}` : ''}${x.design ? `   ${c.b('Diseño')} ${x.design}` : ''}`);
         return;
@@ -750,7 +751,7 @@ export async function main(argv) {
         for (const k of kinds) {
           console.log(`${c.b(k.toUpperCase())}`);
           if (!data[k].length) console.log(c.d('  —'));
-          for (const r of data[k]) console.log(`  ${r.missing ? c.r(r.name) : r.name}${r.fromTemplate ? c.c(' [TEMPLATE]') : ''} ${c.d(`· ${r.origin}`)}  ${c.d(r.description.slice(0, 80))}`);
+          for (const r of data[k]) console.log(`  ${r.missing ? c.r(r.name) : r.name}${r.fromTemplate ? c.c(' [TEMPLATE]') : ''} ${c.d(`· ${r.origin}`)}  ${c.d(phrase(r.description).slice(0, 80))}`);
         }
       });
       return;
@@ -792,7 +793,7 @@ export async function main(argv) {
         let last = '';
         for (const i of l) {
           if (i.kind !== last) { console.log(c.b(i.kind.toUpperCase())); last = i.kind; }
-          console.log(`  ${i.name.padEnd(24)} ${c.d(i.source.padEnd(10))} ${i.description.slice(0, 80)}`);
+          console.log(`  ${i.name.padEnd(24)} ${c.d(i.source.padEnd(10))} ${phrase(i.description).slice(0, 80)}`);
         }
         if (!l.length) console.log(c.d('Sin resultados'));
       });
@@ -808,7 +809,7 @@ export async function main(argv) {
       if (sub === 'add') { const r = ops.addTemplate(root, ws, ref); console.log(`${c.g('✔')} Plantilla ${r} activada`); return; }
       if (sub === 'remove') { ops.removeTemplate(root, ws, ref); console.log(`${c.g('✔')} Plantilla ${ref} eliminada`); return; }
       const { templates } = resolveResources(root, loadManifest(root, ws));
-      out(templates, (l) => { if (!l.length) console.log(c.d('Sin plantillas activas')); l.forEach((t) => console.log(`  ${c.b(t.name)} ${c.d(t.ref)} · ${t.resources} recursos · ${t.description}`)); });
+      out(templates, (l) => { if (!l.length) console.log(c.d('Sin plantillas activas')); l.forEach((t) => console.log(`  ${c.b(t.name)} ${c.d(t.ref)} · ${t.resources} recursos · ${phrase(t.description)}`)); });
       return;
     }
     case 'repo': case 'repos': {
@@ -945,7 +946,7 @@ async function collectionCmd(root, ws, [sub = 'list', a, b, d], opts, out) {
     return undefined;
   }
   if (sub !== 'list') throw new NecoError('Uso: neco collection [list] | new "Nombre" | add <colección> <tipo> <nombre>');
-  return out(list, (l) => { if (!l.length) console.log(c.d('No hay colecciones propias: neco collection new "Nombre"')); l.forEach((x) => console.log(`  ${c.b(x.name)}  ${c.d(x.ref)} ${x.description || ''}`)); });
+  return out(list, (l) => { if (!l.length) console.log(c.d('No hay colecciones propias: neco collection new "Nombre"')); l.forEach((x) => console.log(`  ${c.b(x.name)}  ${c.d(x.ref)} ${phrase(x.description) || ''}`)); });
 }
 
 /** Node, Java, Python… y sus versiones. Funciona también fuera de un proyecto. */
@@ -1067,7 +1068,7 @@ async function catalogCmd(root, ws, [sub = 'list', name, dest], opts, out) {
     case 'show': {
       const p = catalogo.detail(root, ws, find(name).id);
       out(p, () => {
-        console.log(`${c.b(p.title || p.name)} ${p.version}  ${c.d(p.id)}\n${p.description}`);
+        console.log(`${c.b(p.title || p.name)} ${p.version}  ${c.d(p.id)}\n${phrase(p.description)}`);
         if (p.usage) console.log(`\n${c.b('Uso')}\n${p.usage}`);
         if (p.variables?.length) console.log(`\n${c.b('Variables')} ${p.variables.map((v) => v.name).join(', ')}`);
         for (const u of p.usages) console.log(`${c.b('En uso')} ${u.dest} (${u.version})`);
@@ -1120,7 +1121,7 @@ async function catalogCmd(root, ws, [sub = 'list', name, dest], opts, out) {
       return;
     }
     case 'doc': case 'document': {
-      if (!name) { catalogo.listDocuments(root).forEach((d) => console.log(`  ${c.b(d.name.padEnd(20))} ${c.d(d.description)}`)); return; }
+      if (!name) { catalogo.listDocuments(root).forEach((d) => console.log(`  ${c.b(d.name.padEnd(20))} ${c.d(phrase(d.description))}`)); return; }
       const vars = Object.fromEntries([].concat(opts.var || []).map((v) => { const [k, ...x] = String(v).split('='); return [k, x.join('=')]; }));
       const r = catalogo.fillDocument(root, name, { title: dest, vars, dest: str('dest') });
       console.log(`${c.g('✔')} ${r.path}`);
@@ -1135,7 +1136,7 @@ async function catalogCmd(root, ws, [sub = 'list', name, dest], opts, out) {
         for (const k of Object.keys(NAMES)) {
           const some = l.filter((p) => p.kind === k);
           if (some.length) console.log(`\n${c.b(NAMES[k])}`);
-          for (const p of some) console.log(`  ${p.name.padEnd(22)} ${c.d(p.version.padEnd(7))} ${c.d(p.description.slice(0, 80))}${p.uses ? c.g(`  en ${p.uses === 1 ? '1 sitio' : `${p.uses} sitios`}`) : ''}${p.outdated ? c.y('  por actualizar') : ''}`);
+          for (const p of some) console.log(`  ${p.name.padEnd(22)} ${c.d(p.version.padEnd(7))} ${c.d(phrase(p.description).slice(0, 80))}${p.uses ? c.g(`  en ${p.uses === 1 ? '1 sitio' : `${p.uses} sitios`}`) : ''}${p.outdated ? c.y('  por actualizar') : ''}`);
         }
       });
     }
@@ -1159,7 +1160,7 @@ async function scriptsCmd(root, ws, [sub = 'list', name], opts, out) {
         for (const s of l) {
           const head = `${s.app || 'raíz'} · ${s.source}`;
           if (head !== last) { console.log(`\n${c.b(head)}`); last = head; }
-          console.log(`  ${s.name.padEnd(22)} ${c.d(s.description || s.detail || s.command)}${s.secrets ? c.y('  [secretos]') : ''}`);
+          console.log(`  ${s.name.padEnd(22)} ${c.d(phrase(s.description) || s.detail || s.command)}${s.secrets ? c.y('  [secretos]') : ''}`);
         }
       });
       return;
@@ -1235,7 +1236,7 @@ async function memoryCmd(root, ws, [sub, name, arg], opts, out) {
   const m = loadManifest(root, ws);
   switch (sub) {
     case 'systems':
-      out(listSystems(), (l) => l.forEach((s) => console.log(`  ${c.b(s.id.padEnd(10))} ${s.name}\n  ${' '.repeat(10)} ${c.d(s.description)}`)));
+      out(listSystems(), (l) => l.forEach((s) => console.log(`  ${c.b(s.id.padEnd(10))} ${phrase(s.name)}\n  ${' '.repeat(10)} ${c.d(phrase(s.description))}`)));
       return;
     case undefined: case 'list': {
       const l = resolvedMemory(root, m).map((cfg) => memoryInfo(root, cfg));
@@ -1246,7 +1247,7 @@ async function memoryCmd(root, ws, [sub, name, arg], opts, out) {
       // Campos extra que declare cada sistema (`fields`): se pasan como --campo valor.
       const options = Object.fromEntries((pickSystem(name).fields || []).filter((f) => opts[f.name] !== undefined).map((f) => [f.name, String(opts[f.name])]));
       const st = addMemory(root, ws, { system: name, options });
-      console.log(`${c.g('✔')} Memoria ${c.b(st.name)} (${getSystem(st.system).name}) creada en ${st.path}. Ejecuta \`neco install\`.`);
+      console.log(`${c.g('✔')} Memoria ${c.b(st.name)} (${phrase(getSystem(st.system).name)}) creada en ${st.path}. Ejecuta \`neco install\`.`);
       return;
     }
     case 'convert': {
@@ -1275,7 +1276,7 @@ async function memoryCmd(root, ws, [sub, name, arg], opts, out) {
     case 'status': {
       const s = sys.status(st);
       out(s, (d) => {
-        console.log(`${c.b(st.name)} · ${sys.name} · ${st.path}`);
+        console.log(`${c.b(st.name)} · ${phrase(sys.name)} · ${st.path}`);
         console.log(`  páginas ${d.pages} · fuentes ${d.raw}${d.pending?.length ? c.y(` · pendientes: ${d.pending.join(', ')}`) : ''}`);
         for (const e of d.lastEntries || []) console.log(`  ${c.d(e.date)} ${c.c(e.op.padEnd(7))} ${e.title}`);
         const pend = memGit.pendingChanges(st.dir);
@@ -1448,10 +1449,10 @@ async function toolsCmd(root, ws, [sub = 'list', name, ...rest], opts, out) {
     case 'info': {
       const i = tools.info(tool);
       out(i, () => {
-        console.log(`${c.b(i.name)} ${i.version ? c.d(i.version) : ''} · ${i.scope.toUpperCase()} · ${i.origin}\n  ${i.description}\n  ${c.d(i.dir)}`);
+        console.log(`${c.b(i.name)} ${i.version ? c.d(i.version) : ''} · ${i.scope.toUpperCase()} · ${i.origin}\n  ${phrase(i.description)}\n  ${c.d(i.dir)}`);
         if (Object.keys(i.config).length) console.log(`  config: ${JSON.stringify(i.config)}`);
         for (const [a, cmd] of Object.entries(i.commands)) console.log(`  ${c.c(a.padEnd(9))} ${cmd ?? c.d('(no disponible en esta plataforma)')}`);
-        for (const g of i.goals) console.log(`  ${c.b('goal')} ${g.name} — ${g.description}${g.inputs.length ? c.d(`  [${g.inputs.map((x) => `${x.name}${x.required ? '*' : ''}${x.default !== undefined ? `=${x.default}` : ''}`).join(' ')}]`) : ''}`);
+        for (const g of i.goals) console.log(`  ${c.b('goal')} ${g.name} — ${phrase(g.description)}${g.inputs.length ? c.d(`  [${g.inputs.map((x) => `${x.name}${x.required ? '*' : ''}${x.default !== undefined ? `=${x.default}` : ''}`).join(' ')}]`) : ''}`);
       });
       return;
     }
@@ -1469,7 +1470,7 @@ async function toolsCmd(root, ws, [sub = 'list', name, ...rest], opts, out) {
       return;
     }
     case 'goals': {
-      out(tool.goals, (l) => { if (!l.length) console.log(c.d('Sin goals')); l.forEach((g) => console.log(`  ${c.b(g.name.padEnd(14))} ${g.description}${g.inputs.length ? c.d(`  [${g.inputs.map((x) => `${x.name}${x.required ? '*' : ''}`).join(' ')}]`) : ''}`)); });
+      out(tool.goals, (l) => { if (!l.length) console.log(c.d('Sin goals')); l.forEach((g) => console.log(`  ${c.b(g.name.padEnd(14))} ${phrase(g.description)}${g.inputs.length ? c.d(`  [${g.inputs.map((x) => `${x.name}${x.required ? '*' : ''}`).join(' ')}]`) : ''}`)); });
       return;
     }
     case 'run': {
@@ -1601,7 +1602,7 @@ async function createCommand(rest, opts, out) {
     const apps = listApps({ from });
     out(apps.map(({ dir, template, ...a }) => a), (l) => {
       if (!l.length) console.log(c.d('No hay plantillas de app. Añade un marketplace que las tenga: neco marketplace add <ruta> --global'));
-      for (const a of l) console.log(`  ${c.b(a.name.padEnd(22))} ${c.d(String(a.source).padEnd(12).slice(0, 40))} ${a.description.slice(0, 90)}`);
+      for (const a of l) console.log(`  ${c.b(a.name.padEnd(22))} ${c.d(String(a.source).padEnd(12).slice(0, 40))} ${phrase(a.description).slice(0, 90)}`);
       for (const w of apps.warnings) console.log(c.y('! ' + w));
       if (l.length) console.log(c.d('\n  neco create show <plantilla>  ·  neco create <plantilla> <carpeta> nombre=valor…'));
     });
@@ -1610,14 +1611,14 @@ async function createCommand(rest, opts, out) {
   if (first === 'show') {
     const a = getApp(second, { from });
     out({ ...a, dir: undefined, template: undefined }, () => {
-      console.log(`${c.b(a.name)}  ${c.d(a.source)}\n${a.description}`);
+      console.log(`${c.b(a.name)}  ${c.d(a.source)}\n${phrase(a.description)}`);
       if (a.stack.length) console.log(`${c.b('Stack')} ${a.stack.join(', ')}`);
       if (a.origin) console.log(`${c.b('Origen')} ${a.origin}`);
       if (a.components.length) console.log(`${c.b('Componentes')} ${a.components.join(', ')}`);
       console.log(c.b('Variables'));
-      for (const v of a.variables) console.log(`  ${v.name.padEnd(16)} ${v.required ? c.y('obligatoria') : c.d('opcional   ')} ${v.description || ''}${v.default != null ? c.d(` [${v.default}]`) : ''}`);
+      for (const v of a.variables) console.log(`  ${v.name.padEnd(16)} ${v.required ? c.y('obligatoria') : c.d('opcional   ')} ${phrase(v.description) || ''}${v.default != null ? c.d(` [${v.default}]`) : ''}`);
       if (a.after.length) console.log(`${c.b('Después')} ${a.after.join(' && ')}`);
-      if (a.notes) console.log('\n' + a.notes.trim());
+      if (a.notes) console.log('\n' + phrase(a.notes.trim()));
     });
     return;
   }
@@ -1638,7 +1639,7 @@ async function createCommand(rest, opts, out) {
         if (given[v.name] != null) continue;
         const { vars } = resolveVars(app, given, { folder: dest });
         const def = vars[v.name] ?? '';
-        const ans = (await rl.question(`${c.b(v.name)}${v.description ? c.d(' · ' + v.description) : ''}${def ? c.d(` [${def}]`) : ''}: `)).trim();
+        const ans = (await rl.question(`${c.b(v.name)}${phrase(v.description) ? c.d(' · ' + phrase(v.description)) : ''}${def ? c.d(` [${def}]`) : ''}: `)).trim();
         if (ans) given[v.name] = ans; else if (!def && v.required) throw new NecoError(`${v.name} es obligatoria`);
       }
     } finally { rl.close(); }
@@ -1933,7 +1934,7 @@ async function serviceCmd(project, [sub = 'list', ...names], opts, out) {
   switch (sub) {
     case 'catalog': {
       const l = services.serviceCatalog(root);
-      out(l, () => { for (const s of l) console.log(`  ${c.b(s.name.padEnd(16))} ${c.d(String(s.image || `${Object.keys(s.compose?.services || {}).length} contenedores`).padEnd(34))} ${s.description || ''}`); console.log(c.d('\n  neco summon service <nombre…>')); });
+      out(l, () => { for (const s of l) console.log(`  ${c.b(s.name.padEnd(16))} ${c.d(String(s.image || `${Object.keys(s.compose?.services || {}).length} contenedores`).padEnd(34))} ${phrase(s.description || '')}`); console.log(c.d('\n  neco summon service <nombre…>')); });
       return;
     }
     case 'list': case 'status': case 'ls': {

@@ -1,7 +1,7 @@
 // Oficina: los asistentes de IA trabajando en el proyecto. La sala enseña a cada uno en su puesto; al entrar en una sesión
 // se ve lo que hace paso a paso. Sale de lo que apuntan sus hooks (src/activity.js), de lo que guarda cada asistente
 // (src/transcript.js) y de las IA de fuera que usan el MCP. Se actualiza cada pocos segundos.
-import { html, useEffect, useMemo, useRef, useState, ago, copy as copyText, cx, dateTime, matches, plural } from '../lib.js';
+import { html, useEffect, useMemo, useRef, useState, ago, copy as copyText, cx, dateTime, matches, plural, tenth } from '../lib.js';
 import { enc } from '../api.js';
 import { AssistantMark, ClientMark, Icon, markColor } from '../icons.js';
 import { Btn, Dialog, Empty, Loaded, Menu, Note, PageHead, Search, Seg, Tabs, Tag, attempt, confirm, open, toast, useLoad } from '../ui.js';
@@ -185,7 +185,7 @@ function Avatars({ p, saved, reload }) {
 
 /* ---------- una sesión por dentro ---------- */
 const VERB = { write: ['edit', 'Cambió'], read: ['eye', 'Leyó'], run: ['terminal', 'Ejecutó'], web: ['external', 'Consultó'], delegate: ['bot', 'Encargó'], mcp: ['plug', 'Usó'], plan: ['check', 'Planificó'], work: ['bolt', 'Usó'] };
-const nfmt = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.', ',')} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n));
+const nfmt = (n) => (n >= 1e6 ? `${tenth(n / 1e6)} M` : n >= 1e3 ? `${Math.round(n / 1e3)} k` : String(n));
 const toolName = (t = '') => t.replace(/^mcp__([^_]+(?:_[^_]+)*)__/, '$1 · ');
 function Step({ it, saved, live }) {
   const [icon, verb] = VERB[it.kind] || VERB.work, more = it.input || it.output, wait = live && !it.done;

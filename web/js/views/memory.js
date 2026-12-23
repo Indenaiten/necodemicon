@@ -266,19 +266,19 @@ function Sources({ p, m, d, sub }) {
 }
 
 /* ---------- decisiones ---------- */
-const STATE = { vigente: 'ok', propuesta: 'warn' };
+const STATE = { vigente: ['Vigente', 'ok'], propuesta: ['Propuesta', 'warn'], sustituida: ['Sustituida'], descartada: ['Descartada'] }, stateName = (s) => STATE[s]?.[0] || s;
 function Decision({ p, x, all }) {
   const st = useLoad(() => p.api.w.get(`/decisions/file?path=${enc(x.file)}`), [x.id, x.status]), [edit, setEdit] = useState(false);
   const link = (id) => html`<a href=${href('memory', ['decisions', String(id).padStart(4, '0')])}>${all.find((d) => d.id === String(id).padStart(4, '0'))?.title || id}</a>`;
   return html`<header class="detail-head"><a class="icon-btn only-narrow" href=${href('memory', 'decisions')} aria-label="Volver a la lista"><${Icon} name="left" /></a>
-      <div class="grow"><h2>${x.title}</h2><div class="facts"><${Tag} kind=${STATE[x.status] || ''}>${x.status}<//><span class="muted small">Decisión ${x.id}${x.date ? ` · ${x.date}` : ''}</span></div></div>
+      <div class="grow"><h2>${x.title}</h2><div class="facts"><${Tag} kind=${STATE[x.status]?.[1] || ''}>${stateName(x.status)}<//><span class="muted small">Decisión ${x.id}${x.date ? ` · ${x.date}` : ''}</span></div></div>
       <div class="actions">${!edit && html`<${Btn} icon="edit" onClick=${() => setEdit(true)}>Editar<//>`}${x.status === 'vigente' && html`<${Btn} icon="refresh" title="Escribe una nueva que la sustituye. Esta queda en el histórico" onClick=${() => newDecision({ supersedes: x.id })}>Sustituir<//>`}</div></header>
     ${x.superseded_by && html`<${Note} kind="warn">Ya no se aplica: la sustituye ${link(x.superseded_by)}.<//>`}${x.supersedes && html`<p class="muted small">Sustituye a ${link(x.supersedes)}.</p>`}
     <${Loaded} from=${st} rows=${1} height=${220}>${(f) => (edit ? html`<${Editor} value=${f.content} preview=${{}} label=${x.title} onClose=${() => setEdit(false)} onSave=${async (content) => { await p.api.w.put(`/decisions/file?path=${enc(x.file)}`, { content }); await st.reload(); await change(() => null, 'Decisión guardada'); }} />` : html`<div class="paper"><${Markdown} text=${f.content} /></div>`)}<//>`;
 }
 const DECISIONS = {
   noun: ['decisión', 'decisiones'], placeholder: 'Buscar una decisión', text: (x) => [x.id, x.title],
-  filters: [{ id: 'status', name: 'Estado', of: (x) => x.status, label: (v) => v[0].toUpperCase() + v.slice(1) }],
+  filters: [{ id: 'status', name: 'Estado', of: (x) => x.status, label: stateName }],
   sorts: [{ id: 'new', name: 'Más recientes', cmp: (a, b) => String(b.date || b.id).localeCompare(String(a.date || a.id)) || String(b.id).localeCompare(String(a.id)) }, { id: 'old', name: 'Más antiguas', cmp: (a, b) => String(a.date || a.id).localeCompare(String(b.date || b.id)) || String(a.id).localeCompare(String(b.id)) }, { id: 'name', name: 'Título', cmp: byName((x) => x.title) }],
 };
 function Decisions({ p, d, id }) {

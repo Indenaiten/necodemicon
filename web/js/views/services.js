@@ -3,7 +3,7 @@
 //  · Servicios de Docker: bases de datos, Penpot, AFFiNE… del catálogo, propios (service/<nombre>) o de las apps.
 //  · Programas del ordenador: Git, Node, FFmpeg… Un proyecto puede apuntar cuáles necesita.
 //  · Herramientas del proyecto: los scripts de tools/<nombre>.
-import { html, useEffect, useMemo, useState, cx, LOCAL } from '../lib.js';
+import { html, useEffect, useMemo, useState, cx, LOCAL, tenth } from '../lib.js';
 import { Icon, ToolMark } from '../icons.js';
 import { Btn, Copy, Dialog, Empty, Loaded, Log, Menu, Note, PageHead, Tabs, Tag, attempt, confirm, form, open, runDialog, toast, useLoad } from '../ui.js';
 import { href, loadPending } from '../state.js';
@@ -17,7 +17,7 @@ import { newTicket } from '../dialogs.js';
 import { containerItems, enterContainer, enterService, pickContainer } from '../containers.js';
 
 const STATE = { running: ['ok', 'en marcha'], partial: ['warn', 'a medias'], exited: ['', 'parado'], stopped: ['', 'parado'], created: ['', 'creado'], restarting: ['warn', 'reiniciando'], paused: ['warn', 'en pausa'], dead: ['danger', 'caído'], removing: ['warn', 'quitándose'] };
-const CAT_ICON = { 'Bases de datos': 'layers', 'Búsqueda e IA': 'search', 'Colas y mensajería': 'sync', Correo: 'chat', Almacenamiento: 'folder', Identidad: 'shield', Observabilidad: 'chart', Diseño: 'diagram', 'Notas y conocimiento': 'notebook', Traducción: 'globe', Automatización: 'bolt', 'Escritorio remoto': 'users' };
+const CAT_ICON = { 'Bases de datos': 'layers', 'Búsqueda e IA': 'search', 'Colas y mensajería': 'sync', 'Correo': 'chat', 'Almacenamiento': 'folder', 'Identidad': 'shield', 'Observabilidad': 'chart', 'Diseño': 'diagram', 'Notas y conocimiento': 'notebook', 'Traducción': 'globe', 'Automatización': 'bolt', 'Escritorio remoto': 'users' };
 const KIND = { catalog: ['Servicio', 'server'], own: ['Servicio propio', 'cube'], app: ['De la app', 'repo'] };
 /** Lo mismo que la API de un proyecto, para los servicios globales. */
 const HUB = { id: null, api: { get: (x) => get(`/api/hub${x}`), post: (x, b) => post(`/api/hub${x}`, b), del: (x) => del(`/api/hub${x}`), stream: (x, b, onLine) => stream('POST', `/api/hub${x}`, b, onLine) } };
@@ -272,7 +272,7 @@ function CatalogTab({ p, d, programs, ctx, again, newOwn }) {
 }
 
 /* ---------- Docker ---------- */
-const fmtBytes = (n) => { if (!n) return '—'; const u = ['B', 'kB', 'MB', 'GB', 'TB']; let i = 0; let v = n; while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; } return `${v.toFixed(v < 10 && i ? 1 : 0)} ${u[i]}`; };
+const fmtBytes = (n) => { if (!n) return '—'; const u = ['B', 'kB', 'MB', 'GB', 'TB']; let i = 0; let v = n; while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; } return `${v < 10 && i ? tenth(v) : Math.round(v)} ${u[i]}`; };
 const USAGE = { Images: ['Imágenes', 'cube', 'images', 'Borra las imágenes sin etiqueta (las que quedan al actualizar). Las que usa algún contenedor se quedan.'], Containers: ['Contenedores', 'server', 'containers', 'Borra los contenedores parados. Los datos de sus volúmenes se quedan.'], 'Local Volumes': ['Volúmenes', 'layers', null], 'Build Cache': ['Caché de construcción', 'refresh', 'build', 'Borra la caché de docker build: la próxima construcción tardará más.'] };
 
 function DockerTab({ p, project }) {

@@ -1,5 +1,5 @@
 // Salud: en qué estado están Necodemicon (en este ordenador) y el proyecto abierto, con el botón que arregla cada cosa.
-import { html, useEffect, useState, ago, copy, cx, plural } from '../lib.js';
+import { html, useEffect, useState, ago, bytes as size, copy, cx, plural } from '../lib.js';
 import { get, post } from '../api.js';
 import { Icon, Mage } from '../icons.js';
 import { Btn, Card, Loaded, PageHead, Tabs, attempt, toast, useLoad } from '../ui.js';
@@ -44,7 +44,6 @@ function Checks({ id, checks, done }) {
 }
 
 /* ---------- Necodemicon ---------- */
-const size = (n) => (n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n > 1e6 ? `${Math.round(n / 1e6)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 const span = (s) => (s < 90 ? 'hace un momento' : s < 5400 ? `${Math.round(s / 60)} min` : s < 129600 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} días`);
 function Disk() {
   const st = useLoad(() => get('/api/hub/health/disk'), []);

@@ -1,6 +1,6 @@
 // MCP de Necodemicon: el registro de todo lo que hacen las IA a través de él (buscar, filtrar, ordenar, ver el
 // detalle y borrar), sus herramientas, y cómo conectarlo desde otras apps de este ordenador o desde la web.
-import { html, useEffect, useState, ago, dateTime, plural } from '../lib.js';
+import { html, useEffect, useState, ago, bytes as size, dateTime, plural, tenth } from '../lib.js';
 import { enc } from '../api.js';
 import { ClientMark, Icon } from '../icons.js';
 import { Btn, Card, Copy, Dialog, Empty, Loaded, Menu, Note, PageHead, Switch, Tabs, Tag, attempt, confirm, open, toast, useLoad } from '../ui.js';
@@ -14,8 +14,7 @@ const VIA = { stdio: 'Este ordenador', local: 'Este ordenador (HTTP)', remote: '
 
 /** Los argumentos en una línea: clave=valor. */
 const argLine = (a) => Object.entries(a || {}).map(([k, v]) => `${k}=${typeof v === 'string' ? v : JSON.stringify(v)}`).join('  ') || '—';
-const ms = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)} s` : `${n} ms`);
-const size = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : b >= 1024 ? `${Math.round(b / 1024)} kB` : `${b} B`);
+const ms = (n) => (n >= 1000 ? `${tenth(n / 1000)} s` : `${n} ms`);
 
 function Entry({ p, id, close, onRemoved }) {
   const st = useLoad(() => p.api.get(`/mcp/log/${enc(id)}`), [id]);

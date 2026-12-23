@@ -64,7 +64,7 @@ jobs:
       - name: Preparar paquete
         run: |
           mkdir -p ../out/planner
-          cp -a bin src web marketplace README.md USO.md package.json package-lock.json changelog.json ../out/
+          cp -a bin src web i18n marketplace README.md USO.md package.json package-lock.json changelog.json ../out/
           cp -a planner/dist ../out/planner/
           # Las guías, para la página Ayuda del dashboard.
           mkdir -p ../out/website/static

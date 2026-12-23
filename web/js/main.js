@@ -249,9 +249,9 @@ function commands(route) {
     { group: 'Acciones', label: 'Terminal de un servicio', icon: 'terminal', words: 'docker contenedor exec máquina', run: () => pickContainer() },
     { group: 'Acciones', label: 'Cambiar entre tema claro y oscuro', icon: 'sun', run: () => saveSettings({ theme: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark' }) },
     { group: 'Ir a', label: 'Asistentes de este ordenador', icon: 'bot', run: () => navigate('/assistants') }, { group: 'Ir a', label: 'Servicios y programas de este ordenador', icon: 'server', words: 'herramientas git docker java node', run: () => navigate('/services') }, { group: 'Ir a', label: 'Tecnologías de este ordenador', icon: 'stack', words: 'node java python go versiones nvm jdk instalar mise', run: () => navigate('/runtimes') }, { group: 'Ir a', label: 'Preferencias de Necodemicon', icon: 'settings', run: () => navigate('/settings') }, { group: 'Ir a', label: 'Novedades', icon: 'gift', run: () => navigate('/changelog') },
-    ...[['', 'Mi perfil', 'user', 'yo usuario cuenta foto'], ['memory', 'Memoria personal', 'memory', 'ia sabe de mí gustos personalidad'], ['passwords', 'Mis contraseñas', 'lock', 'claves accesos gestor']].map(([tab, label, icon, words]) => ({ group: 'Ir a', label, icon, words, run: () => navigate(meHref(tab)) })),
+    ...[['', 'Mi perfil', 'user', 'yo usuario cuenta foto'], ['memory', 'Memoria personal', 'memory', 'ia sabe de mí gustos personalidad'], ['passwords', 'Mis contraseñas', 'lock', 'claves accesos gestor']].map(([tab, label, icon, words]) => ({ mine: true, group: 'Ir a', label, icon, words, run: () => navigate(meHref(tab)) })),
     { group: 'Ir a', label: 'Salud de Necodemicon', icon: 'heart', words: 'health doctor diagnóstico problemas estado versión', run: () => navigate(route.scope === 'project' ? projectHref(route.id, 'health', 'necodemicon') : '/health') },
-    { group: 'Ajustes', label: 'Tema y colores', icon: 'sun', words: 'apariencia aspecto oscuro claro piel', run: () => navigate('/settings') }, { group: 'Ajustes', label: 'Buscar actualizaciones', icon: 'refresh', words: 'versión nueva update', run: () => { void navigate('/settings'); void checkUpdate(); } },
+    { group: 'Ajustes', label: 'Idioma', icon: 'globe', words: 'language idioma english inglés español spanish', run: () => navigate('/settings') }, { group: 'Ajustes', label: 'Tema y colores', icon: 'sun', words: 'apariencia aspecto oscuro claro piel', run: () => navigate('/settings') }, { group: 'Ajustes', label: 'Buscar actualizaciones', icon: 'refresh', words: 'versión nueva update', run: () => { void navigate('/settings'); void checkUpdate(); } },
     { group: 'Ajustes', label: 'Carpeta para proyectos nuevos', icon: 'folder', words: 'dónde se crean ruta', run: () => navigate('/settings') }, { group: 'Ajustes', label: 'Dónde se abren los asistentes', icon: 'terminal', words: 'ventana terminal integrada', run: () => navigate('/settings') },
     { group: 'Ir a', label: 'Documentación de Necodemicon', icon: 'help', words: 'ayuda guías manual cómo', run: () => navigate(helpHref()) },
   ].filter(Boolean);
@@ -264,7 +264,7 @@ function commands(route) {
     ...CREATE.filter(Boolean).map(([label, icon, run]) => ({ group: 'Crear', label: `Nuevo: ${label.toLowerCase()}`, icon, words: `crear ${label}`, run })),
     { group: 'Crear', label: 'Invocar…', icon: 'wand', words: 'summon catálogo plantilla servicio componente documento', run: () => summon() },
     { group: 'Acciones', label: 'Aplicar la configuración a los asistentes', icon: 'refresh', run: () => apply() }, { group: 'Acciones', label: 'Abrir la carpeta del proyecto', icon: 'folderOpen', run: () => openFolder() },
-    ...base.filter((b) => /^(Mi |Mis |Memoria p)/.test(b.label)), { group: 'Ir a', label: 'Perfil del proyecto', icon: 'info', words: 'equipo tecnologías enlaces', run: go('profile') },
+    ...base.filter((b) => b.mine), { group: 'Ir a', label: 'Perfil del proyecto', icon: 'info', words: 'equipo tecnologías enlaces', run: go('profile') },
     ...base.filter((b) => b.group === 'Acciones' && b.label !== 'Nuevo proyecto'), everyone,
   ].filter(Boolean);
 }

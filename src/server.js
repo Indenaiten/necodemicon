@@ -13,14 +13,15 @@ import { WebSocketServer } from 'ws';
 import { PKG_ROOT } from './resources.js';
 import { TerminalManager } from './terminal.js';
 import { VERSION } from './version.js';
-import { necoHome } from './home.js';
+import { necoHome, settings } from './home.js';
 import { NecoError, exists } from './util.js';
 import { openUrl } from './ops.js';
 import * as projects from './projects.js';
 import { avatarFile } from './profile.js';
 import { projectApp } from './server/project.js';
 import { hubApp } from './server/hub.js';
-import { MIME, json, sendFile } from './server/http.js';
+import { MIME, json, sendFile, sendText } from './server/http.js';
+import { translated } from './i18n.js';
 import { stopGateway, syncGateway } from './mcp-remote.js';
 import { stopQuickTunnel } from './tunnel.js';
 import { recordFailure } from './health.js';
@@ -75,6 +76,9 @@ export function startServer({ root = null, single = false, port = 0, fallback = 
     apps.set(id, app);
     return app;
   }
+
+  /** Un fichero de la interfaz, en el idioma de los ajustes. */
+  const page = (res, f) => { const t = translated(f, settings().lang); if (t) sendText(res, t, f, { 'cache-control': 'no-cache' }); else sendFile(res, f, { 'cache-control': 'no-cache' }); };
 
   const hub = hubApp({ terms, token, currentId: homeId, single: only && { id: only, root: path.resolve(root) }, quit: () => { cleanup(); process.exit(0); } });
   const localHost = (h = '') => ['127.0.0.1', 'localhost', '[::1]', host].includes(h.replace(/:\d+$/, ''));
@@ -152,11 +156,11 @@ export function startServer({ root = null, single = false, port = 0, fallback = 
     }
     // La interfaz: un fichero de web/ o, para cualquier otra ruta, la aplicación.
     const f = path.join(WEB, path.normalize(decodeURIComponent(url.pathname)));
-    if (f.startsWith(WEB + path.sep) && exists(f) && fs.statSync(f).isFile()) { sendFile(res, f, { 'cache-control': 'no-cache' }); return; }
+    if (f.startsWith(WEB + path.sep) && exists(f) && fs.statSync(f).isFile()) { page(res, f); return; }
     // Un fichero que no está es un 404, salvo que sea alguien abriendo o recargando una página: hay direcciones que
     // acaban como un fichero (…/docs/pagos.md, …/openapi/tienda.yaml) y son de la aplicación.
     if (MIME[path.extname(url.pathname).toLowerCase()] && !/text\/html/.test(req.headers.accept || '')) { res.writeHead(404); res.end(); return; }
-    sendFile(res, path.join(WEB, 'index.html'), { 'cache-control': 'no-cache' });
+    page(res, path.join(WEB, 'index.html'));
   };
 
   // Terminales por WebSocket: /api/terminal/<id>?token=… (con o sin el prefijo del proyecto).

@@ -49,7 +49,7 @@ function ProjectCard({ p, g, editor }) {
       <${ProjectMenu} p=${p} editor=${editor} />
     </header>
     ${p.error ? html`<p class="desc err"><${Icon} name="alert" size=${15} /> ${p.error}</p>` : html`<p class="desc">${p.description || (board ? 'Tablero suelto: ábrelo para convertirlo en proyecto' : 'Sin descripción')}</p>`}
-    ${pl && html`<div class="progress" title=${`${pl.done} de ${pl.total} tickets terminados`}><div class="bar"><i style=${`width:${pct}%`} /></div><span>${pl.total ? html`${pl.doing > 0 && html`<b>${pl.doing} en curso</b> · `}${plural(pl.todo, 'pendiente')}` : 'Planner sin tickets'}</span></div>`}
+    ${pl && html`<div class="progress" title=${`${pl.done} de ${pl.total} tickets terminados`}><div class="bar"><i style=${`width:${pct}%`} /></div><span>${pl.total ? html`${pl.doing > 0 && html`<b>${pl.doing} en curso</b> · `}${plural(pl.todo, 'pendiente', 'pendientes')}` : 'Planner sin tickets'}</span></div>`}
     <footer>
       <${Git} g=${g || (p.branch && { branch: p.branch })} />
       <span class="grow" />

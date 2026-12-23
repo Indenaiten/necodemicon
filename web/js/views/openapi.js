@@ -1,6 +1,6 @@
 // API: las especificaciones OpenAPI / Swagger del proyecto. Documentación navegable (operaciones por etiqueta,
 // parámetros, cuerpos, respuestas y esquemas), «Probar» cada operación contra la API y un editor con avisos.
-import { html, useEffect, useMemo, useRef, useState, ago, cx, plural, store$ } from '../lib.js';
+import { html, useEffect, useMemo, useRef, useState, ago, bytes, cx, plural, store$ } from '../lib.js';
 import { Icon } from '../icons.js';
 import { Btn, Empty, Loaded, Menu, PageHead, Tabs, Tag, attempt, confirm, form, toast, useLoad } from '../ui.js';
 import { apps, href } from '../state.js';
@@ -136,7 +136,7 @@ function TryIt({ p, path: specPathRel, spec, method, route, op, params, base }) 
     ${bodyType && html`<label class="field"><span class="label">Cuerpo <em>${bodyType}</em></span><textarea class="mono oa-body" rows=${Math.min(14, Math.max(4, text.split('\n').length))} value=${text} spellcheck="false" onInput=${(e) => setText(e.target.value)} /></label>`}
     <div class="oa-try-foot"><${Btn} kind="primary" icon="play" busy=${busy} disabled=${!base} onClick=${send}>Enviar<//><small class="muted">Se envía desde Necodemicon (así no hay problemas de CORS). Solo a este ordenador o a los servidores de la especificación.</small></div>
     ${res && (res.error ? html`<p class="oa-bad" role="alert"><${Icon} name="alert" size=${14} />${res.error}</p>` : html`<div class="oa-res">
-      <div class="oa-res-head"><span class=${cx('oa-code', `c${String(res.status)[0]}`)}>${res.status}</span><b>${res.statusText}</b><span class="grow" /><small class="muted">${res.ms} ms · ${res.size > 1024 ? `${(res.size / 1024).toFixed(1)} kB` : `${res.size} B`}${res.cut ? ' (recortado a 1 MB)' : ''}</small>
+      <div class="oa-res-head"><span class=${cx('oa-code', `c${String(res.status)[0]}`)}>${res.status}</span><b>${res.statusText}</b><span class="grow" /><small class="muted">${res.ms} ms · ${bytes(res.size)}${res.cut ? ' (recortado a 1 MB)' : ''}</small>
         <button type="button" class="icon-btn sm" title="Copiar la respuesta" onClick=${() => { navigator.clipboard?.writeText(res.body); toast('Copiada'); }}><${Icon} name="copy" size=${14} /></button></div>
       <details class="oa-res-h"><summary>Cabeceras (${Object.keys(res.headers).length})</summary><pre class="oa-pre">${Object.entries(res.headers).map(([k, v]) => `${k}: ${v}`).join('\n')}</pre></details>
       <pre class="oa-pre oa-res-body">${pretty(res.body, res.headers) || '(sin cuerpo)'}</pre></div>`)}

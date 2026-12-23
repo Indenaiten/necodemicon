@@ -1,7 +1,7 @@
 // Pocket: la biblioteca de sitios web del proyecto, en pocket/ con su git. Carpetas, etiquetas, estado (por ver,
 // explorando, visto, de referencia), valoración con medias estrellas, favoritos, papelera y estadísticas; vistas de
 // tarjetas, lista, kanban (arrastrando entre estados) y compacta; importar y exportar marcadores del navegador.
-import { html, useEffect, useMemo, useRef, useState, ago, cx, copy, plural, store$ } from '../lib.js';
+import { html, useEffect, useMemo, useRef, useState, ago, cx, copy, plural, store$, tenth } from '../lib.js';
 import { Icon } from '../icons.js';
 import { Btn, Dialog, Empty, Loaded, Menu, PageHead, Seg, Switch, attempt, confirm, form, open, toast, useLoad } from '../ui.js';
 import { href } from '../state.js';
@@ -208,7 +208,7 @@ function Stats({ d }) {
   const Bars = ({ rows, total, label }) => html`<ul class="pk-bars">${rows.map(([k, n]) => html`<li key=${k}><span class="grow">${label ? label(k) : k}</span><span class="pk-bar"><i style=${`width:${(n / Math.max(1, total)) * 100}%`} /></span><b>${n}</b></li>`)}</ul>`;
   const tile = (n, l, icon) => html`<div class="pk-tile"><${Icon} name=${icon} size=${18} /><b>${n}</b><small>${l}</small></div>`;
   return html`<div class="pk-stats">
-    <div class="pk-tiles">${tile(live.length, 'sitios', 'pin')}${tile(live.filter((s) => s.favorite).length, 'favoritos', 'star')}${tile(avg ? avg.toFixed(1).replace('.', ',') : '—', 'valoración media', 'heart')}${tile(live.reduce((n, s) => n + s.visits, 0), 'visitas desde aquí', 'external')}</div>
+    <div class="pk-tiles">${tile(live.length, 'sitios', 'pin')}${tile(live.filter((s) => s.favorite).length, 'favoritos', 'star')}${tile(avg ? tenth(avg) : '—', 'valoración media', 'heart')}${tile(live.reduce((n, s) => n + s.visits, 0), 'visitas desde aquí', 'external')}</div>
     <div class="pk-stat-grid">
       <section class="card"><h3>Por estado</h3><${Bars} total=${live.length} rows=${STATUS.map(([id]) => [id, live.filter((s) => s.status === id).length])} label=${(k) => STATUS_NAME[k]} /></section>
       <section class="card"><h3>Por carpeta</h3><${Bars} total=${live.length} rows=${by((s) => s.folder || 'Sin carpeta').sort((a, b) => b[1] - a[1]).slice(0, 8)} /></section>

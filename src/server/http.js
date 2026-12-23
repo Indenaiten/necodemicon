@@ -4,6 +4,8 @@ import path from 'node:path';
 import { NecoError } from '../util.js';
 import { followTask, startTask } from '../tasks.js';
 import { recordFailure } from '../health.js';
+import { settings } from '../home.js';
+import { shown } from '../i18n.js';
 
 export const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -12,6 +14,8 @@ export const MIME = {
   '.pdf': 'application/pdf', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.mdx': 'text/plain; charset=utf-8', '.csv': 'text/plain; charset=utf-8', '.tsv': 'text/plain; charset=utf-8',
 };
 
+/** Las rutas que llevan textos de Necodemicon (marketplace, tipos de memoria, herramientas…): se enseñan en el idioma elegido. */
+const OURS = /(?:workspaces\/:ws|marketplaces?(?:\/\w+)?|templates?|catalog\/?\w*|collections|components|memory\/?[:\w]*|tools\/?[:\w]*|services|mcp)$/;
 /** Rutas «MÉTODO /api/cosas/:id». El manejador recibe (params, body, query, res, req) y devuelve lo que se envía como JSON. */
 export function createRouter() {
   const routes = [];
@@ -30,7 +34,7 @@ export function createRouter() {
           const params = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])]));
           const body = req.method === 'GET' ? {} : await readBody(req);
           const out = await r.fn(params, body, query, res, req);
-          if (out !== undefined) json(res, 200, out);
+          if (out !== undefined) json(res, 200, OURS.test(r.pattern) ? shown(out, settings().lang) : out);
         } catch (e) {
           if (res.headersSent) { res.end(); return true; }
           const yaml = e?.name === 'YAMLParseError', known = e instanceof NecoError || yaml;
@@ -95,6 +99,14 @@ export function safeJoin(base, rel) {
   const p = path.resolve(base, rel);
   if (!p.startsWith(path.resolve(base) + path.sep)) throw new NecoError('Ruta fuera del directorio permitido');
   return p;
+}
+
+/** Envía un texto ya preparado, con su etiqueta: si el navegador lo tiene, solo se lo dice (304). */
+export function sendText(res, { body, etag }, file, headers = {}) {
+  const head = { 'content-type': MIME[path.extname(file).toLowerCase()], 'x-content-type-options': 'nosniff', etag, ...headers };
+  if (res.req?.headers['if-none-match'] === etag) { res.writeHead(304, head); res.end(); return; }
+  res.writeHead(200, { ...head, 'content-length': Buffer.byteLength(body) });
+  res.end(body);
 }
 
 /**

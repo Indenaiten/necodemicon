@@ -2818,7 +2818,7 @@ button.epic-item:hover,
   z-index: 2;
 }
 .rm-today::before {
-  content: 'Hoy';
+  content: attr(title);
   position: absolute;
   bottom: 2px;
   left: 4px;

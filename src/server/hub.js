@@ -15,6 +15,7 @@ import { listApps } from '../apps.js';
 import { listSystems } from '../memory/index.js';
 import { ASSISTANTS } from '../assistants.js';
 import { necoHome, saveSettings, settings } from '../home.js';
+import { LANGS, spokenLang } from '../i18n.js';
 import * as themes from '../themes.js';
 import { locations } from '../locations.js';
 import { getChangelog } from '../changelog.js';
@@ -55,7 +56,7 @@ export function hubApp({ terms, token, currentId = null, single = null, quit = (
   route('GET', '/api/hub', () => {
     const list = projects.listProjects();
     editor ??= hasEditor();
-    return { version: VERSION, platform: process.platform, home: necoHome(), sep: path.sep, current: currentId, single: single?.id || null, settings: settings(), skin: skin(), projectsDir: newProjectsDir(list), editor, projects: single ? list.filter((p) => p.id === single.id) : list, terminal: { ...terms.info(), token } };
+    return { version: VERSION, platform: process.platform, home: necoHome(), sep: path.sep, current: currentId, single: single?.id || null, settings: settings(), langs: LANGS, spoken: spokenLang(), skin: skin(), projectsDir: newProjectsDir(list), editor, projects: single ? list.filter((p) => p.id === single.id) : list, terminal: { ...terms.info(), token } };
   });
   // De todos los proyectos o, con ?id=, solo de uno: dentro de un proyecto no hace falta mirar los demás.
   route('GET', '/api/hub/git', (_, __, q) => projects.gitStates(single?.id || q.get('id') || undefined));
