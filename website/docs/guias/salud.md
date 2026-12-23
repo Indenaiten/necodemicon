@@ -22,7 +22,7 @@ Hay dos pestañas:
 - Los secretos que faltan, y si los commits se revisan.
 - La memoria: errores, o fuentes por incorporar.
 - El planner, los worktrees de tickets terminados y las evaluaciones que fallan.
-- La estructura de carpetas, si es la de una versión antigua.
+- La estructura de carpetas: si es la de una versión anterior, un botón la actualiza.
 
 **Comprobar a fondo** hace además lo que tarda: conecta con cada MCP y ejecuta los tests de los componentes.
 
@@ -60,7 +60,7 @@ En disco crecen los registros, y se recortan solos:
 |---|---|
 | Actividad de los asistentes | 60 días |
 | Llamadas al MCP | 6 meses |
-| Papelera de recursos, páginas y workspaces | 90 días |
+| Papelera de recursos y páginas | 90 días |
 
 El espacio de Docker se ve y se limpia en **Servicios → Docker**.
 

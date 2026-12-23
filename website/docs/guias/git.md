@@ -64,8 +64,8 @@ neco git push
 
 ```
   project          main          al día  .
-  web              feature/pago  2 sin push · 1 para pull  workspace/main/web
-  api              develop       3 sin commit  workspace/main/api
+  web              feature/pago  2 sin push · 1 para pull  workspace/web
+  api              develop       3 sin commit  workspace/api
   planner          main          sin remoto  planner
 ```
 

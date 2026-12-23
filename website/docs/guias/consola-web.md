@@ -1,6 +1,6 @@
 ---
 title: El dashboard
-description: Todo Necodemicon desde el navegador, en tu ordenador. Qué hay en cada página, los atajos y los temas.
+description: Todo Necodemicon desde el navegador, en tu ordenador. Qué hay en cada página, en el móvil, los atajos, el idioma y los temas.
 ---
 
 # El dashboard
@@ -19,7 +19,6 @@ neco start D:/develop/tienda # solo ese proyecto
 |---|---|
 | `--port 8765` | Otro puerto |
 | `--no-open` | No abrir el navegador |
-| `-w frontend` | El workspace con el que empieza |
 
 Para cerrarlo, `Ctrl+C` en su terminal o **Ajustes → Cerrar Necodemicon**.
 
@@ -35,13 +34,13 @@ En su menú está lo que vale para todo el ordenador:
 
 | Página | Para qué |
 |---|---|
-| **Asistentes** | Instalar y actualizar Claude Code, OpenCode, Codex, Gemini… |
+| **Asistentes** | Instalar y actualizar OpenCode, Claude Code, Codex, Gemini… |
 | **Servicios** | [Programas y servicios](servicios.md) globales: Docker, GitHub CLI, un PostgreSQL para todos tus proyectos |
 | **Tecnologías** | [Node, Java, Python…](tecnologias.md) con varias versiones |
 | **Marketplaces** | Las [colecciones de recursos](plantillas-marketplace.md) que se ofrecen en todos tus proyectos, con un buscador de lo que trae cada una |
 | **Mi perfil** | Quién eres, tu memoria personal y tus contraseñas. Ver [Tu perfil](perfil.md) |
 | **Salud** | [En qué estado está Necodemicon](salud.md) |
-| **Ajustes** | Aspecto, dónde se abren los asistentes y otras preferencias |
+| **Ajustes** | Aspecto, idioma, dónde se abren los asistentes y otras preferencias |
 | **Novedades** | Qué trae cada versión, y actualizar |
 
 ## Dentro de un proyecto
@@ -59,7 +58,7 @@ proyecto. Mientras falte algo por preparar, enseña los primeros pasos.
 | **Conocimiento** | [Documentación](documentacion.md) y [Medios](medios.md) |
 | **Operación** | [Servicios](servicios.md), [Tecnologías](tecnologias.md), [Scripts](scripts.md), [Secretos](secretos.md), [Actividad](actividad.md), [Salud](salud.md) y Ajustes |
 
-Arriba a la izquierda se cambia de proyecto y de workspace. Casi todas las listas se buscan, se filtran y se ordenan, y
+Arriba a la izquierda está el proyecto, y desde ahí se cambia a otro. Casi todas las listas se buscan, se filtran y se ordenan, y
 se ven en tarjetas o en lista; lo que elijas se recuerda.
 
 ## La barra de arriba
@@ -81,11 +80,46 @@ se ven en tarjetas o en lista; lo que elijas se recuerda.
 | `Ctrl+J` | Mostrar u ocultar la terminal |
 | `Esc` | Cerrar el panel o la ventana |
 
+## En pantallas pequeñas
+
+En un móvil o en una ventana estrecha, lo que más se usa está en una barra abajo, al alcance del pulgar:
+
+| | Dentro de un proyecto | En la pantalla de proyectos |
+|---|---|---|
+| **Menú** | Todas las páginas, y cambiar de proyecto | Las páginas de este ordenador |
+| **Buscar** | Ir a cualquier sitio | Ir a cualquier sitio |
+| En el centro | **IA**: abrir un asistente | **Nuevo** proyecto |
+| | **Crear** un ticket, una nota, una app… | **Abrir** una carpeta o invocar un proyecto |
+| **Terminal** | La [terminal](otro-dispositivo.md#la-terminal-desde-el-móvil), con las teclas que le faltan al móvil | La misma |
+
+Los paneles y las ventanas suben desde abajo, y las listas con ficha enseñan primero la lista.
+
+### Como una aplicación
+
+El dashboard se puede instalar: se abre en su ventana, con su icono y sin la barra del navegador.
+
+- **En el ordenador** (Chrome o Edge), con el icono de instalar que sale al final de la barra de direcciones.
+- **En Android**, con **Instalar aplicación** en el menú de Chrome.
+- **En iPhone y iPad**, con **Compartir → Añadir a pantalla de inicio** en Safari.
+
+Desde otro dispositivo hace falta entrar por `https`: mira [Desde otro dispositivo](otro-dispositivo.md). Necodemicon tiene
+que seguir en marcha en tu ordenador.
+
 ## La ayuda
 
 El **?** junto al título de cada página abre su guía en un lateral, sin salir de donde estás. La documentación entera
 (esta) está en **Ayuda**, en su pestaña, con buscador. Viene con Necodemicon: funciona sin internet y siempre corresponde a
 la versión que tienes.
+
+## Idioma
+
+Necodemicon está en **español** y en **inglés** (británico). Se elige en **Ajustes → Aspecto → Idioma**, y vale para el
+dashboard, el planner, el notebook, Pocket y la terminal.
+
+- El dashboard cambia al momento. Los comandos y los avisos del sistema, la próxima vez que abras Necodemicon.
+- Lo que escribís tú, tu equipo y la IA se queda como está, y también los ficheros que se generan en el proyecto, porque los
+  compartís todos.
+- Para un solo comando, o en un servidor, la variable `NECO_LANG` manda sobre el ajuste: `en_GB` o `es_ES`.
 
 ## Temas
 

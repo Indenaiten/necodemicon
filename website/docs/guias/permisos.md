@@ -29,23 +29,13 @@ permissions:
 
 ## Cómo se traduce
 
-| | Claude Code | OpenCode | Codex CLI | Gemini CLI | Qwen Code | Copilot |
+| | Claude Code | OpenCode | Codex CLI | Gemini CLI | Copilot | Grok Build |
 |---|---|---|---|---|---|---|
-| Dónde | `.claude/settings.json` (`permissions`) | `opencode.json` (`permission`) | `.codex/config.toml` | `.gemini/settings.json` (`tools`) | `.qwen/settings.json` (`tools`) | argumentos al lanzarlo |
-| `shell:npm test` | `Bash(npm test:*)` | `bash: {"npm test*": allow}` | — | `run_shell_command(npm test)` | `run_shell_command(npm test)` | `--allow-tool 'shell(npm test)'` |
-| `web` | `WebFetch`, `WebSearch` | `webfetch` | `network_access` | `web_fetch`, `google_web_search` | `web_fetch`, `web_search` | — |
-| `mcp:github` | `mcp__github` | `github_*` | — | `mcp.excluded` | `mcp.excluded` | `--deny-tool github` |
-| perfil | `ask` / `defaultMode` | `ask` / `allow` | `approval_policy`, `sandbox_mode` | `tools.allowed` | `tools.allowed` | `--allow-all-tools` |
-
-Y en los demás:
-
-| | Grok Build | Kilo Code | Mistral Vibe | Kiro CLI, Kimi Code, Muse Code, OpenHarness |
-|---|---|---|---|---|
-| Dónde | `.grok/config.toml` (`[permission]`) | `kilo.json` (`permission`) | `.vibe/config.toml` | argumentos al lanzarlo |
-| `shell:npm test` | `Bash(npm test*)` | `bash: {"npm test*": allow}` | `[tools.bash] allowlist_extra` | — |
-| `web` | `WebFetch`, `WebSearch` | `webfetch` | — | — |
-| `mcp:github` | `MCPTool(github__*)` | `github_*` | — | — |
-| perfil | `ask` / `permission_mode = "always-approve"` | `ask` / `allow` | `default_approval_policy` | solo «Sin preguntas»: `--trust-all-tools`, `--yolo`, `--disable-approval`, `--permission-mode auto` |
+| Dónde | `.claude/settings.json` (`permissions`) | `opencode.json` (`permission`) | `.codex/config.toml` | `.gemini/settings.json` (`tools`) | argumentos al lanzarlo | `.grok/config.toml` (`[permission]`) |
+| `shell:npm test` | `Bash(npm test:*)` | `bash: {"npm test*": allow}` | — | `run_shell_command(npm test)` | `--allow-tool 'shell(npm test)'` | `Bash(npm test*)` |
+| `web` | `WebFetch`, `WebSearch` | `webfetch` | `network_access` | `web_fetch`, `google_web_search` | — | `WebFetch`, `WebSearch` |
+| `mcp:github` | `mcp__github` | `github_*` | — | `mcp.excluded` | `--deny-tool github` | `MCPTool(github__*)` |
+| perfil | `ask` / `defaultMode` | `ask` / `allow` | `approval_policy`, `sandbox_mode` | `tools.allowed` | `--allow-all-tools` | `ask` / `permission_mode` |
 
 Lo que un asistente no puede expresar se avisa en `neco install` (Codex, por ejemplo, solo entiende el perfil). Grok Build, además, nunca lee los `.env` ni los secretos de Necodemicon, igual que Claude Code.
 

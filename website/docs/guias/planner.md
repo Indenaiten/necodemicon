@@ -57,7 +57,7 @@ neco planner unlink 12 app:web
 | Tipo | Ejemplo |
 |---|---|
 | `doc`, `note` | `doc:docs/guia.md`, `note:Arquitectura/Base de datos` |
-| `app`, `api`, `service` | `app:web`, `api:workspace/main/api/openapi.yaml`, `service:postgres` |
+| `app`, `api`, `service` | `app:web`, `api:workspace/api/openapi.yaml`, `service:postgres` |
 | `piece`, `skill`, `agent` | `piece:component:data-table`, `skill:write-tests`, `agent:architect` |
 | `site`, `media`, `url` | `site:guia-de-pagos`, `media:manifest/media/pantalla.png`, `url:https://…` |
 

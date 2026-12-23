@@ -9,9 +9,8 @@ description: Un framework de desarrollo con IA que reúne en tu ordenador los as
 proyecto: qué saben los asistentes, qué pueden hacer, en qué ticket trabajan, dónde está el código y qué servicios
 necesita para arrancar.
 
-Funciona con **Claude Code**, **OpenCode**, **Codex CLI**, **Gemini CLI**, **Qwen Code**, **GitHub Copilot**, **Grok
-Build**, **Kilo Code**, **Kiro CLI**, **Kimi Code**, **Mistral Vibe**, **Muse Code** y **OpenHarness**. Declaras las
-cosas una vez y cada uno las recibe en su formato.
+Funciona con **OpenCode**, **Claude Code**, **Codex CLI**, **Gemini CLI**, **GitHub Copilot** y **Grok Build**. Declaras
+las cosas una vez y cada uno las recibe en su formato. Está en español y en inglés, y se adapta al móvil.
 
 ## Qué resuelve
 
@@ -44,15 +43,14 @@ tienda/
 ├─ planner/           tickets y sprints
 ├─ notebook/          las notas
 ├─ pocket/            los sitios web guardados
-├─ workspace/
-│  └─ main/           las apps, y donde se abre cada asistente
+├─ workspace/         las apps, y donde se abre cada asistente
 ├─ docs/              la documentación del proyecto
 └─ .necodemicon/      lo que es solo tuyo: memoria, sesiones y contenido privado
 ```
 
-1. **Creas** el proyecto con `neco init` o desde el dashboard. También puedes [añadirlo a una carpeta con código](guias/invocar.md).
+1. **Creas** el proyecto con `neco init` o desde el dashboard. Si ya tienes el código, [`neco adopt`](guias/workspaces-repos.md#con-el-código-que-ya-tienes) lo monta con tus proyectos como apps.
 2. **Declaras** asistentes, recursos y apps. Todo acaba en `manifest/manifest.yaml`.
-3. **Se genera** la configuración de cada asistente en `workspace/main/`.
+3. **Se genera** la configuración de cada asistente en `workspace/`.
 4. **Trabajas**: abres un ticket con la IA, y lo que hace queda registrado en él.
 
 Son ficheros normales. Se leen sin Necodemicon, se versionan con git y no dependen de ninguna nube.
@@ -61,6 +59,6 @@ Son ficheros normales. Se leen sin Necodemicon, se versionan con git y no depend
 
 1. [Instálalo](instalacion.mdx): un comando, y trae lo que falte.
 2. [Crea tu primer proyecto](primeros-pasos.md) en cinco minutos.
-3. [Aprende los conceptos](conceptos.md): manifiesto, workspaces y recursos.
+3. [Aprende los conceptos](conceptos.md): manifiesto, workspace y recursos.
 
 ¿Tu equipo ya lo usa? Ve directo a [traer su proyecto](guias/invocar.md#traer-un-proyecto-que-ya-existe).

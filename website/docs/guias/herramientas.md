@@ -25,7 +25,7 @@ neco tools run git-stats summary days=7
 |---|---|
 | Estado | `INSTALLED` / `MISSING` |
 | Health | `HEALTHY` / `UNHEALTHY` |
-| Alcance | `WORKSPACE` (por workspace) / `GLOBAL` (una vez por ordenador) |
+| Alcance | `WORKSPACE` (en el proyecto) / `GLOBAL` (una vez por ordenador) |
 
 ## Ciclo de vida
 
@@ -106,8 +106,7 @@ goals:
 |---|---|
 | `{{toolDir}}` | Carpeta de la herramienta |
 | `{{root}}` | Raíz del proyecto |
-| `{{runtime}}` | Carpeta de los asistentes (`workspace/<ws>`) |
-| `{{workspace}}` | Nombre del workspace |
+| `{{runtime}}` | Carpeta de los asistentes (`workspace/`) |
 | `{{config.X}}` | Valor de configuración `X` |
 | `{{input.X}}` | Input `X` del goal |
 
@@ -115,7 +114,7 @@ Se sustituyen **ya entrecomilladas** para la shell: no las pongas entre comillas
 
 ### Dónde se ejecuta
 
-- Alcance `workspace`: en la carpeta del workspace. El registro de instalación está en `.necodemicon/cache/tools-<ws>.json`.
+- Alcance `workspace`: en la carpeta del workspace. El registro de instalación está en `.necodemicon/cache/tools-root.json`.
 - Alcance `global`: en la carpeta de la herramienta. El registro está en `~/.necodemicon/tools.json` (cambia la carpeta con `NECO_HOME`).
 
 Los inputs se validan antes de ejecutar: obligatorios, valores de `enum` e inputs desconocidos.

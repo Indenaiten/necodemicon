@@ -13,7 +13,7 @@ marketplace.yaml          nombre y descripción (opcional)
 ## Qué incluye
 
 - `mcps/`: servidores MCP listos para activar. Los remotos (`url`) piden OAuth o token desde el propio asistente; los locales (`command`) indican en `requires` qué hay que tener instalado y qué variables de entorno definir. `info` enlaza a la ficha revisada en [Nexo IA](https://nexo.indenaiten.com/directorio?tipo=mcp).
-- `tools/`: herramientas con ciclo de vida (`neco tools install|update|uninstall`): agentes CLI (Gemini CLI, Qwen Code, Claude Code), OpenSpec, Spec Kit, Oxlint, pnpm, uv, Ollama, llama.cpp, DuckDB, Pandoc, Quarto, Bruno, k6, Infracost, Docling y utilidades que se ejecutan con `npx` (MCP Inspector, npkill, React Doctor, Autoskills).
+- `tools/`: herramientas con ciclo de vida (`neco tools install|update|uninstall`): agentes CLI (Gemini CLI, Claude Code), OpenSpec, Spec Kit, Oxlint, pnpm, uv, Ollama, llama.cpp, DuckDB, Pandoc, Quarto, Bruno, k6, Infracost, Docling y utilidades que se ejecutan con `npx` (MCP Inspector, npkill, React Doctor, Autoskills).
 - `skills/frontend-design`: skill de Anthropic (Apache-2.0, ver su `LICENSE.txt`).
 
 ## Evals (`evals/`)

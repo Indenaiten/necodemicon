@@ -7,6 +7,7 @@ Las mismas guías están en [`website/docs`](website/docs), y el [README](README
 | Quiero… | Guía |
 |---|---|
 | Instalarlo y crear el primer proyecto | [Instalación](website/docs/instalacion.mdx) · [Primeros pasos](website/docs/primeros-pasos.md) |
+| Usarlo con el código que ya tengo | [Apps y repositorios](website/docs/guias/workspaces-repos.md) |
 | Montar el proyecto de mi equipo | [Crear e invocar](website/docs/guias/invocar.md) |
 | Que la IA trabaje en un ticket | [Del ticket a la pull request](website/docs/guias/ticket-pr.md) |
 | Saber dónde está cada cosa | [Conceptos](website/docs/conceptos.md) |

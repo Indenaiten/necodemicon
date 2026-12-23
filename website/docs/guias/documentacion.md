@@ -56,7 +56,7 @@ En la ficha de una app, dentro de [Workspace](workspace.md), la pestaña **Docum
 
 ```bash
 neco docs list                              # todas las documentaciones
-neco docs start workspace/main/web/docs     # arranca la de una app
+neco docs start workspace/web/docs     # arranca la de una app
 neco doc list                               # las páginas de docs/
 neco doc search despliegue                  # busca en títulos y contenido
 neco doc show arquitectura

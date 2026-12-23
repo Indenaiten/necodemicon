@@ -33,16 +33,18 @@ El MCP `necodemicon` sirve para **leer y anotar** (proyecto, código, docs, memo
 | --- | --- |
 | Una app nueva | `neco repo new <nombre> [--template <plantilla>]` (plantillas: `neco create`) |
 | Traer una app de su repositorio | `neco clone <url> [--name N]` |
+| Meter en el proyecto código que ya está en la carpeta | `neco adopt --dry-run`, y sin `--dry-run` cuando el usuario lo vea bien |
 | Una base de datos u otro servicio | `neco service up postgres` (`--private`: solo aquí; `--global`: para todos los proyectos) |
 | Una página de documentación | `neco doc new "Título" [--template rfc]` |
 | Una nota / un sitio / un ticket | `notebook_write` / `pocket_add` / `planner_create_issue` |
 | Una decisión | `decision_add` |
-| Una especificación OpenAPI | `neco api new apps/x/openapi.yaml "Título"` y después `neco api check` |
+| Algo que recordar en otras sesiones | `memory_save`; al terminar, `memory_handoff` con por dónde seguir |
+| Una especificación OpenAPI | `neco api new workspace/x/openapi.yaml "Título"` y después `neco api check` |
 | Un diagrama | `neco diagram new "Nombre"` (`.drawio.svg`, se edita en Medios) |
 | Un agente, una skill, una regla… | `neco new <tipo> <nombre>` y `neco install` |
 | Guardar código que se puede reutilizar | `catalog_save`, y con cada mejora `neco catalog release <pieza> --notes "…"` |
 
-`neco summon` sin nada más enseña todo lo que se puede invocar con un solo verbo.
+`neco summon` sin nada más enseña todo lo que se puede invocar con un solo verbo, y `neco help <comando>`, las opciones de uno.
 
 ## Ejecutar
 

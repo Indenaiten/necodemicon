@@ -1,43 +1,65 @@
 ---
-title: Workspaces y repositorios
-description: Separar partes de un proyecto con su propia configuración, y añadir apps que ya existen o crear otras nuevas.
+title: Apps y repositorios
+description: Convertir el código que ya tienes en un proyecto, y añadir apps que están en otro repositorio o crear otras nuevas.
 ---
 
-# Workspaces y repositorios
+# Apps y repositorios
 
-## Workspaces
+Un proyecto tiene **un workspace**, la carpeta `workspace/`, y en él todas sus apps: la web, la API, una librería… Cada una
+está en su carpeta, con **su propio git**, y los asistentes las ven todas a la vez.
 
-Un workspace es un espacio dentro del proyecto con sus asistentes, sus recursos y sus apps. Siempre hay uno, **`main`**, y
-para la mayoría de proyectos basta.
+```text
+tienda/
+└─ workspace/
+   ├─ web/       un repositorio
+   ├─ api/       otro
+   └─ AGENTS.md, .claude/, opencode.json…    lo que leen los asistentes
+```
 
-Crea otro cuando una parte necesite algo distinto. Por ejemplo, un `frontend` con las skills de React, para que quien
-trabaje en el backend no las cargue en cada sesión.
+## Con el código que ya tienes
+
+`neco adopt` crea un proyecto de Necodemicon con lo que haya en una carpeta. Entra en ella y ejecútalo:
 
 ```bash
-neco workspace create frontend
-neco add skill react-patterns -w frontend
-neco install -w frontend
-neco run claude -w frontend
+cd D:/develop/tienda
+neco adopt
 ```
 
-En el dashboard se crean y se cambian desde arriba a la izquierda. Cada uno tiene su icono, y puedes ponerle otro o una
-imagen en su menú, o en **Ajustes → Workspaces**.
-
-### Qué hereda
-
-Todo lo de `main`. Lo que declares en un workspace **se suma**, combinado por nombre:
-
-```yaml title="manifest/workspaces/frontend/manifest.yaml"
-extends: root          # el nombre interno de main
-description: La web
-repos:
-  - { name: web, source: github:org/web }
-skills: [react-patterns]
+```
+He encontrado 2 proyectos en D:\develop\tienda: serán las apps de uno de Necodemicon
+  api                  api → workspace/api  git github.com/org/api · Java, Spring Boot
+  web                  web → workspace/web  git github.com/org/web · TypeScript, React
+  Lo demás que haya en la carpeta no se toca. Con --keep, las apps tampoco se mueven
 ```
 
-Cada uno genera su carpeta: `workspace/main/`, `workspace/frontend/`…
+Antes de hacer nada, enseña lo que ha encontrado y pregunta. Qué hace depende de la carpeta:
 
-## Apps que ya existen
+| Si la carpeta… | Qué hace |
+|---|---|
+| Tiene **varios proyectos** dentro | Cada uno pasa a ser una app |
+| **Es un proyecto** | Ese es la app: su código pasa a `workspace/<nombre>` y la carpeta queda como la del proyecto de Necodemicon |
+| **Ya es de Necodemicon** | Añade los proyectos que haya en ella y todavía no estén |
+
+Las carpetas se mueven con su git, su historial y sus cambios sin commit. Si algo falla a medias, vuelve todo a su sitio.
+Un monorepo es una sola app.
+
+| Opción | Para |
+|---|---|
+| `[carpeta]` | Otra carpeta, sin entrar en ella |
+| `--only web,api` | Solo esos |
+| `--keep` | No mover nada: las apps se usan desde donde están |
+| `--name "Tienda"` | El nombre del proyecto (por defecto, el de la carpeta) |
+| `--assistants opencode,codex` | Qué [asistentes](asistentes.md) usa |
+| `--dry-run` | Ver lo que haría, sin hacerlo |
+| `--yes` | Sin preguntar |
+
+En el dashboard es **Nuevo proyecto → Con código que ya tengo**: al elegir la carpeta, enseña los proyectos que tiene.
+
+:::tip[Antes de moverlas]
+Cierra los editores y las terminales que tengan abiertas esas carpetas: Windows no deja mover una carpeta en uso.
+:::
+
+## Apps de otro repositorio
 
 ```bash
 neco repo add github:org/web@develop
@@ -45,7 +67,7 @@ neco repo add https://git.empresa.com/api.git --name api --depth 1
 neco repo add ../servicio-pagos --mode worktree --ref feature/x
 ```
 
-La app se clona en `workspace/main/<nombre>/`. El asistente ve el código junto a su configuración.
+Se clona en `workspace/<nombre>/` y queda apuntada en el manifiesto, así que el resto del equipo también la tendrá.
 
 | Opción | Significado |
 |---|---|
@@ -69,11 +91,11 @@ neco repo new api --template api-node           # de una plantilla
 neco repo new "Panel admin" --folder packages/admin
 ```
 
-La app nace con **su propio git** y un primer commit, y queda registrada en el manifiesto:
+La app nace con su git y un primer commit, y queda registrada en el manifiesto:
 
 ```yaml
 repos:
-  - { name: web, source: workspace/main/web, mode: local }
+  - { name: web, source: workspace/web, mode: local }
 ```
 
 Cuando le pongas un remoto, su dirección se apunta en el manifiesto y el resto del equipo podrá traerla.
@@ -88,3 +110,9 @@ neco repo remove api      # deja de ser del proyecto; la carpeta no se borra
 
 En el dashboard, cada app tiene su ficha en [Workspace](workspace.md), y todas sus branches juntas están en
 [Git](git.md).
+
+## Si tu proyecto tenía varios workspaces
+
+Las versiones anteriores permitían tener varios en un proyecto, y las apps estaban en `workspace/main/`. Ahora hay uno solo.
+Al abrir un proyecto así, **Salud** ofrece actualizarlo; desde la terminal, `neco migrate` (`--dry-run` enseña antes lo que
+hará). Todas las apps acaban en `workspace/`, con su git, y lo que tuviera cada workspace se junta en el manifiesto.

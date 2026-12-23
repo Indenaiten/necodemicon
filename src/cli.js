@@ -252,6 +252,17 @@ ${c.b('Memoria')}
   memory lint
   memory search <texto>
 `;
+/** La ayuda de un comando («neco help memory», «neco memory --help»): sus líneas, con el apartado en el que están. */
+function helpOf(name) {
+  const out = []; let title = '', put = '', on = false;
+  for (const l of HELP.split('\n')) {
+    if (/^ {2}\S/.test(l)) on = l.trim().split(/ {2,}/)[0].split(/[\s|]+/)[0] === name || l.trim().split(' ')[0].split('|').includes(name);
+    else if (!l.startsWith(' ')) { on = false; if (l) title = l; }
+    if (on && name) { if (put !== title) out.push(...(put ? [''] : []), title); put = title; out.push(l); }
+  }
+  return out.length ? out.join('\n') : HELP;
+}
+
 
 // opciones booleanas que nunca consumen el siguiente argumento
 const FLAGS = new Set(['private', 'interactive', 'read-only', 'errors', 'clear', 'write', 'staged', 'all', 'no-planner', 'no-memory', 'verbose', 'json', 'dry-run', 'skip-repos', 'refresh', 'here', 'force', 'help', 'open', 'version', 'continue', 'abort', 'fetch', 'global', 'git', 'neco', 'install', 'yes', 'local', 'worktree', 'pr', 'draft', 'keep-edited', 'deep', 'comment-pr', 'all-cases', 'snippet', 'changelog', 'check', 'docs', 'reopen']);
@@ -301,7 +312,7 @@ export async function main(argv) {
   const { args, opts } = parseArgs(argv);
   const [cmd, ...rest] = args;
   if (!cmd && !opts.help && !opts.version && (findProjectRoot() || process.stdout.isTTY)) return main([findProjectRoot() ? 'start' : 'dashboard', ...argv]);
-  if ((!cmd && !opts.version) || opts.help || cmd === 'help') { console.log(HELP); return; }
+  if ((!cmd && !opts.version) || opts.help || cmd === 'help') { console.log(helpOf(cmd === 'help' ? rest[0] : cmd)); return; }
   if (cmd === '--version' || cmd === 'version' || opts.version) {
     if (!opts.changelog) { console.log(VERSION); return; }
     const { getChangelog } = await import('./changelog.js');

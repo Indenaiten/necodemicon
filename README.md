@@ -19,8 +19,10 @@ y hace que todas tus IA trabajen con el mismo contexto.
 Cada asistente de código tiene su fichero de instrucciones, empieza de cero en cada sesión y no deja rastro de lo que hizo. Necodemicon pone orden: declaras **una vez** qué debe saber la IA y qué puede hacer, y cada asistente lo recibe en su formato. Los tickets, las notas y las decisiones son ficheros Markdown en tu disco que la IA también lee.
 
 - **Sin nube ni cuenta.** Todo corre en tu ordenador y se guarda en ficheros normales, con git.
-- **Con el asistente que quieras.** OpenCode, Claude Code, Codex, Gemini CLI, Qwen Code, GitHub Copilot, Grok Build, Kilo Code, Kiro, Kimi Code, Mistral Vibe, Muse Code y OpenHarness.
+- **Con el asistente que quieras.** OpenCode, Claude Code, Codex, Gemini CLI, GitHub Copilot y Grok Build.
+- **Vale para lo que ya tienes.** `neco adopt` convierte una carpeta con tu código en un proyecto, con cada repositorio como una app.
 - **Se recrea con un comando.** `neco summon org/mi-manifiesto` monta el proyecto entero en otro ordenador.
+- **En español y en inglés**, en el ordenador y en el móvil, donde se instala como una aplicación.
 
 ![El inicio de un proyecto en Necodemicon](website/static/img/guias/inicio.webp)
 
@@ -69,6 +71,8 @@ neco planner new "Pantalla de pago"
 neco work TIEN-1 --pr
 ```
 
+¿Ya tienes el código? En la carpeta donde esté, `neco adopt` encuentra tus proyectos, enseña lo que va a hacer y pregunta antes de mover nada.
+
 ## Qué trae
 
 | | |
@@ -82,7 +86,7 @@ neco work TIEN-1 --pr
 |---|---|
 | **Asistentes** | Se instalan con un clic. Comparten agentes, skills, reglas, prompts, hooks y conexiones MCP |
 | **Oficina** | Quién está trabajando ahora, sobre qué fichero y si te espera. Se entra en cada sesión y se le contesta |
-| **Memoria** | Lo que la IA aprende del proyecto, con diez sistemas para elegir y su historial. Aparte, una memoria personal, solo tuya |
+| **Memoria** | Lo que la IA aprende del proyecto y por dónde seguir en la próxima sesión, sea con el asistente que sea. Aparte, una memoria personal, solo tuya |
 | **Marketplace** | Agentes, skills, reglas, plantillas y más de 70 MCP listos para añadir, y colecciones propias |
 | **MCP de Necodemicon** | El proyecto entero como herramientas, para tus asistentes y para ChatGPT, Claude o Gemini, con registro de cada llamada |
 | **Actividad** | Qué ha hecho, cuánto código ha escrito, cuánto ha costado, revisiones y evaluaciones |
@@ -125,8 +129,7 @@ tienda/
 ├── notebook/         las notas                                                      ⎇ su git
 ├── pocket/           los sitios web guardados                                       ⎇ su git
 ├── catalog/          las piezas reutilizables                                       ⎇ su git
-├── workspace/
-│   └── main/         las apps, cada una con su git, y donde se abre cada asistente
+├── workspace/        las apps, cada una con su git, y donde se abre cada asistente
 ├── docs/             la documentación y las decisiones
 ├── service/          tus propios servicios de Docker
 └── .necodemicon/     lo que es solo tuyo: memoria de la IA, sesiones, registros y contenido privado
@@ -152,7 +155,7 @@ Todo lo del dashboard se hace también con `neco`. Lo más usado:
 | Comando | Qué hace |
 |---|---|
 | `neco` | Abre el dashboard (el del proyecto, si estás dentro de uno) |
-| `neco init [nombre]` | Crea un proyecto |
+| `neco init [nombre]` · `neco adopt` | Crea un proyecto, de cero o con el código que ya tienes |
 | `neco summon <qué>` | Invoca cualquier cosa: `app api-node`, `service postgres`, `doc rfc "Pagos"`, `claude`, un proyecto entero… |
 | `neco work TIEN-1 [--worktree] [--pr]` | La IA trabaja en un ticket, en su branch |
 | `neco pr TIEN-1` · `neco review TIEN-1` | Pull request y revisión con IA |
@@ -175,10 +178,10 @@ También se lee aquí:
 | | |
 |---|---|
 | **Empezar** | [Qué es](website/docs/intro.md) · [Instalación](website/docs/instalacion.mdx) · [Primeros pasos](website/docs/primeros-pasos.md) · [Conceptos](website/docs/conceptos.md) · [El dashboard](website/docs/guias/consola-web.md) · [Desde otro dispositivo](website/docs/guias/otro-dispositivo.md) |
-| **Proyecto y equipo** | [Crear e invocar](website/docs/guias/invocar.md) · [Compartir](website/docs/guias/config-sync.md) · [Workspaces](website/docs/guias/workspaces-repos.md) · [Equipo](website/docs/guias/equipo.md) · [Perfil y contraseñas](website/docs/guias/perfil.md) · [Lo privado](website/docs/guias/privado.md) |
+| **Proyecto y equipo** | [Crear e invocar](website/docs/guias/invocar.md) · [Compartir](website/docs/guias/config-sync.md) · [Apps y repositorios](website/docs/guias/workspaces-repos.md) · [Equipo](website/docs/guias/equipo.md) · [Perfil y contraseñas](website/docs/guias/perfil.md) · [Lo privado](website/docs/guias/privado.md) |
 | **Tickets** | [Planner](website/docs/guias/planner.md) · [Del ticket a la pull request](website/docs/guias/ticket-pr.md) · [Sesiones](website/docs/guias/sesiones-ia.md) · [Revisión](website/docs/guias/revision.md) |
 | **La IA** | [Asistentes](website/docs/guias/asistentes.md) · [Oficina y actividad](website/docs/guias/actividad.md) · [Agentes y prompts](website/docs/guias/agentes-prompts.md) · [Permisos](website/docs/guias/permisos.md) · [Memoria](website/docs/guias/memoria.md) · [Coste](website/docs/guias/uso-coste.md) · [Evaluación](website/docs/guias/evaluacion.md) · [MCP](website/docs/guias/mcp.md) · [MCP de Necodemicon](website/docs/guias/mcp-necodemicon.md) |
-| **Código** | [Apps](website/docs/guias/workspace.md) · [Git](website/docs/guias/git.md) · [Catálogo](website/docs/guias/catalogo.md) · [Plantillas de apps](website/docs/guias/plantillas-apps.md) · [API](website/docs/guias/api.md) · [Terminal y VS Code](website/docs/guias/terminal.md) |
+| **Código** | [Workspace](website/docs/guias/workspace.md) · [Git](website/docs/guias/git.md) · [Catálogo](website/docs/guias/catalogo.md) · [Plantillas de apps](website/docs/guias/plantillas-apps.md) · [API](website/docs/guias/api.md) · [Terminal y VS Code](website/docs/guias/terminal.md) |
 | **Conocimiento** | [Notebook](website/docs/guias/notebook.md) · [Pocket](website/docs/guias/pocket.md) · [Documentación](website/docs/guias/documentacion.md) · [Decisiones](website/docs/guias/decisiones.md) · [Medios](website/docs/guias/medios.md) |
 | **Operación** | [Servicios](website/docs/guias/servicios.md) · [Tecnologías](website/docs/guias/tecnologias.md) · [Herramientas](website/docs/guias/herramientas.md) · [Scripts](website/docs/guias/scripts.md) · [Secretos](website/docs/guias/secretos.md) · [Salud](website/docs/guias/salud.md) |
 | **Recursos** | [Recursos](website/docs/guias/recursos.md) · [Plantillas y marketplace](website/docs/guias/plantillas-marketplace.md) |

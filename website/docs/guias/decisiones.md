@@ -25,6 +25,6 @@ La IA también puede hacerlo, con `decision_add` del [MCP de Necodemicon](mcp-ne
 
 No edites la antigua: **Sustituir** crea una nueva enlazada a ella. La anterior queda en el histórico, bajo *Ya no se aplican*, y así se entiende por qué cambió.
 
-## Como memoria del proyecto
+## Con cualquier memoria
 
-Si quieres que las decisiones sean **toda** la memoria del proyecto, elige el sistema `decisions` al crearla (`neco memory add decisions`). Entonces se guardan en la memoria, con su propio historial, y los asistentes tienen además el comando `/<nombre>-decide`. Ver [Memoria](memoria.md#decisions-solo-decisiones).
+Las decisiones van aparte de la [memoria](memoria.md) del proyecto: se guardan igual sea del tipo que sea, y también si no tiene ninguna.

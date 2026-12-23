@@ -1,6 +1,6 @@
 ---
 title: Conceptos
-description: Manifiesto, workspaces, recursos, colecciones y qué se comparte y qué es solo tuyo.
+description: Manifiesto, workspace, recursos, colecciones y qué se comparte y qué es solo tuyo.
 ---
 
 # Conceptos
@@ -31,7 +31,7 @@ ordenador. La referencia completa está en [Manifiesto](referencia/manifiesto.md
 |---|---|---|
 | `manifest/` | La configuración | El suyo |
 | `planner/`, `notebook/`, `pocket/`, `catalog/` | Tickets, notas, sitios y piezas | Uno cada una |
-| `workspace/<ws>/<app>` | El código de cada app | El de cada app |
+| `workspace/<app>` | El código de cada app | El de cada app |
 | `docs/`, `service/`, `README.md` | Lo que está en la raíz | El del proyecto |
 | `.necodemicon/memory` | Lo que la IA aprende del proyecto | El suyo |
 | `.necodemicon/private` | Tus notas, sitios y tickets [privados](guias/privado.md) | Ninguno |
@@ -40,18 +40,14 @@ ordenador. La referencia completa está en [Manifiesto](referencia/manifiesto.md
 Cada carpeta con su git se conecta a un repositorio cuando quieras, y las que no conectes se quedan en tu ordenador.
 `neco paths` enseña dónde está cada cosa y si se versiona.
 
-## Workspaces
+## El workspace
 
-Un workspace es un espacio dentro del proyecto con sus propios asistentes, apps y recursos. Siempre hay uno, **`main`**.
-Crea más cuando una parte necesite algo distinto: el frontend con sus skills de React, el backend con las suyas.
+`workspace/` es donde se trabaja: tiene **las apps del proyecto**, cada una en su carpeta y con su git, y es donde se abren
+los asistentes. Así ven todo el código a la vez. Ver [Workspace](guias/workspace.md) y
+[Apps y repositorios](guias/workspaces-repos.md).
 
-Los demás **heredan de `main`** y añaden lo suyo. Cada uno vive en `workspace/<nombre>/`. Ver
-[Workspaces y repositorios](guias/workspaces-repos.md).
-
-## La carpeta de los asistentes
-
-Los asistentes se abren en `workspace/<ws>/`. Ahí está lo que cada uno sabe leer: `AGENTS.md`, `CLAUDE.md`,
-`.claude/`, `.opencode/`, `.mcp.json`… Lo genera `neco install` a partir del manifiesto, así que:
+Junto a las apps está lo que cada asistente sabe leer: `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.opencode/`,
+`.mcp.json`… Lo genera `neco install` a partir del manifiesto, así que:
 
 - no se edita a mano ni se versiona;
 - si lo cambias, `neco status` y la página [Salud](guias/salud.md) avisan;
@@ -88,7 +84,7 @@ Ver [Plantillas y marketplace](guias/plantillas-marketplace.md).
 
 Lo que la IA aprende y tiene que recordar en la siguiente sesión. Hay tres, y no se mezclan:
 
-- La **del proyecto**: hechos, decisiones y lecciones, en `.necodemicon/memory`. Ver [Memoria](guias/memoria.md).
+- La **del proyecto**: hechos, lecciones y por dónde seguir, en `.necodemicon/memory`. Ver [Memoria](guias/memoria.md).
 - La **personal**: quién eres y cómo quieres que te hable. Sirve en todos tus proyectos y no se comparte. Ver
   [Tu perfil](guias/perfil.md#la-memoria-personal).
 - Las **decisiones** de arquitectura, con su porqué. Ver [Registro de decisiones](guias/decisiones.md).

@@ -21,7 +21,7 @@ Los del campo **Repos** del ticket, buscados entre las apps del workspace. Si no
 ## Branch o worktree
 
 - **Branch** (por defecto): la crea en cada repo o cambia a ella si ya existe. Sigue [Conventional Branch](https://conventionalbranch.org/): `feature/tien-1-…`, o `bugfix/tien-7-…` si el ticket es un bug. Si tienes cambios que lo impiden, te lo dice: haz commit o stash, o usa un worktree.
-- **Worktree**: la branch se abre en `workspace/main/worktrees/TIEN-1/<repo>` y el asistente trabaja ahí. Así puedes tener varios tickets a la vez, cada uno con su IA.
+- **Worktree**: la branch se abre en `workspace/worktrees/TIEN-1/<repo>` y el asistente trabaja ahí. Así puedes tener varios tickets a la vez, cada uno con su IA.
 
 La siguiente sesión del mismo ticket sigue en la misma branch.
 

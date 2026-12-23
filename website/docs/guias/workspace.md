@@ -26,19 +26,20 @@ escritorio), abre una terminal o su carpeta, y lleva a su repositorio en la web 
 
 | Tipo | Carpeta | Git |
 |---|---|---|
-| App nueva (vacía o de una plantilla) | `workspace/main/<nombre>/` | El suyo propio; el del proyecto no la incluye |
-| App de otro repositorio | `workspace/main/<nombre>/` | El del repositorio original |
-
-`main` es el workspace de siempre. Si tienes más, cada uno lleva sus apps en su carpeta: ver [Workspaces](workspaces-repos.md).
+| App nueva (vacía o de una plantilla) | `workspace/<nombre>/` | El suyo propio; el del proyecto no la incluye |
+| App de otro repositorio | `workspace/<nombre>/` | El del repositorio original |
 
 **Nueva app** (o **Crear → App**) pregunta cómo empieza: de un repositorio, de una plantilla o vacía. Desde la
 terminal:
 
 ```bash
-neco repo new web                          # workspace/main/web, vacía
+neco repo new web                          # workspace/web, vacía
 neco repo new tienda --template shop       # desde una plantilla
 neco repo add github:org/api --name api    # una que ya existe en otro repositorio
 ```
+
+¿Ya las tienes en una carpeta? `neco adopt` las trae todas de una vez. Las opciones de cada comando están en
+[Apps y repositorios](workspaces-repos.md).
 
 ## CHANGELOG (Keep a Changelog 1.1.0)
 
@@ -75,7 +76,7 @@ La página **TODOs** (y la pestaña de cada app) busca en el código los comenta
   por fichero, tipo o autor.
 - Clic en un TODO: se abre el fichero **en su línea**, en el VS Code del dashboard o en el de escritorio (lo eliges en
   *Dónde se abren*).
-- **Copiar** deja la referencia lista para la IA (`workspace/main/web/src/app.js:8 FIXME(ana): …`); *Copiar todas* copia las de
+- **Copiar** deja la referencia lista para la IA (`workspace/web/src/app.js:8 FIXME(ana): …`); *Copiar todas* copia las de
   la lista filtrada para pedirle que las resuelva de una vez.
 
 Usa `git grep` en las apps con git (rápido y respeta el `.gitignore`) y, en las demás, recorre la carpeta saltándose
@@ -89,7 +90,7 @@ tienen en cuenta cuando trabajan en esa app.
 
 ```yaml
 repos:
-  - { name: web, source: workspace/main/web, mode: local, docs: docs/web }
+  - { name: web, source: workspace/web, mode: local, docs: docs/web }
 ```
 
 ## Convenciones por defecto

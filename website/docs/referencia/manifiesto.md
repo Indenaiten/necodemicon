@@ -17,8 +17,7 @@ manifest/
 ├── services/                  el compose de los servicios comunes, sin contraseñas
 ├── evals/  reviews/           evaluaciones e informes de revisión
 ├── docs/                      la web de la documentación (el contenido va en docs/)
-├── media/  diagrams/          donde se guarda lo nuevo de Medios si no eliges otra carpeta
-└── workspaces/<ws>/manifest.yaml   los demás workspaces
+└── media/  diagrams/          donde se guarda lo nuevo de Medios si no eliges otra carpeta
 ```
 
 Se edita en **Ajustes → Manifiesto** o con cualquier editor. Después, `neco install` aplica los cambios (el dashboard lo hace solo).
@@ -32,7 +31,7 @@ description: La plataforma de pagos
 assistants: [opencode, claude, codex, gemini]
 default: opencode
 permissions: { profile: standard, allow: [shell:npm test], deny: [shell:rm -rf] }
-runtime: workspace/{workspace}
+runtime: workspace
 gitignore: auto
 
 marketplace:
@@ -44,7 +43,7 @@ templates:
 
 repos:
   - { name: web, source: github:org/web@main, mode: clone, depth: 1, docs: docs/web }
-  - { name: api, source: workspace/main/api, mode: local }
+  - { name: api, source: workspace/api, mode: local }
 
 agents: [code-reviewer]
 skills: [write-tests]
@@ -61,7 +60,7 @@ services: [postgres, mailpit]
 programs: [git, gh, docker]
 runtimes: { node: "22", java: temurin-21 }
 scripts:
-  - { name: Arrancar todo, command: pnpm dev, dir: workspace/main/web, secrets: true }
+  - { name: Arrancar todo, command: pnpm dev, dir: workspace/web, secrets: true }
 
 remotes:                   # lo escribe el dashboard al conectar cada carpeta
   planner: https://github.com/org/checkout-planner.git
@@ -78,9 +77,8 @@ sync:                      # lo escribe `neco sync setup`
 |---|---|---|
 | `name` | texto | Nombre del proyecto |
 | `version`, `description` | texto | Informativos |
-| `runtime` | ruta | Carpeta de cada workspace. `{workspace}` se sustituye por su nombre (`main` en el principal) |
+| `runtime` | ruta | La carpeta del workspace: `workspace` |
 | `gitignore` | `auto` | Con `auto`, añade al `.gitignore` de la raíz lo que no debe ir en ese git: `.necodemicon/`, `manifest/`, `workspace/`, `planner/`, los `.env`… |
-| `extends` | texto | Solo en los demás workspaces: `root`, el principal |
 
 ## La IA
 
@@ -93,7 +91,7 @@ sync:                      # lo escribe `neco sync setup`
 | `templates` | lista | `<marketplace>#templates/<nombre>`; sin `#` se busca en `builtin` |
 | `agents`, `skills`, `rules`, `hooks`, `prompts`, `mcps`, `components` | lista | [Recursos](../guias/recursos.md) (ver abajo) |
 | `tools` | lista o mapa | [Herramientas](../guias/herramientas.md); con mapa, además su configuración |
-| `memory` | lista | La [memoria](../guias/memoria.md) del proyecto: `{ name, system }` |
+| `memory` | lista | La [memoria](../guias/memoria.md) del proyecto, una: `{ name, system }`, con `system` `facts`, `karpathy` o `graph` |
 | `necodemicon_mcp` | `false` | Quita el [MCP de Necodemicon](../guias/mcp-necodemicon.md) de los asistentes (por defecto lo llevan) |
 | `activity` | `false` | Quita los hooks del [registro de actividad](../guias/actividad.md) |
 | `pricing` | mapa | Precios por millón de tokens que sustituyen a los del catálogo ([Uso y coste](../guias/uso-coste.md)) |
@@ -139,22 +137,9 @@ Si un recurso está en una plantilla y también puesto directamente, gana el dir
 
 | Campo | Descripción |
 |---|---|
-| `name` | Su nombre y su carpeta: `workspace/<ws>/<name>` |
+| `name` | Su nombre y su carpeta: `workspace/<name>` |
 | `source` | `github:org/repo[@ref]`, una URL de git o una ruta local |
 | `mode` | `clone`, `worktree` (solo con origen local) o `local` (una app creada en el proyecto) |
 | `ref` | Branch, tag o commit |
 | `depth` | Clon superficial |
 | `docs` | La carpeta de documentación relacionada con la app |
-
-## Workspaces
-
-```yaml title="manifest/workspaces/frontend/manifest.yaml"
-extends: root
-description: Solo la web
-repos:
-  - { name: web, source: github:org/web }
-skills: [storybook]
-rules: []
-```
-
-Las listas se suman a las del principal, combinadas por nombre. Ver [Workspaces](../guias/workspaces-repos.md).

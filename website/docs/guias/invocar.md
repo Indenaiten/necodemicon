@@ -97,7 +97,8 @@ tiene su botón para publicarla.
 En el dashboard, **Nuevo proyecto** pregunta de dónde sale:
 
 - **Desde cero**, en una carpeta nueva.
-- **Con código que ya tengo**: añade Necodemicon a una carpeta. No toca tu código.
+- **Con código que ya tengo**: enseña los proyectos que hay en la carpeta. Cada uno pasa a ser una app en `workspace/`, con
+  su git, o se queda donde está. Desde la terminal, [`neco adopt`](workspaces-repos.md#con-el-código-que-ya-tienes).
 - **Clonando un repositorio**.
 - **De una plantilla de aplicación**, con código que ya arranca. Ver [Plantillas de apps](plantillas-apps.md).
 - **De un tablero 1.x**: copia los tickets y sprints del Necodemicon antiguo.
@@ -117,7 +118,7 @@ neco init -i                                      # preguntando cada cosa
 | `--folder <carpeta>` | Otra carpeta que la del nombre |
 | `--assistants a,b` | Qué asistentes. Todos: `neco assistants list` |
 | `--template basic,fullstack` | Plantillas de recursos |
-| `--memory <sistema>` · `--no-memory` | Qué [memoria](memoria.md) |
+| `--memory facts\|karpathy\|graph` · `--no-memory` | Qué [memoria](memoria.md) |
 | `--docs` | Con documentación en `docs/` |
 | `--no-planner` · `--no-git` | Sin planner o sin git |
 
@@ -128,7 +129,7 @@ plantillas de documentos, agentes, skills, reglas, MCP… Eliges y aparece en el
 
 ```bash
 neco summon                                  # todo lo que se puede invocar
-neco summon app api-node apps/api            # una app, con su git
+neco summon app api-node                     # una app, con su git
 neco summon service postgres redis           # servicios con Docker
 neco summon component data-table src/ui      # una pieza del catálogo
 neco summon doc rfc "Pagos con Bizum"        # un documento desde su plantilla

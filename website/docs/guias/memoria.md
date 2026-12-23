@@ -1,300 +1,163 @@
 ---
 title: Memoria
-description: Lo que la IA recuerda del proyecto entre sesiones y entre asistentes, con diez sistemas para elegir y su historial.
+description: Lo que la IA recuerda del proyecto entre sesiones y entre asistentes, por dónde seguir y qué se decidió.
 ---
 
 # Memoria
 
-La memoria permite que el conocimiento del proyecto **sobreviva entre sesiones y entre asistentes**: decisiones, arquitectura, glosario, incidencias… Se guarda como markdown en `.necodemicon/memory/<nombre>/`, con **su propio repositorio git** (independiente del del proyecto), y se enlaza en `.memory/<nombre>` para que la lean los asistentes. Todo es local: no depende de ningún servicio externo.
+Lo que la IA aprende trabajando en el proyecto **no se pierde al cerrar la sesión**, y vale para todos los asistentes: lo
+que apunta Claude Code lo lee después OpenCode o Codex.
+
+Se guarda en ficheros de texto en `.necodemicon/memory/`, con **su propio git** y su historial. Todo está en tu ordenador:
+no depende de ningún servicio.
 
 ![El grafo de la memoria](/img/guias/grafo.webp)
 
 :::tip[Es la del proyecto, no la tuya]
-Lo que la IA sabe **de ti** (cómo prefieres trabajar, qué dominas) va aparte, en tu [memoria personal](perfil.md), que no se comparte con nadie.
+Lo que la IA sabe **de ti** (cómo prefieres trabajar, qué dominas) va aparte, en tu [memoria personal](perfil.md), que no
+se comparte con nadie.
 :::
 
-Cada proyecto tiene **una sola memoria**, gestionada por uno de estos **sistemas**:
+## Los tres tipos
+
+Cada proyecto tiene **una memoria**, de uno de estos tipos:
+
+| Tipo | Cómo funciona | Para qué proyecto |
+|---|---|---|
+| **Memoria** (`facts`) | Hechos y lecciones sueltos, con un índice corto que la IA lee siempre | La recomendada: casi todos |
+| **Wiki** (`karpathy`) | Páginas enlazadas que la IA escribe a partir de los documentos que le das | Con mucho que estudiar: actas, normativa, artículos |
+| **Grafo** (`graph`) | Las piezas del sistema y cómo se relacionan | Con muchas partes: servicios, equipos, dependencias |
+
+Se elige al crear el proyecto, o después en la página **Memoria**. Desde la terminal:
 
 ```bash
-neco memory systems
+neco memory add facts          # crea la memoria del proyecto, con su git
+neco memory                    # la que hay
+neco memory search "pagos"     # busca en ella
+neco memory lint               # la revisa: enlaces rotos, hechos fuera del índice…
 ```
 
-```
-  karpathy   LLM Wiki (Karpathy)
-             Wiki markdown mantenida por el LLM: fuentes inmutables en raw/, páginas en wiki/, index.md y log.md…
-  facts      Memoria de agente
-             Un hecho por fichero, con su tipo (usuario, feedback, proyecto o referencia), y un índice…
-  notes      Notas (MEMORY.md)
-             Un único fichero MEMORY.md con hechos breves y fechados, agrupados por tema…
-  journal    Diario de sesiones
-             Memoria episódica: una entrada por sesión y un NOW.md con dónde se quedó el trabajo…
-  lessons    Lecciones aprendidas
-             Reglas que la IA saca de sus errores y de tus correcciones…
-  graph      Grafo de conocimiento
-             Entidades, relaciones y observaciones con un servidor MCP local…
-  decisions  Solo decisiones
-             Registro de decisiones (ADR): una por fichero, con contexto, consecuencias y a cuál sustituye…
-  hindsight  Hindsight
-             Motor de memoria de código abierto que corre en tu PC con Docker…
-  engram     Engram
-             Memoria persistente para agentes de código: un único programa con SQLite…
-  beads      Beads
-             Memoria y tareas con dependencias para agentes de código, guardadas con git en .beads/…
-```
+### Cambiar de tipo
 
-Los siete primeros son ficheros markdown dentro del proyecto. Los tres últimos son **motores de memoria que corren en tu ordenador** (un servicio de Docker o una herramienta instalada): ver [Motores de memoria en tu ordenador](#motores-de-memoria-en-tu-ordenador).
+En **Memoria → ⋯ → Cambiar de tipo**. Se crea la nueva y, si quieres, un asistente pasa lo que siga valiendo. Los ficheros
+de la anterior se quedan en su carpeta.
 
-¿Cuál elegir?
+## Dónde lo dejamos
 
-| Si quieres… | Usa |
+Las tres memorias guardan en `NOW.md` por dónde va el trabajo: **en qué estamos**, el **siguiente paso** y los **bloqueos y
+dudas**. La IA lo lee al empezar, así que la sesión siguiente sigue sin que tengas que contárselo otra vez, aunque uses
+otro asistente.
+
+Se escribe al cerrar la sesión:
+
+- En el asistente, con `/<nombre>-handoff` (en la Memoria, `/hechos-handoff`).
+- En el dashboard, con **Memoria → ⋯ → Cerrar la sesión con IA**.
+- A mano, con **Editar** en ese mismo recuadro.
+
+Se ve arriba de la página **Memoria** y en el inicio del proyecto. En la terminal, con `neco memory now`.
+
+## Memoria (`facts`)
+
+Un hecho por fichero y un índice, `MEMORY.md`, con una línea por hecho. La IA lee solo el índice al empezar y abre los
+hechos que tienen que ver con la tarea, así que la memoria crece sin gastar contexto.
+
+| Tipo de hecho | Qué guarda |
 |---|---|
-| Que la IA estudie documentos (actas, artículos, correos) y mantenga una base de conocimiento | `karpathy` |
-| Que recuerde preferencias, correcciones y contexto del trabajo sin llenar el contexto | `facts` |
-| Lo mínimo: unos cuantos hechos en un fichero | `notes` |
-| Retomar cada sesión donde se quedó la anterior | `journal` |
-| Que no repita errores | `lessons` |
-| Un sistema con muchas piezas relacionadas (servicios, equipos, dependencias) | `graph` |
-| Solo dejar constancia de las decisiones | `decisions` |
-| Un motor de memoria con búsqueda semántica y consolidación, en tu ordenador | `hindsight` |
-| Memoria por proyecto con resúmenes de sesión, sin Docker | `engram` |
-| Memoria y tareas con dependencias en el propio repositorio | `beads` |
+| **Proyecto** (`proyecto`) | Objetivos, plazos y restricciones que no están en el código |
+| **Lecciones** (`feedback`) | Cómo hay que trabajar aquí: correcciones, errores que no repetir y lo que funcionó, con el porqué |
+| **Usuario** (`usuario`) | Con quién trabaja la IA: su papel, lo que sabe y qué prefiere |
+| **Referencias** (`referencia`) | Dónde está algo fuera del repositorio: paneles, tickets, documentos |
 
-## Crear y gestionar la memoria
+La IA apunta sola las lecciones cuando la corriges o algo le sale mal. También puedes pedírselo en el
+asistente, con `/hechos-remember`, o apuntarlo tú:
 
 ```bash
-neco memory add facts                      # la recomendada: crea .necodemicon/memory/hechos con su git
-neco memory add karpathy                   # o la wiki: .necodemicon/memory/wiki
-neco memory status
-neco memory log                            # historial de versiones
-neco memory commit "qué cambió"            # guarda lo que haya escrito el asistente
-neco memory remove                         # la desactiva; los ficheros se conservan
-neco install                               # genera instrucciones, skills y comandos
+neco memory note "Se despliega desde main, nunca en viernes" --type feedback --why "El viernes no hay guardia"
 ```
 
-Si un sistema necesita datos extra, el formulario del dashboard los pide y la CLI los acepta como `--campo valor`.
+En **Lo que sabe**, la primera pestaña, están todos los hechos: se buscan, se filtran por tipo, se ordenan y se ven en
+tarjetas o en lista. Al abrir uno se lee entero, con los que tienen que ver con él, y se edita o se olvida.
 
-Al instalar, para cada memoria se genera:
+## Wiki (`karpathy`)
 
-- una sección en `AGENTS.md` que explica al asistente cómo usarla;
-- una skill `memory-<nombre>`;
-- comandos de barra según el sistema (ver abajo).
+Sigue el patrón *LLM Wiki* de Andrej Karpathy: tú pones los documentos y **la IA escribe y mantiene una wiki** con ellos.
 
-## `karpathy`: LLM Wiki
-
-Basado en el patrón *LLM Wiki* propuesto por Andrej Karpathy: en lugar de recuperar fragmentos con RAG, **el LLM mantiene una wiki markdown** que lee y actualiza como haría una persona.
-
-```
+```text
 .necodemicon/memory/wiki/
-  SCHEMA.md        convenciones y flujos (ingest / query / lint)
-  index.md         catálogo: lo primero que lee el asistente
-  log.md           registro: ## [YYYY-MM-DD] operación | título
-  raw/             fuentes originales, inmutables
+  index.md         el catálogo: lo primero que lee la IA
+  log.md           qué se ha hecho y cuándo
+  SCHEMA.md        cómo se organiza
+  raw/             tus documentos, tal cual
   wiki/
-    sources/       una página resumen por fuente
-    entities/      sistemas, servicios, personas, equipos…
+    sources/       un resumen por documento
+    entities/      las piezas: sistemas, servicios, personas…
     concepts/      decisiones, patrones, glosario…
 ```
 
-### Flujo de trabajo
+1. **Añade documentos.** En **Memoria → Fuentes**, arrastrándolos, o con `neco memory ingest docs/acta.md`.
+2. **Que la IA los incorpore.** El botón **Incorporar**, o `/wiki-ingest` en el asistente: lee los nuevos, escribe su
+   resumen, actualiza las páginas relacionadas y las enlaza.
+3. **Pregúntale.** `/wiki-query ¿por qué elegimos Postgres?` responde citando las páginas.
+4. **Guarda lo que aprendas** en una conversación con `/wiki-save`, y revisa la wiki de vez en cuando con `/wiki-lint`.
 
-1. **Añadir fuentes**. Desde el dashboard (**Memoria → Fuentes**) o la terminal:
-
-   ```bash
-   neco memory ingest wiki docs/adr-012-postgres.md   # copia a raw/ (pendiente de ingest)
-   neco memory note wiki "Usamos colas SQS para los pagos" --title "Reunión 12/03"
-   ```
-
-2. **Ingest**: dentro del asistente ejecuta `/wiki-ingest`. El LLM lee las fuentes pendientes de `raw/`, crea o actualiza páginas en `wiki/`, enlaza entidades y conceptos, actualiza `index.md` y anota la operación en `log.md`.
-3. **Consulta**: `/wiki-query ¿por qué elegimos Postgres?` responde a partir de la wiki citando las páginas.
-4. **Guardar lo aprendido**: `/wiki-save` al final de una sesión vuelca a la wiki lo descubierto en la conversación.
-5. **Mantenimiento**: `/wiki-lint` o `neco memory lint wiki`.
-
-| Comando del asistente | Qué hace |
-|---|---|
-| `/<nombre>-ingest` | Procesa las fuentes pendientes de `raw/` |
-| `/<nombre>-query` | Responde usando la wiki |
-| `/<nombre>-save` | Guarda lo aprendido en la sesión |
-| `/<nombre>-lint` | Revisa la salud de la wiki |
-
-En Codex, que no tiene comandos, están disponibles como skills `prompt-<nombre>-ingest`, etc.
-
-### Lint y búsqueda
-
-```bash
-neco memory lint wiki
-neco memory search wiki postgres
-```
-
-El lint detecta enlaces rotos, páginas huérfanas (no enlazadas desde ningún sitio), frontmatter incompleto y fuentes de `raw/` aún sin ingest.
-
-:::info[raw/ es inmutable]
-Las fuentes de `raw/` no se editan: son la evidencia original. El dashboard no deja modificarlas; las páginas de `wiki/`, sí.
+:::info[Los documentos no se tocan]
+Lo que hay en `raw/` es la prueba original: ni la IA ni el dashboard lo modifican. Las páginas de `wiki/`, sí.
 :::
 
-## `notes`: MEMORY.md
+## Grafo (`graph`)
 
-Un único fichero `MEMORY.md` con hechos breves y fechados, agrupados por tema. Es simple y barato en tokens, adecuado para decisiones o preferencias del equipo.
+Guarda **entidades** (personas, módulos, servicios, conceptos), lo que se sabe de cada una y **cómo se relacionan**. La IA
+lo consulta y lo amplía con el [servidor MCP de memoria](https://github.com/modelcontextprotocol/servers/tree/main/src/memory)
+de referencia, que Necodemicon añade a todos los asistentes y corre en tu ordenador.
 
-- Comando del asistente: `/<nombre>-remember <hecho>`.
-- Desde la CLI: `neco memory note decisiones "Los IDs públicos son UUIDv7"`.
+En la pestaña **Entidades** se buscan, también por lo que se sabe de ellas, y se ordenan por las más relacionadas. Al abrir
+una puedes apuntar algo más, relacionarla con otra, cambiarle el nombre o borrarla. En el asistente, `/grafo-remember`.
 
-## `facts`: memoria de agente
+## El grafo
 
-El patrón de la memoria automática de los asistentes de código. Cada hecho va en su fichero (`<nombre>.md`) con un frontmatter `name`, `description` y `type`, y una línea en el índice `MEMORY.md`, agrupada por tipo. La IA lee el índice al empezar y abre solo los hechos que tienen que ver con la tarea, así que la memoria crece sin llenar el contexto.
+Los tres tipos tienen una pestaña **Grafo**, con cada hecho, página o entidad y sus enlaces:
 
-| Tipo | Qué guarda |
-|---|---|
-| `usuario` | Quién es: su papel, lo que sabe y cómo prefiere trabajar |
-| `feedback` | Cómo quiere que trabaje la IA: correcciones y lo que funcionó, con **Por qué** y **Cómo aplicarlo** |
-| `proyecto` | Objetivos, plazos y restricciones del trabajo en curso que no están en el código |
-| `referencia` | Dónde está algo fuera del repositorio: paneles, tickets, documentos |
+- Arrastra el fondo para moverte y usa la rueda (o dos dedos) para acercar. Un clic abre lo que toques.
+- Los más enlazados son más grandes. Los punteados son enlaces a algo que todavía no existe: un clic propone crearlo.
+- La leyenda oculta cada grupo, y puedes quitar los sueltos.
 
-- Comando del asistente: `/<nombre>-remember <hecho>`.
-- La revisión avisa de hechos fuera del índice, sin `description`, con un tipo desconocido o con enlaces `[[nombre]]` rotos, y de un índice demasiado largo.
+## Decisiones
 
-## `journal`: diario de sesiones
-
-Memoria episódica. `NOW.md` dice dónde se quedó el trabajo (en qué estamos, siguiente paso, bloqueos) y se reescribe al terminar cada sesión; `journal/AAAA-MM-DD.md` guarda una entrada por sesión, `## HH:MM · título`, con lo que se hizo, lo que se aprendió y lo que queda. La IA lee `NOW.md` y los últimos días al empezar.
-
-- Opción: `recent`, cuántos días repasa al empezar (3 por defecto): `neco memory add journal --recent 5`.
-- Comando del asistente: `/<nombre>-handoff` para cerrar la sesión. En el dashboard: **Memoria → ⋯ → Cerrar la sesión en el diario**.
-- Cuando hay muchos días, la IA resume cada mes antiguo en `journal/AAAA-MM.md`.
-
-## `lessons`: lecciones aprendidas
-
-Un `LESSONS.md` con reglas por área (código, herramientas y comandos, proceso y equipo): `- [AAAA-MM-DD] Cuando <situación> → <qué hacer>. Por qué: <motivo>`. La IA las repasa antes de cada tarea y añade una cuando la corriges o algo le sale mal.
-
-- Comando del asistente: `/<nombre>-learn`, que repasa la sesión y saca las lecciones. En el dashboard: **Memoria → ⋯ → Sacar lecciones de la sesión**.
-
-## `graph`: grafo de conocimiento
-
-Entidades (personas, módulos, servicios, conceptos), sus relaciones y observaciones, en `graph.jsonl`. La IA lo maneja con el servidor MCP de memoria de referencia ([`@modelcontextprotocol/server-memory`](https://github.com/modelcontextprotocol/servers/tree/main/src/memory)), que Necodemicon añade a todos los asistentes como `memory-<nombre>`: corre en local con `npx` y guarda en ese fichero, sin ningún servicio externo. `GRAFO.md` es una vista legible que se regenera sola.
-
-- Herramientas para la IA: `search_nodes`, `open_nodes`, `create_entities`, `add_observations`, `create_relations`, `delete_observations`…
-- Desde el dashboard se pueden añadir observaciones a mano; la revisión avisa de líneas que no se entienden, entidades repetidas y relaciones que apuntan a entidades que no existen.
-
-## `decisions`: solo decisiones
-
-Un registro de decisiones (ADR) en `decisions/NNNN-titulo.md` con un `INDEX.md` que se rehace solo. Cada decisión guarda el contexto, la decisión, las consecuencias y, si la hay, a cuál sustituye.
-
-- Comando del asistente: `/<nombre>-decide`.
-- Desde la CLI: `neco decide "Usar Vite" --context "…" --supersedes 0002`.
-
-Sin una memoria de decisiones, `neco decide` las guarda en `docs/decisions/`, junto a la documentación.
-
-## Motores de memoria en tu ordenador
-
-Además de las memorias en ficheros, Necodemicon gestiona tres **motores de memoria de código abierto que se instalan en tu ordenador**. No dependen de ninguna nube: los datos se quedan en él. La IA los usa por MCP (o por su CLI) y Necodemicon los configura en todos los asistentes al aplicar la configuración.
-
-| | Cómo corre | Cómo lo usa la IA | Dónde están los datos |
-|---|---|---|---|
-| `hindsight` | Contenedor de Docker (`neco-hindsight`), uno para todo el ordenador | MCP por HTTP: `http://localhost:8888/mcp/<banco>/` | Volumen `neco-hindsight` |
-| `engram` | Un programa (`engram`) con SQLite | MCP por stdio: `engram mcp` | `~/.engram/engram.db` |
-| `beads` | Un programa (`bd`) | Su CLI: `bd prime`, `bd remember` | `.beads/` del proyecto |
-
-Se arrancan, se instalan y se preparan desde **Memoria** en el dashboard (la tarjeta del motor dice en qué estado está y qué falta) o desde la terminal:
+Lo que se decide y **por qué** se guarda aparte, en `docs/decisions/`, versionado con el proyecto. Vale para cualquier tipo
+de memoria, y también si no hay ninguna.
 
 ```bash
-neco memory engine            # estado
-neco memory engine start      # Hindsight: descarga la imagen la primera vez y arranca el contenedor
-neco memory engine stop
-neco memory engine recreate   # vuelve a crear el contenedor con la configuración actual (los datos se conservan)
-neco memory engine install    # Engram (go install) o Beads (npm install -g @beads/bd)
-neco memory engine setup      # Beads: bd init --skip-agents en la raíz del proyecto
+neco decide "Usar Postgres" "Una sola base de datos para todo" --why "El equipo ya la conoce"
+neco decide list
+neco decide "Usar SQLite" --supersedes 0001      # sustituye a otra
 ```
 
-`neco doctor` avisa si el motor está parado o sin instalar.
+En la pestaña **Decisiones** se escriben, se buscan y se ve cuáles ya no se aplican. Más en [Decisiones](decisiones.md).
 
-### `hindsight`
+## Historial
 
-[Hindsight](https://github.com/vectorize-io/hindsight) (MIT) retiene hechos, experiencias y observaciones consolidadas, y los recupera combinando búsqueda semántica, por palabras, por grafo y temporal. Herramientas para la IA: `retain`, `recall` y `reflect`.
+La pestaña **Historial** enseña qué ha cambiado la IA, versión a versión, con sus diferencias y **Volver a esta versión**.
+Al terminar cada sesión de IA se guarda una versión sola; también con `neco memory commit "qué ha cambiado"`.
 
-- **Un banco por proyecto.** Por defecto, uno estable a partir de la carpeta; con el campo *Banco* puedes compartirlo entre proyectos.
-- **Necesita un modelo** para extraer y consolidar los recuerdos. Por defecto, **Ollama** en tu ordenador (sin claves; el contenedor llega a él por `host.docker.internal`). También LM Studio, o un proveedor (OpenAI, Anthropic, Gemini, Groq): su clave se guarda en **Secretos** como `HINDSIGHT_LLM_API_KEY` y se pasa al contenedor por el entorno, nunca en el manifiesto.
-- Panel de Hindsight: `http://localhost:9999`.
+Para tenerla en varios ordenadores o compartirla con el equipo, [conéctala a un repositorio](privado.md).
+
+## Si tu proyecto usaba otro tipo
+
+Las notas, el diario de sesiones, las lecciones, las decisiones como memoria y los motores Hindsight, Engram y Beads **ya no
+se usan**: hacían lo mismo que la Memoria, o la parte de «Dónde lo dejamos».
+
+Tu proyecto sigue funcionando: la IA lee lo que hubiera, pero no escribe. Para pasarlo, usa **Pasarla a la Memoria** en la
+página Memoria, o:
 
 ```bash
-neco memory add hindsight --provider ollama --model qwen3:8b
+neco memory convert
 ```
 
-### `engram`
+Las notas y las lecciones se convierten en hechos; el diario deja su «Dónde lo dejamos», y las decisiones van a
+`docs/decisions/`. Los ficheros antiguos no se borran. De los tres motores no se puede leer lo guardado: se queda en su
+propia base de datos.
 
-[Engram](https://github.com/Gentleman-Programming/engram) (MIT) es un único binario de Go con SQLite y búsqueda de texto completo. Guarda decisiones, errores y descubrimientos **por proyecto** y resume cada sesión. Herramientas: `mem_context`, `mem_search`, `mem_save`, `mem_update`, `mem_session_summary`…
+## Para quien amplía Necodemicon
 
-- Se instala con `go install` (`neco memory engine install`) o descargando el binario de sus *releases* y poniéndolo en el PATH.
-- Para ver la memoria: `engram tui` (botón **Ver la memoria** en el dashboard).
-
-### `beads`
-
-[Beads](https://github.com/gastownhall/beads) (MIT) guarda memoria y tareas con dependencias en `.beads/`, versionadas con el proyecto. La IA usa su CLI (sus autores la recomiendan antes que su MCP porque gasta muchos menos tokens): `bd prime` al empezar y `bd remember "…"` para lo que aprende.
-
-- Se instala con npm (`@beads/bd`) y el proyecto se prepara con `bd init --skip-agents` (Necodemicon ya escribe las instrucciones de cada asistente).
-- Sus tareas no sustituyen a las del planner: la IA las usa si el proyecto trabaja con ellas.
-
-### Los que no están, y por qué
-
-| | Motivo |
-|---|---|
-| Supermemory | Corre en local con Docker, pero el servidor no es de código abierto y su MCP oficial solo existe en su nube (para la versión local hay puentes de terceros). |
-| Mem0 / OpenMemory | El servidor autoalojado de Mem0 solo expone una API REST (sin MCP) y trae de serie solo OpenAI, Anthropic y Gemini: usar Ollama exige modificarlo. Su MCP oficial es el de su nube, con clave de pago. |
-| MemOS | Se autoaloja con Docker (API + Neo4j + Qdrant), pero no tiene un servidor MCP oficial; su plugin local es para OpenClaw, Hermes y DeepSeek Harness. |
-| Vertex AI Memory Bank, Microsoft Foundry Memory | Solo existen en su nube. |
-| Mastra, CrewAI, LlamaIndex | Son librerías para programar tus propios agentes, no servicios que un asistente pueda usar. |
-
-## La página Memoria
-
-La sección **Memoria** del dashboard tiene pestañas de páginas (con editor, enlaces entre páginas y búsqueda; cada tipo añade lo suyo con su propio formulario: una nota, un hecho, una entrada del diario, una lección o una observación), fuentes por incorporar (arrastrar ficheros y pedir a la IA que las incorpore), decisiones (con «Sustituir») e **historial**: cambios pendientes, versiones con su diff y «Volver a esta versión». Desde su menú se revisa (lint, con «Arreglar con IA»), se pregunta a la memoria o se quita.
-
-### Entidades
-
-En una memoria de tipo `graph`, la primera pestaña es **Entidades**: cada una con lo que se sabe de ella y con quién se
-relaciona. Se buscan también por sus observaciones, se filtran por tipo y se ordenan por las más relacionadas.
-
-### Grafo de la memoria
-
-Las memorias que se enlazan por dentro tienen una pestaña **Grafo**, al estilo de Obsidian:
-
-| Memoria | Nodos | Enlaces |
-|---|---|---|
-| `facts` | Cada hecho, con el color de su tipo | `[[Nombre]]` y enlaces a otros `.md` |
-| `karpathy` | Cada página de la wiki, por carpeta (conceptos, piezas, fuentes) | `[[página]]` y enlaces relativos |
-| `graph` | Cada entidad, por su tipo | Las relaciones, con su nombre |
-| `decisions` | Cada decisión, por estado | A cuál sustituye y sus enlaces |
-
-- Arrastra el fondo para moverte, la rueda acerca y aleja, y un clic abre la página (en el grafo de entidades, sus observaciones y relaciones). Pasar por encima de un nodo resalta sus vecinos.
-- Los nodos más enlazados son más grandes; los punteados son enlaces a páginas que todavía no existen (en la memoria de agente, un clic propone crearlas).
-- La leyenda oculta o muestra cada grupo; el índice empieza oculto porque enlaza con todo. **Sueltas** quita las páginas sin enlaces y **Sin crear**, los enlaces rotos.
-- Debajo de cada página: **Enlazan aquí** (qué páginas la mencionan) y su **grafo local** (ella y sus vecinas a dos saltos).
-
-## Memoria en plantillas
-
-Las plantillas pueden declarar la memoria (`basic` y `react-spa` traen la memoria de agente, `hechos`; `docs`, la wiki). Se crea al instalar, con su git.
-
-## Añadir un sistema de memoria nuevo
-
-Crea `src/memory/<id>.js` con esta interfaz y regístralo en `src/memory/index.js`:
-
-```js
-export default {
-  id: 'mi-sistema',
-  name: 'Mi sistema',
-  description: '…',
-  init(store) {},            // crea la estructura inicial
-  pages(store) {},           // páginas editables
-  raw(store) {},             // fuentes
-  status(store) {},          // resumen para status y el dashboard
-  addSource(store, src) {},  // ingest / note (puede ser async)
-  lint(store) {},            // problemas detectados
-  instructions(store) {},    // texto para AGENTS.md
-  prompts(store) {},         // comandos de barra que se generan
-  search(store, q) {},       // puede ser async
-  mcps(store) {},            // opcional: servidores MCP que se añaden a los asistentes
-  engine: {},                // opcional: servicio de Docker o herramienta del ordenador que hay que arrancar o instalar
-  graph(store) {},           // opcional: { nodes, links, groups } para la pestaña Grafo (src/memory/links.js ayuda)
-  titles(store) {},          // opcional: títulos de las páginas si no están en el propio fichero
-  fields: [],                // opcional: opciones al crearla ({ name, label, placeholder, hint })
-  entry: {},                 // opcional: formulario para añadir desde el dashboard ({ title, intro, fields… })
-};
-```
-
-La terminal, el dashboard y los generadores lo usan automáticamente.
+Las plantillas pueden traer una memoria (`memory: [{ name: hechos, system: facts }]`). Un tipo nuevo es un módulo en
+`src/memory/`, registrado en `src/memory/index.js`, con la misma interfaz que los tres que hay.

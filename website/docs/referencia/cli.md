@@ -8,15 +8,17 @@ description: Todo lo que se puede hacer desde la terminal, por temas.
 ```bash
 neco <comando> [opciones]
 neco help                     # la lista completa, en la terminal
+neco help memory              # solo un comando
 ```
 
 `neco` a secas abre el dashboard. Dentro de un proyecto, el de ese proyecto; fuera, el de todos. Los comandos funcionan desde cualquier subcarpeta: `neco` busca el proyecto subiendo desde donde estés.
 
 | Opción | Para |
 |---|---|
-| `-w, --workspace <ws>` | Actuar sobre otro workspace (por defecto, `main`) |
 | `--json` | Salida en JSON, en los comandos que la admiten |
 | `-h, --help` · `--version` | Ayuda y versión |
+
+Los mensajes salen en el [idioma](../guias/consola-web.md#idioma) de tus ajustes. Para cambiarlo en un comando, la variable `NECO_LANG` (`es_ES` o `en_GB`).
 
 ## Abrir Necodemicon
 
@@ -34,7 +36,8 @@ neco help                     # la lista completa, en la terminal
 
 | Comando | Qué hace |
 |---|---|
-| `init [nombre] [--folder carpeta] [--assistants a,b] [--template t] [--memory sistema \| --no-memory] [--docs] [--no-planner] [--no-git]` | Crea el proyecto en su carpeta o, sin nombre, en la actual |
+| `init [nombre] [--folder carpeta] [--assistants a,b] [--template t] [--memory facts\|karpathy\|graph \| --no-memory] [--docs] [--no-planner] [--no-git]` | Crea el proyecto en su carpeta o, sin nombre, en la actual |
+| `adopt [carpeta] [--only a,b] [--keep] [--name N] [--assistants a,b] [--yes] [--dry-run]` | [Con el código que ya tienes](../guias/workspaces-repos.md#con-el-código-que-ya-tienes): cada proyecto de la carpeta pasa a ser una app del workspace |
 | `summon <repositorio> [carpeta] [--yes] [--no-install]` | [Recrea un proyecto entero](../guias/invocar.md) desde el repositorio de su manifiesto |
 | `summon .` | Lo mismo en un clon del manifiesto. En un proyecto, completa lo que le falte |
 | `blueprint` | De qué repositorio sale cada parte y qué se perdería al recrearlo |
@@ -61,14 +64,13 @@ Un solo verbo para invocar cualquier cosa, sin acordarte del comando de cada una
 
 | Comando | Qué hace |
 |---|---|
-| `status` | Resumen del workspace |
+| `status` | Resumen del proyecto |
 | `install [--dry-run] [--skip-repos] [--keep-edited]` | Genera los [ficheros de los asistentes](ficheros-generados.md) y descarga las apps que falten. Solo escribe lo que cambia |
 | `config` | El [manifiesto](manifiesto.md) ya resuelto, en YAML |
 | `doctor [--deep]` | Comprueba el proyecto; con `--deep`, conecta con los MCP y prueba los componentes |
 | `health` | [En qué estado está Necodemicon](../guias/salud.md) en este ordenador |
 | `paths` | Dónde está cada cosa y qué se versiona |
 | `profile [show] \| set <campo> "texto"` | El [perfil del proyecto](../guias/perfil.md#el-perfil-del-proyecto) |
-| `workspace list \| create <ws>` | [Workspaces](../guias/workspaces-repos.md) |
 | `migrate [--dry-run]` | Pasa un proyecto antiguo a la estructura de ahora |
 
 ## Tú
@@ -122,7 +124,7 @@ Tipos: `agents`, `skills`, `rules`, `hooks`, `prompts`, `mcps`, `tools` y `compo
 
 | Comando | Qué hace |
 |---|---|
-| `repo list` · `repo changes <n>` · `repo remove <n>` | Las [apps](../guias/workspace.md) del workspace |
+| `repo list` · `repo changes <n>` · `repo remove <n>` | Las [apps](../guias/workspaces-repos.md) del proyecto |
 | `repo new <nombre> [--template T] [--folder ruta] [--var k=v]` | App nueva, con su git |
 | `repo add <origen> [--name N] [--ref R] [--mode clone\|worktree] [--depth D]` · `clone <origen>` | Una que ya está en otro repositorio |
 | `git [status]` | [Todos los repositorios](../guias/git.md) del proyecto y si están al día |
@@ -159,12 +161,14 @@ Tipos: `agents`, `skills`, `rules`, `hooks`, `prompts`, `mcps`, `tools` y `compo
 
 | Comando | Qué hace |
 |---|---|
-| `memory systems` · `memory list` · `memory status` | [Sistemas](../guias/memoria.md) disponibles, la del proyecto y su estado |
-| `memory add <sistema> [--campo valor]` · `memory remove` | Crearla y desactivarla (los ficheros se conservan) |
+| `memory [list]` · `memory status` · `memory systems` | La [memoria](../guias/memoria.md) del proyecto, su estado y los tipos que hay |
+| `memory add facts\|karpathy\|graph` · `memory remove` | Crearla y desactivarla (los ficheros se conservan) |
 | `memory search <texto>` · `memory lint` | Buscar y revisar |
-| `memory note "texto" [--title T]` · `memory ingest <fichero>` | Añadir una nota o una fuente |
+| `memory now` | Dónde lo dejamos |
+| `memory note "texto" [--title T] [--type usuario\|feedback\|proyecto\|referencia] [--why P]` | Apuntar algo |
+| `memory ingest <fichero>` | Añadir un documento a la Wiki |
 | `memory log` · `memory commit "mensaje"` | Su historial |
-| `memory engine [start\|stop\|recreate\|install\|setup]` | Los [motores](../guias/memoria.md#motores-de-memoria-en-tu-ordenador) que se instalan aparte |
+| `memory convert` | Pasa a la Memoria una de [un tipo que ya no se usa](../guias/memoria.md#si-tu-proyecto-usaba-otro-tipo) |
 
 ## Servicios, tecnologías y secretos
 

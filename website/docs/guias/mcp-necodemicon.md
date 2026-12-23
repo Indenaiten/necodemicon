@@ -21,10 +21,12 @@ Hay tres formas de usarlo:
 
 | Herramienta | Qué hace | Cambia el proyecto |
 |---|---|---|
-| `project_overview` | Resumen: perfil (lema, web, repositorio, licencia, tecnologías, enlaces y equipo), workspaces, asistentes, repositorios, memoria, planner, documentación, servicios y últimos commits | No |
+| `project_overview` | Resumen: perfil (lema, web, repositorio, licencia, tecnologías, enlaces y equipo), asistentes, repositorios, memoria, planner, documentación, servicios y últimos commits | No |
 | `list_files`, `read_file`, `search_code` | Recorrer, leer y buscar en el código (con ripgrep si está instalado) | No |
 | `docs_list`, `docs_read` | Los conjuntos de documentación del proyecto y sus páginas | No |
-| `memory_search`, `memory_read` | La memoria del proyecto | No |
+| `memory_search`, `memory_read` | La [memoria](memoria.md) del proyecto, con por dónde va el trabajo | No |
+| `memory_save` | Guarda en ella algo que recordar | Sí |
+| `memory_handoff` | Apunta dónde queda el trabajo, para la sesión siguiente | Sí |
 | `decisions_list` | Las decisiones de arquitectura y su estado | No |
 | `services_status` | Los servicios de Docker del proyecto y si están en marcha | No |
 | `secrets_list` | Los **nombres** de los secretos, nunca sus valores | No |

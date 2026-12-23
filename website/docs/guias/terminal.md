@@ -16,7 +16,7 @@ Se abre con el botón **Terminal** o con `Ctrl+J`. En Windows es PowerShell; en 
 | Opción | Carpeta |
 |---|---|
 | **En el proyecto** | La raíz, con el código |
-| **En la carpeta de los asistentes** | `workspace/main`, donde se abren OpenCode, Claude… |
+| **En la carpeta de los asistentes** | `workspace`, donde se abren OpenCode, Claude… |
 | **En tu carpeta** | La de tu usuario |
 | **Dentro de un servicio…** | Un contenedor de [Servicios](servicios.md#entrar-en-su-terminal) |
 

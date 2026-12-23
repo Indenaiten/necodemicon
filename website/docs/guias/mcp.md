@@ -66,11 +66,11 @@ Se hace el saludo del protocolo: los que se ejecutan en tu ordenador se arrancan
 
 ## Dónde se escribe
 
-| Asistente | Fichero en `workspace/main` |
+| Asistente | Fichero en `workspace` |
 |---|---|
 | Claude Code | `.mcp.json` |
 | OpenCode | `opencode.json` |
 | Codex CLI | `.codex/config.toml` |
-| Gemini CLI, Qwen Code | `.gemini/settings.json`, `.qwen/settings.json` |
+| Gemini CLI | `.gemini/settings.json` |
 | GitHub Copilot | `.vscode/mcp.json` y `.copilot/mcp-config.json` |
-| Los demás | Ver [Asistentes](asistentes.md#qué-genera-cada-uno) |
+| Grok Build | `.grok/config.toml` |

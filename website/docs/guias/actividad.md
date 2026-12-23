@@ -20,9 +20,8 @@ Al aplicar la configuración, Necodemicon añade unos hooks a los asistentes que
 
 | Asistente | Cómo avisa |
 |---|---|
-| Claude Code, Gemini CLI, Grok Build | Hooks del proyecto (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `Notification`, `Stop`, `SessionEnd`) |
+| Claude Code, Codex, Gemini CLI, Copilot, Grok Build | Hooks del proyecto: al empezar, en cada mensaje, antes de cada herramienta, al pedir permiso y al terminar |
 | OpenCode | Su plugin `.opencode/plugins/neco-hooks.js` escribe la línea desde dentro, sin lanzar procesos |
-| El resto | Aparecen en la oficina cuando se lanzan desde el planner (`neco work` o «Trabajar con IA») |
 
 Cada línea guarda el momento, el asistente, la sesión, el evento y un resumen: la herramienta y el fichero, la orden
 o el patrón sobre el que actúa. **Nunca guarda el contenido** de los ficheros ni las respuestas. De los mensajes
@@ -48,9 +47,9 @@ O, en el manifiesto:
 activity: false
 ```
 
-:::note[Grok Build y Claude Code]
-Grok Build pide confiar en los hooks del proyecto la primera vez (`/hooks-trust`). Claude Code los ejecuta cuando
-el proyecto es de confianza.
+:::note[La primera vez]
+Codex pide revisar los hooks del proyecto (`/hooks`) y Grok Build, confiar en ellos (`/hooks-trust`). Claude Code y
+Copilot los ejecutan cuando dices que confías en la carpeta.
 :::
 
 ## Oficina

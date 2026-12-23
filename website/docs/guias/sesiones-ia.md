@@ -18,7 +18,7 @@ neco work TIEN-12 "empieza por los tests" --assistant opencode --agent architect
 
 1. El ticket pasa a **en curso** (si estaba por hacer).
 2. Se añade al ticket un comentario con el asistente, el agente, la indicación y **el comando para reanudar** la sesión (Claude Code y OpenCode).
-3. El asistente arranca en `workspace/main` con el ticket como primer mensaje y las variables `NECO_ISSUE`, `NECO_SESSION` y `NECO_AGENT`.
+3. El asistente arranca en `workspace` con el ticket como primer mensaje y las variables `NECO_ISSUE`, `NECO_SESSION` y `NECO_AGENT`.
 
 **Durante**
 

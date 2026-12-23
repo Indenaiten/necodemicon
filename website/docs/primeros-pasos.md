@@ -49,6 +49,9 @@ neco init tienda
 
 Con `neco init -i` te va preguntando nombre, asistentes, memoria, permisos y repositorio.
 
+¿Ya tienes el código en una carpeta? `neco adopt` crea el proyecto con lo que haya en ella: ver
+[Con el código que ya tienes](guias/workspaces-repos.md#con-el-código-que-ya-tienes).
+
 ## 3. Dale criterio
 
 Un asistente recién instalado no sabe cómo trabajáis. En **Marketplace** hay reglas, skills, agentes y MCP para
@@ -67,7 +70,8 @@ neco install
 ```
 
 ```
-· Workspace main → workspace/main
+· Workspace → workspace
+· Memoria hechos (Memoria) → .memory/hechos
 · Generando OpenCode…
 · Generando Claude Code…
 ✔ Listo: 2 nuevos · 3 actualizados · 9 sin cambios · 0 eliminados.
@@ -76,7 +80,7 @@ neco install
 Los proyectos nuevos ya traen las convenciones de commits, branches, changelog y versiones, y el MCP `context7`, con la
 documentación al día de las librerías.
 
-El resultado está en `workspace/main/`, que es donde se abren los asistentes. No edites esos ficheros: salen del
+El resultado está en `workspace/`, que es donde se abren los asistentes. No edites esos ficheros: salen del
 [manifiesto](referencia/manifiesto.md).
 
 ## 4. Añade el código
@@ -88,7 +92,7 @@ neco repo add github:org/web         # una que ya existe
 neco repo new api --template api-node  # una nueva, desde una plantilla
 ```
 
-Cada app queda en `workspace/main/<nombre>`, con su propio git. Ver [Workspace](guias/workspace.md).
+Cada app queda en `workspace/<nombre>`, con su propio git. Ver [Workspace](guias/workspace.md).
 
 ## 5. Pon a la IA a trabajar
 
@@ -121,7 +125,7 @@ Ver [Compartir el proyecto](guias/config-sync.md).
 
 ## Y después
 
-- [Conceptos](conceptos.md): qué es el manifiesto, un workspace o un recurso.
+- [Conceptos](conceptos.md): qué es el manifiesto, el workspace o un recurso.
 - [El dashboard](guias/consola-web.md), página a página.
 - [Memoria](guias/memoria.md): lo que la IA recuerda del proyecto entre sesiones.
 - [Tu perfil](guias/perfil.md): cómo quieres que te hable, en todos tus proyectos.

@@ -36,12 +36,12 @@ Una plantilla añade de golpe lo que pide un tipo de proyecto. Si se actualiza, 
 
 | Plantilla | Para | Trae |
 |---|---|---|
-| `basic` | Cualquiera | Estilo de código, seguridad, commits convencionales y memoria de agente |
+| `basic` | Cualquiera | Estilo de código, seguridad, commits convencionales y la Memoria |
 | `fullstack` | Web con servidor | Revisor, arquitecto, tests y documentación de librerías |
 | `api-node` | API en Node.js | Diseño de API, tests, auditor de seguridad, k6 y Bruno |
 | `react-spa` | Web en React | Patrones de React, accesibilidad, componentes, Playwright y Chrome DevTools |
 | `cli` | Herramienta de terminal | Diseño de CLI, tests, documentación y notas de versión |
-| `docs` | Documentación | Redacción técnica, ADR, Pandoc, Quarto y memoria de wiki |
+| `docs` | Documentación | Redacción técnica, ADR, Pandoc, Quarto y la Wiki |
 
 ```bash
 neco template list

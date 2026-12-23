@@ -1,16 +1,16 @@
 ---
 title: Ficheros generados
-description: Qué escribe Necodemicon en workspace/main para que cada asistente trabaje a su manera.
+description: Qué escribe Necodemicon en workspace/ para que cada asistente trabaje a su manera.
 ---
 
 # Ficheros generados
 
-A partir del manifiesto, Necodemicon escribe en `workspace/main/` lo que cada asistente espera encontrar. Es lo que hace `neco install`, y el dashboard solo cada vez que cambias algo.
+A partir del manifiesto, Necodemicon escribe en `workspace/` lo que cada asistente espera encontrar. Es lo que hace `neco install`, y el dashboard solo cada vez que cambias algo.
 
 Un proyecto con OpenCode, Claude Code, Codex y Gemini, la plantilla `basic` y el MCP `context7`:
 
 ```text
-workspace/main/
+workspace/
 ├── AGENTS.md                      apps, reglas, memoria y herramientas (común a todos)
 ├── CLAUDE.md                      @AGENTS.md
 ├── GEMINI.md                      @./AGENTS.md
@@ -20,17 +20,19 @@ workspace/main/
 ├── .claude/
 │   ├── settings.json              hooks, permisos y acceso a la memoria
 │   ├── skills/                    conventional-commits, memory-hechos, necodemicon
-│   └── commands/hechos-remember.md
+│   └── commands/                  hechos-remember, hechos-handoff
 ├── .opencode/
 │   ├── plugins/neco-hooks.js
 │   ├── skills/
-│   └── commands/hechos-remember.md
-├── .codex/config.toml             MCP y permisos de Codex
+│   └── commands/
+├── .codex/
+│   ├── config.toml                MCP y permisos de Codex
+│   └── hooks.json
 ├── .agents/skills/                skills de Codex, y sus prompts como prompt-<nombre>
 ├── .gemini/
 │   ├── settings.json              MCP y hooks de Gemini
 │   ├── skills/
-│   └── commands/hechos-remember.toml
+│   └── commands/
 ├── .memory/hechos  →  .necodemicon/memory/hechos      un enlace
 └── web/  api/ …                   las apps, cada una con su git
 ```
@@ -41,11 +43,10 @@ Lo que genera cada asistente está en [Asistentes](../guias/asistentes.md#qué-g
 
 Es el fichero común: unos asistentes lo leen directamente y otros lo importan desde el suyo. Lleva, por este orden:
 
-1. Las **apps** del workspace y dónde están.
+1. Las **apps** y dónde están.
 2. Las **reglas**, cada una con su título.
 3. La **memoria**: dónde está y cómo usarla.
 4. Las **herramientas**, los servicios, el catálogo y los tickets, si los hay.
-5. Con asistentes que no tienen agentes propios, la lista de **agentes**.
 
 ## Verlo antes y después
 

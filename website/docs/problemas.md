@@ -23,7 +23,9 @@ Estás fuera del proyecto. `neco` lo busca subiendo desde la carpeta actual. Ent
 
 ### Necodemicon me pide mover carpetas
 
-El proyecto es de una versión anterior, con todo dentro de `.necodemicon/`. `neco migrate --dry-run` enseña qué movería y `neco migrate` lo hace. No borra nada.
+El proyecto es de una versión anterior: con todo dentro de `.necodemicon/`, o con las apps en `workspace/main/`. Pulsa **Actualizar** en **Salud**, o mira qué movería con `neco migrate --dry-run` y hazlo con `neco migrate`. No borra nada.
+
+Cada asistente guarda sus conversaciones por carpeta, así que las de antes no se podrán continuar. La memoria, los tickets y sus sesiones se conservan.
 
 ## La IA
 
@@ -37,11 +39,15 @@ Comprueba su nombre con `neco marketplace <texto>` y que su colección esté en 
 
 ### Los hooks no se ejecutan
 
-Codex, Qwen Code, Copilot y algunos más no tienen hooks de proyecto; `neco install` lo avisa. Grok Build pide confiar en ellos la primera vez (`/hooks-trust`).
+Algunos asistentes piden aceptarlos la primera vez que abren el proyecto: en Codex, escribe `/hooks`; en Grok Build, `/hooks-trust`; en Claude Code y GitHub Copilot, di que sí cuando pregunten si confías en la carpeta.
 
 ### Un MCP sale con error
 
 `neco mcp verify <nombre>` da el detalle. En los que se ejecutan en tu ordenador suele faltar el programa (`npx`, `uvx`…) o un [secreto](guias/secretos.md); en los remotos, la dirección o la cuenta (`AUTH`).
+
+### «Ese asistente (o esa memoria) ya no se usa»
+
+Necodemicon trabaja con seis [asistentes](guias/asistentes.md#los-que-ya-no-están) y tres [tipos de memoria](guias/memoria.md#si-tu-proyecto-usaba-otro-tipo). Los retirados se ignoran, sin desinstalar ni borrar nada. La memoria se pasa a la nueva con un botón o con `neco memory convert`.
 
 ### La memoria no aparece
 
@@ -91,6 +97,6 @@ En disco solo crecen los registros del proyecto, y se recortan solos al abrirlo:
 |---|---|---|
 | Actividad de los asistentes | `.necodemicon/logs/activity/` | 60 días |
 | Llamadas al MCP | `.necodemicon/logs/mcp/` | 6 meses |
-| Papelera (recursos, páginas y workspaces eliminados) | `.necodemicon/cache/papelera/` | 90 días |
+| Papelera (recursos y páginas eliminados) | `.necodemicon/cache/papelera/` | 90 días |
 
 El espacio de Docker se ve y se limpia en **Servicios → Docker**. `neco paths` enseña dónde está todo lo demás.

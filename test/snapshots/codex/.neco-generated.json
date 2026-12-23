@@ -1,7 +1,7 @@
 {
  "version": 2,
  "files": {
-  ".agents/skills/necodemicon/SKILL.md": "791f6f29556477a89d68e39bb2c44873f8eac6cc",
+  ".agents/skills/necodemicon/SKILL.md": "c857e23e9945bddb964642ca4fab7fa91ddbeeb3",
   ".agents/skills/prompt-review-pr/SKILL.md": "4907e34ad0b90593de4de7824ccca5d45b1a287c",
   ".agents/skills/write-tests/SKILL.md": "734d53a05150d0e13abbd69198d20bde0ecd5298",
   ".codex/agents/architect.toml": "cd528347889feb8f601ff6b5551f0994d87b1556",

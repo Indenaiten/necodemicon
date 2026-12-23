@@ -30,7 +30,7 @@ export function Drawio({ p, path, server = DRAWIO_ONLINE, ctl, onSaved, onState,
   const frame = useRef(), self = useRef({ path, modified: false, ready: false, xml: null });
   const [status, setStatus] = useState('Abriendo draw.io…'), [failed, setFailed] = useState(false);
   const dark = document.documentElement.dataset.theme !== 'light', url = server.replace(/\/+$/, ''), origin = new URL(server).origin;
-  const src = `${url}/?embed=1&proto=json&spin=1&libraries=1&noSaveBtn=0&saveAndExit=0&noExitBtn=${onExit ? 0 : 1}&lang=es&ui=${dark ? 'dark' : 'kennedy'}&dark=${dark ? 1 : 0}`;
+  const src = `${url}/?embed=1&proto=json&spin=1&libraries=1&noSaveBtn=0&saveAndExit=0&noExitBtn=${onExit ? 0 : 1}&lang=${(document.documentElement.lang || 'es').slice(0, 2)}&ui=${dark ? 'dark' : 'kennedy'}&dark=${dark ? 1 : 0}`;
   const send = (msg) => frame.current?.contentWindow?.postMessage(JSON.stringify(msg), origin);
   const mark = (modified) => { self.current.modified = modified; onState?.({ path: self.current.path, modified }); };
   const load = async () => {

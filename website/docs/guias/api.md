@@ -71,7 +71,7 @@ si el fichero cambió fuera mientras lo editabas (la IA, otro editor) avisa en v
 ```bash
 neco api               # las especificaciones del proyecto
 neco api check         # las valida todas; sale con error si hay errores (para CI o un hook de git)
-neco api check workspace/main/api/openapi.yaml
+neco api check workspace/api/openapi.yaml
 neco api new docs/pagos.openapi.yaml "Pagos"
 neco api rename docs/pagos.openapi.yaml "Cobros"
 neco api copy docs/pagos.openapi.yaml docs/pagos-v2.openapi.json "Pagos v2"
@@ -80,5 +80,5 @@ neco api remove docs/pagos-v2.openapi.json --yes
 
 :::tip Para la IA
 Pide a tu asistente que mantenga la especificación al día cuando cambie la API («añade el endpoint a
-`workspace/main/api/openapi.yaml`») y que pase `neco api check` antes de terminar.
+`workspace/api/openapi.yaml`») y que pase `neco api check` antes de terminar.
 :::

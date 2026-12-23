@@ -42,7 +42,7 @@ proyecto, así que los ve todo el equipo:
 scripts:
   - name: Arrancar todo
     command: docker compose up -d && pnpm dev
-    dir: workspace/main/web
+    dir: workspace/web
     description: Base de datos y web
     secrets: true
 ```
