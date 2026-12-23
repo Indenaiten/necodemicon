@@ -10,6 +10,7 @@ import { agentsSection as servicesSection } from './services.js';
 import { getSystem, store as memStore, decisionStore, prepareMemory } from './memory/index.js';
 import { isFlat, repoHome, syncRepos } from './repos.js';
 import { resolvePermissions } from './permissions.js';
+import { phrase } from './i18n.js';
 
 const TRACK = '.neco-generated.json';
 
@@ -56,7 +57,7 @@ export function install(root, ws, { onLog = () => {}, skipRepos = false, dryRun 
     if (sys.old) log(`La memoria ${st.name} es de tipo ${sys.name}, que ya no se usa: pásala a la Memoria con \`neco memory convert\``, 'warn');
     const { rel, external } = linkMemory(root, rt, st, log, dryRun);
     ctx.memories.push({ store: st, sys, rel, external, absDir: st.dir, instructions: sys.instructions(st, rel), prompts: sys.prompts(st, rel), mcps: sys.mcps ? sys.mcps(st, rel) : [] });
-    log(`Memoria ${st.name} (${sys.name}) → ${rel}`);
+    log(`Memoria ${st.name} (${phrase(sys.name)}) → ${rel}`);
   }
 
   if (!skipRepos && m.repos?.length) syncRepos(root, m, rt, { log, dryRun });

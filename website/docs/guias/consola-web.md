@@ -114,7 +114,7 @@ la versión que tienes.
 ## Idioma
 
 Necodemicon está en **español** y en **inglés** (británico). Se elige en **Ajustes → Aspecto → Idioma**, y vale para el
-dashboard, el planner, el notebook, Pocket y la terminal.
+dashboard, el planner, el notebook, Pocket, esta ayuda y la terminal.
 
 - El dashboard cambia al momento. Los comandos y los avisos del sistema, la próxima vez que abras Necodemicon.
 - Lo que escribís tú, tu equipo y la IA se queda como está, y también los ficheros que se generan en el proyecto, porque los

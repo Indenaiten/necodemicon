@@ -139,7 +139,7 @@ En la pestaña **Decisiones** se escriben, se buscan y se ve cuáles ya no se ap
 La pestaña **Historial** enseña qué ha cambiado la IA, versión a versión, con sus diferencias y **Volver a esta versión**.
 Al terminar cada sesión de IA se guarda una versión sola; también con `neco memory commit "qué ha cambiado"`.
 
-Para tenerla en varios ordenadores o compartirla con el equipo, [conéctala a un repositorio](privado.md).
+Para tenerla en varios ordenadores o compartirla con el equipo, [conéctala a un repositorio](config-sync.md).
 
 ## Si tu proyecto usaba otro tipo
 

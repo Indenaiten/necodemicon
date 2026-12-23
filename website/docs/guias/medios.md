@@ -73,7 +73,7 @@ El resto del menú: copiar la ruta, **copiar en Markdown** (`![inicio](manifest/
 
 Se abre dentro de Necodemicon o **en una pestaña nueva**. Si lo pasas de un sitio a otro a medias, lo que no hayas guardado se va contigo.
 
-El dibujo no sale de tu ordenador, pero el programa se carga de `embed.diagrams.net` y hace falta internet. Para no depender de él, instala **draw.io** desde [Servicios](servicios.md) y elige **⋯ → Dónde se abre draw.io → En este ordenador…**. Solo se admite `embed.diagrams.net` o una dirección local.
+El dibujo no sale de tu ordenador, pero el programa se carga de `embed.diagrams.net` y hace falta internet. Para no depender de él, instala **draw.io** desde [Servicios](servicios.md) y, en la pestaña **Diagramas**, elige **diagrams.net → En este ordenador…**. Solo se admite `embed.diagrams.net` o una dirección local.
 
 Para que los dibuje la IA, añade el MCP **drawio** desde el Marketplace.
 

@@ -171,6 +171,8 @@ export function shown(value, lang) {
 }
 /** Una frase de Necodemicon en el idioma con el que arrancó la consola. */
 export const phrase = (text) => dictionary(speaks)?.texts['@data']?.[text] || text;
+/** El nombre de un apartado de la Ayuda y de qué trata (website/sidebars.js). */
+export const helpText = (text, lang) => dictionary(lang)?.texts['@help']?.[text] || text;
 
 /** El nombre que se enseña de un estado, tipo, prioridad o vista del tablero de los que vienen de serie. */
 export const boardName = (text, lang) => dictionary(lang)?.texts['@planner/names']?.[text] ?? text;

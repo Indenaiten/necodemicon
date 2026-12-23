@@ -24,7 +24,7 @@ y que empiecen como una especificación (`openapi: 3…` o `"swagger": "2.0"`).
 ## Varias API
 
 Cada una es una **tarjeta** (o una fila, en la vista de lista) con su versión, cuántas operaciones tiene, de qué app es y si tiene
-errores. Se buscan, se filtran y se ordenan, y se entra en la que quieras. **Nueva** crea una con un ejemplo (`GET /health`) para
+errores. Se buscan, se filtran y se ordenan, y se entra en la que quieras. **Nueva API** crea una con un ejemplo (`GET /health`) para
 empezar. En **⋯** se le cambia el nombre, se copia (también de YAML a JSON) o se elimina.
 
 ## Documentación
@@ -52,11 +52,12 @@ tiempo, las cabeceras y la respuesta (formateada si es JSON).
 
 ## Editar
 
-La pestaña **Editar** tiene dos formas de hacerlo, y se cambia de una a otra cuando quieras:
+Hay dos formas de hacerlo, y se cambia de una a otra cuando quieras:
 
-- **Visual**: con formularios. Los datos generales, los servidores, las operaciones con sus parámetros, cuerpo y respuestas, y los
-  esquemas. Respeta los comentarios y el orden del fichero.
-- **YAML** (o JSON): el fichero con números de línea y, al lado, los **avisos** (se actualizan mientras escribes; pulsa uno para ir a su
+- **Con formularios**, en la pestaña **Documentación**: **Editar información** cambia los datos generales y los servidores,
+  **Operación** añade una, y al abrir cualquiera, su pestaña **Editar** cambia los parámetros, el cuerpo y las respuestas. Los
+  esquemas llevan un lápiz al lado. Respeta los comentarios y el orden del fichero.
+- **En el fichero**, en la pestaña **YAML** (o **JSON**), con con números de línea y, al lado, los **avisos** (se actualizan mientras escribes; pulsa uno para ir a su
   línea) o la **vista previa** de la documentación.
 
 Se comprueba lo que más falla: la versión, `info.title` e `info.version`, que haya rutas y que empiecen por `/`, que cada

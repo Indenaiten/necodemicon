@@ -26,7 +26,7 @@ Pulsa **Nuevo proyecto** y elige de dónde sale:
 | Opción | Para qué |
 |---|---|
 | **Desde cero** | Una carpeta nueva |
-| **Con código que ya tengo** | Añade Necodemicon a una carpeta, sin tocar su código |
+| **Con código que ya tengo** | Añade Necodemicon a una carpeta, con tus proyectos como apps |
 | **Clonando un repositorio** | De GitHub, GitLab o cualquier git |
 | **De una plantilla de aplicación** | Con código de partida que ya arranca |
 | **Invocar uno que ya existe** | El proyecto de tu equipo, [montado entero](guias/invocar.md) |
@@ -77,8 +77,7 @@ neco install
 ✔ Listo: 2 nuevos · 3 actualizados · 9 sin cambios · 0 eliminados.
 ```
 
-Los proyectos nuevos ya traen las convenciones de commits, branches, changelog y versiones, y el MCP `context7`, con la
-documentación al día de las librerías.
+Los proyectos nuevos ya traen las convenciones de commits, branches, changelog y versiones.
 
 El resultado está en `workspace/`, que es donde se abren los asistentes. No edites esos ficheros: salen del
 [manifiesto](referencia/manifiesto.md).

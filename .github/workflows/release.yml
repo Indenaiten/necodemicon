@@ -68,7 +68,7 @@ jobs:
           cp -a planner/dist ../out/planner/
           # Las guías, para la página Ayuda del dashboard.
           mkdir -p ../out/website/static
-          cp -a website/docs website/sidebars.js ../out/website/
+          cp -a website/docs website/docs-* website/sidebars.js ../out/website/
           cp -a website/static/img ../out/website/static/
           echo '{"type":"module"}' > ../out/website/package.json
           node scripts/release.mjs stamp ../out "$VERSION"

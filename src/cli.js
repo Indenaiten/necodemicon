@@ -1251,7 +1251,7 @@ async function memoryCmd(root, ws, [sub, name, arg], opts, out) {
       return;
     case undefined: case 'list': {
       const l = resolvedMemory(root, m).map((cfg) => memoryInfo(root, cfg));
-      out(l, (x) => { if (!x.length) console.log(c.d('Sin memoria. Añade una con `neco memory add facts` (la recomendada; `neco memory systems` lista todas).')); x.forEach((i) => console.log(`  ${c.b(i.name)} · ${i.systemName} · ${i.path} · ${i.status.pages} páginas${i.old ? c.y(' · ya no se usa: neco memory convert') : ''}${i.status.pending?.length ? c.y(` · ${i.status.pending.length} fuentes pendientes`) : ''}${i.fromTemplate ? c.c(' [TEMPLATE]') : ''}`)); });
+      out(l, (x) => { if (!x.length) console.log(c.d('Sin memoria. Añade una con `neco memory add facts` (la recomendada; `neco memory systems` lista todas).')); x.forEach((i) => console.log(`  ${c.b(i.name)} · ${phrase(i.systemName)} · ${i.path} · ${i.status.pages} páginas${i.old ? c.y(' · ya no se usa: neco memory convert') : ''}${i.status.pending?.length ? c.y(` · ${i.status.pending.length} fuentes pendientes`) : ''}${i.fromTemplate ? c.c(' [TEMPLATE]') : ''}`)); });
       return;
     }
     case 'add': {

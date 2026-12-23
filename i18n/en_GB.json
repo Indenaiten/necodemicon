@@ -8441,7 +8441,8 @@
 "{0}: neco <comando> [opciones]   (con --json, la salida para programas)": "{0}: neco <command> [options]   (with --json, output for programs)",
 "«{0}» no es variable=valor": "“{0}” isn't variable=value",
 "· {0} no válidos": "· {0} invalid",
-"· {0} ya estaban": "· {0} were already there"
+"· {0} ya estaban": "· {0} were already there",
+"{0} y": "{0} and"
 },
 "@src/docs.js": {
 "[{0} terminó: {1}]": "[{0} finished: {1}]",
@@ -8689,7 +8690,9 @@
 "Memoria: la trae una plantilla ({0})": "Memory: it comes from a template ({0})",
 "Permisos: perfil {0}": "Permissions: {0} profile",
 "Planner creado": "Planner created",
-"Tablero de Necodemicon 1.x": "Necodemicon 1.x board"
+"Tablero de Necodemicon 1.x": "Necodemicon 1.x board",
+"Creando {0}/…": "Creating {0}/…",
+"Memoria creada": "Memory created"
 },
 "@src/recreate.js": {
 "Configuración de los asistentes": "Assistant configuration",
@@ -8840,7 +8843,8 @@
 "Marca": "Brand",
 "Redondeo": "Radius",
 "Tarjetas": "Cards",
-"Texto": "Text"
+"Texto": "Text",
+"Grafito": "Graphite"
 },
 "@src/tools.js": {
 "Inputs desconocidos: {0}": "Unknown inputs: {0}"
@@ -8888,6 +8892,9 @@
 "@web/js/views/catalog.js": {
 "Pregunta": "Asks for"
 },
+"@web/js/views/guide.js": {
+"neco work TIEN-12": "neco work SHOP-12"
+},
 "@web/js/views/health.js": {
 "Y {0}.": "And {0}."
 },
@@ -8934,5 +8941,25 @@
 },
 "@web/js/views/services.js": {
 "Limpiar": "Clean up"
+},
+"@help": {
+"Empezar": "Getting started",
+"Instalarlo, crear el primer proyecto y entender las piezas.": "Install it, create your first project and understand the pieces.",
+"Proyecto y equipo": "Project and team",
+"Crear, compartir y recrear proyectos; las personas y lo que es solo tuyo.": "Create, share and recreate projects; the people, and what is yours alone.",
+"Planner y tickets": "Planner and tickets",
+"Del ticket a la pull request, con la IA trabajando en medio.": "From ticket to pull request, with AI working in between.",
+"La IA": "AI",
+"Los asistentes, lo que saben del proyecto, lo que pueden hacer y lo que gastan.": "The assistants, what they know about the project, what they can do and what they spend.",
+"Código": "Code",
+"Apps, repositorios, componentes, API y terminal, desde el mismo sitio.": "Apps, repositories, components, APIs and the terminal, from one place.",
+"Conocimiento": "Knowledge",
+"Notas, enlaces, documentación, decisiones, imágenes y diagramas.": "Notes, links, documentation, decisions, images and diagrams.",
+"Operación": "Operations",
+"Servicios, tecnologías, scripts, secretos y que todo esté en forma.": "Services, technologies, scripts, secrets, and keeping everything in shape.",
+"Recursos y marketplace": "Resources and marketplace",
+"Skills, reglas, agentes y plantillas: usarlos, hacerlos y compartirlos.": "Skills, rules, agents and templates: use them, make them and share them.",
+"Referencia": "Reference",
+"Cada comando, cada campo del manifiesto y cada fichero.": "Every command, every manifest field and every file."
 }
 }

@@ -1,28 +1,31 @@
-// La documentación de Necodemicon: las guías de website/docs, que van dentro del paquete y se sirven en /docs.
+// La documentación de Necodemicon: las guías de website/docs (y su traducción, en website/docs-<idioma>, con los mismos
+// ficheros), que van dentro del paquete y se sirven en /docs en el idioma de los ajustes.
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { NecoError, exists, parseFrontmatter, readText } from './util.js';
 import { PKG_ROOT } from './resources.js';
 import { VERSION } from './version.js';
+import { currentLang, helpText } from './i18n.js';
 
 const SITE = path.join(PKG_ROOT, 'website');
 /** Las capturas de las guías. */
 export const HELP_IMG = path.join(SITE, 'static', 'img');
 export const REPO = 'https://github.com/Indenaiten/necodemicon';
-const fileOf = (id) => ['.md', '.mdx'].map((e) => path.join(SITE, 'docs', ...id.split('/')) + e).find(exists);
+/** El fichero de una guía; si no está traducida, el español. */
+const fileOf = (id, lang) => [`docs-${lang}`, 'docs'].flatMap((d) => ['.md', '.mdx'].map((e) => path.join(SITE, d, ...id.split('/')) + e)).find(exists);
 
 /** Lo que en la web son componentes de Docusaurus, en Markdown normal: las pestañas pasan a ser apartados. */
 const plain = (body) => body.replace(/^import .*;\n/gm, '').replace(/^<\/?Tabs[^>]*>\n?/gm, '').replace(/^<\/TabItem>\n?/gm, '').replace(/^<TabItem[^>]*label="([^"]+)"[^>]*>/gm, '**$1**');
 
-let guides = null;
+const guides = {};
 /** Los apartados en su orden, con el título y de qué trata cada guía. */
-async function load() {
-  if (guides) return guides;
+async function load(lang = currentLang()) {
+  if (guides[lang]) return guides[lang];
   const file = path.join(SITE, 'sidebars.js');
-  if (!exists(file)) return (guides = []);
+  if (!exists(file)) return (guides[lang] = []);
   const { default: bars } = await import(pathToFileURL(file).href);
   const read = (id) => {
-    const f = fileOf(id);
+    const f = fileOf(id, lang);
     if (!f) return null;
     const { data, body } = parseFrontmatter((readText(f, '') || '').replace(/\r\n/g, '\n'));
     return { id, title: String(data.title || id), description: String(data.description || ''), body: plain(body) };
@@ -30,9 +33,9 @@ async function load() {
   const groups = [], loose = [];
   for (const x of Object.values(bars)[0]) {
     if (typeof x === 'string') loose.push(read(x));
-    else groups.push({ name: x.label, ...x.customProps, pages: x.items.map(read).filter(Boolean) });
+    else groups.push({ name: helpText(x.label, lang), ...x.customProps, text: helpText(x.customProps?.text || '', lang), pages: x.items.map(read).filter(Boolean) });
   }
-  return (guides = loose.some(Boolean) ? [{ name: 'Empezar', pages: loose.filter(Boolean) }, ...groups] : groups);
+  return (guides[lang] = loose.some(Boolean) ? [{ name: helpText('Empezar', lang), pages: loose.filter(Boolean) }, ...groups] : groups);
 }
 export async function helpIndex() {
   return { repo: REPO, version: VERSION, groups: (await load()).map((g) => ({ ...g, pages: g.pages.map(({ body, ...p }) => p) })) };

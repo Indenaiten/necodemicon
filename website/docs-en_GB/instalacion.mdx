@@ -1,0 +1,131 @@
+---
+title: Installation
+description: One command for Windows, macOS and Linux. It brings whatever is missing and opens the dashboard.
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+# Installation
+
+## With a single command
+
+You don't need to have anything installed: the installer brings whatever is missing (Node.js LTS and Git), installs the latest published version and opens the dashboard.
+
+<Tabs groupId="os">
+<TabItem value="win" label="Windows" default>
+
+In PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/Indenaiten/necodemicon/main/scripts/install.ps1 | iex
+```
+
+It installs Node.js and Git with **winget**. If an installer needs administrator permissions, Windows asks for them with its usual window.
+
+</TabItem>
+<TabItem value="unix" label="macOS and Linux">
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Indenaiten/necodemicon/main/scripts/install.sh | bash
+```
+
+It installs Node.js with **nvm**, in your home folder and without `sudo`. If Git is missing, it installs it with the system's package manager (and asks you for the password); on macOS, with Homebrew or Apple's command line tools.
+
+</TabItem>
+</Tabs>
+
+With `NECO_NO_OPEN=1` it doesn't open the dashboard at the end. The scripts are in [`scripts/`](https://github.com/Indenaiten/necodemicon/tree/main/scripts), in case you want to read them first.
+
+## Everything else, from the dashboard
+
+Don't install anything else by hand. Each page takes care of its own:
+
+| What | Where |
+|---|---|
+| OpenCode, Claude Code, Codex, Gemini, Copilot, Grok | [Assistants](guias/asistentes.md) |
+| Docker, GitHub CLI, Git AI, databases, Penpot | [Services](guias/servicios.md) |
+| Node, Java, Python, Go… with several versions at once | [Technologies](guias/tecnologias.md) |
+
+Installations keep going even if you close their panel: you can see them in **Running**, in the top bar.
+
+## By hand
+
+Requirements: **Node.js 20** or later and **git**. The latest published version is on the `release` branch:
+
+```bash
+npm install -g github:Indenaiten/necodemicon#release
+```
+
+It's the same with pnpm: `pnpm add -g github:Indenaiten/necodemicon#release`. Check that it works:
+
+```bash
+neco --version
+neco health
+```
+
+`neco health` says whether this computer is missing anything. It's the same as the [Health](guias/salud.md) page.
+
+## Updating
+
+```bash
+neco update            # installs the latest version
+neco update --check    # only checks whether there is one
+```
+
+The dashboard also lets you know when there's a new version and installs it from **What's new**, where you can read what it brings.
+
+### If your projects are from an earlier version
+
+The configuration, the planner and the apps go in the project's root, each in its folder, and there's a single workspace: the apps are in `workspace/`. Old projects still open, and **Health** offers to update them. From the terminal:
+
+```bash
+neco migrate
+```
+
+It moves the folders, without deleting anything, and generates the assistants' configuration again. Before you do it, close the editors and terminals that have the project open: Windows won't let you move a folder that's in use.
+
+## From the source code
+
+```bash
+git clone https://github.com/Indenaiten/necodemicon.git
+cd necodemicon
+npm run setup   # dependencies and the planner built
+npm link        # makes the neco command available in any folder
+```
+
+## By system
+
+<Tabs groupId="os">
+<TabItem value="win" label="Windows" default>
+
+- The integrated terminal and `neco run` use **PowerShell**.
+- The memory is linked with a **junction**, which doesn't need administrator permissions.
+- If `neco` isn't recognised, check that npm's global folder (`npm prefix -g`) is in the `PATH`.
+
+</TabItem>
+<TabItem value="mac" label="macOS">
+
+- `neco run <assistant>` opens a **Terminal.app** window.
+- Anything that needs `sudo` opens in the integrated terminal, so that you type the password.
+
+</TabItem>
+<TabItem value="linux" label="Linux">
+
+- `neco run <assistant>` uses `x-terminal-emulator`. If your desktop doesn't have it, use `--here` or the integrated terminal.
+- To use Docker without `sudo`, log out and back in after installing it.
+
+</TabItem>
+</Tabs>
+
+:::tip[The integrated terminal]
+It uses `@lydell/node-pty`, an **optional** dependency with prebuilt binaries. If it can't be installed, the [terminal](guias/terminal.md) works in a basic mode: fine for simple commands, not for the assistants.
+:::
+
+## Uninstalling
+
+```bash
+npm uninstall -g necodemicon
+```
+
+With pnpm, `pnpm remove -g necodemicon`. Your projects aren't touched: they're ordinary files. This computer's data (the list of projects, the secrets, your profile and your passwords) is in `~/.necodemicon`; delete it only if you no longer need it.
