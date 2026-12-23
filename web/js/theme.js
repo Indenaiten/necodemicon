@@ -7,6 +7,8 @@
     var theme = t === 'auto' ? (system.matches ? 'light' : 'dark') : t;
     if (document.documentElement.dataset.theme === theme) return;
     document.documentElement.dataset.theme = theme;
+    var bar = document.querySelector('meta[name=theme-color]'); // la barra del navegador del móvil, a juego
+    if (bar) bar.content = theme === 'light' ? '#faf8fd' : '#150f1e';
     dispatchEvent(new CustomEvent('neco-theme', { detail: theme }));
   }
   // Los colores del tema elegido (Bosque, Océano, uno propio…) en un <style> que gana a app.css. Se guarda el CSS

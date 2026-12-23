@@ -2832,7 +2832,8 @@ textarea.code-text { flex: 1; border: 0 !important; box-shadow: none !important;
   .side-nav .nav-group { grid-template-columns: 1fr 1fr; gap: 2px; }
   .side-nav .nav-group > :is(h2, .nav-tree) { grid-column: 1 / -1; }
   .side-nav .nav { height: 40px; gap: 9px; }
-  .side-nav .nav-sub { max-height: 148px; overflow-y: auto; }
+  .side-nav .nav-sub { display: grid; grid-template-columns: 1fr 1fr; max-height: 148px; overflow-y: auto; }
+  .side-nav .nav-group + .nav-group { margin-top: 5px; } .side-nav .nav-group h2 > button { padding-block: 3px; }
 
   /* Menús y ventanas: hojas que salen desde abajo. */
   .menu.sheet { inset: auto 0 0; width: 100%; max-width: none; max-height: min(78dvh, 640px); padding: 8px 10px calc(12px + env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: 18px 18px 0 0; animation: sheet .2s cubic-bezier(.2, .8, .2, 1); overscroll-behavior: contain; }
