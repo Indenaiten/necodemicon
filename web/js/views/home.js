@@ -6,6 +6,7 @@ import { change, href, hub, launch, manageAssistant, openFolder, project, runFix
 import { showTerminal, termSize } from '../terminal.js';
 import { newDecision, newTicket, workOn } from '../dialogs.js';
 import { Photo } from '../people.js';
+import { Markdown } from '../md.js';
 
 export const editProject = () => {
   const { data } = project.get();
@@ -29,6 +30,10 @@ function Steps({ d, p }) {
     <ul>${steps.map((s) => html`<li key=${s.name} class=${s.done ? 'done' : ''}><span class="step-check">${s.done && html`<${Icon} name="check" size=${13} />`}</span><div class="grow"><b>${s.name}</b>${!s.done && html`<small>${s.hint}</small>`}</div>${!s.done && html`<${Btn} size="sm" href=${s.to || undefined} onClick=${s.to ? undefined : s.run}>${s.label}<//>`}</li>`)}</ul>
   </section>`;
 }
+
+/** Lo que la última sesión dejó apuntado en la memoria. */
+const LeftOff = ({ now }) => (now ? html`<${Card} icon="play" title="Dónde lo dejamos" actions=${html`<small class="muted">${ago(now.updated)}</small><${Btn} size="sm" kind="ghost" href=${href('memory')}>Memoria<//>`}>
+  <div class="now-cols">${now.sections.map((s) => html`<div key=${s.title}><h3>${s.title}</h3><${Markdown} text=${s.text} /></div>`)}</div><//>` : null);
 
 function Work({ d }) {
   const pl = d.planner;
@@ -83,7 +88,7 @@ export function home({ p }) {
         <${Btn} icon="edit" class="banner-edit" title="Perfil del proyecto" aria-label="Perfil del proyecto" href=${href('profile')} />
       </section>
       <div class="dash">
-        <div class="stack"><${Steps} d=${d} p=${p} /><${Work} d=${d} /><${Sessions} d=${d} p=${p} /></div>
+        <div class="stack"><${Steps} d=${d} p=${p} /><${LeftOff} now=${d.memory?.now} /><${Work} d=${d} /><${Sessions} d=${d} p=${p} /></div>
         <div class="stack">
           <${Health} p=${p} />
           <${Card} icon="bot" title="Asistentes" actions=${html`<${Btn} size="sm" kind="ghost" href=${href('assistants')}>Gestionar<//>`}>

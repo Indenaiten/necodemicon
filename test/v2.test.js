@@ -7,7 +7,8 @@ import path from 'node:path';
 import { initProject } from '../src/manifest.js';
 import { install, installedFiles } from '../src/install.js';
 import * as ops from '../src/ops.js';
-import { addMemory, findStore, getSystem } from '../src/memory/index.js';
+import { addMemory, decisionStore, findStore, getSystem } from '../src/memory/index.js';
+import decisions from '../src/memory/decisions.js';
 import { loadManifest } from '../src/manifest.js';
 import { listComponents, testComponent, getComponent } from '../src/components.js';
 import { use as useComponent } from '../src/catalog.js';
@@ -78,25 +79,22 @@ test('componente local nuevo: esqueleto que pasa su test', async () => {
 
 test('decisiones: crear, sustituir, índice corto y lint', () => {
   const root = tmpProject(['claude']);
-  addMemory(root, 'root', { system: 'decisions' });
-  const st = findStore(root, loadManifest(root, 'root'), 'decisiones');
-  const sys = getSystem('decisions');
+  const st = decisionStore(root), sys = decisions;
   const f1 = sys.addSource(st, { title: 'Usar npm', text: 'Todos los repos usan npm.' });
   const f2 = sys.addSource(st, { title: 'Usar pnpm', text: 'Pasamos a pnpm por los workspaces.', supersedes: '1' });
-  assert.match(f1, /^decisions\/0001-usar-npm\.md$/);
-  assert.match(f2, /^decisions\/0002-usar-pnpm\.md$/);
+  assert.match(f1, /^0001-usar-npm\.md$/);
+  assert.match(f2, /^0002-usar-pnpm\.md$/);
   const index = fs.readFileSync(path.join(st.dir, 'INDEX.md'), 'utf8');
   assert.match(index, /## Vigentes\n\n- \*\*0002\*\* \[Usar pnpm\]/);
   assert.match(index, /0001 Usar npm — sustituida por 0002/);
   assert.equal(sys.status(st).facts, 1);
   assert.deepEqual(sys.lint(st), []);
-  fs.writeFileSync(path.join(st.dir, 'decisions', '0003-mal.md'), '---\nid: 3\nstatus: rara\nsuperseded_by: 9\n---\n## Decisión\n\n_x_\n');
+  fs.writeFileSync(path.join(st.dir, '0003-mal.md'), '---\nid: 3\nstatus: rara\nsuperseded_by: 9\n---\n## Decisión\n\n_x_\n');
   const issues = sys.lint(st).map((i) => i.message).join(' | ');
   assert.match(issues, /Estado desconocido/);
   assert.match(issues, /no existe: 9/);
   install(root, 'root');
-  assert.match(read(root, 'AGENTS.md'), /Decisiones "decisiones"/);
-  assert.match(read(root, '.claude/commands/decisiones-decide.md'), /NNNN/);
+  assert.match(read(root, 'AGENTS.md'), /docs\/decisions/);
 });
 
 test('la memoria de hechos recién creada no tiene avisos', () => {
@@ -119,7 +117,7 @@ test('invocaciones de agentes y prompts por asistente', () => {
   ops.addResource(root, 'root', 'agent', 'architect');
   ops.addResource(root, 'root', 'prompt', 'review-pr');
   ops.addResource(root, 'root', 'mcp', 'context7');
-  addMemory(root, 'root', { system: 'notes' });
+  addMemory(root, 'root', { system: 'facts' });
   install(root, 'root');
   assert.throws(() => agentInvocation(root, 'root', 'nadie', ''), /No existe el agente/);
   assert.throws(() => agentInvocation(root, 'root', 'architect', '', { assistant: 'gemini' }), /no está activo/);
@@ -130,8 +128,8 @@ test('invocaciones de agentes y prompts por asistente', () => {
   assert.equal(shellLine({ command: 'claude', args: ['/x', "a'b"] }, 'linux'), "claude /x 'a'\\''b'");
   // PowerShell 5 no escapa las comillas dobles ni la barra final al llamar a un programa.
   assert.equal(shellLine({ command: 'x', args: ['di "hola"', 'C:\\a b\\'] }, 'win32'), String.raw`& x 'di \"hola\"' 'C:\a b\\'`);
-  assert.deepEqual(listPrompts(root, 'root').map((p) => p.name), ['review-pr', 'notes-remember']);
-  assert.deepEqual(promptInvocation(root, 'root', 'notes-remember', 'usamos pnpm').args, ['/notes-remember usamos pnpm']);
+  assert.deepEqual(listPrompts(root, 'root').map((p) => p.name), ['review-pr', 'hechos-remember', 'hechos-handoff']);
+  assert.deepEqual(promptInvocation(root, 'root', 'hechos-remember', 'usamos pnpm').args, ['/hechos-remember usamos pnpm']);
 });
 
 test('ediciones a mano en lo generado: se detectan y se guarda copia', () => {

@@ -11,5 +11,5 @@ tools:
   k6: {}
   bruno: {}
 memory:
-  - name: decisiones
-    system: notes
+  - name: hechos
+    system: facts

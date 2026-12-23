@@ -76,7 +76,7 @@ export async function adopt(folder, { only, keep = false, project = {} } = {}, {
   // Todo lo que puede estar mal se mira antes de mover nada.
   const bad = (project.assistants || []).filter((a) => a && !ASSISTANT_IDS.includes(a));
   if (bad.length) throw new NecoError(`Asistentes desconocidos: ${bad.join(', ')}`);
-  if (project.memory) (await import('./memory/index.js')).getSystem(project.memory);
+  if (project.memory) (await import('./memory/index.js')).pickSystem(project.memory);
   const { createProject, projectId, projectName } = await import('./projects.js'), { install } = await import('./install.js'), { saveManifest } = await import('./sync.js');
   const fresh = found.kind !== 'project', ws = fresh ? path.join(root, WORKSPACE) : runtimeDir(root, loadManifest(root)), done = [];
   const move = (from, to) => { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.renameSync(from, to); done.push([from, to]); };

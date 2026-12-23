@@ -2772,3 +2772,14 @@ textarea.code-text { flex: 1; border: 0 !important; box-shadow: none !important;
   .gd-steps { grid-template-columns: minmax(0, 1fr); } .gd-tag { display: none; } .gd-next { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { .gd-spin, .gd-seal .mage { animation: none; } }
+
+/* ---------- memoria: dónde lo dejamos ---------- */
+.now { border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--radius-lg); background: var(--surface); padding: 14px 16px; display: grid; gap: 12px; }
+.now > header, .now.empty-now { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.now h2 { font-size: 16px; margin: 0; } .now .actions { margin: 0; }
+.now.empty-now > .grow { min-width: 200px; } .now.empty-now b, .now.empty-now small { display: block; } .now.empty-now small { color: var(--text-3); }
+.now > header > .icon, .now.empty-now > .icon { color: var(--accent-text, var(--accent)); }
+.now-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px 24px; }
+.now-cols h3 { font-size: 11.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--text-3); margin: 0 0 4px; } .now-cols .md > :first-child { margin-top: 0; } .now-cols .md > :last-child { margin-bottom: 0; }
+.fact-card header > .icon-btn { position: relative; z-index: 1; } .fact-card p { font-size: 13.5px; }
+.obs { white-space: normal; font-weight: 400; }

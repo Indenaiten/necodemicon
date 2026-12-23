@@ -59,7 +59,7 @@ function refresh(store) {
 
 export default {
   id: 'graph',
-  name: 'Grafo de conocimiento',
+  name: 'Grafo',
   description: 'Entidades, relaciones y observaciones que la IA consulta y amplía con un servidor MCP local (el de memoria de referencia de MCP). Bueno para sistemas con muchas piezas relacionadas.',
   entry: {
     title: 'Nueva observación', icon: 'layers', submit: 'Guardar', saved: 'Observación guardada',
@@ -97,6 +97,31 @@ export default {
     writeGraph(store.dir, g);
     refresh(store);
     return DATA;
+  },
+
+  /**
+   * Corrige el grafo desde el dashboard: olvidar una entidad (con sus relaciones), una observación o una relación,
+   * añadir una relación o cambiar el nombre y el tipo.
+   */
+  edit(store, { action, name, observation, relation, to, type }) {
+    const g = readGraph(store.dir), e = g.entities.find((x) => x.name === name), same = (r) => r.from === relation?.from && r.to === relation?.to && r.relationType === relation?.relationType;
+    if (!e) throw new NecoError(`No existe la entidad ${name}`);
+    if (action === 'forget') { g.entities = g.entities.filter((x) => x !== e); g.relations = g.relations.filter((r) => r.from !== name && r.to !== name); }
+    else if (action === 'forget-observation') e.observations = e.observations.filter((o) => o !== observation);
+    else if (action === 'forget-relation') g.relations = g.relations.filter((r) => !same(r));
+    else if (action === 'relate') {
+      const target = String(to || '').trim(), kind = String(type || '').trim() || 'se relaciona con';
+      if (!g.entities.some((x) => x.name === target)) throw new NecoError(`No existe la entidad ${target}`);
+      if (!g.relations.some((r) => r.from === name && r.to === target && r.relationType === kind)) g.relations.push({ from: name, to: target, relationType: kind });
+    } else if (action === 'rename') {
+      const next = String(to || '').trim();
+      if (!next) throw new NecoError('Falta el nombre');
+      if (next !== name && g.entities.some((x) => x.name === next)) throw new NecoError(`Ya hay una entidad llamada ${next}`);
+      e.name = next; if (String(type || '').trim()) e.entityType = String(type).trim();
+      for (const r of g.relations) { if (r.from === name) r.from = next; if (r.to === name) r.to = next; }
+    } else throw new NecoError(`Acción desconocida: ${action}`);
+    writeGraph(store.dir, g);
+    refresh(store);
   },
 
   lint(store) {

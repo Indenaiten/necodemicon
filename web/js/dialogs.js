@@ -85,16 +85,9 @@ export async function runPrompt(name, { title, intro, label = 'Datos del encargo
 /* ---------- conocimiento ---------- */
 /** Formas de llevar la memoria: nombre y qué ofrece cada una. */
 export const MEMORY = {
-  facts: ['Memoria de agente', 'La recomendada: un hecho por fichero y un índice corto que la IA lee siempre. Crece sin llenar el contexto', 'bot'],
-  karpathy: ['Wiki', 'Páginas enlazadas que la IA mantiene a partir de documentos que le das. La más completa', 'memory'],
-  notes: ['Notas', 'Un solo fichero con lo importante. La más ligera', 'edit'],
-  journal: ['Diario de sesiones', 'Qué se hizo cada día y dónde se quedó: la siguiente sesión sigue sin preguntar', 'history'],
-  lessons: ['Lecciones aprendidas', 'Reglas que la IA saca de sus errores y de tus correcciones', 'star'],
-  graph: ['Grafo de conocimiento', 'Entidades y relaciones que la IA consulta con un MCP local', 'layers'],
-  decisions: ['Solo decisiones', 'Qué se decidió y por qué', 'scroll'],
-  hindsight: ['Hindsight', 'Motor de memoria en tu ordenador con Docker: recuerda hechos y experiencias y los recupera por significado, por palabras y por fecha', 'server'],
-  engram: ['Engram', 'Memoria para agentes en un único programa con SQLite, sin Docker: decisiones, errores y resúmenes de cada sesión', 'terminal'],
-  beads: ['Beads', 'Memoria y tareas con dependencias que la IA lleva con su CLI (bd), guardadas con git en .beads/', 'ticket'],
+  facts: ['Memoria', 'La recomendada: hechos y lecciones sueltos, con un índice corto que la IA lee siempre. Crece sin llenar el contexto', 'memory'],
+  karpathy: ['Wiki', 'Páginas enlazadas que la IA escribe a partir de los documentos que le das. Para proyectos con mucho que estudiar', 'docs'],
+  graph: ['Grafo', 'Las piezas del sistema y cómo se relacionan, que la IA consulta con un MCP local. Para sistemas con muchas partes', 'graph'],
 };
 export async function newDecision({ supersedes = '' } = {}) {
   const { api } = project.get();

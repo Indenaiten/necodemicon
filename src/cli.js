@@ -10,8 +10,8 @@ import { ASSISTANTS } from './assistants.js';
 import * as ops from './ops.js';
 import { addRepo, removeRepo, repoFolder, reposState, repoChanges } from './repos.js';
 import { verifyMcp } from './mcp.js';
-import { listSystems, addMemory, removeMemory, findStore, getSystem, memoryInfo, resolvedMemory, commitMemory, addDecision, listDecisions } from './memory/index.js';
-import { engineAction, engineStatus } from './memory/engines.js';
+import { listSystems, addMemory, convertMemory, removeMemory, findStore, getSystem, pickSystem, memoryInfo, resolvedMemory, commitMemory, addDecision, listDecisions } from './memory/index.js';
+import { NOW, readNow } from './memory/now.js';
 import * as memGit from './memory/git.js';
 import { DEFAULT_PORT, START_PORT, ping, projectPath, startServer } from './server.js';
 import * as projects from './projects.js';
@@ -104,7 +104,7 @@ ${c.b('Apps nuevas')}  (plantillas de app de los marketplaces; funciona fuera de
 
 ${c.b('Proyecto')}
   init [nombre] [--folder carpeta] [--assistants opencode,claude,…] [--template basic,fullstack…]   (neco assistants list: todos)
-       [--memory facts|karpathy|notes|journal|lessons|graph|decisions|hindsight|engram|beads | --no-memory] [--docs] [--no-planner] [--no-git]
+       [--memory facts|karpathy|graph | --no-memory] [--docs] [--no-planner] [--no-git]
                                Crea el proyecto en su carpeta (o en la actual, sin nombre) y lo deja listo
   adopt [carpeta] [--only a,b] [--keep] [--name N] [--assistants a,b] [--yes] [--dry-run]
                                Con el código que ya tienes: cada proyecto de la carpeta pasa a ser una app del workspace, con su git.
@@ -236,19 +236,19 @@ ${c.b('Pocket')} ${c.d('(sitios web guardados, en pocket/ con su git)')}
   pocket export [--json]       Marcadores (HTML) para cualquier navegador
 
 ${c.b('Memoria')}
-  memory systems               Sistemas disponibles
   memory list                  La memoria del proyecto
-  memory add <sistema>         Una sola memoria por proyecto, en .necodemicon/memory/
+  memory systems               Los tipos que hay: facts (Memoria), karpathy (Wiki) y graph (Grafo)
+  memory add <tipo>            Una sola memoria por proyecto, en .necodemicon/memory/
   memory remove                (conserva los ficheros)
+  memory convert               Pasa a la Memoria una de un tipo que ya no se usa
+  memory now                   Dónde lo dejamos
   memory commit ["mensaje"]    Guarda los cambios en el git propio de la memoria
   memory log                   Historial de la memoria
   memory status
   memory ingest <fichero>      Copia una fuente a raw/ (pendiente de ingest por el LLM)
-  memory note "texto" [--title T]
+  memory note "texto" [--title T] [--type usuario|feedback|proyecto|referencia] [--why P]
   memory lint
   memory search <texto>
-  memory engine [start|stop|recreate|install|setup]
-                               Servicio o herramienta de Hindsight, Engram o Beads
 `;
 
 // opciones booleanas que nunca consumen el siguiente argumento
@@ -1233,14 +1233,23 @@ async function memoryCmd(root, ws, [sub, name, arg], opts, out) {
       return;
     case undefined: case 'list': {
       const l = resolvedMemory(root, m).map((cfg) => memoryInfo(root, cfg));
-      out(l, (x) => { if (!x.length) console.log(c.d('Sin memoria. Añade una con `neco memory add facts` (la recomendada; `neco memory systems` lista todas).')); x.forEach((i) => console.log(`  ${c.b(i.name)} · ${i.systemName} · ${i.path} · ${i.status.pages} páginas${i.status.pending?.length ? c.y(` · ${i.status.pending.length} fuentes pendientes`) : ''}${i.fromTemplate ? c.c(' [TEMPLATE]') : ''}`)); });
+      out(l, (x) => { if (!x.length) console.log(c.d('Sin memoria. Añade una con `neco memory add facts` (la recomendada; `neco memory systems` lista todas).')); x.forEach((i) => console.log(`  ${c.b(i.name)} · ${i.systemName} · ${i.path} · ${i.status.pages} páginas${i.old ? c.y(' · ya no se usa: neco memory convert') : ''}${i.status.pending?.length ? c.y(` · ${i.status.pending.length} fuentes pendientes`) : ''}${i.fromTemplate ? c.c(' [TEMPLATE]') : ''}`)); });
       return;
     }
     case 'add': {
       // Campos extra que declare cada sistema (`fields`): se pasan como --campo valor.
-      const options = Object.fromEntries((getSystem(name).fields || []).filter((f) => opts[f.name] !== undefined).map((f) => [f.name, String(opts[f.name])]));
+      const options = Object.fromEntries((pickSystem(name).fields || []).filter((f) => opts[f.name] !== undefined).map((f) => [f.name, String(opts[f.name])]));
       const st = addMemory(root, ws, { system: name, options });
-      console.log(`${c.g('✔')} Memoria ${c.b(st.name)} (${getSystem(name).name}) creada en ${st.path}. Ejecuta \`neco install\`.`);
+      console.log(`${c.g('✔')} Memoria ${c.b(st.name)} (${getSystem(st.system).name}) creada en ${st.path}. Ejecuta \`neco install\`.`);
+      return;
+    }
+    case 'convert': {
+      const r = convertMemory(root, ws);
+      out(r, () => {
+        console.log(`${c.g('✔')} La memoria de tipo ${r.type} ahora es ${c.b('Memoria')} (${r.path})`);
+        for (const l of [r.facts && `${r.facts} ${r.facts === 1 ? 'hecho pasado' : 'hechos pasados'}`, r.now && 'Dónde lo dejamos, también', r.decisions && `${r.decisions} ${r.decisions === 1 ? 'decisión' : 'decisiones'} en docs/decisions`, r.left].filter(Boolean)) console.log(`  ${l}`);
+        console.log(c.d(`  Lo de antes sigue en ${r.from}. Ejecuta \`neco install\`.`));
+      });
       return;
     }
     case 'remove': {
@@ -1285,23 +1294,20 @@ async function memoryCmd(root, ws, [sub, name, arg], opts, out) {
       console.log(`${c.g('✔')} ${rel} añadido.${st.system === 'karpathy' ? ` Pídele al asistente \`/${st.name}-ingest\` para procesarlo.` : ''}`);
       return;
     }
-    case 'engine': {
-      // Motor de la memoria (Hindsight, Engram, Beads): estado, arrancar, parar, recrear, instalar o preparar el proyecto.
-      if (!sys.engine) throw new NecoError(`${sys.name} no usa ningún servicio ni herramienta aparte`);
-      const ctx = { root, options: st.options };
-      if (arg && arg !== 'status') {
-        const r = await engineAction(sys.engine, arg, ctx, (s, line) => console.log(s === 'stderr' ? c.d(line) : line));
-        if (!r.ok) process.exitCode = 1;
-      }
-      const x = engineStatus(sys.engine, ctx);
-      out({ engine: sys.engine.name, ...x }, () => console.log(`${x.ready ? c.g('●') : c.y('○')} ${c.b(sys.engine.name)}: ${{ 'en-marcha': 'en marcha', parado: 'parado (neco memory engine start)', 'sin-crear': 'sin crear (neco memory engine start)', 'sin-docker': 'Docker no está en marcha', instalado: x.setup === false ? 'instalado; falta preparar el proyecto (neco memory engine setup)' : 'instalado', 'sin-instalar': 'sin instalar (neco memory engine install)' }[x.state]}${sys.engine.ui && x.ready ? c.d(`  ${sys.engine.ui}`) : ''}`));
-      return;
-    }
     case 'note': {
-      // Cada sistema toma sus campos: --title, y según el tipo --type, --why, --how, --area…
+      // Cada sistema toma sus campos: --title, y según el tipo --type, --why, --how…
       const rel = await sys.addSource(st, { ...opts, text: arg, title: opts.title });
       commitMemory(st, `Nota: ${opts.title || String(arg || '').slice(0, 60)}`);
       console.log(`${c.g('✔')} Nota guardada en ${rel}`);
+      return;
+    }
+    case 'now': {
+      const now = readNow(st.dir);
+      out(now, () => {
+        if (!now) return console.log(c.d(`Nada apuntado. Al cerrar la sesión, lanza /${st.name}-handoff en el asistente.`));
+        for (const s of now.sections) console.log(`${c.b(s.title)}\n${s.text.split('\n').map((l) => `  ${l}`).join('\n')}\n`);
+        console.log(c.d(`${path.posix.join(st.path, NOW)} · ${new Date(now.updated).toLocaleString('es-ES')}`));
+      });
       return;
     }
     case 'lint': {
@@ -1316,7 +1322,7 @@ async function memoryCmd(root, ws, [sub, name, arg], opts, out) {
       return;
     }
     case 'show': {
-      const file = path.join(st.dir, arg || { karpathy: 'index.md', decisions: 'INDEX.md', notes: 'MEMORY.md', facts: 'MEMORY.md', journal: 'NOW.md', lessons: 'LESSONS.md', graph: 'GRAFO.md' }[st.system] || 'README.md');
+      const file = path.join(st.dir, arg || { karpathy: 'index.md', facts: 'MEMORY.md', graph: 'GRAFO.md' }[st.system] || sys.pages(st)[0] || 'README.md');
       if (!exists(file)) throw new NecoError(`No existe ${path.relative(root, file)}`);
       console.log(readText(file, ''));
       return;

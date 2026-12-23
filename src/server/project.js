@@ -14,8 +14,8 @@ import * as ops from '../ops.js';
 import { addRepo, allRepoDirs, removeRepo, repoChanges, repoHome, reposState } from '../repos.js';
 import { verifyMcp } from '../mcp.js';
 import * as memGit from '../memory/git.js';
-import { describeEngine, engineAction, engineStatus } from '../memory/engines.js';
-import { addDecision, addMemory, commitMemory, decisionStore, findStore, getSystem, listDecisions, listSystems, memoryInfo, removeMemory } from '../memory/index.js';
+import { addDecision, addMemory, commitMemory, convertMemory, decisionStore, findStore, getSystem, indexDecisions, listDecisions, listSystems, memoryInfo, removeMemory, store } from '../memory/index.js';
+import { NOW, nowText, readNow } from '../memory/now.js';
 import * as sync from '../sync.js';
 import * as tools from '../tools.js';
 import { createTicket, flushPlanner, hasPlanner, importPlanner, initPlanner, isBuilt, openPlanner, openTickets, plannerSummary, servePlanner, ticketTitles, ticketTypes } from '../planner.js';
@@ -166,7 +166,7 @@ export function projectApp({ root, id, terms, token, quiet }) {
       assistants: detected.map((a) => ({ id: a.id, name: a.name, installed: a.installed, version: a.version, account: a.account, active: m.assistants.includes(a.id), default: a.id === defaultAssistant(m) })),
       planner: plannerSummary(root), tickets: hasPlanner(root) && isBuilt() ? (await openTickets(root, 6, { next: true })) : [],
       docs: { created: docs.created, pages: docs.pages.length, content: docs.content }, decisions: decisions.items.slice(0, 4),
-      memory: memory.map((cfg) => { try { return memoryInfo(root, cfg); } catch { return { name: cfg.name, system: cfg.system }; } })[0] || null,
+      memory: memory.map((cfg) => { try { return { ...memoryInfo(root, cfg), now: readNow(store(root, cfg).dir) }; } catch { return { name: cfg.name, system: cfg.system }; } })[0] || null,
       resources: Object.fromEntries(KINDS.map((k) => [k, resources[k].filter((r) => !r.missing && (k === 'mcps' || !r.builtin)).length])), templates: (m.templates || []).length,
       git: repo, repos: (m.repos || []).length, services: services.projectServices(root).length, sessions,
     };
@@ -652,14 +652,20 @@ export function projectApp({ root, id, terms, token, quiet }) {
 
   /* ----- memoria y decisiones ----- */
   route('GET', '/api/memory/systems', () => listSystems());
-  route('POST', '/api/workspaces/:ws/memory', ({ ws }, b) => { const st = addMemory(root, ws, { system: b.system, options: b.options }); return { name: st.name, path: st.path }; });
+  route('POST', '/api/workspaces/:ws/memory', ({ ws }, b) => { const st = addMemory(root, ws, { system: b.system, options: b.options, replace: !!b.replace }); return { name: st.name, path: st.path }; });
+  route('POST', '/api/workspaces/:ws/memory/convert', ({ ws }) => convertMemory(root, ws));
   route('DELETE', '/api/workspaces/:ws/memory/:name', ({ ws, name }) => { removeMemory(root, ws, name); return { ok: true }; });
   const mem = (ws, name) => { const st = findStore(root, loadManifest(root, ws), name); const sys = getSystem(st.system); sys.init(st); return { st, sys }; };
   route('GET', '/api/workspaces/:ws/memory/:name', ({ ws, name }) => {
     const { st, sys } = mem(ws, name);
-    const index = st.system === 'karpathy' ? ['index.md', 'log.md', 'SCHEMA.md'] : [];
-    const engine = sys.engine ? { ...describeEngine(sys.engine), ...engineStatus(sys.engine, { root, options: st.options }) } : null;
-    return { name: st.name, system: sys.id, systemName: sys.name, entry: sys.entry || null, engine, graph: !!sys.graph, mcp: sys.mcps ? sys.mcps(st).map(({ name, url, command, args }) => ({ name, url, command: command && [command, ...(args || [])].join(' ') })) : [], path: st.path, status: sys.status(st), files: [...index, ...sys.pages(st)], raw: sys.raw(st), titles: { ...Object.fromEntries([...index, ...sys.pages(st)].map((f) => [f, pageTitle(f, readText(path.join(st.dir, f), ''))])), ...(sys.titles ? sys.titles(st) : {}) }, history: memGit.log(st.dir, 100), versioned: memGit.hasRepo(st.dir), pendingCommit: memGit.pendingChanges(st.dir), fixed: st.system === 'karpathy' ? [...index, 'wiki/overview.md'] : { notes: ['MEMORY.md'], facts: ['MEMORY.md'], journal: ['NOW.md'], lessons: ['LESSONS.md'], graph: ['GRAFO.md'] }[st.system] || ['INDEX.md'] };
+    const index = st.system === 'karpathy' ? ['index.md', 'log.md', 'SCHEMA.md'] : [], files = [...index, ...sys.pages(st)];
+    return {
+      name: st.name, system: sys.id, systemName: sys.name, old: !!sys.old, entry: sys.entry || null, graph: !!sys.graph, path: st.path, status: sys.status(st), now: readNow(st.dir), items: sys.items?.(st) || null,
+      mcp: sys.mcps ? sys.mcps(st).map(({ name: n, url, command, args }) => ({ name: n, url, command: command && [command, ...(args || [])].join(' ') })) : [],
+      files, raw: sys.raw(st), titles: { ...Object.fromEntries(files.map((f) => [f, pageTitle(f, readText(path.join(st.dir, f), ''))])), ...(sys.titles ? sys.titles(st) : {}) },
+      history: memGit.log(st.dir, 100), versioned: memGit.hasRepo(st.dir), pendingCommit: memGit.pendingChanges(st.dir),
+      fixed: { karpathy: [...index, 'wiki/overview.md'], facts: ['MEMORY.md'], graph: ['GRAFO.md'] }[st.system] || files,
+    };
   });
   route('GET', '/api/workspaces/:ws/memory/:name/file', ({ ws, name }, _, q) => ({ path: q.get('path'), content: readText(safeJoin(mem(ws, name).st.dir, q.get('path')), '') }));
   route('PUT', '/api/workspaces/:ws/memory/:name/file', ({ ws, name }, b, q) => {
@@ -671,12 +677,36 @@ export function projectApp({ root, id, terms, token, quiet }) {
     commitMemory(st, `Edita ${file}`);
     return { ok: true };
   });
+  // Dónde lo dejamos (NOW.md): tres apartados; sin ninguno, se quita.
+  route('PUT', '/api/workspaces/:ws/memory/:name/now', ({ ws, name }, b) => {
+    const { st, sys } = mem(ws, name), f = path.join(st.dir, NOW);
+    if (sys.old) throw new NecoError('Esta memoria es de solo lectura: pásala antes a la Memoria');
+    if ([b.doing, b.next, b.blockers].some((x) => String(x || '').trim())) writeText(f, nowText([b.doing, b.next, b.blockers])); else fs.rmSync(f, { force: true });
+    commitMemory(st, 'Dónde lo dejamos');
+    return { ok: true };
+  });
+  // Corregir un hecho de la Memoria (y su línea del índice) o el Grafo.
+  route('PUT', '/api/workspaces/:ws/memory/:name/item', ({ ws, name }, b) => {
+    const { st, sys } = mem(ws, name);
+    if (!sys.update) throw new NecoError('Esta memoria no guarda hechos sueltos');
+    sys.update(st, String(b.file || ''), b);
+    commitMemory(st, `Corrige: ${b.title || b.file}`);
+    return { ok: true };
+  });
+  route('POST', '/api/workspaces/:ws/memory/:name/graph', ({ ws, name }, b) => {
+    const { st, sys } = mem(ws, name);
+    if (!sys.edit) throw new NecoError('Esta memoria no es un grafo');
+    sys.edit(st, b);
+    commitMemory(st, `${{ forget: 'Olvida', relate: 'Relaciona', rename: 'Cambia' }[b.action] || 'Corrige'}: ${b.name}`);
+    return { ok: true };
+  });
   route('DELETE', '/api/workspaces/:ws/memory/:name/file', ({ ws, name }, _, q) => {
-    const { st } = mem(ws, name), file = q.get('path') || '';
+    const { st, sys } = mem(ws, name), file = q.get('path') || '';
     if (!memGit.hasRepo(st.dir)) throw new NecoError('Esta memoria no tiene historial: bórrala desde su carpeta');
     if (/^raw\//.test(file) || !file.endsWith('.md')) throw new NecoError('Solo se pueden eliminar páginas');
     commitMemory(st, 'Actualiza la memoria');
-    fs.rmSync(safeJoin(st.dir, file));
+    // En la Memoria se quita también su línea del índice.
+    if (sys.remove && file !== NOW) sys.remove(st, file); else fs.rmSync(safeJoin(st.dir, file));
     commitMemory(st, `Elimina ${file}`);
     return { ok: true };
   });
@@ -686,7 +716,7 @@ export function projectApp({ root, id, terms, token, quiet }) {
     const { st, sys } = mem(ws, name);
     // Cada sistema toma los campos de su formulario (entry.fields); los demás se ignoran.
     const p = await sys.addSource(st, { ...b, supersedes: b.supersedes || undefined });
-    commitMemory(st, `${{ decisions: 'Decisión', facts: 'Hecho', journal: 'Diario', lessons: 'Lección', graph: 'Grafo' }[st.system] || 'Nota'}: ${b.title || p}`);
+    commitMemory(st, `${{ facts: 'Hecho', graph: 'Grafo', karpathy: 'Fuente' }[st.system] || 'Nota'}: ${b.title || p}`);
     return { path: p };
   });
   // Vista de grafo (estilo Obsidian) de las memorias que la tienen.
@@ -694,12 +724,6 @@ export function projectApp({ root, id, terms, token, quiet }) {
     const { st, sys } = mem(ws, name);
     if (!sys.graph) throw new NecoError(`La memoria ${sys.name} no tiene vista de grafo`);
     return sys.graph(st);
-  });
-  // Motor de la memoria (Hindsight, Engram, Beads): arrancar, parar, recrear, instalar o preparar el proyecto.
-  route('POST', '/api/workspaces/:ws/memory/:name/engine/:action', ({ ws, name, action }, _b, _q, res) => {
-    const { st, sys } = mem(ws, name);
-    if (!sys.engine) throw new NecoError('Esta memoria no tiene un motor que gestionar');
-    return streamRun(res, (onLine) => engineAction(sys.engine, action, { root, options: st.options }, onLine));
   });
   route('POST', '/api/workspaces/:ws/memory/:name/commit', ({ ws, name }, b) => { const { st } = mem(ws, name); if (!memGit.hasRepo(st.dir) && !memGit.initRepo(st.dir)) throw new NecoError('No se pudo crear el historial de la memoria (¿está git instalado?)'); return { saved: commitMemory(st, b.message || 'Actualiza la memoria') }; });
   route('GET', '/api/workspaces/:ws/memory/:name/lint', ({ ws, name }) => { const { st, sys } = mem(ws, name); return sys.lint(st); });
@@ -710,7 +734,7 @@ export function projectApp({ root, id, terms, token, quiet }) {
     const st = decisionStore(root, ws), file = q.get('path') || '', f = safeJoin(st.dir, file);
     if (!/(^|\/)\d{4}-[^/]*\.md$/.test(file) || !exists(f)) throw new NecoError(`No existe la decisión ${file}`);
     writeText(f, b.content ?? '');
-    getSystem('decisions').init(st); // rehace el índice
+    indexDecisions(st);
     if (!st.own) commitMemory(st, `Edita ${file}`);
     return { ok: true };
   });

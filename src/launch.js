@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { ASSISTANTS, launchSpec } from './assistants.js';
 import { loadManifest, runtimeDir, defaultAssistant } from './manifest.js';
 import { resolveResources } from './resources.js';
+import { getSystem, store as memoryStore } from './memory/index.js';
 import { ensureRuntime } from './install.js';
 import { NecoError, necoEnv } from './util.js';
 
@@ -82,10 +83,9 @@ export function listPrompts(root, ws) {
   const m = loadManifest(root, ws);
   const { resources, memory } = resolveResources(root, m);
   const own = resources.prompts.filter((p) => !p.missing).map((p) => ({ name: p.name, description: p.description, hint: p.data?.['argument-hint'] || '' }));
-  const mem = memory.flatMap((cfg) => MEMORY_PROMPTS[cfg.system]?.map((op) => ({ name: `${cfg.name}-${op}`, description: `Memoria ${cfg.name}: ${op}`, hint: '' })) || []);
+  const mem = memory.flatMap((cfg) => { const st = memoryStore(root, cfg); return getSystem(cfg.system).prompts(st, st.path).map(({ name, description }) => ({ name, description, hint: '' })); });
   return [...own, ...mem];
 }
-const MEMORY_PROMPTS = { karpathy: ['ingest', 'query', 'lint', 'save'], notes: ['remember'], facts: ['remember'], journal: ['handoff'], lessons: ['learn'], graph: ['remember'], hindsight: ['remember'], engram: ['remember'], beads: ['remember'], decisions: ['decide'] };
 
 // En Windows los CLI son .cmd y necesitan la shell: se entrecomilla y se rechaza lo que cmd interpretaría.
 function cmdQuote(arg) {

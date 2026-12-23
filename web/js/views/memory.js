@@ -1,9 +1,8 @@
 // Memoria del proyecto: lo que los asistentes recuerdan entre sesiones. Páginas, fuentes, decisiones e historial.
-import { html, useEffect, useRef, useState, cx, fold, matches, plural } from '../lib.js';
+import { html, useEffect, useRef, useState, ago, cx, fold, matches, plural } from '../lib.js';
 import { enc } from '../api.js';
 import { Icon } from '../icons.js';
-import { Btn, Card, Dialog, Empty, Field, Fields, Loaded, Menu, Note, PageHead, Search, Tabs, Tag, attempt, confirm, form, initial, open, runDialog, toast, useLoad } from '../ui.js';
-import { newTerminal } from '../terminal.js';
+import { Btn, Card, Dialog, Empty, Field, Fields, Loaded, Menu, Note, PageHead, Search, Tabs, Tag, attempt, confirm, form, initial, open, toast, useLoad } from '../ui.js';
 import { change, href, openFolder } from '../state.js';
 import { navigate } from '../router.js';
 import { MEMORY, newDecision, runPrompt } from '../dialogs.js';
@@ -13,11 +12,9 @@ import { Diff } from '../diff.js';
 import { GraphView } from '../graph.js';
 import { Row, byName, useList } from '../list.js';
 
-const NAMES = { 'index.md': ['Índice', 'layers'], 'log.md': ['Registro', 'history'], 'SCHEMA.md': ['Cómo se organiza', 'info'], 'wiki/overview.md': ['Visión general', 'star'], 'MEMORY.md': ['Índice', 'memory'], 'NOW.md': ['Ahora', 'play'], 'LESSONS.md': ['Lecciones', 'star'], 'GRAFO.md': ['Grafo', 'layers'] };
-const GROUPS = [['wiki/concepts/', 'Conceptos'], ['wiki/entities/', 'Piezas del sistema'], ['wiki/sources/', 'Resúmenes de fuentes'], ['journal/', 'Diario'], ['', 'Más páginas']];
-// El título de un día del diario (journal/2026-12-22.md) es su fecha.
-const DAY_TITLE = (f) => (/^journal\/(\d{4}-\d{2}(-\d{2})?)\.md$/.exec(f) || [])[1];
-const titleOf = (d, f) => (f === 'MEMORY.md' && d.system === 'notes' ? 'Notas' : NAMES[f]?.[0]) || DAY_TITLE(f) || d.titles[f] || f;
+const NAMES = { 'index.md': ['Índice', 'layers'], 'log.md': ['Registro', 'history'], 'SCHEMA.md': ['Cómo se organiza', 'info'], 'wiki/overview.md': ['Visión general', 'star'], 'MEMORY.md': ['Índice', 'memory'], 'GRAFO.md': ['Grafo', 'layers'] };
+const GROUPS = [['wiki/concepts/', 'Conceptos'], ['wiki/entities/', 'Piezas del sistema'], ['wiki/sources/', 'Resúmenes de fuentes'], ['', 'Más páginas']];
+const titleOf = (d, f) => NAMES[f]?.[0] || d.titles[f] || f;
 
 /** Página a la que lleva un enlace: [[nombre]] o una ruta relativa a la página en la que está. */
 function resolveRef(files, from, to) {
@@ -32,54 +29,100 @@ function resolveRef(files, from, to) {
   return files.find((f) => fold(f.split('/').pop().replace(/\.md$/, '')) === name);
 }
 
-/* ---------- sin memoria ---------- */
+/* ---------- sin memoria, o de otro tipo ---------- */
+const typeOptions = (list) => list.map((s) => ({ value: s.id, label: MEMORY[s.id]?.[0] || s.name, hint: MEMORY[s.id]?.[1] || s.description, icon: MEMORY[s.id]?.[2] || 'memory' }));
 function Choose({ p }) {
   const st = useLoad(() => p.api.get('/memory/systems'), []);
   const [id, setId] = useState('facts'), [v, setV] = useState({});
   return html`<${Card} class="choose" icon="memory" title="Este proyecto no tiene memoria" desc="Sin ella, la IA empieza de cero en cada sesión. Elige cómo quieres que recuerde.">
-    <${Loaded} from=${st} rows=${1} height=${120}>${(list) => { const sys = list.find((s) => s.id === id), fields = sys?.fields || []; const values = { ...initial(fields), ...v }; return html`
-      <${Field} f=${{ type: 'choice', label: 'Tipo de memoria', options: list.map((s) => ({ value: s.id, label: MEMORY[s.id]?.[0] || s.name, hint: MEMORY[s.id]?.[1] || s.description, icon: MEMORY[s.id]?.[2] || 'memory' })) }} value=${id} set=${(x) => { setId(x); setV({}); }} />
-      ${sys && html`<p class="muted small">${sys.description}</p>`}
+    <${Loaded} from=${st} rows=${1} height=${120}>${(list) => { const fields = list.find((s) => s.id === id)?.fields || [], values = { ...initial(fields), ...v }; return html`
+      <${Field} f=${{ type: 'choice', label: 'Tipo de memoria', options: typeOptions(list) }} value=${id} set=${(x) => { setId(x); setV({}); }} />
       <${Fields} fields=${fields} values=${values} set=${(k, x) => setV((s) => ({ ...s, [k]: x }))} />
       <div class="actions"><${Btn} kind="primary" icon="plus" onClick=${() => change((api) => api.w.post('/memory', { system: id, options: values }), 'Memoria creada: los asistentes ya saben usarla')}>Crear la memoria<//><span class="muted small">Se guarda en <code>.necodemicon/memory/</code>, con su propio historial de versiones.</span></div>`; }}<//>
   <//>`;
 }
+/** Cambiar de tipo: la nueva empieza vacía (menos «Dónde lo dejamos») y la de antes se queda en su carpeta. */
+async function switchType(p, m) {
+  const list = (await p.api.get('/memory/systems')).filter((s) => s.id !== m.system);
+  const v = await form({ title: 'Cambiar de tipo de memoria', icon: 'memory', submit: 'Cambiar', width: 620,
+    intro: `Se crea una memoria nueva y se lleva «Dónde lo dejamos». Lo demás se queda en ${m.path}: puedes pedirle a la IA que lo pase.`,
+    fields: [{ name: 'system', type: 'choice', label: 'Nuevo tipo', options: typeOptions(list), value: list[0].id }, { name: 'move', type: 'checkbox', label: 'Pedir a la IA que pase lo que hay', value: true }],
+    onSubmit: (x) => p.api.w.post('/memory', { system: x.system, replace: true }).then((r) => ({ ...x, ...r })) });
+  if (!v) return;
+  await change(() => null, 'Memoria cambiada');
+  if (v.move) void runPrompt(`${v.name}-${v.system === 'karpathy' ? 'save' : 'remember'}`, { title: 'Pasar lo que había', intro: 'El asistente lee la memoria anterior y guarda en la nueva lo que siga valiendo.', label: 'Qué hacer', args: `Pasa a esta memoria lo que siga valiendo de la anterior, que está en ${m.path}. No borres nada de allí.` });
+}
+/** Una memoria de un tipo que ya no se usa: se lee y se pasa a la Memoria con un botón. */
+function Old({ p, m, d }) {
+  const convert = async () => {
+    const r = await change((api) => api.w.post('/memory/convert'));
+    if (r) toast([r.facts && plural(r.facts, 'hecho pasado', 'hechos pasados'), r.decisions && plural(r.decisions, 'decisión en docs/decisions', 'decisiones en docs/decisions'), r.left].filter(Boolean).join('. ') || 'La memoria ya es del tipo nuevo');
+  };
+  return html`<${Note} kind="warn" title=${`Esta memoria es de tipo «${d.systemName}», que ya no se usa.`} actions=${html`<${Btn} kind="primary" size="sm" icon="refresh" onClick=${convert}>Pasarla a la Memoria<//>`}>La IA la sigue leyendo, pero no guarda nada nuevo. Al pasarla, sus ficheros se quedan en <code>${m.path}</code>.<//>`;
+}
 
-/* ---------- motor (Hindsight, Engram, Beads) ---------- */
-const ENGINES = ['hindsight', 'engram', 'beads'];
-const ENGINE_STATE = {
-  'en-marcha': ['ok', 'En marcha'], parado: ['warn', 'Parado'], 'sin-crear': ['warn', 'Sin arrancar todavía'], 'sin-docker': ['error', 'Docker no está en marcha'],
-  instalado: ['ok', 'Instalado'], 'sin-instalar': ['warn', 'Sin instalar'],
+/* ---------- dónde lo dejamos ---------- */
+const NOW_FIELDS = [['doing', 'En qué estamos', /estamos/i], ['next', 'Siguiente paso', /siguiente/i], ['blockers', 'Bloqueos y dudas', /bloqueo|duda/i]];
+export const handoff = (m) => runPrompt(`${m.name}-handoff`, { title: 'Cerrar la sesión', intro: 'El asistente guarda lo aprendido y apunta dónde queda el trabajo, para que la próxima sesión siga sin preguntar.', label: 'Algo más que apuntar', placeholder: 'Opcional' });
+async function editNow(p, m, now) {
+  const of = (re) => (now?.sections || []).filter((s) => re.test(s.title)).map((s) => s.text).join('\n\n'), rest = (now?.sections || []).filter((s) => !NOW_FIELDS.some(([, , re]) => re.test(s.title))).map((s) => `**${s.title}**\n\n${s.text}`).join('\n\n');
+  const v = await form({ title: 'Dónde lo dejamos', icon: 'play', width: 640, intro: 'Lo primero que lee la IA al empezar. Corto y al grano.',
+    fields: NOW_FIELDS.map(([name, label, re], i) => ({ name, label, type: 'textarea', rows: 4, value: [of(re), i === 0 && rest].filter(Boolean).join('\n\n') })),
+    onSubmit: (x) => p.api.w.put(`${base(m)}/now`, x) });
+  if (v) await change(() => null, 'Guardado');
+}
+function Now({ p, m, now }) {
+  const buttons = html`<${Btn} size="sm" icon="bot" onClick=${() => handoff(m)}>Cerrar la sesión con IA<//><${Btn} size="sm" kind="ghost" icon="edit" title="Editar" aria-label="Editar dónde lo dejamos" onClick=${() => editNow(p, m, now)} />`;
+  if (!now) return html`<section class="now empty-now"><${Icon} name="play" size=${18} /><div class="grow"><b>Dónde lo dejamos</b><small>Al cerrar una sesión, la IA apunta aquí por dónde seguir y la siguiente continúa sin preguntar.</small></div><div class="actions">${buttons}</div></section>`;
+  return html`<section class="now"><header><${Icon} name="play" size=${18} /><h2>Dónde lo dejamos</h2><small class="muted">${ago(now.updated)}</small><span class="grow" /><div class="actions">${buttons}</div></header>
+    <div class="now-cols">${now.sections.map((s) => html`<div key=${s.title}><h3>${s.title}</h3><${Markdown} text=${s.text} /></div>`)}</div></section>`;
+}
+
+/* ---------- hechos ---------- */
+export const FACT_TYPES = { proyecto: ['Proyecto', 'folder', 'Objetivos, plazos y restricciones'], feedback: ['Lecciones', 'star', 'Correcciones y errores que no repetir'], usuario: ['Usuario', 'user', 'Con quién trabaja y cómo'], referencia: ['Referencias', 'link', 'Dónde está algo fuera del código'] };
+const typeOf = (t) => FACT_TYPES[t] || FACT_TYPES.proyecto;
+const FACTS = {
+  noun: ['hecho', 'hechos'], placeholder: 'Buscar en la memoria', views: true, text: (x) => [x.title, x.description, x.file],
+  filters: [{ id: 'type', name: 'Tipo', of: (x) => x.type, label: (v) => typeOf(v)[0], seg: true, order: Object.keys(FACT_TYPES) }],
+  sorts: [{ id: 'new', name: 'Más recientes', cmp: (a, b) => b.updated - a.updated }, { id: 'name', name: 'Título', cmp: byName((x) => x.title) }, { id: 'long', name: 'Más largos', cmp: (a, b) => b.words - a.words }],
 };
-const engineRun = (p, m, action, title, reload) => runDialog({ title, icon: { install: 'download', setup: 'settings', stop: 'stop' }[action] || 'play', okText: 'Hecho',
-  run: (onLine) => p.api.w.stream(`${base(m)}/engine/${action}`, {}, onLine) }).then(reload);
-const tui = (p, m, cmd) => newTerminal({ cwd: 'root', command: cmd });
-/** Servicio o herramienta de la que depende la memoria: estado, arrancar o instalar, y cómo la usan los asistentes. */
-function Engine({ p, m, d, reload }) {
-  const e = d.engine, [kind, label] = ENGINE_STATE[e.state] || ['warn', e.state];
-  const docker = e.kind === 'docker', setupMissing = e.setup === false;
-  const actions = docker ? [
-    e.state === 'en-marcha' && e.ui && html`<${Btn} kind="primary" icon="external" href=${e.ui} target="_blank">Abrir su panel<//>`,
-    (e.state === 'parado' || e.state === 'sin-crear') && html`<${Btn} kind="primary" icon="play" onClick=${() => engineRun(p, m, 'start', `Arrancar ${e.name}`, reload)}>${e.state === 'sin-crear' ? 'Descargar y arrancar' : 'Arrancar'}<//>`,
-    e.state === 'en-marcha' && html`<${Btn} icon="stop" onClick=${() => engineRun(p, m, 'stop', `Parar ${e.name}`, reload)}>Parar<//>`,
-    e.state !== 'sin-docker' && e.state !== 'sin-crear' && html`<${Btn} icon="history" title="Vuelve a crear el contenedor con la configuración de ahora; los datos se conservan" onClick=${() => engineRun(p, m, 'recreate', `Recrear ${e.name}`, reload)}>Recrear<//>`,
-  ] : [
-    e.state === 'sin-instalar' && html`<${Btn} kind="primary" icon="download" onClick=${() => engineRun(p, m, 'install', `Instalar ${e.name}`, reload)}>Instalar<//>`,
-    e.state === 'instalado' && setupMissing && html`<${Btn} kind="primary" icon="settings" onClick=${() => engineRun(p, m, 'setup', e.setup?.label || 'Preparar el proyecto', reload)}>${'Preparar el proyecto'}<//>`,
-    e.state === 'instalado' && e.tui && html`<${Btn} icon="terminal" onClick=${() => tui(p, m, e.tui)}>Ver la memoria<//>`,
-    e.state === 'instalado' && m.system === 'beads' && !setupMissing && html`<${Btn} icon="terminal" onClick=${() => tui(p, m, 'bd prime')}>Ver la memoria (bd prime)<//>`,
-  ];
-  return html`<${Card} class="engine" icon=${docker ? 'server' : 'terminal'} title=${html`${e.name} <${Tag} kind=${kind}>${label}<//>`}
-      desc=${docker ? 'Corre en tu ordenador con Docker. Un solo servicio para todos tus proyectos; cada uno tiene su banco.' : 'Una herramienta instalada en tu ordenador. Los datos no salen de él.'}>
-    ${e.state === 'sin-docker' && html`<${Note} kind="warn" title="Hace falta Docker.">Abre Docker Desktop (o instálalo desde docker.com) y vuelve aquí.<//>`}
-    ${e.state === 'sin-crear' && html`<p class="muted small">La primera vez se descarga la imagen de ${e.name} (varios cientos de MB). ${m.options?.provider && !['ollama', 'lmstudio'].includes(m.options.provider) ? 'Antes guarda la clave del proveedor en Secretos (HINDSIGHT_LLM_API_KEY).' : 'Con Ollama o LM Studio, tenlos abiertos con un modelo descargado.'}</p>`}
-    ${e.state === 'sin-instalar' && html`<p class="muted small">${e.install?.npm ? `Se instala con npm (${e.install.npm}).` : e.install?.go ? 'Se instala con Go (go install); sin Go, descarga su binario de las releases y ponlo en el PATH.' : ''}</p>`}
-    ${e.state === 'instalado' && setupMissing && html`<p class="muted small">Falta preparar el proyecto: crea la carpeta .beads/ en su raíz.</p>`}
-    ${d.mcp?.length ? html`<div class="kv">${d.mcp.map((x) => html`<div key=${x.name}><span class="muted small">MCP ${x.name}</span> <code>${x.url || x.command}</code></div>`)}</div>` : ''}
-    ${e.notes && html`<p class="muted small">${e.notes}</p>`}
-    <div class="actions">${actions.filter(Boolean)}${e.docs && html`<${Btn} kind="ghost" icon="external" href=${e.docs} target="_blank">Documentación<//>`}</div>
+async function editFact(p, m, x, body) {
+  const v = await form({ title: 'Editar', icon: 'edit', width: 680, fields: [
+    { name: 'type', label: 'Tipo', type: 'select', value: x.type, options: Object.entries(FACT_TYPES).map(([value, [label, , hint]]) => ({ value, label: `${label} · ${hint}` })) },
+    { name: 'title', label: 'Título', required: true, value: x.title },
+    { name: 'description', label: 'De qué trata', value: x.description, hint: 'Una línea: con ella decide la IA si lo abre' },
+    { name: 'body', label: 'Qué hay que recordar', type: 'textarea', rows: 10, required: true, value: body.trim() }],
+  onSubmit: (y) => p.api.w.put(`${base(m)}/item`, { ...y, file: x.file }) });
+  if (v) await change(() => null, 'Guardado');
+  return !!v;
+}
+const forget = async (p, m, x) => await confirm({ title: `¿Olvidar «${x.title}»?`, text: 'La IA dejará de tenerlo en cuenta. Se puede recuperar desde el historial.', yes: 'Olvidar', danger: true }) && await change((api) => api.w.del(`${base(m)}/file?path=${enc(x.file)}`), 'Olvidado');
+function FactDialog({ p, m, file: first, close }) {
+  const [file, setFile] = useState(first), [trail, setTrail] = useState([]);
+  const st = useLoad(async () => { const [d, f, graph] = await Promise.all([p.api.w.get(base(m)), p.api.w.get(`${base(m)}/file?path=${enc(file)}`), p.api.w.get(`${base(m)}/graph`)]); return { d, graph, x: d.items.find((i) => i.file === file) || { file, title: titleOf(d, file), type: '', description: '' }, body: splitFront(f.content).body }; }, [file]);
+  const go = (f) => { setTrail((t) => [...t, file]); setFile(f); };
+  const now = st.data, x = now?.x, isIndex = file === 'MEMORY.md';
+  const near = now ? [...new Set(now.graph.links.filter((l) => !String(l.source + l.target).includes('?') && (l.source === file || l.target === file)).map((l) => (l.source === file ? l.target : l.source)))].filter((f) => f !== 'MEMORY.md') : [];
+  return html`<${Dialog} side width=${660} icon=${isIndex ? 'memory' : typeOf(x?.type)[1]} title=${x?.title || '…'} onClose=${() => close()} onBack=${trail.length ? () => { setFile(trail.at(-1)); setTrail(trail.slice(0, -1)); } : undefined}
+      foot=${x && html`${!isIndex && html`<${Btn} kind="ghost" icon="trash" onClick=${async () => { if (await forget(p, m, x)) close(); }}>Olvidar<//>`}<span class="grow" /><${Btn} kind="ghost" icon="folderOpen" onClick=${() => openFolder(`${m.path}/${file}`)}>Abrir la carpeta<//>${!isIndex && html`<${Btn} kind="primary" icon="edit" onClick=${async () => { if (await editFact(p, m, x, now.body)) void st.reload(); }}>Editar<//>`}`}>
+    <${Loaded} from=${st} rows=${1} height=${200}>${({ d, body }) => html`
+      ${!isIndex && html`<div class="facts"><${Tag} icon=${typeOf(x.type)[1]}>${typeOf(x.type)[0]}<//>${x.updated && html`<span class="muted small">${ago(x.updated)}</span>`}<span class="muted small mono">${file}</span></div>`}
+      <div class="paper"><${Markdown} text=${body.replace(/^\s*#\s+.*\r?\n/, '')} onRef=${(to) => { const f = resolveRef(d.files, file, to); if (f) go(f); else toast(`No existe «${to}»`, 'info'); }} /></div>
+      ${near.length > 0 && html`<h3>Relacionados</h3><ul class="lrows">${near.map((f) => { const y = d.items.find((i) => i.file === f); return html`<${Row} key=${f} icon=${typeOf(y?.type)[1]} title=${titleOf(d, f)} text=${y?.description} onClick=${() => go(f)} />`; })}</ul>`}`}<//>
   <//>`;
 }
+function Facts({ p, m, d, sub, add }) {
+  const l = useList(`facts-${m.name}`, d.items, FACTS), show = (file) => open(FactDialog, { p, m, file });
+  const wanted = sub.join('/');
+  useEffect(() => { if (d.files.includes(wanted)) { void navigate(href('memory', 'pages'), { replace: true }); void show(wanted); } }, [wanted]);
+  if (!d.items.length) return html`<${Empty} icon="memory" title="La memoria está vacía" actions=${html`<${Btn} kind="primary" icon="plus" onClick=${add}>Apuntar algo<//><${Btn} icon="bot" onClick=${() => learn(m)}>Que la IA repase el proyecto<//>`}>La IA irá guardando aquí lo que aprenda: datos del proyecto, tus correcciones y dónde está cada cosa.<//>`;
+  const menu = (x) => html`<${Menu} title=${`Opciones de ${x.title}`} items=${[{ label: 'Abrir', icon: 'eye', run: () => { void show(x.file); } }, { label: 'Abrir la carpeta', icon: 'folderOpen', run: () => openFolder(`${m.path}/${x.file}`) }, '-', { label: 'Olvidar', icon: 'trash', danger: true, run: () => forget(p, m, x) }]} />`;
+  return html`${l.bar}${l.empty ? l.none : l.view === 'rows'
+    ? html`<ul class="lrows">${l.list.map((x) => html`<${Row} key=${x.file} icon=${typeOf(x.type)[1]} title=${x.title} text=${x.description} onClick=${() => show(x.file)} meta=${html`<${Tag}>${typeOf(x.type)[0]}<//><small>${ago(x.updated)}</small>`} actions=${menu(x)} />`)}</ul>`
+    : html`<ul class="ents">${l.list.map((x) => html`<li key=${x.file} class=${cx('card ent fact-card', x.type)}><header><span class="lrow-ico"><${Icon} name=${typeOf(x.type)[1]} size=${17} /></span><h3 class="grow"><button type="button" onClick=${() => show(x.file)}>${x.title}</button></h3>${menu(x)}</header>
+      ${x.description && x.description !== x.title && html`<p class="muted">${x.description}</p>`}<footer><span>${typeOf(x.type)[0]}</span><span class="grow" />${!x.indexed && html`<${Tag} kind="warn" title="La IA no sabe que existe: no está en MEMORY.md">fuera del índice<//>`}<span>${ago(x.updated)}</span></footer></li>`)}</ul>`}`;
+}
+const learn = (m) => runPrompt(`${m.name}-${m.system === 'karpathy' ? 'save' : 'remember'}`, { title: 'Guardar con IA', intro: 'El asistente guarda en la memoria lo que le digas o, si no escribes nada, lo que valga para el futuro.', label: 'Qué guardar', placeholder: 'Repasa el README y la documentación y guarda lo que no se vea en el código' });
 
 /* ---------- añadir ---------- */
 const base = (m) => `/memory/${enc(m.name)}`;
@@ -114,7 +157,7 @@ function Page({ p, m, d, file, graph }) {
   const meta = Object.fromEntries((front || '').split(/\r?\n/).map((l) => /^(\w+):\s*(.+)$/.exec(l)).filter(Boolean).map(([, k, v]) => [k, v.replace(/^["']|["']$/g, '')]));
   return html`<header class="detail-head"><a class="icon-btn only-narrow" href=${href('memory', 'pages')} aria-label="Volver a la lista"><${Icon} name="left" /></a>
       <div class="grow"><h2>${titleOf(d, file)}</h2><div class="facts"><span class="muted small mono">${file}</span>${meta.updated && html`<span class="muted small">actualizada el ${meta.updated}</span>`}${meta.confidence === 'low' && html`<${Tag} kind="warn">por confirmar<//>`}</div></div>
-      <div class="actions">${!edit && html`<${Btn} icon="edit" onClick=${() => setEdit(true)}>Editar<//>`}<${Menu} title="Más opciones" items=${[{ label: 'Abrir la carpeta', icon: 'folderOpen', run: () => openFolder(`${m.path}/${file}`) }, !d.fixed.includes(file) && { label: 'Eliminar', icon: 'trash', danger: true, run: drop }]} /></div></header>
+      <div class="actions">${!edit && !d.old && html`<${Btn} icon="edit" onClick=${() => setEdit(true)}>Editar<//>`}<${Menu} title="Más opciones" items=${[{ label: 'Abrir la carpeta', icon: 'folderOpen', run: () => openFolder(`${m.path}/${file}`) }, !d.old && !d.fixed.includes(file) && { label: 'Eliminar', icon: 'trash', danger: true, run: drop }]} /></div></header>
     <${Loaded} from=${st} rows=${1} height=${260}>${(f) => (edit ? html`<${Editor} value=${f.content} preview=${{}} label=${titleOf(d, file)} onClose=${() => setEdit(false)} onSave=${async (content) => { await p.api.w.put(`${base(m)}/file?path=${enc(file)}`, { content }); await st.reload(); await change(() => null, 'Guardado'); }} />`
       : html`<div class="paper"><${Markdown} text=${body.replace(/^\s*#\s+.*\r?\n/, '')} onRef=${go} /></div>`)}<//>
     ${!edit && graph && html`<${Related} d=${d} graph=${graph} file=${file} />`}`;
@@ -131,19 +174,31 @@ function Related({ d, graph, file }) {
 }
 
 /* ---------- grafo ---------- */
-function EntityDialog({ n, graph, close }) {
-  const rel = graph.links.filter((l) => l.source === n.id || l.target === n.id);
-  return html`<${Dialog} title=${n.label} icon="graph" onClose=${close} width=${560}>
-    <p class="muted small">${n.missing ? 'Aparece en una relación, pero no hay ninguna entidad con este nombre.' : n.group}</p>
-    ${n.detail?.length > 0 && html`<h3>Observaciones</h3><ul>${n.detail.map((o, i) => html`<li key=${i}>${o}</li>`)}</ul>`}
-    ${rel.length > 0 && html`<h3>Relaciones</h3><ul>${rel.map((l, i) => html`<li key=${i}>${l.source} <span class="muted">${l.label || '→'}</span> ${l.target}</li>`)}</ul>`}
+/** Una entidad: lo que se sabe de ella y con qué se relaciona. Se corrige aquí mismo. */
+function EntityDialog({ p, m, id, close }) {
+  const [name, setName] = useState(id), st = useLoad(() => p.api.w.get(`${base(m)}/graph`), []);
+  const edit = async (b, msg) => { if (await change((api) => api.w.post(`${base(m)}/graph`, { name, ...b }), msg) === undefined) return false; await st.reload(); return true; };
+  const graph = st.data, n = graph?.nodes.find((x) => x.id === name), rel = graph?.links.filter((l) => l.source === name || l.target === name) || [];
+  const observe = async () => { const v = await form({ title: `Apuntar sobre ${name}`, icon: 'edit', fields: [{ name: 'text', label: 'Qué hay que saber', type: 'textarea', rows: 3, required: true }], onSubmit: (x) => p.api.w.post(`${base(m)}/source`, { title: name, text: x.text, type: n.group }) }); if (v) { await change(() => null, 'Guardado'); void st.reload(); } };
+  const relate = async () => { const v = await form({ title: `Relacionar ${name}`, icon: 'link', fields: [{ name: 'type', label: 'Relación', value: 'usa', required: true, hint: 'En presente: usa, depende de, pertenece a…' }, { name: 'to', label: 'Con', type: 'select', required: true, options: graph.nodes.filter((x) => !x.missing && x.id !== name).map((x) => ({ value: x.id, label: x.label })) }] }); if (v) await edit({ action: 'relate', ...v }, 'Relación añadida'); };
+  const rename = async () => { const v = await form({ title: `Cambiar ${name}`, icon: 'edit', fields: [{ name: 'to', label: 'Nombre', value: name, required: true }, { name: 'type', label: 'Tipo', value: n.group }] }); if (v && await edit({ action: 'rename', ...v }, 'Guardado')) setName(v.to.trim()); };
+  const forgetIt = async () => { if (await confirm({ title: `¿Olvidar «${name}»?`, text: 'Se quita del grafo con sus relaciones. Se puede recuperar desde el historial.', yes: 'Olvidar', danger: true }) && await change((api) => api.w.post(`${base(m)}/graph`, { name, action: 'forget' }), 'Olvidado') !== undefined) close(); };
+  return html`<${Dialog} side width=${600} title=${n?.label || name} icon="graph" onClose=${() => close()} foot=${n && !n.missing && html`<${Btn} kind="ghost" icon="trash" onClick=${forgetIt}>Olvidar<//><span class="grow" /><${Btn} icon="edit" onClick=${rename}>Nombre y tipo<//><${Btn} kind="primary" icon="plus" onClick=${observe}>Apuntar algo<//>`}>
+    <${Loaded} from=${st} rows=${1} height=${160}>${() => (!n ? html`<${Empty} small icon="graph" title="Ya no está en el grafo" />` : html`
+      <div class="facts"><${Tag}>${n.group}<//></div>
+      ${n.missing && html`<${Note}>Se nombra en una relación, pero no hay ninguna entidad con este nombre.<//>`}
+      ${n.detail?.length > 0 && html`<h3>Lo que se sabe</h3><ul class="lrows">${n.detail.map((o, i) => html`<${Row} key=${i} title=${html`<span class="obs">${o}</span>`} actions=${html`<${Btn} size="sm" kind="ghost" icon="x" title="Quitar" aria-label=${`Quitar: ${o}`} onClick=${() => edit({ action: 'forget-observation', observation: o }, 'Quitado')} />`} />`)}</ul>`}
+      <h3>Relaciones</h3>
+      ${rel.length > 0 && html`<ul class="lrows">${rel.map((l, i) => { const other = l.source === name ? l.target : l.source; return html`<${Row} key=${i} icon="link" title=${other} text=${l.source === name ? `${name} ${l.label || '→'} ${other}` : `${other} ${l.label || '→'} ${name}`} onClick=${() => setName(other)} actions=${!n.missing && html`<${Btn} size="sm" kind="ghost" icon="x" title="Quitar la relación" aria-label=${`Quitar la relación con ${other}`} onClick=${() => edit({ action: 'forget-relation', relation: { from: l.source, to: l.target, relationType: l.label } }, 'Relación quitada')} />`} />`; })}</ul>`}
+      ${!n.missing && graph.nodes.length > 1 && html`<div class="actions"><${Btn} size="sm" icon="link" onClick=${relate}>Relacionar con otra<//></div>`}`)}<//>
   <//>`;
 }
 function MemoryGraph({ p, m, d }) {
   const st = useLoad(() => p.api.w.get(`${base(m)}/graph`), [m.name, d.history[0]?.hash, d.status?.entities]);
   const openNode = (n, graph) => {
-    if (m.system === 'graph') { void open(EntityDialog, { n, graph }); return; }
+    if (m.system === 'graph') { void open(EntityDialog, { p, m, id: n.id }); return; }
     if (n.missing) { toast(`«${n.label}» está enlazada pero todavía no existe`, 'info', m.system === 'facts' ? { label: 'Crearla', run: () => addSource(p, m, { title: n.label }) } : undefined); return; }
+    if (m.system === 'facts') { void open(FactDialog, { p, m, file: n.id }); return; }
     void navigate(href('memory', ['pages', n.id]));
   };
   return html`<${Loaded} from=${st} rows=${1} height=${520}>${(graph) => html`
@@ -152,13 +207,13 @@ function MemoryGraph({ p, m, d }) {
 }
 /** La memoria de grafo, en lista: cada entidad con lo que se sabe de ella y con quién se relaciona. */
 const ENTITIES = {
-  noun: ['entidad', 'entidades'], placeholder: 'Buscar en las entidades y lo que se sabe de ellas', views: true, text: (n) => [n.label, n.group, ...(n.detail || [])],
+  noun: ['entidad', 'entidades'], placeholder: 'Buscar en la memoria', views: true, text: (n) => [n.label, n.group, ...(n.detail || [])],
   filters: [{ id: 'group', name: 'Tipo', of: (n) => n.group, label: (v) => v[0].toUpperCase() + v.slice(1), all: 'Todos los tipos' }],
   sorts: [{ id: 'links', name: 'Más relacionadas', cmp: (a, b) => b.degree - a.degree || byName((n) => n.label)(a, b) }, { id: 'name', name: 'Nombre', cmp: byName((n) => n.label) }, { id: 'known', name: 'Con más datos', cmp: (a, b) => (b.detail?.length || 0) - (a.detail?.length || 0) }],
 };
-function Entities({ graph, m, add }) {
-  const l = useList(`entities-${m.name}`, graph.nodes, ENTITIES), show = (n) => { void open(EntityDialog, { n, graph }); };
-  if (!graph.nodes.length) return html`<${Empty} icon="graph" title="La memoria está vacía" actions=${html`<${Btn} kind="primary" icon="plus" onClick=${add}>Nueva observación<//>`}>La IA irá apuntando aquí personas, apps, servicios y conceptos, y cómo se relacionan.<//>`;
+function Entities({ graph, p, m, add }) {
+  const l = useList(`entities-${m.name}`, graph.nodes, ENTITIES), show = (n) => { void open(EntityDialog, { p, m, id: n.id }); };
+  if (!graph.nodes.length) return html`<${Empty} icon="graph" title="La memoria está vacía" actions=${html`<${Btn} kind="primary" icon="plus" onClick=${add}>Nueva observación<//><${Btn} icon="bot" onClick=${() => learn(m)}>Que la IA repase el proyecto<//>`}>La IA irá apuntando aquí personas, apps, servicios y conceptos, y cómo se relacionan.<//>`;
   const near = (n) => [...new Set(graph.links.filter((x) => x.source === n.id || x.target === n.id).map((x) => (x.source === n.id ? x.target : x.source)))];
   return html`${l.bar}${l.empty ? l.none : l.view === 'rows'
     ? html`<ul class="lrows">${l.list.map((n) => html`<${Row} key=${n.id} icon="graph" title=${n.label} text=${n.detail?.join(' · ') || (n.missing ? 'Se nombra en una relación, pero no está creada' : 'Sin observaciones')} onClick=${() => show(n)} meta=${html`<${Tag}>${n.group}<//>${n.degree > 0 && html`<small>${plural(n.degree, 'relación', 'relaciones')}</small>`}`} />`)}</ul>`
@@ -176,7 +231,8 @@ function Pages({ p, m, d, sub }) {
     return () => clearTimeout(t);
   }, [q]);
   const ents = useLoad(() => (m.system === 'graph' ? p.api.w.get(`${base(m)}/graph`) : Promise.resolve(null)), [m.name, d.history[0]?.hash, p.version]);
-  if (m.system === 'graph') return html`<${Loaded} from=${ents} rows=${2} height=${120}>${(g) => g && html`<${Entities} graph=${g} m=${m} add=${() => addSource(p, m)} />`}<//>`;
+  if (m.system === 'facts') return html`<${Facts} p=${p} m=${m} d=${d} sub=${sub} add=${() => addSource(p, m)} />`;
+  if (m.system === 'graph') return html`<${Loaded} from=${ents} rows=${2} height=${120}>${(g) => g && html`<${Entities} graph=${g} p=${p} m=${m} add=${() => addSource(p, m)} />`}<//>`;
   if (d.files.length === 1) return html`<section class="detail"><${Page} p=${p} m=${m} d=${d} file=${file} graph=${graph} /></section>`;
   const item = (f, hint) => html`<a key=${f + hint} class="item" href=${href('memory', ['pages', f])} aria-current=${f === file ? 'true' : undefined}><${Icon} name=${NAMES[f]?.[1] || 'file'} size=${17} /><div class="grow"><b>${titleOf(d, f)}</b>${hint && html`<small>${hint}</small>`}</div></a>`;
   const named = d.files.filter((f) => NAMES[f]), rest = d.files.filter((f) => !NAMES[f]), seen = new Set();
@@ -253,7 +309,7 @@ function History({ p, m, d }) {
 /* ---------- revisión ---------- */
 function Issues({ m, list, close }) {
   return html`<${Dialog} title="Revisión de la memoria" icon="heart" width=${620} onClose=${() => close()} foot=${html`<span class="grow" /><${Btn} kind="ghost" onClick=${() => close()}>Cerrar<//>${m.system === 'karpathy' && html`<${Btn} kind="primary" icon="bot" onClick=${() => { close(); void runPrompt(`${m.name}-lint`, { title: 'Ordenar la memoria con IA', label: 'Indicaciones', placeholder: 'Opcional' }); }}>Arreglar con IA<//>`}`}>
-    <ul class="problems">${list.map((x, i) => html`<li key=${i}><${Icon} name=${x.level === 'info' ? 'info' : 'alert'} size=${16} class=${{ error: 'err', warn: 'warn', info: 'muted' }[x.level]} /><div class="grow"><span>${x.message}</span><small><a href=${href('memory', [x.page.startsWith('raw/') ? 'sources' : 'pages', x.page])} onClick=${() => close()}>${x.page}</a></small></div></li>`)}</ul>
+    <ul class="problems">${list.map((x, i) => html`<li key=${i}><${Icon} name=${x.level === 'info' ? 'info' : 'alert'} size=${16} class=${{ error: 'err', warn: 'warn', info: 'muted' }[x.level]} /><div class="grow"><span>${x.message}</span><small><a href=${href('memory', [x.page.startsWith('raw/') ? 'sources' : 'pages', x.page === 'graph.jsonl' ? '' : x.page])} onClick=${() => close()}>${x.page}</a></small></div></li>`)}</ul>
   <//>`;
 }
 const review = async (p, m) => { const list = await p.api.w.get(`${base(m)}/lint`); if (list.length) void open(Issues, { m, list }); else toast('La memoria está en orden'); };
@@ -261,39 +317,43 @@ const review = async (p, m) => { const list = await p.api.w.get(`${base(m)}/lint
 /* ---------- vista ---------- */
 export function memory({ route, p }) {
   const m = p.data.memory[0], broken = m?.error;
-  const st = useLoad(() => (m && !broken ? p.api.w.get(base(m)) : Promise.resolve(null)), [p.id, m?.name, broken]);
+  const st = useLoad(() => (m && !broken ? p.api.w.get(base(m)) : Promise.resolve(null)), [p.id, m?.name, m?.system, broken]);
   const dec = useLoad(() => p.api.w.get('/decisions'), [p.id]);
   const again = () => { void st.reload(); void dec.reload(); };
   useEffect(() => { if (dec.data) again(); }, [p.version]);
   // La IA escribe en la memoria mientras trabaja: al volver a la ventana se ve lo último.
   useEffect(() => { const f = () => { if (!document.hidden) again(); }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, [p.id, m?.name]);
-  const only = m?.system === 'decisions', d = st.data, asked = route.sub[0];
+  // Al cambiar de tipo, lo cargado es todavía de la memoria anterior.
+  const d = st.data && st.data.system === m?.system ? st.data : null, asked = route.sub[0];
   const tabs = [
-    !only && { id: 'pages', name: { notes: 'Notas', facts: 'Hechos', journal: 'Diario', lessons: 'Lecciones', graph: 'Entidades', hindsight: 'Servicio', engram: 'Herramienta', beads: 'Herramienta' }[m?.system] || 'Páginas', icon: 'memory', count: !d ? null : m.system === 'graph' ? d.status.entities : m.system === 'journal' ? d.status.days : ['notes', 'lessons', 'facts'].includes(m.system) ? d.status.facts : d.status.pages },
+    { id: 'pages', name: { facts: 'Lo que sabe', graph: 'Entidades' }[m?.system] || 'Páginas', icon: 'memory', count: !d ? null : m.system === 'graph' ? d.status.entities : m.system === 'facts' ? d.status.facts : d.status.pages },
     d?.graph && { id: 'graph', name: 'Grafo', icon: 'graph' },
     m?.system === 'karpathy' && { id: 'sources', name: 'Fuentes', icon: 'file', count: d ? d.raw.length : null },
     { id: 'decisions', name: 'Decisiones', icon: 'scroll', count: dec.data ? dec.data.items.length : null },
-    m && { id: 'history', name: 'Historial', icon: 'history' },
+    m && !d?.old && { id: 'history', name: 'Historial', icon: 'history' },
   ].filter(Boolean);
   const tab = tabs.some((t) => t.id === asked) ? asked : tabs[0].id;
   const drop = async () => { if (await confirm({ title: '¿Quitar la memoria del proyecto?', text: `Los asistentes dejarán de usarla. Sus ficheros se quedan en ${m.path}, por si la quieres de vuelta.`, yes: 'Quitar', danger: true })) await change((api) => api.w.del(base(m)), 'Memoria quitada'); };
   return html`<div class="page wide">
     <${PageHead} title="Memoria" icon="memory" desc="Lo que la IA recuerda entre sesiones: lo lee antes de empezar y lo actualiza cuando aprende algo.">
-      ${tab === 'decisions' || !m ? html`<${Btn} kind="primary" icon="plus" onClick=${() => newDecision()}>Nueva decisión<//>` : !broken && !ENGINES.includes(m.system) && html`<${Btn} kind="primary" icon="plus" onClick=${() => (only ? newDecision() : addSource(p, m))}>${{ notes: 'Nueva nota', decisions: 'Nueva decisión', facts: 'Nuevo hecho', journal: 'Apuntar en el diario', lessons: 'Nueva lección', graph: 'Nueva observación' }[m.system] || 'Añadir fuente'}<//>`}
+      ${tab === 'decisions' ? html`<${Btn} kind="primary" icon="plus" onClick=${() => newDecision()}>Nueva decisión<//>` : m && !broken && !m.old && html`<${Btn} kind="primary" icon="plus" onClick=${() => addSource(p, m)}>${{ facts: 'Apuntar', graph: 'Nueva observación' }[m.system] || 'Añadir fuente'}<//>`}
       ${m && html`<${Menu} title="Más opciones de la memoria" items=${[
-        !broken && { label: 'Revisar', hint: 'Enlaces rotos, páginas sueltas y duplicados', icon: 'heart', run: () => review(p, m) },
-        m.system === 'karpathy' && { label: 'Preguntar a la memoria', icon: 'chat', run: () => { void runPrompt(`${m.name}-query`, { title: 'Preguntar a la memoria', label: 'Pregunta', placeholder: '¿Por qué elegimos PostgreSQL?' }); } },
-        m.system === 'journal' && { label: 'Cerrar la sesión en el diario', hint: 'La IA apunta qué se hizo y dónde se queda', icon: 'history', run: () => { void runPrompt(`${m.name}-handoff`, { title: 'Cerrar la sesión en el diario', label: 'Algo más que apuntar', placeholder: 'Opcional' }); } },
-        m.system === 'lessons' && { label: 'Sacar lecciones de la sesión', hint: 'La IA repasa sus errores y tus correcciones', icon: 'star', run: () => { void runPrompt(`${m.name}-learn`, { title: 'Sacar lecciones', label: 'En qué fijarse', placeholder: 'Opcional' }); } },
-        { label: 'Abrir la carpeta', icon: 'folderOpen', run: () => openFolder(m.path || '.necodemicon/memory') }, '-',
+        ...(broken || m.old ? [] : [
+          { label: 'Guardar con IA', hint: 'Lo que le digas o lo que haya aprendido', icon: 'bot', run: () => { void learn(m); } },
+          { label: 'Cerrar la sesión con IA', hint: 'Guarda lo aprendido y apunta dónde lo dejamos', icon: 'play', run: () => { void handoff(m); } },
+          m.system === 'karpathy' && { label: 'Preguntar a la memoria', icon: 'chat', run: () => { void runPrompt(`${m.name}-query`, { title: 'Preguntar a la memoria', label: 'Pregunta', placeholder: '¿Por qué elegimos PostgreSQL?' }); } },
+          m.system === 'facts' && { label: 'Ver el índice', hint: 'Lo que lee la IA al empezar', icon: 'layers', run: () => { void open(FactDialog, { p, m, file: 'MEMORY.md' }); } },
+          { label: 'Revisar', hint: 'Enlaces rotos, páginas sueltas y duplicados', icon: 'heart', run: () => review(p, m) }, '-']),
+        { label: 'Abrir la carpeta', icon: 'folderOpen', run: () => openFolder(m.path || '.necodemicon/memory') },
+        !broken && !m.old && { label: 'Cambiar de tipo', icon: 'refresh', disabled: m.fromTemplate, why: m.fromTemplate ? 'La trae una plantilla: quita la plantilla' : undefined, run: () => { void switchType(p, m); } }, '-',
         { label: 'Quitar la memoria', icon: 'trash', danger: true, disabled: m.fromTemplate, why: m.fromTemplate ? 'La trae una plantilla: quita la plantilla' : undefined, run: drop },
       ]} />`}
     <//>
-    ${tab === 'pages' && d?.engine && html`<${Engine} p=${p} m=${m} d=${d} reload=${again} />`}
+    ${d?.old ? html`<${Old} p=${p} m=${m} d=${d} />` : d && tab === 'pages' && html`<${Now} p=${p} m=${m} now=${d.now} />`}
     <${Tabs} value=${tab} tabs=${tabs} href=${(id) => href('memory', id)} />
     ${broken ? html`<${Note} kind="error" title="No se puede leer la memoria.">${broken}<//>` : ''}
     ${tab === 'decisions' ? html`<${Loaded} from=${dec} rows=${2} height=${90}>${(x) => html`<${Decisions} p=${p} d=${x} id=${route.sub[1]} />`}<//>`
       : !m ? html`<${Choose} p=${p} />`
-      : !broken && html`<${Loaded} from=${st} rows=${2} height=${140}>${(x) => x && (tab === 'pages' ? html`<${Pages} p=${p} m=${m} d=${x} sub=${route.sub.slice(1)} />` : tab === 'graph' ? html`<${MemoryGraph} p=${p} m=${m} d=${x} />` : tab === 'sources' ? html`<${Sources} p=${p} m=${m} d=${x} sub=${route.sub.slice(1)} />` : html`<${History} p=${p} m=${m} d=${x} />`)}<//>`}
+      : !broken && html`<${Loaded} from=${st} rows=${2} height=${140}>${(x) => x && d && (tab === 'pages' ? html`<${Pages} p=${p} m=${m} d=${x} sub=${route.sub.slice(1)} />` : tab === 'graph' ? html`<${MemoryGraph} p=${p} m=${m} d=${x} />` : tab === 'sources' ? html`<${Sources} p=${p} m=${m} d=${x} sub=${route.sub.slice(1)} />` : html`<${History} p=${p} m=${m} d=${x} />`)}<//>`}
   </div>`;
 }

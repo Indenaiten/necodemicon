@@ -14,7 +14,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { ROOT_WS, defaultAssistant, loadManifest, runtimeDir } from './manifest.js';
 import { repoFolder } from './repos.js';
 import { KINDS as ABOUT, forAssistant, forget, personalMemory, remember } from './me.js';
-import { addDecision, listDecisions, resolvedMemory, store as memoryStore } from './memory/index.js';
+import { addDecision, commitMemory, getSystem, listDecisions, prepareMemory, resolvedMemory, store as memoryStore } from './memory/index.js';
+import { NOW, SECTIONS, nowText, readNow } from './memory/now.js';
 import { docSets, docSetDir } from './docs.js';
 import { allServicesStatus as servicesStatus } from './services.js';
 import { listSecrets, valuesToMask } from './secrets.js';
@@ -22,7 +23,7 @@ import { folderRepos } from './gitops.js';
 import { DIST, hasPlanner, isBuilt, plannerDir } from './planner.js';
 import { record } from './mcp-log.js';
 import { VERSION } from './version.js';
-import { KINDS, NecoError, PROTECTED, exists, isInside } from './util.js';
+import { writeText, KINDS, NecoError, PROTECTED, exists, isInside } from './util.js';
 import { getProfile } from './profile.js';
 import { fetchMeta, listPocket, saveSite } from './pocket.js';
 import * as notebook from './notebook.js';
@@ -142,6 +143,13 @@ function memoryFiles(root) {
   return resolvedMemory(root, m).map((cfg) => ({ cfg, st: memoryStore(root, cfg) })).filter(({ st }) => exists(st.dir));
 }
 
+function projectMemory(root) {
+  const cfg = resolvedMemory(root, loadManifest(root, ROOT_WS))[0];
+  if (!cfg) throw new NecoError('El proyecto no tiene memoria: se crea desde la página Memoria o con `neco memory add facts`');
+  if (getSystem(cfg.system).old) throw new NecoError('La memoria es de un tipo que ya no se usa: se pasa a la Memoria con `neco memory convert`');
+  return prepareMemory(root, memoryStore(root, cfg));
+}
+
 /** Lo que la IA sabe de la persona. Solo desde este ordenador, y sin que quede escrito en el registro del proyecto. */
 function personTools(root) {
   const W = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
@@ -185,7 +193,8 @@ function ownTools(root, { via } = {}) {
           assistants: { active: m.assistants, default: defaultAssistant(m) },
           workspace: relOf(root, runtimeDir(root, m)),
           repos: (m.repos || []).map((r) => ({ name: r.name, source: r.source || null, path: relOf(root, path.resolve(repoFolder(root, runtimeDir(root, m), r))) })),
-          memory: resolvedMemory(root, m).map((x) => ({ name: x.name, system: x.system, path: x.path })),
+          memory: resolvedMemory(root, m).map((x) => ({ name: x.name, system: x.system, path: memoryStore(root, x).path })),
+          where_we_left_off: memoryFiles(root).map(({ st }) => readNow(st.dir)).filter(Boolean).map((n) => ({ updated: new Date(n.updated).toISOString().slice(0, 10), ...Object.fromEntries(n.sections.map((s) => [s.title, s.text])) }))[0],
           planner: hasPlanner(root), docs: docSets(root).map((s) => ({ id: s.id, name: s.name, pages: s.pages?.length ?? null })),
           services: (() => { try { return servicesStatus(root).map((s) => ({ name: s.name, state: s.state, ports: s.ports })); } catch { return []; } })(),
           commits,
@@ -382,6 +391,20 @@ function ownTools(root, { via } = {}) {
       inputSchema: obj({ title: S('Nombre corto'), decision: S('Qué se decidió'), context: S('Por qué hubo que decidir'), consequences: S('Qué implica y qué se descartó') }, ['title', 'decision']),
       write: true,
       run: (a) => addDecision(root, ROOT_WS, { title: a.title, text: a.decision, context: a.context, consequences: a.consequences }),
+    },
+    {
+      name: 'memory_save', annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+      description: 'Guarda en la memoria del proyecto algo que valga para las próximas sesiones: un dato del proyecto, una lección (una corrección o un error que no repetir) o dónde está algo. Busca antes con memory_search para no repetir. Nunca secretos ni lo que ya dice el código.',
+      inputSchema: obj({ title: S('Título corto; en una memoria de tipo grafo, la entidad'), text: S('Qué hay que recordar'), type: S('En la Memoria: usuario, feedback (lecciones), proyecto o referencia. En el Grafo: el tipo de la entidad'), why: S('Por qué') }, ['title', 'text']),
+      write: true,
+      run: async (a) => { const st = projectMemory(root); const file = await getSystem(st.system).addSource(st, { title: a.title, text: a.text, type: a.type, why: a.why }); commitMemory(st, `Apunta: ${a.title}`); return { memory: st.name, file }; },
+    },
+    {
+      name: 'memory_handoff', annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+      description: 'Apunta dónde queda el trabajo al terminar una sesión, para que la siguiente siga sin preguntar. Sustituye a lo que hubiera: incluye lo que siga valiendo.',
+      inputSchema: obj({ doing: S(SECTIONS[0]), next: S(SECTIONS[1]), blockers: S(SECTIONS[2]) }, ['doing', 'next']),
+      write: true,
+      run: (a) => { const st = projectMemory(root); writeText(path.join(st.dir, NOW), nowText([a.doing, a.next, a.blockers])); commitMemory(st, 'Dónde lo dejamos'); return { memory: st.name, file: NOW }; },
     },
     {
       name: 'notebook_search', annotations: R,

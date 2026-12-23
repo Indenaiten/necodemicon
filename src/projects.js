@@ -8,7 +8,7 @@ import { ASSISTANT_IDS, ROOT_WS, configName, isProject, defaultAssistant, initPr
 import { readHomeJson, saveSettings, writeHomeJson } from './home.js';
 import { hasPlanner, importPlanner, initPlanner, isBuilt, plannerSummary } from './planner.js';
 import { hasDocs, initDocs } from './docs.js';
-import { addMemory, getSystem, resolvedMemory } from './memory/index.js';
+import { addMemory, getSystem, pickSystem, resolvedMemory } from './memory/index.js';
 import { installGitHook, moveSecrets } from './secrets.js';
 import { createApp, getApp } from './apps.js';
 import { install } from './install.js';
@@ -236,7 +236,7 @@ export async function createProject({ dir, name, description, assistants, templa
   const list = (assistants || []).filter(Boolean);
   const bad = list.filter((a) => !ASSISTANT_IDS.includes(a));
   if (bad.length) throw new NecoError(`Asistentes desconocidos: ${bad.join(', ')}`);
-  if (memory) getSystem(memory);
+  if (memory) pickSystem(memory);
   const used = isDir(root) && listDir(root).length > 0;
   if ((clone || app) && used) throw new NecoError(`${root} no está vacía. Elige otra carpeta.`);
   const from = clone ? parseSource(path.dirname(root), normalizeSource(path.dirname(root), clone)) : null;
