@@ -86,7 +86,7 @@ Lo que la IA aprende y tiene que recordar en la siguiente sesión. Hay tres, y n
 
 - La **del proyecto**: hechos, lecciones y por dónde seguir, en `.necodemicon/memory`. Ver [Memoria](guias/memoria.md).
 - La **personal**: quién eres y cómo quieres que te hable. Sirve en todos tus proyectos y no se comparte. Ver
-  [Tu perfil](guias/perfil.md#la-memoria-personal).
+  [Tu memoria personal](guias/memoria.md#tu-memoria-personal).
 - Las **decisiones** de arquitectura, con su porqué. Ver [Registro de decisiones](guias/decisiones.md).
 
 ## Servicios, tecnologías y programas

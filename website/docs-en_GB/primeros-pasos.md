@@ -127,4 +127,4 @@ See [Sharing the project](guias/config-sync.md).
 - [Concepts](conceptos.md): what the manifest, the workspace or a resource is.
 - [The dashboard](guias/consola-web.md), page by page.
 - [Memory](guias/memoria.md): what the AI remembers about the project between sessions.
-- [Your profile](guias/perfil.md): how you want to be spoken to, in all your projects.
+- [Your personal memory](guias/memoria.md#your-personal-memory): how you want to be spoken to, in all your projects.

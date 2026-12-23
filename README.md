@@ -86,7 +86,7 @@ neco work TIEN-1 --pr
 |---|---|
 | **Asistentes** | Se instalan con un clic. Comparten agentes, skills, reglas, prompts, hooks y conexiones MCP |
 | **Oficina** | Quién está trabajando ahora, sobre qué fichero y si te espera. Se entra en cada sesión y se le contesta |
-| **Memoria** | Lo que la IA aprende del proyecto y por dónde seguir en la próxima sesión, sea con el asistente que sea. Aparte, una memoria personal, solo tuya |
+| **Memoria** | Lo que la IA aprende del proyecto y por dónde seguir en la próxima sesión, sea con el asistente que sea. En la misma página, la personal: lo que sabe de ti, solo en tu ordenador |
 | **Marketplace** | Agentes, skills, reglas, plantillas y más de 70 MCP listos para añadir, y colecciones propias |
 | **MCP de Necodemicon** | El proyecto entero como herramientas, para tus asistentes y para ChatGPT, Claude o Gemini, con registro de cada llamada |
 | **Actividad** | Qué ha hecho, cuánto código ha escrito, cuánto ha costado, revisiones y evaluaciones |

@@ -127,4 +127,4 @@ Ver [Compartir el proyecto](guias/config-sync.md).
 - [Conceptos](conceptos.md): qué es el manifiesto, el workspace o un recurso.
 - [El dashboard](guias/consola-web.md), página a página.
 - [Memoria](guias/memoria.md): lo que la IA recuerda del proyecto entre sesiones.
-- [Tu perfil](guias/perfil.md): cómo quieres que te hable, en todos tus proyectos.
+- [Tu memoria personal](guias/memoria.md#tu-memoria-personal): cómo quieres que te hable, en todos tus proyectos.

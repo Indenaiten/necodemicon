@@ -55,6 +55,12 @@ for (const lang of Object.keys(LANGS).filter((l) => dictionary(l))) {
     assert.deepEqual(left, [], 'añade su traducción a i18n/');
   });
 
+  test(`${lang}: los nombres internos no se traducen`, () => {
+    const bad = [];
+    for (const f of files('web/js')) { const find = lookup({ texts }, f); for (const [all, key] of read(f).matchAll(/(?:\bid: |\buseState\()'([a-záéíóúñ]+)'/g)) if (![undefined, key].includes(find({ key, as: 'str' }))) bad.push(`${f}: ${all}`); }
+    assert.deepEqual(bad, [], 'su traducción va en la sección del fichero que la enseña, no en lo general');
+  });
+
   test(`${lang}: todo el código traducido sigue siendo JavaScript`, () => {
     const list = [...files('web/js'), ...files('src'), 'bin/neco.js', ...(isBuilt() ? [...files('planner/dist')] : [])];
     const check = `import fs from 'node:fs'; import vm from 'node:vm'; import { dictionary, lookup, rewrite } from ${JSON.stringify(new URL('../src/i18n.js', import.meta.url).href)};

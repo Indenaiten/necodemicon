@@ -1,6 +1,6 @@
 ---
 title: Tu perfil y el del proyecto
-description: Quién eres en este ordenador, qué recuerda la IA de ti, tus contraseñas cifradas y lo que presenta al proyecto.
+description: Quién eres en este ordenador, tus contraseñas cifradas y lo que presenta al proyecto.
 ---
 
 # Tu perfil y el del proyecto
@@ -17,43 +17,9 @@ A los dos se llega pulsando tu foto, arriba a la derecha.
 Tu foto, tu nombre, a qué te dedicas y tu usuario de GitHub. Con él y con tu correo de git se te reconoce en el equipo de
 cada proyecto, y tu foto sale en el planner, en el notebook y en Pocket.
 
-Debajo está tu actividad: tus commits en los proyectos de este ordenador en las últimas 26 semanas y dónde trabajas más.
+Debajo está tu actividad: tus commits en los proyectos de este ordenador en el último año y dónde trabajas más.
 
-## La memoria personal
-
-Lo que la IA sabe **de ti**, y no de un proyecto: cómo quieres que te hable, qué personalidad te gusta, qué prefieres.
-La lee al empezar cada sesión, en todos tus proyectos.
-
-Tiene dos partes:
-
-- **Lo que cuentas tú**: cómo quieres que te hable, qué personalidad quieres que tenga, y qué te gusta y qué no.
-- **Los apuntes**: frases sueltas, tuyas o que la IA va guardando cuando descubre algo que durará. Se buscan, se corrigen y
-  se borran.
-
-Dos interruptores deciden qué puede hacer: **leerla** y **apuntar cosas nuevas**. Si apagas el primero, los asistentes no
-saben nada de ti.
-
-```bash
-neco me                                           # lo que lee la IA
-neco me set style "Breve y sin rodeos. Tutéame."
-neco me remember "Prefiero pnpm a npm" --kind gustos
-neco me forget a1b2
-neco me share off                                 # que la IA no la lea
-neco me learn off                                 # que no apunte nada nuevo
-```
-
-| Campo de `me set` | Qué es |
-|---|---|
-| `name`, `github`, `headline` | Nombre, usuario de GitHub y a qué te dedicas |
-| `about` | Quién eres |
-| `style` | Cómo quieres que te hable |
-| `persona` | Qué personalidad quieres que tenga |
-| `likes` | Qué te gusta y qué no |
-
-:::note[Dónde llega y dónde no]
-La leen los asistentes de tus proyectos, en tu ordenador. Las [conexiones remotas](mcp-necodemicon.md) (ChatGPT, Claude o
-Gemini en la web) no la ven nunca, y el resto del equipo tampoco.
-:::
+Lo que la IA sabe de ti va con el resto de la memoria: ver [Tu memoria personal](memoria.md#tu-memoria-personal).
 
 ## Contraseñas
 

@@ -1,6 +1,6 @@
 ---
 title: Memory
-description: What the AI remembers about the project between sessions and between assistants, where to pick up and what was decided.
+description: What the AI remembers about the project between sessions and between assistants, where to pick up, what was decided and what it knows about you.
 ---
 
 # Memory
@@ -15,7 +15,7 @@ doesn't depend on any service.
 
 :::tip[It's the project's, not yours]
 What the AI knows **about you** (how you like to work, what you're good at) is kept apart, in your
-[personal memory](perfil.md), which isn't shared with anyone.
+[personal memory](#your-personal-memory), which isn't shared with anyone.
 :::
 
 ## The three types
@@ -141,6 +141,43 @@ The **History** tab shows what the AI has changed, version by version, with its 
 When each AI session ends, a version is saved by itself; also with `neco memory commit "what has changed"`.
 
 To have it on several computers or share it with the team, [connect it to a repository](config-sync.md).
+
+## Your personal memory
+
+What the AI knows **about you**, and not about a project: how you want to be spoken to, what personality you like, what you
+prefer. It reads it at the start of each session, in all your projects. It's in **Memory → Personal** and, outside the projects,
+on the **Memory** page in the menu. It's kept on this computer, in `~/.necodemicon/me`, and isn't shared.
+
+It has two parts:
+
+- **What you tell it**: how you want to be spoken to, what personality you want it to have, and what you like and don't.
+- **The notes**: separate sentences, yours or ones the AI keeps when it discovers something that will last. You can search them,
+  correct them and delete them.
+
+Two switches decide what it can do: **read it** and **note down new things**. If you turn off the first, the assistants know
+nothing about you.
+
+```bash
+neco me                                           # what the AI reads
+neco me set style "Brief and to the point."
+neco me remember "I prefer pnpm to npm" --kind gustos
+neco me forget a1b2
+neco me share off                                 # so that the AI doesn't read it
+neco me learn off                                 # so that it doesn't note down anything new
+```
+
+| `me set` field | What it is |
+|---|---|
+| `name`, `github`, `headline` | Name, GitHub username and what you do |
+| `about` | Who you are |
+| `style` | How you want to be spoken to |
+| `persona` | What personality you want it to have |
+| `likes` | What you like and don't |
+
+:::note[Where it reaches and where it doesn't]
+The assistants in your projects read it, on your computer. The [remote connections](mcp-necodemicon.md) (ChatGPT, Claude or Gemini
+on the web) never see it, and neither does the rest of the team.
+:::
 
 ## If your project used another type
 

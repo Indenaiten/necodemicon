@@ -77,7 +77,7 @@ A single verb to summon anything, without remembering each one's command:
 
 | Command | What it does |
 |---|---|
-| `me [show]` | Your [profile and your personal memory](../guias/perfil.md) |
+| `me [show]` | Your [profile](../guias/perfil.md) and your [personal memory](../guias/memoria.md#your-personal-memory) |
 | `me set <field> "text"` | Changes a detail |
 | `me remember "sentence" [--kind k]` · `me forget <id>` | Notes down or deletes something the AI should know about you |
 | `me share on\|off` · `me learn on\|off` | Whether the AI reads it and whether it can note things down |

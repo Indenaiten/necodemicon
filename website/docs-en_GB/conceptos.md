@@ -86,7 +86,7 @@ What the AI learns and has to remember in the next session. There are three, and
 
 - The **project's**: facts, lessons and where to pick up, in `.necodemicon/memory`. See [Memory](guias/memoria.md).
 - The **personal** one: who you are and how you want to be spoken to. It works in all your projects and isn't shared. See
-  [Your profile](guias/perfil.md#personal-memory).
+  [Your personal memory](guias/memoria.md#your-personal-memory).
 - The architecture **decisions**, with their reasons. See [Decision log](guias/decisiones.md).
 
 ## Services, technologies and programs

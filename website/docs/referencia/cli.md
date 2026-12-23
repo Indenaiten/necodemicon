@@ -77,7 +77,7 @@ Un solo verbo para invocar cualquier cosa, sin acordarte del comando de cada una
 
 | Comando | Qué hace |
 |---|---|
-| `me [show]` | Tu [perfil y tu memoria personal](../guias/perfil.md) |
+| `me [show]` | Tu [perfil](../guias/perfil.md) y tu [memoria personal](../guias/memoria.md#tu-memoria-personal) |
 | `me set <campo> "texto"` | Cambia un dato |
 | `me remember "frase" [--kind k]` · `me forget <id>` | Apunta o borra algo que la IA debe saber de ti |
 | `me share on\|off` · `me learn on\|off` | Si la IA lo lee y si puede apuntar cosas |

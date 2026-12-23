@@ -1,6 +1,6 @@
 ---
 title: Your profile and the project's
-description: Who you are on this computer, what the AI remembers about you, your encrypted passwords and what introduces the project.
+description: Who you are on this computer, your encrypted passwords and what introduces the project.
 ---
 
 # Your profile and the project's
@@ -17,43 +17,9 @@ You get to both by pressing your photo, at the top right.
 Your photo, your name, what you do and your GitHub username. With it and your git email you're recognised in each project's team,
 and your photo appears in the planner, the notebook and Pocket.
 
-Below it is your activity: your commits in this computer's projects over the last 26 weeks and where you work the most.
+Below it is your activity: your commits in this computer's projects over the last year and where you work the most.
 
-## Personal memory
-
-What the AI knows **about you**, and not about a project: how you want to be spoken to, what personality you like, what you
-prefer. It reads it at the start of each session, in all your projects.
-
-It has two parts:
-
-- **What you tell it**: how you want to be spoken to, what personality you want it to have, and what you like and don't.
-- **The notes**: separate sentences, yours or ones the AI keeps when it discovers something that will last. You can search them,
-  correct them and delete them.
-
-Two switches decide what it can do: **read it** and **note down new things**. If you turn off the first, the assistants know
-nothing about you.
-
-```bash
-neco me                                           # what the AI reads
-neco me set style "Brief and to the point."
-neco me remember "I prefer pnpm to npm" --kind gustos
-neco me forget a1b2
-neco me share off                                 # so that the AI doesn't read it
-neco me learn off                                 # so that it doesn't note down anything new
-```
-
-| `me set` field | What it is |
-|---|---|
-| `name`, `github`, `headline` | Name, GitHub username and what you do |
-| `about` | Who you are |
-| `style` | How you want to be spoken to |
-| `persona` | What personality you want it to have |
-| `likes` | What you like and don't |
-
-:::note[Where it reaches and where it doesn't]
-The assistants in your projects read it, on your computer. The [remote connections](mcp-necodemicon.md) (ChatGPT, Claude or Gemini
-on the web) never see it, and neither does the rest of the team.
-:::
+What the AI knows about you goes with the rest of the memory: see [Your personal memory](memoria.md#your-personal-memory).
 
 ## Passwords
 

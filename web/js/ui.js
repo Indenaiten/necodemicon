@@ -60,17 +60,21 @@ export const Spinner = ({ label }) => html`<span class="loading" role="status"><
 export const Seg = ({ value, options, onChange, label }) => html`
   <div class="seg" role="radiogroup" aria-label=${label}>${options.map((o) => html`
     <button key=${o.id} type="button" role="radio" aria-checked=${value === o.id} title=${o.title} onClick=${() => value !== o.id && onChange(o.id)}>${o.icon && html`<${Icon} name=${o.icon} size=${15} />`}${o.name}</button>`)}</div>`;
-export const Tabs = ({ value, tabs, href, onChange }) => html`
-  <nav class="tabs">${tabs.filter(Boolean).map((t) => {
+export function Tabs({ value, tabs, href, onChange }) {
+  const nav = useRef();
+  // En pantallas estrechas no caben todas: la que se está viendo queda siempre a la vista.
+  useEffect(() => { const n = nav.current, on = n.querySelector('[aria-current]'); if (on) n.scrollLeft = on.offsetLeft - (n.clientWidth - on.offsetWidth) / 2; }, [value, tabs.map((t) => t && `${t.id}${t.count ?? ''}`).join()]);
+  return html`<nav class="tabs" ref=${nav}>${tabs.filter(Boolean).map((t) => {
     const inner = html`${t.icon && html`<${Icon} name=${t.icon} size=${16} />`}<span>${t.name}</span>${t.count != null && html`<b>${t.count}</b>`}`;
     return href ? html`<a key=${t.id} href=${href(t.id)} aria-current=${value === t.id ? 'page' : undefined}>${inner}</a>`
       : html`<button key=${t.id} type="button" aria-current=${value === t.id ? 'page' : undefined} onClick=${() => onChange(t.id)}>${inner}</button>`;
   })}</nav>`;
+}
 
 /* ---------- estructura ---------- */
 // La guía de cada página (website/docs), a un clic de su título: se abre al lado, sin salir de la página.
 const GUIDE = {
-  hub: { projects: 'consola-web', new: 'invocar', assistants: 'asistentes', services: 'servicios', runtimes: 'tecnologias', marketplaces: 'plantillas-marketplace', me: 'perfil', health: 'salud', settings: 'consola-web' },
+  hub: { projects: 'consola-web', new: 'invocar', assistants: 'asistentes', services: 'servicios', runtimes: 'tecnologias', marketplaces: 'plantillas-marketplace', me: 'perfil', memory: 'memoria#tu-memoria-personal', health: 'salud', settings: 'consola-web' },
   project: { planner: 'planner', assistants: 'asistentes', office: 'actividad', resources: 'recursos', market: 'plantillas-marketplace', memory: 'memoria', mcp: 'mcp-necodemicon', workspace: 'workspace', git: 'git', profile: 'perfil', me: 'perfil', catalog: 'catalogo', todos: 'workspace#todos', editor: 'terminal#vs-code', openapi: 'api', docs: 'documentacion', pocket: 'pocket', media: 'medios', services: 'servicios', runtimes: 'tecnologias', scripts: 'scripts', secrets: 'secretos', activity: 'actividad', settings: 'config-sync' },
 };
 function Guide() {

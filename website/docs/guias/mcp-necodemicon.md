@@ -38,7 +38,7 @@ Hay tres formas de usarlo:
 | `media_list` | Las imágenes, vídeos, documentos y diagramas | No |
 | `marketplace_search` | Qué se puede añadir al proyecto | No |
 | `project_health` | Lo mismo que `neco doctor`. Solo en este ordenador | No |
-| `user_memory` | Tu perfil y tu [memoria personal](perfil.md). Solo en este ordenador | No |
+| `user_memory` | Tu perfil y tu [memoria personal](memoria.md#tu-memoria-personal). Solo en este ordenador | No |
 | `user_remember`, `user_forget` | Apunta o borra algo de tu memoria personal. Solo en este ordenador | Tu memoria |
 | `write_file` | Crea o sustituye un fichero de texto | Sí |
 | `decision_add` | Registra una decisión | Sí |

@@ -1,4 +1,5 @@
-// Memoria del proyecto: lo que los asistentes recuerdan entre sesiones. Páginas, fuentes, decisiones e historial.
+// Lo que los asistentes recuerdan entre sesiones: la memoria del proyecto (páginas, fuentes, decisiones e historial) y la
+// personal, la de quien usa este ordenador. Fuera de los proyectos solo hay la personal.
 import { html, useEffect, useRef, useState, ago, cx, fold, matches, plural } from '../lib.js';
 import { enc } from '../api.js';
 import { Icon } from '../icons.js';
@@ -11,6 +12,7 @@ import { Markdown, splitFront } from '../md.js';
 import { Diff } from '../diff.js';
 import { GraphView } from '../graph.js';
 import { Row, byName, useList } from '../list.js';
+import { MyMemory } from '../my-memory.js';
 
 const NAMES = { 'index.md': ['Índice', 'layers'], 'log.md': ['Registro', 'history'], 'SCHEMA.md': ['Cómo se organiza', 'info'], 'wiki/overview.md': ['Visión general', 'star'], 'MEMORY.md': ['Índice', 'memory'], 'GRAFO.md': ['Grafo', 'layers'] };
 const GROUPS = [['wiki/concepts/', 'Conceptos'], ['wiki/entities/', 'Piezas del sistema'], ['wiki/sources/', 'Resúmenes de fuentes'], ['', 'Más páginas']];
@@ -315,7 +317,9 @@ function Issues({ m, list, close }) {
 const review = async (p, m) => { const list = await p.api.w.get(`${base(m)}/lint`); if (list.length) void open(Issues, { m, list }); else toast('La memoria está en orden'); };
 
 /* ---------- vista ---------- */
-export function memory({ route, p }) {
+const MINE = 'Lo que la IA sabe de ti, en todos tus proyectos. Se queda en este ordenador y tu equipo no la ve.';
+export const memory = ({ route, p }) => (p ? html`<${ProjectMemory} route=${route} p=${p} />` : html`<div class="page wide"><${PageHead} title="Memoria personal" icon="memory" desc=${MINE} /><${MyMemory} /></div>`);
+function ProjectMemory({ route, p }) {
   const m = p.data.memory[0], broken = m?.error;
   const st = useLoad(() => (m && !broken ? p.api.w.get(base(m)) : Promise.resolve(null)), [p.id, m?.name, m?.system, broken]);
   const dec = useLoad(() => p.api.w.get('/decisions'), [p.id]);
@@ -331,13 +335,14 @@ export function memory({ route, p }) {
     m?.system === 'karpathy' && { id: 'sources', name: 'Fuentes', icon: 'file', count: d ? d.raw.length : null },
     { id: 'decisions', name: 'Decisiones', icon: 'scroll', count: dec.data ? dec.data.items.length : null },
     m && !d?.old && { id: 'history', name: 'Historial', icon: 'history' },
+    { id: 'personal', name: 'Personal', icon: 'user' },
   ].filter(Boolean);
   const tab = tabs.some((t) => t.id === asked) ? asked : tabs[0].id;
   const drop = async () => { if (await confirm({ title: '¿Quitar la memoria del proyecto?', text: `Los asistentes dejarán de usarla. Sus ficheros se quedan en ${m.path}, por si la quieres de vuelta.`, yes: 'Quitar', danger: true })) await change((api) => api.w.del(base(m)), 'Memoria quitada'); };
   return html`<div class="page wide">
-    <${PageHead} title="Memoria" icon="memory" desc="Lo que la IA recuerda entre sesiones: lo lee antes de empezar y lo actualiza cuando aprende algo.">
-      ${tab === 'decisions' ? html`<${Btn} kind="primary" icon="plus" onClick=${() => newDecision()}>Nueva decisión<//>` : m && !broken && !m.old && html`<${Btn} kind="primary" icon="plus" onClick=${() => addSource(p, m)}>${{ facts: 'Apuntar', graph: 'Nueva observación' }[m.system] || 'Añadir fuente'}<//>`}
-      ${m && html`<${Menu} title="Más opciones de la memoria" items=${[
+    <${PageHead} title="Memoria" icon="memory" desc=${tab === 'personal' ? MINE : 'Lo que la IA recuerda entre sesiones: lo lee antes de empezar y lo actualiza cuando aprende algo.'}>
+      ${tab === 'decisions' ? html`<${Btn} kind="primary" icon="plus" onClick=${() => newDecision()}>Nueva decisión<//>` : tab !== 'personal' && m && !broken && !m.old && html`<${Btn} kind="primary" icon="plus" onClick=${() => addSource(p, m)}>${{ facts: 'Apuntar', graph: 'Nueva observación' }[m.system] || 'Añadir fuente'}<//>`}
+      ${m && tab !== 'personal' && html`<${Menu} title="Más opciones de la memoria" items=${[
         ...(broken || m.old ? [] : [
           { label: 'Guardar con IA', hint: 'Lo que le digas o lo que haya aprendido', icon: 'bot', run: () => { void learn(m); } },
           { label: 'Cerrar la sesión con IA', hint: 'Guarda lo aprendido y apunta dónde lo dejamos', icon: 'play', run: () => { void handoff(m); } },
@@ -349,10 +354,10 @@ export function memory({ route, p }) {
         { label: 'Quitar la memoria', icon: 'trash', danger: true, disabled: m.fromTemplate, why: m.fromTemplate ? 'La trae una plantilla: quita la plantilla' : undefined, run: drop },
       ]} />`}
     <//>
-    ${d?.old ? html`<${Old} p=${p} m=${m} d=${d} />` : d && tab === 'pages' && html`<${Now} p=${p} m=${m} now=${d.now} />`}
+    ${tab === 'personal' ? '' : d?.old ? html`<${Old} p=${p} m=${m} d=${d} />` : d && tab === 'pages' && html`<${Now} p=${p} m=${m} now=${d.now} />`}
     <${Tabs} value=${tab} tabs=${tabs} href=${(id) => href('memory', id)} />
-    ${broken ? html`<${Note} kind="error" title="No se puede leer la memoria.">${broken}<//>` : ''}
-    ${tab === 'decisions' ? html`<${Loaded} from=${dec} rows=${2} height=${90}>${(x) => html`<${Decisions} p=${p} d=${x} id=${route.sub[1]} />`}<//>`
+    ${broken && tab !== 'personal' ? html`<${Note} kind="error" title="No se puede leer la memoria.">${broken}<//>` : ''}
+    ${tab === 'personal' ? html`<${MyMemory} />` : tab === 'decisions' ? html`<${Loaded} from=${dec} rows=${2} height=${90}>${(x) => html`<${Decisions} p=${p} d=${x} id=${route.sub[1]} />`}<//>`
       : !m ? html`<${Choose} p=${p} />`
       : !broken && html`<${Loaded} from=${st} rows=${2} height=${140}>${(x) => x && d && (tab === 'pages' ? html`<${Pages} p=${p} m=${m} d=${x} sub=${route.sub.slice(1)} />` : tab === 'graph' ? html`<${MemoryGraph} p=${p} m=${m} d=${x} />` : tab === 'sources' ? html`<${Sources} p=${p} m=${m} d=${x} sub=${route.sub.slice(1)} />` : html`<${History} p=${p} m=${m} d=${x} />`)}<//>`}
   </div>`;

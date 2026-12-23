@@ -1,6 +1,6 @@
 ---
 title: Memoria
-description: Lo que la IA recuerda del proyecto entre sesiones y entre asistentes, por dónde seguir y qué se decidió.
+description: Lo que la IA recuerda del proyecto entre sesiones y entre asistentes, por dónde seguir, qué se decidió y lo que sabe de ti.
 ---
 
 # Memoria
@@ -14,8 +14,8 @@ no depende de ningún servicio.
 ![El grafo de la memoria](/img/guias/grafo.webp)
 
 :::tip[Es la del proyecto, no la tuya]
-Lo que la IA sabe **de ti** (cómo prefieres trabajar, qué dominas) va aparte, en tu [memoria personal](perfil.md), que no
-se comparte con nadie.
+Lo que la IA sabe **de ti** (cómo prefieres trabajar, qué dominas) va aparte, en tu [memoria personal](#tu-memoria-personal),
+que no se comparte con nadie.
 :::
 
 ## Los tres tipos
@@ -140,6 +140,43 @@ La pestaña **Historial** enseña qué ha cambiado la IA, versión a versión, c
 Al terminar cada sesión de IA se guarda una versión sola; también con `neco memory commit "qué ha cambiado"`.
 
 Para tenerla en varios ordenadores o compartirla con el equipo, [conéctala a un repositorio](config-sync.md).
+
+## Tu memoria personal
+
+Lo que la IA sabe **de ti**, y no de un proyecto: cómo quieres que te hable, qué personalidad te gusta, qué prefieres.
+La lee al empezar cada sesión, en todos tus proyectos. Está en **Memoria → Personal** y, fuera de los proyectos, en la
+página **Memoria** del menú. Se guarda en este ordenador, en `~/.necodemicon/me`, y no se comparte.
+
+Tiene dos partes:
+
+- **Lo que cuentas tú**: cómo quieres que te hable, qué personalidad quieres que tenga, y qué te gusta y qué no.
+- **Los apuntes**: frases sueltas, tuyas o que la IA va guardando cuando descubre algo que durará. Se buscan, se corrigen y
+  se borran.
+
+Dos interruptores deciden qué puede hacer: **leerla** y **apuntar cosas nuevas**. Si apagas el primero, los asistentes no
+saben nada de ti.
+
+```bash
+neco me                                           # lo que lee la IA
+neco me set style "Breve y sin rodeos. Tutéame."
+neco me remember "Prefiero pnpm a npm" --kind gustos
+neco me forget a1b2
+neco me share off                                 # que la IA no la lea
+neco me learn off                                 # que no apunte nada nuevo
+```
+
+| Campo de `me set` | Qué es |
+|---|---|
+| `name`, `github`, `headline` | Nombre, usuario de GitHub y a qué te dedicas |
+| `about` | Quién eres |
+| `style` | Cómo quieres que te hable |
+| `persona` | Qué personalidad quieres que tenga |
+| `likes` | Qué te gusta y qué no |
+
+:::note[Dónde llega y dónde no]
+La leen los asistentes de tus proyectos, en tu ordenador. Las [conexiones remotas](mcp-necodemicon.md) (ChatGPT, Claude o
+Gemini en la web) no la ven nunca, y el resto del equipo tampoco.
+:::
 
 ## Si tu proyecto usaba otro tipo
 
