@@ -1,0 +1,88 @@
+openapi: 3.1.0
+info:
+  title: "{{neco.nombre|json}}"
+  version: 0.1.0
+servers:
+  - url: http://localhost:{{neco.puerto}}
+paths:
+  /health:
+    get:
+      operationId: health
+      summary: Estado de la API
+      responses:
+        "200":
+          description: Funciona
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+  /notas:
+    get:
+      operationId: listarNotas
+      summary: Todas las notas
+      responses:
+        "200":
+          description: Las notas
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Nota" } }
+    post:
+      operationId: crearNota
+      summary: Crea una nota
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NotaNueva" }
+      responses:
+        "201":
+          description: Creada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Nota" }
+        "400":
+          description: Datos no válidos
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /notas/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: verNota
+      summary: Una nota
+      responses:
+        "200":
+          description: La nota
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Nota" }
+        "404":
+          description: No existe
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    delete:
+      operationId: borrarNota
+      summary: Borra una nota
+      responses:
+        "204": { description: Borrada }
+        "404":
+          description: No existe
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+components:
+  schemas:
+    Health:
+      type: object
+      properties: { ok: { type: boolean } }
+    NotaNueva:
+      type: object
+      required: [texto]
+      properties: { texto: { type: string, minLength: 1, maxLength: 500 } }
+    Nota:
+      type: object
+      properties: { id: { type: string }, texto: { type: string }, creada: { type: string, format: date-time } }
+    Error:
+      type: object
+      properties: { error: { type: string } }

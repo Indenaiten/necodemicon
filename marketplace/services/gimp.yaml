@@ -1,0 +1,17 @@
+description: GIMP — el editor de fotos y mapas de bits más completo, dentro del navegador. Para montajes, máscaras y retoque que el editor de Medios no cubre
+category: Diseño
+url: http://localhost:8088
+login: "Sin cuenta: solo se abre desde este ordenador"
+download: ~1,5 GB
+compose:
+  services:
+    gimp:
+      image: lscr.io/linuxserver/gimp:latest
+      environment:
+        PUID: "1000"
+        PGID: "1000"
+      ports: ["8088:3000"]
+      volumes: ["gimp-data:/config"]
+      shm_size: 1gb
+  volumes:
+    gimp-data: {}

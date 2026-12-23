@@ -1,0 +1,7 @@
+description: "HubSpot CRM: contactos, empresas, negocios y tickets."
+category: Negocio y pagos
+transport: http
+url: https://mcp.hubspot.com
+requires: "Cuenta de HubSpot (OAuth)"
+license: "Servicio alojado propietario"
+info: https://nexo.indenaiten.com/p/hubspot-mcp-remoto-crm

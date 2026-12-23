@@ -1,0 +1,8 @@
+description: "Redis: consultar y gestionar claves y estructuras."
+category: Bases de datos
+transport: stdio
+command: uvx
+args: ["--from", "redis-mcp-server@latest", "redis-mcp-server", "--url", "redis://localhost:6379/0"]
+requires: "uv (Python) y un Redis accesible"
+license: MIT
+info: https://nexo.indenaiten.com/p/redis-mcp-server

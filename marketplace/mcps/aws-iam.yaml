@@ -1,0 +1,12 @@
+description: "AWS IAM: consultar usuarios, roles y políticas (AWS Labs, solo lectura)."
+category: Nube y despliegue
+transport: stdio
+command: uvx
+args: ["awslabs.iam-mcp-server@latest", "--readonly"]
+env:
+  AWS_PROFILE: "default"
+  AWS_REGION: "eu-west-1"
+  FASTMCP_LOG_LEVEL: "ERROR"
+requires: "uv (Python) y credenciales de AWS"
+license: Apache-2.0
+info: https://nexo.indenaiten.com/p/aws-iam-mcp-servidor-awslabs

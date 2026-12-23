@@ -1,0 +1,7 @@
+description: "Pulumi Cloud: stacks, recursos y despliegues."
+category: Nube y despliegue
+transport: http
+url: https://mcp.ai.pulumi.com/mcp
+requires: "Cuenta de Pulumi"
+license: "Servicio alojado propietario"
+info: https://nexo.indenaiten.com/p/pulumi-mcp-consultas-tareas-permisos

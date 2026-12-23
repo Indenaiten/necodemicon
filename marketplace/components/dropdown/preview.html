@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<title>dropdown</title>
+<style>body { font-family: system-ui, sans-serif; padding: 24px; min-height: 200px; }</style>
+<script type="module">
+  import './dropdown.js';
+  document.querySelector('neco-dropdown').addEventListener('select', (e) => { document.querySelector('output').textContent = `Elegido: ${e.detail.value}`; });
+</script>
+<neco-dropdown label="Acciones">
+  <button value="editar">Editar</button><button value="duplicar">Duplicar</button><button value="descargar" disabled>Descargar</button><button value="borrar">Borrar</button>
+</neco-dropdown>
+<output style="margin-left:12px"></output>
+</html>

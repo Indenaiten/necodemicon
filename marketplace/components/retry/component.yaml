@@ -1,0 +1,10 @@
+description: Reintenta una operación asíncrona con espera exponencial, jitter, límite de intentos y cancelación (AbortSignal).
+type: snippet
+stack: [js, ts, node]
+tags: [util, red, resiliencia]
+files: [retry.js]
+test: node --test
+usage: |
+  import { retry } from './retry.js'
+  const datos = await retry(() => fetch(url).then((r) => { if (!r.ok) throw new Error(r.status); return r.json() }),
+    { retries: 4, minDelay: 200, shouldRetry: (e) => !String(e.message).startsWith('4') })

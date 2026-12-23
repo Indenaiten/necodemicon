@@ -1,0 +1,17 @@
+description: Estadísticas de actividad de los repositorios del workspace.
+version: 1.0.0
+scope: workspace
+config:
+  repos: all          # all | lista separada por comas
+health: git --version
+goals:
+  - name: summary
+    description: Commits, autores y ficheros cambiados por repo en los últimos días
+    inputs:
+      - { name: days, description: Días hacia atrás, default: "30" }
+    run: node {{toolDir}}/git-stats.mjs summary {{input.days}}
+  - name: authors
+    description: Ranking de autores por número de commits
+    inputs:
+      - { name: days, description: Días hacia atrás, default: "90" }
+    run: node {{toolDir}}/git-stats.mjs authors {{input.days}}

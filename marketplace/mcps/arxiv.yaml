@@ -1,0 +1,8 @@
+description: "arXiv: buscar, descargar y leer artículos científicos."
+category: Documentación y búsqueda
+transport: stdio
+command: uvx
+args: ["arxiv-mcp-server"]
+requires: "uv (Python)"
+license: Apache-2.0
+info: https://nexo.indenaiten.com/p/arxiv-mcp-blazick-lectura-secciones-bibtex

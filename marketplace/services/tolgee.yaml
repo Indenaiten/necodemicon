@@ -1,0 +1,34 @@
+description: Tolgee — traducciones de la app con edición en contexto, memoria de traducción y API
+category: Traducción
+url: http://localhost:8085
+login: "admin / admin (o el secreto TOLGEE_ADMIN_PASSWORD)"
+download: ~600 MB
+secrets: [TOLGEE_ADMIN_PASSWORD, TOLGEE_JWT_SECRET]
+compose:
+  services:
+    tolgee:
+      image: tolgee/tolgee:latest
+      ports: ["8085:8080"]
+      volumes: ["tolgee-data:/data"]
+      depends_on:
+        tolgee-postgres: { condition: service_healthy }
+      environment:
+        TOLGEE_AUTHENTICATION_ENABLED: "true"
+        TOLGEE_AUTHENTICATION_INITIAL_USERNAME: admin
+        TOLGEE_AUTHENTICATION_INITIAL_PASSWORD: "{{secret:TOLGEE_ADMIN_PASSWORD|admin}}"
+        TOLGEE_AUTHENTICATION_JWT_SECRET: "{{secret:TOLGEE_JWT_SECRET|necodemicon-tolgee-desarrollo-cambia-esta-clave}}"
+        TOLGEE_POSTGRESAUTOSTART_ENABLED: "false"
+        SPRING_DATASOURCE_URL: jdbc:postgresql://tolgee-postgres:5432/tolgee
+        SPRING_DATASOURCE_USERNAME: tolgee
+        SPRING_DATASOURCE_PASSWORD: tolgee
+    tolgee-postgres:
+      image: postgres:17-alpine
+      volumes: ["tolgee-postgres:/var/lib/postgresql/data"]
+      environment:
+        POSTGRES_DB: tolgee
+        POSTGRES_USER: tolgee
+        POSTGRES_PASSWORD: tolgee
+      healthcheck: { test: ["CMD-SHELL", "pg_isready -U tolgee"], interval: 5s, retries: 10 }
+  volumes:
+    tolgee-data: {}
+    tolgee-postgres: {}

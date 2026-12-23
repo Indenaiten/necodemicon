@@ -1,0 +1,12 @@
+description: RabbitMQ 4 con consola en http://localhost:15672
+image: rabbitmq:4-management-alpine
+ports: ["5672:5672", "15672:15672"]
+env:
+  RABBITMQ_DEFAULT_USER: app
+  RABBITMQ_DEFAULT_PASS: "{{secret:RABBITMQ_PASSWORD|app}}"
+volumes: ["data:/var/lib/rabbitmq"]
+secrets: [RABBITMQ_PASSWORD]
+connection: "amqp://app:{{secret:RABBITMQ_PASSWORD|app}}@localhost:5672"
+category: Colas y mensajería
+url: http://localhost:15672
+login: "app / app (o el secreto RABBITMQ_PASSWORD)"

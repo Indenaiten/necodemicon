@@ -1,0 +1,7 @@
+description: "Jira y Confluence: buscar, crear y actualizar incidencias y páginas (Atlassian Rovo MCP)."
+category: Código y tickets
+transport: http
+url: https://mcp.atlassian.com/v1/mcp
+requires: "Cuenta de Atlassian Cloud (OAuth)"
+license: "Servicio alojado propietario"
+info: https://nexo.indenaiten.com/p/atlassian-mcp-jira-confluence-permisos

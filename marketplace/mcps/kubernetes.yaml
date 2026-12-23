@@ -1,0 +1,8 @@
+description: "Kubernetes y OpenShift: recursos, pods, logs y Helm (sin depender de kubectl)."
+category: Nube y despliegue
+transport: stdio
+command: npx
+args: ["-y", "kubernetes-mcp-server@latest", "--read-only"]
+requires: "Node.js y un kubeconfig. Quita --read-only para permitir cambios"
+license: Apache-2.0
+info: https://nexo.indenaiten.com/p/kubernetes-mcp-server-containers-rbac

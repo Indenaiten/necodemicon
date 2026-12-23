@@ -1,0 +1,12 @@
+description: "AWS CloudWatch: métricas, logs y alarmas para investigar incidencias (AWS Labs)."
+category: Observabilidad
+transport: stdio
+command: uvx
+args: ["awslabs.cloudwatch-mcp-server@latest"]
+env:
+  AWS_PROFILE: "default"
+  AWS_REGION: "eu-west-1"
+  FASTMCP_LOG_LEVEL: "ERROR"
+requires: "uv (Python) y credenciales de AWS"
+license: Apache-2.0
+info: https://nexo.indenaiten.com/p/aws-cloudwatch-mcp-metricas-registros-alarmas

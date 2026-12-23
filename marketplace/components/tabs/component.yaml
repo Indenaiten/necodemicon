@@ -1,0 +1,26 @@
+description: Pestañas accesibles <neco-tabs> (patrón WAI-ARIA, flechas, Inicio/Fin, activación automática o manual).
+version: 1.1.0
+type: component
+stack: [web-component, vue, react, html]
+tags: [ui, navegacion, a11y]
+files: [tabs.js]
+preview: preview.html
+test: node --test
+stories:
+  - name: Horizontales
+    html: |
+      <neco-tabs style="width:min(420px,90vw)">
+        <button slot="tab">Datos</button><button slot="tab">Pagos</button><button slot="tab">Envío</button>
+        <section slot="panel"><p>Nombre, correo y teléfono.</p></section><section slot="panel"><p>Tarjeta o transferencia.</p></section><section slot="panel"><p>Dirección de entrega.</p></section>
+      </neco-tabs>
+controls:
+  - { name: selected, label: Pestaña abierta, type: select, options: ["0", "1", "2"], default: "0" }
+  - { name: manual, label: Abrir solo con Intro, type: boolean, default: false }
+usage: |
+  import './tabs.js'
+  // <neco-tabs>
+  //   <button slot="tab">Datos</button><button slot="tab">Pagos</button>
+  //   <section slot="panel">…</section><section slot="panel">…</section>
+  // </neco-tabs>
+  // Evento «tab-change» con detail.index; atributo selected="1"; manual para activar con Enter/Espacio
+  // Colores: --tabs-accent, --tabs-border

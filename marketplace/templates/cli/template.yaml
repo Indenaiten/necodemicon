@@ -1,0 +1,11 @@
+name: cli
+description: Herramienta de línea de comandos - UX de CLI, tests, depuración, documentación y notas de versión.
+agents: [code-reviewer, test-writer, debugger, docs-writer]
+skills: [cli-ux, write-tests, debugging, docs-writing, conventional-commits]
+rules: [coding-standards, testing, git-workflow]
+prompts: [review-pr, commit-message, release-notes, explain-error]
+mcps: [context7]
+components: [retry, format-date]
+tools:
+  context-size: {}
+  git-stats: { repos: all }

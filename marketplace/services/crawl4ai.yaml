@@ -1,0 +1,12 @@
+description: Crawl4AI — lee webs y las convierte en Markdown limpio para la IA (con navegador, API y playground)
+category: Búsqueda e IA
+url: http://localhost:11235/playground
+login: "Pega el token (secreto CRAWL4AI_API_TOKEN) en la barra «API token»"
+download: ~3 GB
+image: unclecode/crawl4ai:0.9.6
+ports: ["11235:11235"]
+shm_size: 1g
+env:
+  CRAWL4AI_API_TOKEN: "{{secret:CRAWL4AI_API_TOKEN|necodemicon-crawl4ai-desarrollo}}"
+secrets: [CRAWL4AI_API_TOKEN]
+connection: "http://localhost:11235 (Authorization: Bearer $CRAWL4AI_API_TOKEN)"

@@ -1,0 +1,7 @@
+description: "GitLab: issues, merge requests y pipelines desde el servidor MCP oficial."
+category: Código y tickets
+transport: http
+url: https://gitlab.com/api/v4/mcp
+requires: "Cuenta de GitLab (OAuth); en autoalojado cambia el dominio"
+license: "MIT en el núcleo; funciones según edición"
+info: https://nexo.indenaiten.com/p/gitlab-mcp-servidor-oficial-permisos-toolsets

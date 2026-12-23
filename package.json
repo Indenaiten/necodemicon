@@ -1,0 +1,33 @@
+{
+  "name": "necodemicon",
+  "version": "3.1.0",
+  "description": "Framework de desarrollo con IA: planner, agentes, skills, MCPs, prompts, memoria, repositorios y documentación en un solo proyecto.",
+  "type": "module",
+  "bin": {
+    "neco": "bin/neco.js",
+    "necodemicon": "bin/neco.js",
+    "neco-hook": "bin/neco-hook.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "setup": "npm ci && npm --prefix planner ci && npm --prefix planner run build && node scripts/changelog.mjs",
+    "changelog": "node scripts/changelog.mjs",
+    "test": "node scripts/test.mjs",
+    "test:planner": "npm --prefix planner test",
+    "docs": "npm --prefix website start",
+    "docs:build": "npm --prefix website run build"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "htm": "^3.1.1",
+    "ws": "^8.23.2",
+    "yaml": "^2.6.0"
+  },
+  "license": "MIT",
+  "optionalDependencies": {
+    "@lydell/node-pty": "^1.2.0-beta.19"
+  }
+}

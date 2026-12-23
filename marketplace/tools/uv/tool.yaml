@@ -1,0 +1,13 @@
+description: "uv: gestor de Python y paquetes (necesario para MCPs que se lanzan con uvx)."
+scope: global
+check: "uv --version"
+install: 
+    windows: "winget install --id astral-sh.uv -e --accept-source-agreements --accept-package-agreements"
+    posix: "brew install uv"
+update: 
+    windows: "winget upgrade --id astral-sh.uv -e --accept-source-agreements --accept-package-agreements"
+    posix: "brew upgrade uv"
+uninstall: 
+    windows: "winget uninstall --id astral-sh.uv -e"
+    posix: "brew uninstall uv"
+health: "uv --version"

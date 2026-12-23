@@ -1,0 +1,12 @@
+description: Keycloak — identidad, OAuth2/OIDC (modo desarrollo, http://localhost:8080)
+image: quay.io/keycloak/keycloak:26.3
+command: ["start-dev"]
+ports: ["8080:8080"]
+env:
+  KC_BOOTSTRAP_ADMIN_USERNAME: admin
+  KC_BOOTSTRAP_ADMIN_PASSWORD: "{{secret:KEYCLOAK_ADMIN_PASSWORD|admin}}"
+secrets: [KEYCLOAK_ADMIN_PASSWORD]
+connection: "http://localhost:8080 (admin)"
+category: Identidad
+url: http://localhost:8080
+login: "admin / admin (o el secreto KEYCLOAK_ADMIN_PASSWORD)"

@@ -1,0 +1,22 @@
+description: Menú desplegable <neco-dropdown> accesible (botón + menú, flechas, búsqueda por letra, Escape, clic fuera).
+version: 1.1.0
+type: component
+stack: [web-component, vue, react, html]
+tags: [ui, menu, a11y]
+files: [dropdown.js]
+preview: preview.html
+test: node --test
+stories:
+  - name: Acciones
+    html: |
+      <neco-dropdown label="Acciones" style="margin-bottom:170px">
+        <button value="editar">Editar</button><button value="duplicar">Duplicar</button><button value="descargar" disabled>Descargar</button><button value="borrar">Borrar</button>
+      </neco-dropdown>
+controls:
+  - { name: label, label: Texto del botón, type: text, default: Acciones }
+usage: |
+  import './dropdown.js'
+  // <neco-dropdown label="Acciones">
+  //   <button value="editar">Editar</button><button value="duplicar">Duplicar</button><button value="borrar">Borrar</button>
+  // </neco-dropdown>
+  // Evento «select» con detail.value. Colores: --dropdown-bg, --dropdown-accent

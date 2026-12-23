@@ -1,0 +1,13 @@
+{
+  "name": "{{neco.nombre|slug}}",
+  "version": "0.1.0",
+  "description": "{{neco.descripcion|json}}",
+  "type": "module",
+  "bin": { "{{neco.nombre|slug}}": "bin/cli.js" },
+  "files": ["bin", "src"],
+  "scripts": {
+    "start": "node bin/cli.js",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=20" }
+}

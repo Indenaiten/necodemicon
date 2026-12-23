@@ -1,0 +1,9 @@
+description: "Terraform Registry y HCP Terraform: proveedores, módulos y workspaces (contenedor oficial)."
+category: Nube y despliegue
+transport: stdio
+command: docker
+args: ["run", "-i", "--rm", "-e", "TFE_TOKEN", "hashicorp/terraform-mcp-server"]
+requires: "Docker. TFE_TOKEN solo para HCP Terraform/TFE"
+secrets: [TFE_TOKEN]
+license: MPL-2.0
+info: https://nexo.indenaiten.com/p/terraform-mcp-hashicorp-registry-workspaces

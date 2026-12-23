@@ -1,0 +1,14 @@
+description: "Oxlint: linter de JavaScript/TypeScript en Rust (proyecto Oxc), muy rápido."
+scope: global
+check: "oxlint --version"
+install: "npm install -g oxlint"
+update: "npm install -g oxlint@latest"
+uninstall: "npm uninstall -g oxlint"
+health: "oxlint --version"
+info: https://nexo.indenaiten.com/p/oxc
+goals:
+  - name: lint
+    description: "Analiza una carpeta"
+    inputs:
+      - { name: path, description: "Carpeta relativa al runtime", default: "repos" }
+    run: oxlint {{input.path}}

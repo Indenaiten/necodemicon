@@ -1,0 +1,11 @@
+description: "Grafana: dashboards, datasources, Prometheus/Loki, alertas e incidentes."
+category: Observabilidad
+transport: stdio
+command: uvx
+args: ["mcp-grafana"]
+env:
+  GRAFANA_URL: "http://localhost:3000"
+requires: "uv (Python) y GRAFANA_SERVICE_ACCOUNT_TOKEN (guárdalos con neco secrets set)"
+secrets: [GRAFANA_SERVICE_ACCOUNT_TOKEN]
+license: Apache-2.0
+info: https://nexo.indenaiten.com/p/grafana-mcp-server

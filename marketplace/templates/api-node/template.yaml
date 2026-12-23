@@ -1,0 +1,15 @@
+name: api-node
+description: API HTTP en Node.js - diseño de API, tests, seguridad, depuración y revisión de código.
+agents: [code-reviewer, test-writer, debugger, security-auditor]
+skills: [api-design, write-tests, debugging, conventional-commits]
+rules: [coding-standards, testing, security-basics, git-workflow]
+prompts: [review-pr, explain-error, commit-message, write-adr]
+mcps: [context7]
+components: [retry]
+tools:
+  context-size: {}
+  k6: {}
+  bruno: {}
+memory:
+  - name: hechos
+    system: facts

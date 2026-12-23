@@ -1,0 +1,10 @@
+description: "Documentación oficial de AWS: buscar y leer páginas (AWS Labs)."
+category: Documentación y búsqueda
+transport: stdio
+command: uvx
+args: ["awslabs.aws-documentation-mcp-server@latest"]
+env:
+  FASTMCP_LOG_LEVEL: "ERROR"
+requires: "uv (Python)"
+license: Apache-2.0
+info: https://nexo.indenaiten.com/p/aws-documentation-mcp-servidor-documentacion

@@ -1,0 +1,7 @@
+description: "Supabase: esquemas, SQL, migraciones, logs y Edge Functions."
+category: Bases de datos
+transport: http
+url: https://mcp.supabase.com/mcp
+requires: "Cuenta de Supabase (OAuth). Recomendado ?read_only=true&project_ref=…"
+license: "Apache-2.0 (repo); servicio Supabase"
+info: https://nexo.indenaiten.com/p/supabase-mcp

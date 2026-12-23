@@ -1,0 +1,131 @@
+---
+title: Instalación
+description: Un comando para Windows, macOS y Linux. Trae lo que falte y abre el dashboard.
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+# Instalación
+
+## Con un solo comando
+
+No hace falta tener nada instalado: el instalador trae lo que falte (Node.js LTS y Git), instala la última versión publicada y abre el dashboard.
+
+<Tabs groupId="os">
+<TabItem value="win" label="Windows" default>
+
+En PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/Indenaiten/necodemicon/main/scripts/install.ps1 | iex
+```
+
+Instala Node.js y Git con **winget**. Si un instalador necesita permisos de administrador, Windows los pide con su ventana de siempre.
+
+</TabItem>
+<TabItem value="unix" label="macOS y Linux">
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Indenaiten/necodemicon/main/scripts/install.sh | bash
+```
+
+Instala Node.js con **nvm**, en tu carpeta personal y sin `sudo`. Si falta Git, lo instala con el gestor de paquetes del sistema (y te pide la contraseña); en macOS, con Homebrew o con las herramientas de línea de comandos de Apple.
+
+</TabItem>
+</Tabs>
+
+Con `NECO_NO_OPEN=1` no abre el dashboard al terminar. Los scripts están en [`scripts/`](https://github.com/Indenaiten/necodemicon/tree/main/scripts), por si quieres leerlos antes.
+
+## Lo demás, desde el dashboard
+
+No instales nada más a mano. Cada página se ocupa de lo suyo:
+
+| Qué | Dónde |
+|---|---|
+| OpenCode, Claude Code, Codex, Gemini, Copilot, Grok | [Asistentes](guias/asistentes.md) |
+| Docker, GitHub CLI, Git AI, bases de datos, Penpot | [Servicios](guias/servicios.md) |
+| Node, Java, Python, Go… con varias versiones a la vez | [Tecnologías](guias/tecnologias.md) |
+
+Las instalaciones siguen en marcha aunque cierres su panel: se ven en **En marcha**, en la barra de arriba.
+
+## A mano
+
+Requisitos: **Node.js 20** o superior y **git**. La última versión publicada está en la branch `release`:
+
+```bash
+npm install -g github:Indenaiten/necodemicon#release
+```
+
+Con pnpm es igual: `pnpm add -g github:Indenaiten/necodemicon#release`. Comprueba que funciona:
+
+```bash
+neco --version
+neco health
+```
+
+`neco health` dice si a este ordenador le falta algo. Es lo mismo que la página [Salud](guias/salud.md).
+
+## Actualizar
+
+```bash
+neco update            # instala la última versión
+neco update --check    # solo mira si la hay
+```
+
+El dashboard también avisa cuando hay una versión nueva y la instala desde **Novedades**, donde se lee qué trae.
+
+### Si tus proyectos son de una versión anterior
+
+La configuración, el planner y las apps van en la raíz del proyecto, cada cosa en su carpeta, y hay un solo workspace: las apps están en `workspace/`. Los proyectos antiguos siguen abriéndose, y **Salud** ofrece actualizarlos. Desde la terminal:
+
+```bash
+neco migrate
+```
+
+Mueve las carpetas, sin borrar nada, y vuelve a generar la configuración de los asistentes. Antes, cierra los editores y las terminales que tengan abierto el proyecto: Windows no deja mover una carpeta en uso.
+
+## Desde el código fuente
+
+```bash
+git clone https://github.com/Indenaiten/necodemicon.git
+cd necodemicon
+npm run setup   # dependencias y planner compilado
+npm link        # deja el comando neco disponible en cualquier carpeta
+```
+
+## Según el sistema
+
+<Tabs groupId="os">
+<TabItem value="win" label="Windows" default>
+
+- La terminal integrada y `neco run` usan **PowerShell**.
+- La memoria se enlaza con una **junction**, que no necesita permisos de administrador.
+- Si `neco` no se reconoce, comprueba que la carpeta global de npm (`npm prefix -g`) está en el `PATH`.
+
+</TabItem>
+<TabItem value="mac" label="macOS">
+
+- `neco run <asistente>` abre una ventana de **Terminal.app**.
+- Lo que necesita `sudo` se abre en la terminal integrada, para que escribas tú la contraseña.
+
+</TabItem>
+<TabItem value="linux" label="Linux">
+
+- `neco run <asistente>` usa `x-terminal-emulator`. Si tu escritorio no lo tiene, usa `--here` o la terminal integrada.
+- Para usar Docker sin `sudo`, cierra la sesión y vuelve a entrar después de instalarlo.
+
+</TabItem>
+</Tabs>
+
+:::tip[La terminal integrada]
+Usa `@lydell/node-pty`, una dependencia **opcional** con binarios ya compilados. Si no se puede instalar, la [terminal](guias/terminal.md) funciona en un modo básico: vale para comandos sencillos, no para los asistentes.
+:::
+
+## Desinstalar
+
+```bash
+npm uninstall -g necodemicon
+```
+
+Con pnpm, `pnpm remove -g necodemicon`. Tus proyectos no se tocan: son ficheros normales. Los datos de este ordenador (la lista de proyectos, los secretos, tu perfil y tus contraseñas) están en `~/.necodemicon`; bórrala solo si ya no los necesitas.

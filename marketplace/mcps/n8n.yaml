@@ -1,0 +1,13 @@
+description: "n8n: documentación de nodos y ayuda para construir y validar workflows."
+category: Productividad
+transport: stdio
+command: npx
+args: ["-y", "n8n-mcp"]
+env:
+  MCP_MODE: "stdio"
+  LOG_LEVEL: "error"
+  DISABLE_CONSOLE_OUTPUT: "true"
+requires: "Node.js. N8N_API_URL y N8N_API_KEY opcionales para gestionar workflows"
+secrets: [N8N_API_KEY]
+license: MIT
+info: https://nexo.indenaiten.com/p/n8n-mcp

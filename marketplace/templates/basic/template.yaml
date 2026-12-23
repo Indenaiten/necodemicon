@@ -1,0 +1,8 @@
+name: basic
+description: Reglas básicas, commits convencionales y memoria de agente.
+rules: [coding-standards, security-basics]
+skills: [conventional-commits]
+hooks: [git-status-on-stop]
+memory:
+  - name: hechos
+    system: facts

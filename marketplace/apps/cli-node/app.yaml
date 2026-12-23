@@ -1,0 +1,9 @@
+description: Programa de terminal en Node.js sin dependencias, con comandos, opciones, ayuda, salida en JSON y tests.
+version: 1.0.0
+stack: [node, cli]
+tags: [cli, terminal]
+variables:
+  - { name: nombre, description: Nombre del comando, required: true }
+  - { name: descripcion, description: Qué hace, default: "Herramienta de terminal" }
+after: ["npm test"]
+notes: Pruébalo con «node bin/cli.js --help». Para usarlo como comando, «npm link».

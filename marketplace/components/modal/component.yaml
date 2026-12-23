@@ -1,0 +1,29 @@
+description: Diálogo modal <neco-modal> sobre <dialog> nativo - foco atrapado y devuelto, Escape, clic fuera, confirmación con promesa.
+version: 1.1.0
+type: component
+stack: [web-component, vue, react, html]
+tags: [ui, dialogo, a11y]
+files: [modal.js]
+preview: preview.html
+test: node --test
+stories:
+  - name: Con contenido
+    html: |
+      <button onclick="document.querySelector('neco-modal').open()">Abrir</button>
+      <neco-modal heading="Ajustes"><p>Escape o un clic fuera lo cierran, y el foco vuelve al botón.</p></neco-modal>
+  - name: Confirmación
+    description: confirmDialog() devuelve una promesa.
+    html: |
+      <button id="c">Borrar el proyecto</button> <output></output>
+      <script type="module">
+        import { confirmDialog } from './modal.js';
+        document.querySelector('#c').onclick = async () => { document.querySelector('output').textContent = await confirmDialog('No se puede deshacer.', { heading: '¿Borrar el proyecto?', ok: 'Borrar', danger: true }) ? 'Borrado' : 'Cancelado'; };
+      </script>
+controls:
+  - { name: heading, label: Título, type: text, default: Ajustes }
+  - { name: persistent, label: Solo se cierra con sus botones, type: boolean, default: false }
+usage: |
+  import { confirmDialog } from './modal.js'   // también registra <neco-modal>
+  if (await confirmDialog('¿Borrar el proyecto?', { ok: 'Borrar', danger: true })) borrar()
+  // <neco-modal heading="Ajustes" id="m">…contenido…</neco-modal>   m.open() / m.close('valor')
+  // Evento «close» con detail.value. Colores: --modal-bg, --modal-accent, --modal-danger

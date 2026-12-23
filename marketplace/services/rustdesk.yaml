@@ -1,0 +1,20 @@
+description: RustDesk Server — tu propio servidor de escritorio remoto (ID y relay) para los clientes RustDesk. Se abre a la red local
+category: Escritorio remoto
+login: "Sin web: en los clientes pon la IP de este ordenador y la clave pública (Key) que sale en los registros de rustdesk-hbbs"
+download: ~20 MB
+lan: true
+compose:
+  services:
+    rustdesk-hbbs:
+      image: rustdesk/rustdesk-server:latest
+      command: hbbs
+      ports: ["21115:21115", "21116:21116", "21116:21116/udp", "21118:21118"]
+      volumes: ["rustdesk-data:/root"]
+      depends_on: [rustdesk-hbbr]
+    rustdesk-hbbr:
+      image: rustdesk/rustdesk-server:latest
+      command: hbbr
+      ports: ["21117:21117", "21119:21119"]
+      volumes: ["rustdesk-data:/root"]
+  volumes:
+    rustdesk-data: {}

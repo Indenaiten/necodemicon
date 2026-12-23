@@ -1,0 +1,10 @@
+description: "dbt: modelos, linaje, métricas y ejecución de comandos del proyecto."
+category: Bases de datos
+transport: stdio
+command: uvx
+args: ["dbt-mcp"]
+env:
+  DBT_PROJECT_DIR: "."
+requires: "uv (Python) y un proyecto dbt"
+license: Apache-2.0
+info: https://nexo.indenaiten.com/p/dbt-mcp-contexto-linaje-operaciones

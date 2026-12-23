@@ -1,0 +1,23 @@
+description: "Ollama: ejecutar modelos de lenguaje locales con una API compatible."
+scope: global
+check: "ollama --version"
+install: 
+    windows: "winget install --id Ollama.Ollama -e --accept-source-agreements --accept-package-agreements"
+    posix: "brew install ollama"
+update: 
+    windows: "winget upgrade --id Ollama.Ollama -e --accept-source-agreements --accept-package-agreements"
+    posix: "brew upgrade ollama"
+uninstall: 
+    windows: "winget uninstall --id Ollama.Ollama -e"
+    posix: "brew uninstall ollama"
+health: "ollama --version"
+info: https://nexo.indenaiten.com/p/ollama
+goals:
+  - name: list
+    description: "Modelos descargados"
+    run: ollama list
+  - name: pull
+    description: "Descarga un modelo"
+    inputs:
+      - { name: model, description: "Nombre (p. ej. qwen3:8b)", required: true }
+    run: ollama pull {{input.model}}

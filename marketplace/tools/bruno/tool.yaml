@@ -1,0 +1,12 @@
+description: "Bruno: cliente de APIs con colecciones guardadas junto al código."
+scope: global
+install: 
+    windows: "winget install --id Bruno.Bruno -e --accept-source-agreements --accept-package-agreements"
+    posix: "brew install bruno"
+update: 
+    windows: "winget upgrade --id Bruno.Bruno -e --accept-source-agreements --accept-package-agreements"
+    posix: "brew upgrade bruno"
+uninstall: 
+    windows: "winget uninstall --id Bruno.Bruno -e"
+    posix: "brew uninstall bruno"
+info: https://nexo.indenaiten.com/p/bruno

@@ -1,0 +1,10 @@
+description: Formatea fechas y fechas relativas («hace 3 min», «mañana») en el idioma del usuario con Intl, sin dependencias.
+type: snippet
+stack: [js, ts, vue, react]
+tags: [util, fechas, i18n]
+files: [format-date.js]
+test: node --test
+usage: |
+  import { formatDate, formatRelative } from './format-date.js'
+  formatDate(new Date(), { locale: 'es', style: 'long' })    // «17 de diciembre de 2026»
+  formatRelative(Date.now() - 5 * 60e3, { locale: 'es' })    // «hace 5 minutos»

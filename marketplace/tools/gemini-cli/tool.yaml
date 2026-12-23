@@ -1,0 +1,8 @@
+description: "Gemini CLI: agente de código abierto de Google en la terminal."
+scope: global
+check: "gemini --version"
+install: "npm install -g @google/gemini-cli"
+update: "npm install -g @google/gemini-cli@latest"
+uninstall: "npm uninstall -g @google/gemini-cli"
+health: "gemini --version"
+info: https://nexo.indenaiten.com/p/ai-gemini-cli

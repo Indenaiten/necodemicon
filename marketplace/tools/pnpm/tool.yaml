@@ -1,0 +1,14 @@
+description: "pnpm: gestor de paquetes de Node rápido y eficiente en disco."
+scope: global
+check: "pnpm --version"
+install: 
+    windows: "winget install --id pnpm.pnpm -e --accept-source-agreements --accept-package-agreements"
+    posix: "brew install pnpm"
+update: 
+    windows: "winget upgrade --id pnpm.pnpm -e --accept-source-agreements --accept-package-agreements"
+    posix: "brew upgrade pnpm"
+uninstall: 
+    windows: "winget uninstall --id pnpm.pnpm -e"
+    posix: "brew uninstall pnpm"
+health: "pnpm --version"
+info: https://nexo.indenaiten.com/p/pnpm

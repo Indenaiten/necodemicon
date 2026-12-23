@@ -1,0 +1,8 @@
+description: "draw.io: crear y editar diagramas desde el asistente."
+category: Diseño y contenido
+transport: stdio
+command: npx
+args: ["-y", "@drawio/mcp"]
+requires: Node.js
+license: Apache-2.0
+info: https://nexo.indenaiten.com/p/mcp-drawio-diagramas-asistentes

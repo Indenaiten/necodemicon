@@ -1,0 +1,8 @@
+description: "Snyk: análisis de seguridad de código, dependencias, contenedores e IaC desde la CLI."
+category: Código y tickets
+transport: stdio
+command: snyk
+args: ["mcp", "-t", "stdio"]
+requires: "Snyk CLI instalada y autenticada (snyk auth)"
+license: "Apache-2.0 (CLI); servicio Snyk"
+info: https://nexo.indenaiten.com/p/snyk-mcp-local-cli-analisis-seguridad

@@ -1,0 +1,9 @@
+description: "Mailgun: envíos, dominios, plantillas y entregabilidad."
+category: Negocio y pagos
+transport: stdio
+command: npx
+args: ["-y", "@mailgun/mcp-server"]
+requires: "Node.js. MAILGUN_API_KEY (guárdalos con neco secrets set)"
+secrets: [MAILGUN_API_KEY]
+license: Apache-2.0
+info: https://nexo.indenaiten.com/p/mailgun-mcp-correo-entregabilidad

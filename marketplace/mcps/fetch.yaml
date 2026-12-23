@@ -1,0 +1,8 @@
+description: "Descarga páginas web y las convierte a Markdown (servidor de referencia)."
+category: Documentación y búsqueda
+transport: stdio
+command: uvx
+args: ["mcp-server-fetch"]
+requires: "uv (Python)"
+license: MIT
+info: https://nexo.indenaiten.com/p/fetch-mcp

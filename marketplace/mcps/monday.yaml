@@ -1,0 +1,7 @@
+description: "monday.com: tableros, elementos y actualizaciones."
+category: Productividad
+transport: http
+url: https://mcp.monday.com/mcp
+requires: "Cuenta de monday.com (OAuth)"
+license: "Servicio alojado propietario"
+info: https://nexo.indenaiten.com/p/monday-mcp-plataforma-tableros-permisos

@@ -1,0 +1,3 @@
+description: Muestra el estado de git al terminar cada respuesta del asistente.
+event: stop
+command: git status --short

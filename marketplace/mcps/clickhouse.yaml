@@ -1,0 +1,9 @@
+description: "ClickHouse: listar bases y tablas y lanzar consultas de solo lectura."
+category: Bases de datos
+transport: stdio
+command: uvx
+args: ["mcp-clickhouse"]
+requires: "uv (Python). CLICKHOUSE_HOST, CLICKHOUSE_USER y CLICKHOUSE_PASSWORD (guárdalos con neco secrets set)"
+secrets: [CLICKHOUSE_PASSWORD]
+license: Apache-2.0
+info: https://nexo.indenaiten.com/p/clickhouse-mcp-servidor-consultas-permisos

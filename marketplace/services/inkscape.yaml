@@ -1,0 +1,17 @@
+description: Inkscape — ilustración vectorial profesional (SVG, PDF, EPS) dentro del navegador
+category: Diseño
+url: http://localhost:8089
+login: "Sin cuenta: solo se abre desde este ordenador"
+download: ~1,5 GB
+compose:
+  services:
+    inkscape:
+      image: lscr.io/linuxserver/inkscape:latest
+      environment:
+        PUID: "1000"
+        PGID: "1000"
+      ports: ["8089:3000"]
+      volumes: ["inkscape-data:/config"]
+      shm_size: 1gb
+  volumes:
+    inkscape-data: {}

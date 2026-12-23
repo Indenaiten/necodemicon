@@ -1,0 +1,7 @@
+description: Excalidraw — pizarra con trazo a mano para bocetos y esquemas rápidos. Lo que dibujas se queda en tu navegador hasta que lo exportas (PNG, SVG)
+category: Diseño
+url: http://localhost:8087
+login: "Sin cuenta"
+download: ~50 MB
+image: excalidraw/excalidraw:latest
+ports: ["8087:80"]

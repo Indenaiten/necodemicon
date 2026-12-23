@@ -1,0 +1,7 @@
+description: "Amplitude: métricas, gráficos y analítica de producto."
+category: Observabilidad
+transport: http
+url: https://mcp.amplitude.com/mcp
+requires: "Cuenta de Amplitude (OAuth)"
+license: "Servicio alojado propietario"
+info: https://nexo.indenaiten.com/p/amplitude-mcp-analitica-producto

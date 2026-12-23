@@ -1,0 +1,9 @@
+description: "npkill: localiza carpetas node_modules y libera espacio."
+scope: global
+info: https://nexo.indenaiten.com/p/npkill
+goals:
+  - name: list
+    description: "Lista node_modules y su tamaño (sin borrar)"
+    inputs:
+      - { name: path, description: "Carpeta", default: "repos" }
+    run: npx -y npkill --directory {{input.path}} --dry-run

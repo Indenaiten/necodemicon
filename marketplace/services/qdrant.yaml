@@ -1,0 +1,7 @@
+description: Qdrant — base de datos vectorial (RAG, memoria semántica)
+image: qdrant/qdrant:latest
+ports: ["6333:6333", "6334:6334"]
+volumes: ["data:/qdrant/storage"]
+connection: "http://localhost:6333"
+category: Búsqueda e IA
+url: http://localhost:6333/dashboard

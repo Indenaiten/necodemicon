@@ -1,0 +1,7 @@
+description: "Buildkite: pipelines, builds, jobs y logs de CI."
+category: Código y tickets
+transport: http
+url: https://mcp.buildkite.com/mcp
+requires: "Cuenta de Buildkite (OAuth)"
+license: "MIT (servidor local); servicio Buildkite"
+info: https://nexo.indenaiten.com/p/buildkite-mcp-server-pipelines-permisos

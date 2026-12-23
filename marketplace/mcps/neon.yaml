@@ -1,0 +1,7 @@
+description: "Neon Postgres: proyectos, ramas, consultas y migraciones."
+category: Bases de datos
+transport: http
+url: https://mcp.neon.tech/mcp
+requires: "Cuenta de Neon (OAuth)"
+license: "MIT (servidor); servicio Neon"
+info: https://nexo.indenaiten.com/p/neon-mcp

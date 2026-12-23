@@ -1,0 +1,8 @@
+description: "Blender: crear y modificar escenas 3D con Python desde el asistente."
+category: Diseño y contenido
+transport: stdio
+command: uvx
+args: ["blender-mcp"]
+requires: "uv (Python), Blender y su addon activado"
+license: MIT
+info: https://nexo.indenaiten.com/p/mcp-for-blender-escenas-python

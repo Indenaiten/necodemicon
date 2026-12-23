@@ -1,0 +1,14 @@
+description: "llama.cpp: inferencia local ligera de modelos GGUF (llama-cli, llama-server)."
+scope: global
+check: "llama-cli --version"
+install: 
+    windows: "winget install --id ggml.llamacpp -e --accept-source-agreements --accept-package-agreements"
+    posix: "brew install llama.cpp"
+update: 
+    windows: "winget upgrade --id ggml.llamacpp -e --accept-source-agreements --accept-package-agreements"
+    posix: "brew upgrade llama.cpp"
+uninstall: 
+    windows: "winget uninstall --id ggml.llamacpp -e"
+    posix: "brew uninstall llama.cpp"
+health: "llama-cli --version"
+info: https://nexo.indenaiten.com/p/ai-llama-cpp

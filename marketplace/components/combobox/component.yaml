@@ -1,0 +1,33 @@
+description: Campo con sugerencias <neco-combobox> (patrón WAI-ARIA) para elegir de una lista larga; admite datos de un servidor y funciona en formularios.
+version: 1.0.0
+type: component
+stack: [web-component, vue, react, html]
+tags: [ui, formulario, buscador, a11y]
+files: [combobox.js]
+test: node --test
+stories:
+  - name: Lista fija
+    html: |
+      <neco-combobox label="País" placeholder="Escribe un país…" style="width:280px;margin-bottom:180px"></neco-combobox>
+      <script type="module">
+        customElements.whenDefined('neco-combobox').then(() => { document.querySelector('neco-combobox').options = ['Alemania', 'Argentina', 'Bélgica', 'Chile', 'España', 'Francia', 'Italia', 'México', 'Perú', 'Portugal'].map((label) => ({ value: label.slice(0, 2).toUpperCase(), label })); });
+      </script>
+  - name: Datos de un servidor
+    description: Pide las sugerencias a una función, esperando a que dejes de escribir.
+    html: |
+      <neco-combobox label="Persona" placeholder="Prueba con «a»" style="width:280px;margin-bottom:180px"></neco-combobox>
+      <script type="module">
+        customElements.whenDefined('neco-combobox').then(() => { document.querySelector('neco-combobox').load = (q) => new Promise((ok) => setTimeout(() => ok(['Ana', 'Bea', 'Hugo', 'Lara', 'Óscar', 'Zoe'].filter((n) => n.toLowerCase().includes(q.toLowerCase())).map((n) => ({ value: n, label: n, hint: `${n.toLowerCase()}@example.com` }))), 500)); });
+      </script>
+controls:
+  - { name: label, label: Etiqueta, type: text, default: País }
+  - { name: placeholder, label: Texto de ayuda, type: text, default: Escribe un país… }
+  - { name: disabled, label: Desactivado, type: boolean, default: false }
+usage: |
+  import './combobox.js'                          // registra <neco-combobox>
+  // <neco-combobox name="pais" label="País" required></neco-combobox>   dentro de un <form> envía su valor
+  const c = document.querySelector('neco-combobox')
+  c.options = [{ value: 'ES', label: 'España', hint: 'Europa' }]
+  c.load = async (texto) => (await fetch(`/api/clientes?q=${encodeURIComponent(texto)}`)).json()   // en vez de options
+  c.addEventListener('change', () => console.log(c.value))
+  // Colores: --combo-accent, --combo-border, --combo-bg

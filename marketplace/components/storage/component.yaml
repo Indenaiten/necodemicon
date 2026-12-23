@@ -1,0 +1,12 @@
+description: localStorage/sessionStorage con JSON, valores por defecto, caducidad, espacio de nombres y suscripción a cambios.
+type: snippet
+stack: [js, ts, vue, react]
+tags: [util, estado, navegador]
+files: [storage.js]
+test: node --test
+usage: |
+  import { createStore } from './storage.js'
+  const prefs = createStore('miapp')                  // localStorage con prefijo «miapp:»
+  prefs.set('tema', 'oscuro', { ttl: 7 * 864e5 })     // caduca en 7 días
+  prefs.get('tema', 'claro')
+  const off = prefs.subscribe('tema', (v) => aplicar(v))  // también entre pestañas

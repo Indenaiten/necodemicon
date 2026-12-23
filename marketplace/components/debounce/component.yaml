@@ -1,0 +1,11 @@
+description: Retrasa una función hasta que deja de llamarse (buscadores, resize, autoguardado). Con cancel y flush.
+type: snippet
+stack: [js, ts, vue, react]
+tags: [util, rendimiento]
+files: [debounce.js]
+test: node --test
+usage: |
+  import { debounce } from './debounce.js'
+  const buscar = debounce((texto) => api.buscar(texto), 300)
+  input.addEventListener('input', (e) => buscar(e.target.value))
+  // buscar.cancel() descarta la llamada pendiente; buscar.flush() la ejecuta ya

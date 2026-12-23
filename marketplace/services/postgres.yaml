@@ -1,0 +1,15 @@
+description: PostgreSQL 17 (base de datos relacional)
+image: postgres:17-alpine
+ports: ["5432:5432"]
+env:
+  POSTGRES_USER: app
+  POSTGRES_PASSWORD: "{{secret:POSTGRES_PASSWORD|app}}"
+  POSTGRES_DB: app
+volumes: ["data:/var/lib/postgresql/data"]
+healthcheck:
+  test: ["CMD-SHELL", "pg_isready -U app"]
+  interval: 5s
+  retries: 10
+secrets: [POSTGRES_PASSWORD]
+connection: "postgres://app:{{secret:POSTGRES_PASSWORD|app}}@localhost:5432/app"
+category: Bases de datos

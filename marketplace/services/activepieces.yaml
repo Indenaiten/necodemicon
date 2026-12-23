@@ -1,0 +1,12 @@
+description: Activepieces — automatizaciones sin código con cientos de integraciones (alternativa a Zapier y n8n), en un solo contenedor
+category: Automatización
+url: http://localhost:8081
+login: "La primera cuenta que creas es la de administración"
+download: ~900 MB
+image: activepieces/activepieces:latest
+ports: ["8081:80"]
+volumes: ["data:/root/.activepieces"]
+env:
+  AP_DB_TYPE: PGLITE
+  AP_REDIS_TYPE: MEMORY
+  AP_FRONTEND_URL: http://localhost:8081

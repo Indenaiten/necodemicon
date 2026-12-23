@@ -1,0 +1,7 @@
+description: "Sentry: errores, issues y trazas para depurar con contexto real."
+category: Observabilidad
+transport: http
+url: https://mcp.sentry.dev/mcp
+requires: "Cuenta de Sentry (OAuth)"
+license: "Consultar en el repositorio; servicio Sentry"
+info: https://nexo.indenaiten.com/p/sentry-mcp
