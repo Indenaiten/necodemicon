@@ -77,6 +77,13 @@ const Card = ({ it, data }) => { const live = it.type === 'component' && (it.sto
 const ItemRow = ({ it, data }) => html`<${Row} mark=${html`<${Mark} it=${it} size=${34} />`} title=${nameOf(it)} text=${about(it)} onClick=${() => open(Detail, { it })} on=${!!usage(data, it)} meta=${html`<${Tag} icon=${ALL[it.kind].icon}>${typeName(it)}<//>${it.source !== 'builtin' && html`<small>${sourceName(it.source)}</small>`}`} actions=${html`<${AddButton} it=${it} data=${data} />`} />`;
 const Grid = ({ list, data, rows }) => (rows ? html`<ul class="lrows">${list.map((i) => html`<${ItemRow} key=${i.kind + i.name} it=${i} data=${data} />`)}</ul>` : html`<ul class="mk-grid">${list.map((i) => html`<${Card} key=${i.kind + i.name} it=${i} data=${data} />`)}</ul>`);
 
+/** Unos cuantos para empezar, donde todavía no hay ninguno. */
+export function Suggested({ p, kind, n = 4 }) {
+  const st = useLoad(() => p.api.w.get('/marketplace'), [p.id]);
+  const list = useMemo(() => { const seen = new Set(); return (st.data?.items || []).filter((i) => i.kind === kind && !usage(p.data, i) && !seen.has(i.name) && seen.add(i.name)).sort((a, b) => rank(a) - rank(b) || byName(nameOf)(a, b)).slice(0, n); }, [st.data, kind, p.data]);
+  return list.length > 0 && html`<section class="mk-shelf"><header><div class="grow"><h2>Para empezar</h2><p>Del marketplace, listos para usar</p></div><a class="btn btn-sm" href=${href('market', '', `kind=${kind}`)}>Ver todos</a></header><${Grid} list=${list} data=${p.data} /></section>`;
+}
+
 /* ---------- explorar ---------- */
 const STATE = { own: 'En el proyecto', template: 'En el proyecto', inherited: 'En el proyecto' };
 function Explore({ p, route, st }) {

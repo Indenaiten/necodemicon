@@ -128,13 +128,13 @@ function DeskCard({ s, now, saved }) {
       ${s.terminal && html`<${Btn} size="sm" icon="terminal" kind=${s.state === 'waiting' ? 'primary' : ''} onClick=${() => openTerm(s)}>${s.state === 'waiting' ? 'Responder' : 'Terminal'}<//>`}${can && html`<${Btn} size="sm" icon="eye" href=${sessionHref(s)}>Ver lo que hace<//>`}</footer>
   </li>`;
 }
-function Live({ d, now, toggle }) {
+function Live({ p, d, now, toggle }) {
   const sessions = useMemo(() => d.sessions.slice().sort((a, b) => ORDER[a.state] - ORDER[b.state] || a.started.localeCompare(b.started)), [d]);
   const l = useList('office-live', sessions, { text: (s) => [nameOf(s.assistant), s.prompt, s.issue, s.target], placeholder: 'Buscar una sesión', noun: ['sesión', 'sesiones'], filters: [{ id: 'state', name: 'Estado', of: (s) => s.state, label: (v) => STATE[v][1], seg: true, order: ['waiting', 'working', 'idle'] }, { id: 'who', name: 'Asistente', of: (s) => s.assistant, label: nameOf }], sorts: [{ id: 'state', name: 'Primero las que te esperan' }, { id: 'new', name: 'Las más nuevas', cmp: byDate((s) => s.started) }, { id: 'busy', name: 'Las que más han hecho', cmp: (a, b) => b.tools - a.tools }] });
   return html`
     ${!d.enabled && html`<${Note} kind="warn" title="El registro de actividad está desactivado" actions=${html`<${Btn} size="sm" onClick=${() => toggle(true)}>Activarlo<//>`}>Los asistentes no avisan de lo que hacen, así que aquí solo aparecen las sesiones lanzadas desde el planner.<//>`}
     <${Room} sessions=${sessions} visitors=${d.visitors} saved=${d.avatars} now=${now} />
-    ${!sessions.length ? html`<${Empty} icon="bot" small title="Ahora mismo no trabaja nadie" actions=${html`<${Btn} kind="primary" icon="play" onClick=${() => { const a = defaultAssistant(); if (a) void launch(a.id); else void navigate(href('assistants')); }}>Abrir un asistente<//><${Btn} icon="board" href=${href('planner')}>Trabajar en un ticket<//>`}>Cuando un asistente trabaje en el proyecto, se sentará en su mesa: verás qué hace, sobre qué fichero y si te espera. Claude Code, Gemini CLI, Grok Build y OpenCode avisan solos; el resto aparece al lanzarlos desde el planner.<//>`
+    ${!sessions.length ? html`<${Empty} icon="bot" small title="Ahora mismo no trabaja nadie" actions=${html`<${Btn} kind="primary" icon="play" onClick=${() => { const a = defaultAssistant(); if (a) void launch(a.id); else void navigate(href('assistants')); }}>Abrir un asistente<//><${Btn} icon="board" href=${href('planner')}>Trabajar en un ticket<//>`}>Cuando un asistente trabaje en el proyecto, se sentará en su mesa: verás qué hace, sobre qué fichero y si te espera. Avisan solos, los abras desde aquí o desde cualquier terminal.<//><${Recent} p=${p} saved=${d.avatars} />`
       : html`${sessions.length > 3 && l.bar}${l.empty ? l.none : html`<ul class="of-cards">${l.list.map((s) => html`<${DeskCard} key=${s.key} s=${s} now=${now} saved=${d.avatars} />`)}</ul>`}`}
     ${d.visitors.length > 0 && html`<section class="reception" aria-label="Recepción">
       <h3><${Icon} name="cloud" size=${16} /> De visita · IA de fuera usando el MCP</h3>
@@ -143,10 +143,16 @@ function Live({ d, now, toggle }) {
 }
 
 /* ---------- historial ---------- */
+const PastRow = ({ s, saved }) => html`<${Row} href=${sessionHref(s)} mark=${html`<${Avatar} ...${sessionLook(s, saved)} size=${36} />`} title=${s.prompt || 'Sesión sin mensajes'} text=${`${nameOf(s.assistant)} · ${plural(s.prompts, 'mensaje')} · ${plural(s.tools, 'herramienta')}${s.files ? ` · ${plural(s.files, 'fichero cambiado', 'ficheros cambiados')}` : ''}`} meta=${html`${s.issue && html`<${Tag} kind="accent">${s.issue}<//>`}${s.failed > 0 && html`<${Tag} kind="warn">${plural(s.failed, 'fallo')}<//>`}<small title=${dateTime(s.last)}>${ago(s.last)}</small>`} />`;
+/** Con las mesas vacías, lo último que se hizo: para verlo o seguir. */
+function Recent({ p, saved }) {
+  const st = useLoad(() => p.api.get('/activity/sessions?days=30'), [p.id]), list = [...(st.data || [])].sort(byDate((s) => s.last)).slice(0, 5);
+  return list.length > 0 && html`<section class="of-recent"><h3>Las últimas sesiones<a class="small" href=${href('office', 'historial')}>Ver el historial</a></h3><ul class="lrows">${list.map((s) => html`<${PastRow} key=${s.key} s=${s} saved=${saved} />`)}</ul></section>`;
+}
 function History({ p, saved }) {
   const st = useLoad(() => p.api.get('/activity/sessions?days=30'), [p.id]);
   const l = useList(`office-past-${p.id}`, st.data, { text: (s) => [nameOf(s.assistant), s.prompt, s.issue, s.session], placeholder: 'Buscar por lo que pediste', noun: ['sesión', 'sesiones'], filters: [{ id: 'who', name: 'Asistente', of: (s) => s.assistant, label: nameOf }, { id: 'did', name: 'Qué hizo', of: (s) => (s.files ? 'files' : 'talk'), label: (v) => (v === 'files' ? 'Cambió ficheros' : 'Sin cambios') }], sorts: [{ id: 'new', name: 'Más recientes', cmp: byDate((s) => s.last) }, { id: 'tools', name: 'Más trabajo', cmp: (a, b) => b.tools - a.tools }, { id: 'files', name: 'Más ficheros', cmp: (a, b) => b.files - a.files }] });
-  return html`<${Loaded} from=${st} rows=${4} height=${56}>${(list) => (!list.length ? html`<${Empty} icon="history" title="Sin sesiones todavía">Aquí quedan las sesiones de los últimos 30 días, para volver a ver qué hicieron o seguir por donde ibas.<//>` : html`${l.bar}${l.empty ? l.none : html`<ul class="lrows">${l.list.map((s) => html`<${Row} key=${s.key} href=${sessionHref(s)} mark=${html`<${Avatar} ...${sessionLook(s, saved)} size=${36} />`} title=${s.prompt || 'Sesión sin mensajes'} text=${`${nameOf(s.assistant)} · ${plural(s.prompts, 'mensaje')} · ${plural(s.tools, 'herramienta')}${s.files ? ` · ${plural(s.files, 'fichero cambiado', 'ficheros cambiados')}` : ''}`} meta=${html`${s.issue && html`<${Tag} kind="accent">${s.issue}<//>`}${s.failed > 0 && html`<${Tag} kind="warn">${plural(s.failed, 'fallo')}<//>`}<small title=${dateTime(s.last)}>${ago(s.last)}</small>`} />`)}</ul>`}`)}<//>`;
+  return html`<${Loaded} from=${st} rows=${4} height=${56}>${(list) => (!list.length ? html`<${Empty} icon="history" title="Sin sesiones todavía">Aquí quedan las sesiones de los últimos 30 días, para volver a ver qué hicieron o seguir por donde ibas.<//>` : html`${l.bar}${l.empty ? l.none : html`<ul class="lrows">${l.list.map((s) => html`<${PastRow} key=${s.key} s=${s} saved=${saved} />`)}</ul>`}`)}<//>`;
 }
 
 /* ---------- avatares ---------- */
@@ -246,6 +252,6 @@ export function office({ p, route }) {
     <${PageHead} title="Oficina" icon="office" desc="Los asistentes de IA de este proyecto: qué hace cada uno ahora, qué hizo antes y qué aspecto tiene."><span class="live-chip" title="Se actualiza cada pocos segundos"><i class="live-dot" />En directo</span>
       <${Menu} title="Más opciones" items=${() => [{ label: 'Registro de actividad', icon: 'history', run: () => navigate(href('activity')) }, d?.enabled === false ? { label: 'Activar el registro', icon: 'check', run: () => toggle(true) } : { label: 'Desactivar el registro', icon: 'stop', run: () => toggle(false) }]} /><//>
     <${Tabs} value=${at} href=${(x) => href('office', x === 'ahora' ? '' : x)} tabs=${[{ id: 'ahora', name: 'Ahora', icon: 'office', count: d?.sessions.length }, { id: 'historial', name: 'Historial', icon: 'history' }, { id: 'avatares', name: 'Avatares', icon: 'users' }]} />
-    <${Loaded} from=${st} rows=${2} height=${220}>${() => (at === 'historial' ? html`<${History} p=${p} saved=${d.avatars} />` : at === 'avatares' ? html`<${Avatars} p=${p} saved=${d.avatars} reload=${st.reload} />` : html`<${Live} d=${d} now=${now} toggle=${toggle} />`)}<//>
+    <${Loaded} from=${st} rows=${2} height=${220}>${() => (at === 'historial' ? html`<${History} p=${p} saved=${d.avatars} />` : at === 'avatares' ? html`<${Avatars} p=${p} saved=${d.avatars} reload=${st.reload} />` : html`<${Live} p=${p} d=${d} now=${now} toggle=${toggle} />`)}<//>
   </div>`;
 }

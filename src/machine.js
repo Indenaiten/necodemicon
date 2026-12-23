@@ -87,7 +87,7 @@ export const MACHINE_TOOLS = {
   },
   docker: {
     name: 'Docker', group: 'base', maker: 'Contenedores',
-    about: 'Contenedores. Con él arrancan los servicios del proyecto, Penpot y algunos motores de memoria.',
+    about: 'Contenedores. Con él arrancan los servicios del proyecto: bases de datos, Penpot, buzones de correo de prueba…',
     note: { windows: 'Docker Desktop puede pedir reiniciar el ordenador, y aceptar sus condiciones la primera vez que lo abres.', macos: 'Ábrelo una vez después de instalarlo para aceptar sus condiciones.', linux: 'Para usarlo sin sudo, cierra la sesión y vuelve a entrar después de instalarlo.' },
     detect: ['docker', ['--version']], docs: 'https://docs.docker.com/get-started/get-docker/',
     winget: 'Docker.DockerDesktop', cask: 'docker-desktop',
@@ -155,7 +155,7 @@ export const MACHINE_TOOLS = {
   },
   go: {
     name: 'Go', group: 'lang', maker: 'Google',
-    about: 'El lenguaje de Google. Lo necesitan algunos motores de memoria y muchas herramientas de la terminal.',
+    about: 'El lenguaje de Google. Con él se instalan muchas herramientas de la terminal.',
     detect: ['go', ['version']], docs: 'https://go.dev/doc/install',
     winget: 'GoLang.Go', brew: 'go', pkg: { apt: 'golang-go', dnf: 'golang', pacman: 'go', zypper: 'go' },
   },

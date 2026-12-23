@@ -189,7 +189,7 @@ function useMore(list, step = 60) {
 function Masonry({ items, tile, col = 230, gap = 12 }) {
   const box = useRef(), [width, setWidth] = useState(0), [shown, more] = useMore(items);
   useLayoutEffect(() => { const ro = new ResizeObserver(([e]) => setWidth(e.contentRect.width)); setWidth(box.current.clientWidth); ro.observe(box.current); return () => ro.disconnect(); }, []);
-  const n = Math.max(width < 420 ? 1 : 2, Math.floor((width + gap) / (col + gap))), w = (width - gap * (n - 1)) / n, tops = Array(n).fill(0);
+  const n = Math.max(width < 300 ? 1 : 2, Math.floor((width + gap) / (col + gap))), w = (width - gap * (n - 1)) / n, tops = Array(n).fill(0);
   const placed = width ? shown.map((it) => {
     const ratio = it.w && it.h ? Math.min(3, Math.max(0.42, it.w / it.h)) : it.kind === 'audio' ? 2.6 : it.kind === 'video' ? 16 / 9 : 1.3;
     const c = tops.indexOf(Math.min(...tops)), h = Math.round(w / ratio), y = tops[c]; tops[c] += h + gap;

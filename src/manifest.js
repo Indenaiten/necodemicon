@@ -77,7 +77,7 @@ export function defaultManifest(name) {
   return {
     name,
     version: '1.0.0',
-    description: `Contexto de IA de ${name}`,
+    description: '',
     assistants: ['claude', 'opencode'],
     runtime: WORKSPACE,
     link_mode: 'copy',
@@ -165,9 +165,13 @@ function mergeManifests(base, over) {
   return merged;
 }
 
+/** La descripción que ha escrito alguien: la que se ponía sola al crear el proyecto no cuenta de qué va. */
+export const describe = (m) => (m.description === `Contexto de IA de ${m.name}` ? '' : m.description || '');
+
 function normalize(m, ws) {
   // Un manifiesto anterior que no decía dónde arrancan los asistentes: en runtimes/, como entonces.
   const out = { ...defaultManifest(m.name || 'project'), runtime: 'runtimes/{workspace}', ...m };
+  out.description = describe(out);
   for (const k of KINDS) out[k] = toList(out[k]).map(entry);
   const list = out.assistants || [];
   out.assistants = list.filter((a) => ASSISTANT_IDS.includes(a));

@@ -40,6 +40,8 @@ export function WorkspaceFilter({ compact, onManage }: { compact: boolean; onMan
   const remaining = selected.length - 1
   const summary = all ? 'Todos' : selected[0].name
   const extra = !all && remaining > 0 ? ` +${remaining}` : ''
+  // Lo normal es un tablero por proyecto: solo se elige si de antes hay más.
+  if (list.length < 2) return null
 
   const apply = () => {
     const keys = list.filter(b => draft?.includes(b.key)).map(b => b.key)
@@ -56,15 +58,15 @@ export function WorkspaceFilter({ compact, onManage }: { compact: boolean; onMan
 
   return <div className={'workspace-switch' + (compact ? ' compact' : '')}>
     <button type="button" className="foot-link workspace-switch-trigger" aria-haspopup="dialog"
-      aria-label={`Seleccionar workspaces (${summary}${extra})`} title={summary + extra} onClick={() => {
+      aria-label={`Elegir tableros (${summary}${extra})`} title={summary + extra} onClick={() => {
         setDraft(all ? null : workspaces)
         dialog.current?.showModal()
       }}>
       <I.layers size={18} />
       {!compact && <><span className="ellipsis">{summary}</span>{extra && <span className="workspace-switch-extra">{extra}</span>}<I.chevronDown size={14} /></>}
     </button>
-    <a className="icon-button workspace-switch-settings" href={at('/workspaces')} aria-label="Gestionar workspaces"
-      title="Gestionar workspaces" onClick={e => {
+    <a className="icon-button workspace-switch-settings" href={at('/workspaces')} aria-label="Gestionar los tableros"
+      title="Gestionar los tableros" onClick={e => {
         if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
         e.preventDefault()
         onManage()
@@ -72,11 +74,11 @@ export function WorkspaceFilter({ compact, onManage }: { compact: boolean; onMan
     <dialog ref={dialog} className="workspace-dialog" aria-labelledby={titleId} onClose={apply}>
       <form method="dialog">
         <header className="modal-head">
-          <h2 id={titleId}>Seleccionar workspaces</h2>
+          <h2 id={titleId}>Elegir tableros</h2>
           <button type="submit" className="icon-button" aria-label="Cerrar"><I.close /></button>
         </header>
         <div className="modal-body">
-          <fieldset className="workspace-filter" aria-label="Workspaces">
+          <fieldset className="workspace-filter" aria-label="Tableros">
             <label><input type="checkbox" checked={draft === null || draft.length === list.length} onChange={e => setDraft(e.target.checked ? null : [])} />Todos</label>
             {list.map(b => <label key={b.key}>
               <input type="checkbox" checked={draft?.includes(b.key) ?? false} onChange={e => {
@@ -104,13 +106,13 @@ export function Workspaces() {
     const config = draft.key === P.config.key && editing
       ? { ...P.config, mainWorkspace: { name: draft.name, description: draft.description } }
       : { ...P.config, boards: editing ? boards.map(b => b.key === draft.key ? draft : b) : [...boards, draft] }
-    const result = await P.run(() => api('config', 'PUT', {config}), 'Workspace guardado.')
+    const result = await P.run(() => api('config', 'PUT', {config}), 'Tablero guardado.')
     if (result) setDraft(null)
   }
   return <div className="view page-view">
-    <header className="view-head"><h1>Workspaces</h1>
+    <header className="view-head"><h1>Tableros</h1>
       <button className="btn btn-primary" onClick={() => { setEditing(false); setDraft({name:'',key:'',description:'',repos:[]}) }}>
-        <I.plus size={16} /> Nuevo workspace
+        <I.plus size={16} /> Nuevo tablero
       </button>
     </header>
     <div className="workspace-list">{workspaceList(P.config).map(b => {
@@ -128,9 +130,9 @@ export function Workspaces() {
             if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
             e.preventDefault()
             go(boardUrl)
-          }}>Abrir workspace <I.chevronRight size={15} /></a>
+          }}>Abrir tablero <I.chevronRight size={15} /></a>
           <button type="button" className="btn btn-ghost" onClick={() => { setEditing(true); setDraft(b) }}>
-            <I.edit size={15} /> Editar workspace
+            <I.edit size={15} /> Editar tablero
           </button>
         </div>
         <section className="workspace-projects" aria-labelledby={'workspace-projects-' + b.key}>
@@ -141,13 +143,13 @@ export function Workspaces() {
         </section>
       </article>
     })}</div>
-    {draft && <Modal title={editing ? 'Editar workspace' : 'Nuevo workspace'} onClose={() => setDraft(null)}
-      footer={<button className="btn btn-primary" onClick={save} disabled={!draft.name.trim() || !draft.key}>Guardar workspace</button>}>
+    {draft && <Modal title={editing ? 'Editar tablero' : 'Nuevo tablero'} onClose={() => setDraft(null)}
+      footer={<button className="btn btn-primary" onClick={save} disabled={!draft.name.trim() || !draft.key}>Guardar tablero</button>}>
       <div className="create-form">
         <label>Nombre<input value={draft.name} onChange={e => setDraft({...draft,name:e.target.value})} /></label>
         <label>Clave de los tickets<input maxLength={10} disabled={editing} value={draft.key} onChange={e => setDraft({...draft,key:e.target.value.toUpperCase()})} /></label>
         <label>Descripción<textarea value={draft.description} onChange={e => setDraft({...draft,description:e.target.value})} /></label>
-        {!(editing && draft.key === P.config.key) && <fieldset><legend>Repositorios del workspace</legend>
+        {!(editing && draft.key === P.config.key) && <fieldset><legend>Repositorios del tablero</legend>
           {!P.config.repos.length && <p>Añade repositorios en la página Repositorios del proyecto.</p>}
           {P.config.repos.map(r => <label key={r.id} className="check-label"><input type="checkbox" checked={draft.repos.includes(r.id)}
             onChange={e => setDraft({...draft,repos:e.target.checked ? [...draft.repos,r.id] : draft.repos.filter(x => x !== r.id)})} />{r.name}</label>)}

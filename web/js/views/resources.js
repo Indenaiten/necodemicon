@@ -9,6 +9,7 @@ import { HOOK_EVENTS, hookForm, mcpForm, newResource, runAgent, runPrompt, secre
 import { Editor } from '../editor.js';
 import { Markdown, splitFront } from '../md.js';
 import { byName, useList } from '../list.js';
+import { Suggested } from './market.js';
 
 // Los componentes tienen su propia página: Catálogo.
 const ORDER = Object.keys(KINDS).filter((k) => k !== 'components');
@@ -168,7 +169,7 @@ function ToolDetail({ p, kind, r, tools }) {
 function Templates({ p }) {
   const list = p.data.templates;
   const drop = async (t) => (await confirm({ title: `¿Quitar la plantilla ${t.name}?`, text: 'Se va con todo lo que trae, salvo lo que hayas copiado como propio.', yes: 'Quitar', danger: true })) && change((api) => api.w.del(`/templates?ref=${enc(t.ref)}`), 'Plantilla quitada');
-  if (!list.length) return html`<${Empty} title="Sin plantillas" actions=${html`<${Btn} kind="primary" icon="store" href=${href('market', '', 'kind=templates')}>Ver plantillas<//>`}>Una plantilla trae de golpe los agentes, las reglas y las herramientas para un tipo de proyecto. Si se actualiza, tu proyecto también.<//>`;
+  if (!list.length) return html`<${Empty} small title="Sin plantillas" actions=${html`<${Btn} kind="primary" icon="store" href=${href('market', '', 'kind=templates')}>Ver plantillas<//>`}>Una plantilla trae de golpe los agentes, las reglas y las herramientas para un tipo de proyecto. Si se actualiza, tu proyecto también.<//><${Suggested} p=${p} kind="templates" n=${6} />`;
   return html`<${Card} icon="layers" title="Plantillas de este proyecto" desc="Traen varios recursos a la vez y se actualizan solas." actions=${html`<${Btn} icon="plus" href=${href('market', '', 'kind=templates')}>Añadir<//>`}>
     <ul class="rows">${list.map((t) => html`<li key=${t.ref}><${Icon} name="layers" class="accent" /><div class="grow"><b>${t.name}</b><small>${t.description}</small></div><${Tag}>${plural(t.resources, 'recurso')}<//>${t.own ? html`<${Btn} size="sm" icon="trash" title="Quitar" aria-label=${`Quitar ${t.name}`} onClick=${() => drop(t)} />` : html`<${Tag} icon="layers">heredada<//>`}</li>`)}</ul><//>`;
 }
@@ -204,7 +205,7 @@ export function resources({ route, p }) {
       ${k && all.length > 0 && html`<${Btn} kind="primary" icon="plus" onClick=${async () => { const r = await newResource(kind); if (r?.name) void navigate(href('resources', [kind, r.name])); }}>Crear ${k.one}<//>`}
     <//>
     <${Tabs} value=${kind} href=${(id) => href('resources', id)} tabs=${[...ORDER.map((id) => ({ id, name: KINDS[id].name, icon: KINDS[id].icon, count: p.data.resources[id].length })), { id: 'templates', name: 'Plantillas', icon: 'layers', count: p.data.templates.length }]} />
-    ${kind === 'templates' ? html`<${Templates} p=${p} />` : !all.length ? html`<${Empty} title=${`Sin ${k.name.toLowerCase()}`} actions=${html`<${Btn} kind="primary" icon="store" href=${href('market', '', `kind=${kind}`)}>Buscar en el marketplace<//><${Btn} icon="plus" onClick=${() => newResource(kind)}>Crear ${k.one}<//>`}>${k.what}.<//>` : html`
+    ${kind === 'templates' ? html`<${Templates} p=${p} />` : !all.length ? html`<${Empty} small title=${`Sin ${k.name.toLowerCase()}`} actions=${html`<${Btn} kind="primary" icon="store" href=${href('market', '', `kind=${kind}`)}>Buscar en el marketplace<//><${Btn} icon="plus" onClick=${() => newResource(kind)}>Crear ${k.one}<//>`}>${k.what}.<//><${Suggested} p=${p} kind=${kind} />` : html`
       <p class="muted">${k.what}.</p>${l.bar}
       ${l.empty ? l.none : html`<div class=${cx('master', route.sub[1] && 'open')}>
         <nav class="master-list" aria-label=${k.name}>${list.map((r) => html`<${Item} key=${r.name} kind=${kind} r=${r} on=${cur?.name === r.name} badge=${badge(r)} />`)}</nav>

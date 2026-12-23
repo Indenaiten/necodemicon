@@ -1,7 +1,7 @@
 // Necodemicon: armazón del dashboard (barra lateral, barra superior, terminal) y rutas.
 import { html, render, useEffect, useRef, useState, useErrorBoundary, useMedia, cx, store$, plural } from './lib.js';
 import { Emblem, Icon, ProjectIcon, AssistantMark } from './icons.js';
-import { Btn, Dialogs, Empty, Kbd, Menu, Note, Skeleton, Toasts, attempt, closeDialogs, form } from './ui.js';
+import { Btn, Dialogs, Empty, Kbd, Menu, NARROW, Note, Skeleton, Toasts, attempt, closeDialogs, form } from './ui.js';
 import { helpHref, OWN_APPS, appOf, currentRoute, navigate, plannerUrl, projectHref, useRoute } from './router.js';
 import { apply, apps, checkUpdate, closeProject, defaultAssistant, hub, launch, loadApps, loadAssistants, loadGit, loadHub, loadMcpPending, loadPending, openFolder, openProject, project, refresh, saveSettings, settings } from './state.js';
 import { TerminalDrawer, dockTerminal, newTerminal, terminalInTab, setScope, term, toggleTerminal, usePlace } from './terminal.js';
@@ -54,7 +54,6 @@ function Guarded({ children }) {
 }
 
 /* ---------- barra lateral ---------- */
-const narrow = matchMedia('(max-width: 760px)');
 
 const hubAvatar = (p) => (p.avatar ? `/api/hub/avatar/${encodeURIComponent(p.id)}?v=${p.avatar}` : null);
 
@@ -161,16 +160,50 @@ function LaunchButton() {
     ]} /></span>`;
 }
 
-function Topbar({ route, openMenu, search }) {
+const createItems = (single) => CREATE.filter((c) => !(single && c?.[0] === 'Proyecto')).map((c) => (c ? { label: c[0], icon: c[1], run: c[2] } : '-'));
+
+/** En el móvil: dónde estás, lo que pide atención y tu perfil. Lo demás va en la barra de abajo. */
+function SmallTopbar({ route }) {
+  const { info } = project.use(), { data, git } = hub.use(), inProject = route.scope === 'project', branch = inProject && git[route.id]?.branch;
+  return html`<header class="topbar small">
+    ${inProject ? html`<a class="here" href=${projectHref(route.id)} title="Inicio del proyecto"><${ProjectIcon} name=${info?.name || '…'} size=${30} src=${info?.avatar ? `${info.base}/api/profile/avatar?v=${info.avatar}` : null} /><span><b>${info?.name || 'Cargando…'}</b><small>${branch ? html`<${Icon} name="branch" size=${11} />${branch}` : viewName(route.view) || 'Proyecto'}</small></span></a>`
+      : html`<a class="here" href=${data?.single ? projectHref(data.single) : '/'}><span class="logo"><${Emblem} size=${21} /></span><span><b>Necodemicon</b></span></a>`}
+    <span class="grow" />
+    ${inProject && html`<${RuntimePill} />`}
+    <${TasksButton} />
+    <${MeMenu} project=${inProject ? { id: route.id } : null} />
+  </header>`;
+}
+
+/** La barra de abajo del móvil: lo de todos los días, al alcance del pulgar. */
+function DockBar({ route, openMenu, search }) {
+  const t = term.use(), { data, mcpPending, toInstall } = hub.use(), p = project.use(), inProject = route.scope === 'project', single = data?.single;
+  const live = t.tabs.filter((x) => !x.exited).length, asks = inProject ? (mcpPending?.[p.id] || 0) + (toInstall?.[p.id] || 0) : 0;
+  const active = (p.data?.assistants || []).filter((a) => a.active), main = defaultAssistant() || active[0];
+  const other = data?.settings?.launchMode === 'external' ? 'integrated' : 'external';
+  return html`<nav class="dockbar" aria-label="Accesos rápidos">
+    <button type="button" class="dock" onClick=${openMenu}><${Icon} name="menu" size=${21} /><span>Menú</span>${asks > 0 && html`<b class="count count-warn">${asks}</b>`}</button>
+    <button type="button" class="dock" onClick=${search}><${Icon} name="search" size=${21} /><span>Buscar</span></button>
+    ${!inProject ? !single && html`<a class="dock main" href="/new" aria-label="Nuevo proyecto"><span class="dock-orb"><${Icon} name="plus" size=${22} /></span><span>Nuevo</span></a>`
+      : main ? html`<${Menu} class="dock main" title="Abrir un asistente" items=${() => [{ title: 'Abrir un asistente' }, ...[main, ...active.filter((a) => a.id !== main.id)].map((a) => ({ label: a.name, hint: a.installed ? a.version : 'Sin instalar: se instala y se abre', mark: html`<${AssistantMark} id=${a.id} size=${26} />`, run: () => launch(a.id) })),
+          '-', active.some((a) => a.id === 'opencode') && { label: 'Chat de OpenCode', hint: 'En el navegador, sin terminal', icon: 'chat', href: projectHref(p.id, 'assistants', 'chat') },
+          other === 'integrated' && { label: `${main.name} en la terminal integrada`, icon: 'terminal', run: () => launch(main.id, other) }, { label: 'Elegir asistentes', icon: 'settings', href: projectHref(p.id, 'assistants') }]}><span class="dock-orb"><${Icon} name="play" size=${20} /></span><span>IA</span><//>`
+        : html`<a class="dock main" href=${projectHref(route.id, 'assistants')}><span class="dock-orb"><${Icon} name="bot" size=${20} /></span><span>IA</span></a>`}
+    ${inProject ? html`<${Menu} class="dock" title="Crear" items=${() => [{ title: 'Crear' }, ...createItems(single)]}><${Icon} name="plus" size=${21} /><span>Crear</span><//>`
+      : !single && html`<${Menu} class="dock" title="Abrir un proyecto" items=${[{ label: 'Abrir una carpeta como proyecto', icon: 'folderOpen', run: openFolderAsProject }, { label: 'Invocar desde su repositorio', icon: 'wand', href: '/new?from=summon' }]}><${Icon} name="folderOpen" size=${21} /><span>Abrir</span><//>`}
+    <button type="button" class=${cx('dock', t.open && 'on')} aria-pressed=${t.open} onClick=${() => toggleTerminal()}><${Icon} name="terminal" size=${21} /><span>Terminal</span>${live > 0 && html`<b class="count">${live}</b>`}</button>
+  </nav>`;
+}
+
+function Topbar({ route, search }) {
   const t = term.use(), inProject = route.scope === 'project', live = t.tabs.filter((x) => !x.exited).length, single = hub.use().data?.single;
   return html`<header class="topbar">
-    <button type="button" class="icon-btn only-narrow" aria-label="Abrir el menú" onClick=${openMenu}><${Icon} name="menu" /></button>
     <button type="button" class="searchbox" aria-label="Buscar o ir a…" onClick=${search}><${Icon} name="search" size=${16} /><span>Buscar o ir a…</span><${Kbd}>Ctrl K<//></button>
     <span class="grow" />
     ${inProject && html`<${RuntimePill} />`}
     <${TasksButton} />
     <button type="button" class=${cx('icon-btn', 'term-toggle', t.open && 'on')} aria-pressed=${t.open} title="Terminal (Ctrl J)" aria-label="Terminal" onClick=${() => toggleTerminal()}><${Icon} name="terminal" />${live > 0 && html`<b class="count">${live}</b>`}</button>
-    ${inProject ? html`<${Menu} class="create" icon="plus" label="Crear" items=${CREATE.filter((c) => !(single && c?.[0] === 'Proyecto')).map((c) => (c ? { label: c[0], icon: c[1], run: c[2] } : '-'))} /><${Btn} class="summon-btn" icon="wand" title="Trae algo ya hecho: apps, servicios, documentos, componentes, agentes…" aria-label="Invocar" onClick=${() => summon()}><span class="wide-only">Invocar</span><//><${LaunchButton} />`
+    ${inProject ? html`<${Menu} class="create" icon="plus" label="Crear" items=${createItems(single)} /><${Btn} class="summon-btn" icon="wand" title="Trae algo ya hecho: apps, servicios, documentos, componentes, agentes…" aria-label="Invocar" onClick=${() => summon()}><span class="wide-only">Invocar</span><//><${LaunchButton} />`
       : route.view !== 'new' && !single && html`<${Btn} icon="folderOpen" title="Abrir una carpeta como proyecto" aria-label="Abrir" onClick=${openFolderAsProject}><span class="wide-only">Abrir</span><//><${Btn} icon="wand" title="Monta aquí un proyecto que ya existe, desde su repositorio" aria-label="Invocar" href="/new?from=summon"><span class="wide-only">Invocar</span><//><${Btn} kind="primary" icon="plus" href="/new">Nuevo proyecto<//>`}
     <${MeMenu} project=${inProject ? { id: route.id } : null} />
   </header>`;
@@ -257,7 +290,7 @@ function OwnApp({ route, p, name, down, search, children }) {
 
 /* ---------- aplicación ---------- */
 function App() {
-  const route = useRoute(), h = hub.use(), p = project.use(), down = useServer(), small = useMedia(narrow), place = usePlace();
+  const route = useRoute(), h = hub.use(), p = project.use(), down = useServer(), small = useMedia(NARROW), place = usePlace();
   const [mini, setMiniState] = useState(store$.get('neco-mini') === '1'), [drawer, setDrawer] = useState(false);
   const setMini = (v) => { setMiniState(v); store$.set('neco-mini', v ? '1' : null); };
   const inProject = route.scope === 'project';
@@ -318,10 +351,11 @@ function App() {
     <${Sidebar} route=${route} mini=${mini && !small} setMini=${setMini} drawer=${drawer} close=${() => setDrawer(false)} />
     ${drawer && html`<div class="scrim" onClick=${() => setDrawer(false)} />`}
     <div class=${cx('shell-main', t.open && place === 'side' && 'term-side')} style=${`--term-w:${t.width}px`}>
-      <${Topbar} route=${route} openMenu=${() => setDrawer(true)} search=${search} />
+      ${small ? html`<${SmallTopbar} route=${route} />` : html`<${Topbar} route=${route} search=${search} />`}
       ${down && html`<div class="down"><${Note} kind="error" title="Necodemicon se ha cerrado.">Vuelve a abrirlo con <code>${single ? 'neco start' : 'neco'}</code> en una terminal: esta página se conecta sola.<//></div>`}
       <div class="stage"><main class="view" tabindex="-1">${body}</main><${Frames} /></div>
       <${TerminalDrawer} project=${inProject ? { id: route.id } : null} />
+      ${small && html`<${DockBar} route=${route} openMenu=${() => setDrawer(true)} search=${search} />`}
     </div>
     <${Dialogs} /><${Toasts} />
   </div>`;

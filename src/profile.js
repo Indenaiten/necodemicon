@@ -3,7 +3,7 @@
 // Vive en manifest/profile.yaml y la imagen en manifest/profile/avatar.<ext>: se comparte con el repositorio del manifiesto.
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT_WS, configDir, readRaw, updateRaw } from './manifest.js';
+import { ROOT_WS, configDir, describe, readRaw, updateRaw } from './manifest.js';
 import { NecoError, exists, git, readYaml, writeYaml } from './util.js';
 
 const file = (root) => configDir(root, 'profile.yaml');
@@ -51,7 +51,7 @@ export function getProfile(root) {
   const img = avatarFile(root);
   const remote = git(root, ['config', '--get', 'remote.origin.url']).out;
   return {
-    name: m.name, description: m.description || '',
+    name: m.name, description: describe(m),
     tagline: p.tagline || '', website: p.website || '', repository: p.repository || webOf(remote) || '', license: p.license || '',
     stack: Array.isArray(p.stack) ? p.stack : [], links: Array.isArray(p.links) ? p.links : [], team: Array.isArray(p.team) ? p.team.filter((t) => !t.hidden) : [],
     avatar: img ? { file: path.basename(img), updated: Math.round(fs.statSync(img).mtimeMs) } : null,

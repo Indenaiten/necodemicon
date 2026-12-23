@@ -27,7 +27,7 @@ import { Changelog } from './views/Changelog'
 import { Profile } from './views/Profile'
 import { repoWebUrl } from './repos'
 import { embedded, hostTheme, onHost, onlyCreate, tellHost } from './embed'
-import type { Issue, SearchResult } from '../../src/types'
+import type { Config, Issue, SearchResult } from '../../src/types'
 
 // Última apariencia usada, antes del primer render (sin parpadeos)
 restoreAppearance()
@@ -37,7 +37,7 @@ const assetUrl = (f: string) => at('/api/assets/' + encodeURIComponent(f))
 const standalone = document.documentElement.dataset.standalone === 'true'
 const NAV = [
   ['/brief', 'Proyecto', I.folderOpen, 'd'],
-  ['/workspaces', 'Workspaces', I.layers, 'w'],
+  ['/workspaces', 'Tableros', I.layers, 'w'],
   ['/board', 'Tablero', I.board, 'b'],
   ['/backlog', 'Backlog', I.backlog, 'l'],
   ['/issues', 'Issues', I.list, 'i'],
@@ -47,6 +47,8 @@ const NAV = [
   ['/files', 'Archivos', I.paperclip, 'f'],
   ['/activity', 'Actividad', I.activity, 'a'],
 ] as const
+/** Lo normal es un tablero por proyecto: la página de tableros solo sale si de antes hay más. */
+const navOf = (config: Config) => NAV.filter(([href]) => href !== '/workspaces' || (config.boards?.length ?? 0) > 0)
 /** Antiguas secciones de Ajustes que ahora tienen página propia. */
 const MOVED: Record<string, string> = { '/team': '/settings/members', '/repos': '/settings/repos', '/templates': '/settings/templates', '/views': '/settings/views' }
 
@@ -214,7 +216,7 @@ function Shell() {
         </button>
         <div className="sidebar-scroll">
         <nav aria-label="Secciones">
-          {NAV.map(([href, label, Icon, k]) => (
+          {navOf(P.config).map(([href, label, Icon, k]) => (
             <a
               key={href}
               href={at(href)}
@@ -326,8 +328,8 @@ function Shell() {
   /** Navegación en una fila, para cuando la barra lateral la pone el panel de Necodemicon. */
   const tabs = () => (
     <nav className="embed-nav" aria-label="Secciones del planner">
-      {NAV.filter(([href]) => !['/brief', '/workspaces'].includes(href)).map(([href, label, Icon, k]) => tab(href, label, Icon, k))}
-      {NAV.filter(([href]) => ['/brief', '/workspaces'].includes(href)).map(([href, label, Icon, k]) => tab(href, label, Icon, k))}
+      {navOf(P.config).filter(([href]) => !['/brief', '/workspaces'].includes(href)).map(([href, label, Icon, k]) => tab(href, label, Icon, k))}
+      {navOf(P.config).filter(([href]) => ['/brief', '/workspaces'].includes(href)).map(([href, label, Icon, k]) => tab(href, label, Icon, k))}
       {tab('/settings', 'Ajustes', I.settings, 's')}
       {P.config.views.length > 0 && (
         <select
@@ -753,7 +755,7 @@ function Palette({ onClose, onCreate, toggleTheme }: { onClose: () => void; onCr
   const cmds = useMemo(
     () => [
       { label: 'Crear issue', hint: 'C', icon: <I.plus size={16} />, run: onCreate },
-      ...NAV.map(([href, label, Icon, k]) => ({ label: 'Ir a ' + label, hint: 'G ' + k.toUpperCase(), icon: <Icon size={16} />, run: () => go(href) })),
+      ...navOf(P.config).map(([href, label, Icon, k]) => ({ label: 'Ir a ' + label, hint: 'G ' + k.toUpperCase(), icon: <Icon size={16} />, run: () => go(href) })),
       { label: 'Ir a Ajustes', hint: 'G S', icon: <I.settings size={16} />, run: () => go('/settings') },
       { label: 'Mi perfil', hint: '', icon: <I.user size={16} />, run: () => go('/profile') },
       { label: 'Novedades de Necodemicon (changelog)', hint: '', icon: <I.history size={16} />, run: () => go('/changelog') },

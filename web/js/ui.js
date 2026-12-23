@@ -20,8 +20,10 @@ export async function attempt(fn, ok) {
   try { const r = await fn(); if (ok) toast(typeof ok === 'function' ? ok(r) : ok); return r === undefined ? true : r; } catch (e) { fail(e); return undefined; }
 }
 export function Toasts() {
-  const { list } = toasts.use();
-  return html`<div class="toasts" aria-live="polite">${list.map((t) => html`
+  const { list } = toasts.use(), box = useRef(), n = useRef(0);
+  // En la capa de arriba del navegador: que un aviso no se quede detrás de la ventana abierta.
+  useLayoutEffect(() => { const el = box.current; if (!el?.showPopover) return; if (list.length > n.current || !list.length) { if (el.matches(':popover-open')) el.hidePopover(); if (list.length) el.showPopover(); } n.current = list.length; }, [list]);
+  return html`<div ref=${box} class="toasts" popover="manual" aria-live="polite">${list.map((t) => html`
     <div key=${t.id} class=${cx('toast', `toast-${t.kind}`)} role=${t.kind === 'error' ? 'alert' : 'status'}>
       <${Icon} name=${t.kind === 'error' ? 'alert' : t.kind === 'info' ? 'info' : 'check'} size=${17} />
       <span>${t.text}</span>
@@ -80,7 +82,7 @@ export const PageHead = ({ title, desc, icon, children, back }) => html`
     ${back && html`<a class="icon-btn" href=${back} aria-label="Volver"><${Icon} name="left" /></a>`}
     ${icon && html`<span class="page-icon"><${Icon} name=${icon} size=${20} /></span>`}
     <div class="grow"><h1>${title}<${Guide} /></h1>${desc && html`<p>${desc}</p>`}</div>
-    <div class="actions">${children}</div>
+    ${children && html`<div class="actions">${children}</div>`}
   </header>`;
 export const Card = ({ title, icon, desc, actions, children, class: cls, foot }) => html`
   <section class=${cx('card', cls)}>
@@ -129,13 +131,18 @@ export function Loaded({ from, rows, height, children }) {
 
 /* ---------- menús ---------- */
 /** Menú desplegable. `items`: { label, icon, hint, run, href, danger, disabled, checked } | '-' | { title }. */
-export function Menu({ label, icon = 'more', items, children, kind = '', size = '', title, align = 'end', class: cls }) {
-  const [at, setAt] = useState(null);
+/** Pantalla de móvil: los menús y las ventanas salen desde abajo, al alcance del pulgar. */
+export const NARROW = matchMedia('(max-width: 760px)');
+// Tocar fuera de una hoja solo la cierra: no pulsa además lo que hubiera debajo.
+const swallow = () => { const stop = (e) => { e.preventDefault(); e.stopPropagation(); }; document.addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => document.removeEventListener('click', stop, true), 400); };
+
+export function Menu({ label, icon = 'more', items, children, kind = '', size = '', title, align = 'end', class: cls, badge }) {
+  const [at, setAt] = useState(null), sheet = !!at?.sheet;
   const btn = useRef(), pop = useRef();
   const close = (focus) => { setAt(null); if (focus) btn.current?.focus(); };
   useEffect(() => {
     if (!at) return undefined;
-    const out = (e) => { if (!pop.current?.contains(e.target) && !btn.current?.contains(e.target)) close(); };
+    const out = (e) => { if (pop.current?.contains(e.target) || btn.current?.contains(e.target)) return; close(); if (sheet) swallow(); };
     const key = (e) => {
       if (e.key === 'Escape') { e.stopPropagation(); close(true); return; }
       if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
@@ -144,7 +151,7 @@ export function Menu({ label, icon = 'more', items, children, kind = '', size = 
       all[(all.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus();
     };
     // En un móvil, al abrirlo se cierra el teclado y cambia el alto: se recoloca. Si cambia el ancho, se cierra.
-    const wide = innerWidth, gone = () => (innerWidth === wide ? setAt({}) : close());
+    const wide = innerWidth, gone = () => (innerWidth === wide ? setAt((a) => a && { ...a }) : close());
     document.addEventListener('pointerdown', out, true);
     document.addEventListener('keydown', key, true);
     addEventListener('resize', gone);
@@ -152,8 +159,12 @@ export function Menu({ label, icon = 'more', items, children, kind = '', size = 
   }, [at]);
   useLayoutEffect(() => {
     if (!at || !pop.current) return;
+    const p = pop.current;
+    // En la capa de arriba del navegador: ni lo recorta un contenedor ni lo tapa nada.
+    if (p.showPopover && !p.matches(':popover-open')) p.showPopover();
+    if (sheet) { p.style.visibility = 'visible'; if (!p.contains(document.activeElement)) (p.querySelector('input') || p).focus({ preventScroll: true }); return; }
     // Que no se salga de la ventana, ni por abajo ni por los lados.
-    const p = pop.current, r = btn.current.getBoundingClientRect(), w = p.offsetWidth, hgt = p.offsetHeight;
+    const r = btn.current.getBoundingClientRect(), w = p.offsetWidth, hgt = p.offsetHeight;
     const below = r.bottom + 6 + hgt <= innerHeight || r.top < hgt;
     const top = Math.max(8, below ? Math.min(r.bottom + 6, innerHeight - hgt - 8) : r.top - hgt - 6);
     const left = Math.min(Math.max(8, align === 'end' ? r.right - w : r.left), innerWidth - w - 8);
@@ -172,10 +183,11 @@ export function Menu({ label, icon = 'more', items, children, kind = '', size = 
   const list = at && (typeof items === 'function' ? items() : items).filter(Boolean);
   return html`
     <button ref=${btn} type="button" class=${cx(label == null && !children ? 'icon-btn' : 'btn', kind && `btn-${kind}`, size && (label == null && !children ? size : `btn-${size}`), cls)} title=${title} aria-label=${typeof label === 'string' ? label : title} aria-haspopup="menu" aria-expanded=${!!at}
-      onClick=${(e) => { e.preventDefault(); e.stopPropagation(); setAt(at ? null : {}); }}>
-      ${children || html`${icon && html`<${Icon} name=${icon} size=${size === 'sm' ? 15 : 17} />`}${label != null && html`<span>${label}</span><${Icon} name="down" size=${14} />`}`}
+      onClick=${(e) => { e.preventDefault(); e.stopPropagation(); setAt(at ? null : { sheet: NARROW.matches }); }}>
+      ${children || html`${icon && html`<${Icon} name=${icon} size=${size === 'sm' ? 15 : 17} />`}${label != null && html`<span>${label}</span><${Icon} name="down" size=${14} />`}`}${badge > 0 && html`<b class="count">${badge}</b>`}
     </button>
-    ${at && html`<div ref=${pop} class="menu" role="menu" style="visibility:hidden" onClick=${(e) => e.stopPropagation()}>
+    ${at && html`<div ref=${pop} class=${cx('menu', sheet && 'sheet')} popover="manual" role="menu" tabindex="-1" style="visibility:hidden" onClick=${(e) => e.stopPropagation()}>
+      ${sheet && title && !list[0]?.title && html`<div class="menu-title">${title}</div>`}
       ${list.map((it, i) => {
         if (it === '-') return html`<hr key=${i} />`;
         if (it.title) return html`<div key=${i} class="menu-title">${it.title}</div>`;

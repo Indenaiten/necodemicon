@@ -73,7 +73,7 @@ function Schema({ spec, s, depth = 0, seen = [] }) {
   const combo = node.allOf || node.oneOf || node.anyOf;
   const body = props || kids || combo;
   return html`<div class="oa-schema">
-    <button type="button" class=${cx('oa-schema-head', !body && 'leaf')} aria-expanded=${body ? open : undefined} onClick=${() => body && setOpen(!open)}>
+    <button type="button" class=${cx('oa-schema-head', !body && 'leaf')} disabled=${!body} aria-expanded=${body ? open : undefined} aria-label=${body ? `${open ? 'Plegar' : 'Ver'} los campos de ${typeOf(spec, s) || 'este esquema'}` : undefined} onClick=${() => body && setOpen(!open)}>
       ${body && html`<${Icon} name=${open ? 'down' : 'right'} size=${12} />`}<span class="oa-type">${typeOf(spec, s)}</span>
       ${node.enum && html`<span class="oa-enum">${node.enum.slice(0, 8).map((e) => html`<code key=${String(e)}>${JSON.stringify(e)}</code>`)}${node.enum.length > 8 && html`<small>+${node.enum.length - 8}</small>`}</span>`}
       ${node.nullable && html`<small class="muted">o null</small>`}

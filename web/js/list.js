@@ -1,7 +1,7 @@
 // Buscar, filtrar, ordenar y elegir entre tarjetas y lista: la misma barra en todas las páginas con listas.
 import { html, matches, store$, useMemo, useState, cx } from './lib.js';
 import { Icon } from './icons.js';
-import { Btn, Empty, Menu, Search, Seg } from './ui.js';
+import { Btn, Dialog, Empty, Menu, Search, Seg } from './ui.js';
 
 const kept = new Map(); // lo que se buscaba en cada lista, para que al volver a la página siga ahí
 export const byName = (of = (x) => x.name) => (a, b) => String(of(a) || '').localeCompare(String(of(b) || ''), 'es', { numeric: true, sensitivity: 'base' });
@@ -15,10 +15,12 @@ const listOf = (v) => (v == null || v === '' ? [] : Array.isArray(v) ? v : [v]);
  *   filters: [{ id, name, all, seg, value, options: [{ v, label, icon, c }], pick }]
  */
 export function ListBar({ q, onSearch, placeholder, filters = [], extra, end, count, onClear, sorts = [], sort, onSort, view, onView }) {
-  const by = sorts.find((x) => x.id === sort) || sorts[0];
+  const by = sorts.find((x) => x.id === sort) || sorts[0], [panel, setPanel] = useState(false);
+  const useful = filters.filter((f) => f.options.length > 1 || f.value), on = useful.filter((f) => f.value && f.all !== false).length;
   return html`<div class="lbar" role="search">
     <div class="lbar-main">
       <${Search} value=${q} onChange=${onSearch} placeholder=${placeholder} />
+      ${(useful.some((f) => !f.seg) || sorts.length > 1 || view) && html`<button type="button" class=${cx('btn', 'lbar-more', on > 0 && 'on')} aria-haspopup="dialog" aria-label=${on ? `Filtrar y ordenar: ${on} puestos` : 'Filtrar y ordenar'} onClick=${() => setPanel(true)}><${Icon} name="sliders" size=${16} />${on > 0 && html`<b>${on}</b>`}</button>`}
       <div class="lbar-filters">${filters.map((f) => {
         if (f.options.length < 2 && !f.value) return null;
         if (f.seg) return html`<${Seg} key=${f.id} label=${f.name} value=${f.value} onChange=${f.pick} options=${[...(f.all === false ? [] : [{ id: '', name: f.all || 'Todo' }]), ...f.options.map((o) => ({ id: o.v, name: html`${o.label}${o.c != null && html`<small class="n">${o.c}</small>`}` }))]} />`;
@@ -36,7 +38,18 @@ export function ListBar({ q, onSearch, placeholder, filters = [], extra, end, co
       ${view && html`<${Seg} label="Cómo se ve" value=${view} options=${VIEWS} onChange=${onView} />`}
       ${end}
     </div>
+    ${panel && html`<${Panel} filters=${useful} sorts=${sorts} by=${by} onSort=${onSort} view=${view} onView=${onView} count=${count} onClear=${onClear} close=${() => setPanel(false)} />`}
   </div>`;
+}
+
+/** Con poco ancho, los filtros, el orden y la vista van en un panel: todo a la vez y con sitio para el dedo. */
+function Panel({ filters, sorts, by, onSort, view, onView, count, onClear, close }) {
+  const Group = ({ name, value, options, pick }) => html`<section class="lpanel"><h3>${name}</h3><div class="chips" role="radiogroup" aria-label=${name}>${options.map((o) => html`<button key=${o.v} type="button" role="radio" aria-checked=${value === o.v} onClick=${() => pick(o.v)}>${o.icon && html`<${Icon} name=${o.icon} size=${14} />`}${o.label}${o.c != null && html`<b>${o.c}</b>`}</button>`)}</div></section>`;
+  return html`<${Dialog} title="Filtrar y ordenar" icon="sliders" width=${460} onClose=${close} foot=${html`${onClear && html`<${Btn} icon="x" onClick=${onClear}>Limpiar<//>`}<span class="grow" /><${Btn} kind="primary" onClick=${close}>${count ? html`Ver ${count}` : 'Listo'}<//>`}>
+    ${filters.map((f) => html`<${Group} key=${f.id} name=${f.name} value=${f.value || ''} pick=${f.pick} options=${[...(f.all === false ? [] : [{ v: '', label: f.all || 'Todo' }]), ...f.options]} />`)}
+    ${sorts.length > 1 && html`<${Group} name="Ordenar por" value=${by.id} pick=${onSort} options=${sorts.map((x) => ({ v: x.id, label: x.name }))} />`}
+    ${view && html`<${Group} name="Cómo se ve" value=${view} pick=${onView} options=${[{ v: 'cards', label: 'En tarjetas', icon: 'grid' }, { v: 'rows', label: 'En lista', icon: 'menu' }]} />`}
+  <//>`;
 }
 
 /**

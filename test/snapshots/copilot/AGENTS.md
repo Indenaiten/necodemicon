@@ -1,7 +1,5 @@
 # snap
 
-Contexto de IA de snap
-
 > Generado por **necodemicon**. No lo edites a mano: cambia `manifest/` y ejecuta `neco install`.
 
 ## Carpeta del proyecto
