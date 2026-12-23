@@ -143,8 +143,8 @@ const item = (root, abs, st = fs.statSync(abs), apps = []) => {
 };
 
 /** Todas las imágenes, vídeos, audios, diagramas y documentos del proyecto, lo más nuevo primero. */
-export function listMedia(root, { apps = [] } = {}) {
-  const out = [], runtime = /^workspace\/[^/]+$/;
+export function listMedia(root, { apps = [], workspace = 'workspace' } = {}) {
+  const out = [];
   const inApp = (rel) => apps.some((a) => rel === a.dir || rel.startsWith(`${a.dir}/`) || a.dir.startsWith(`${rel}/`));
   const walk = (dir, rel, depth) => {
     if (out.length >= MAX_LIST || depth > 12) return;
@@ -154,10 +154,10 @@ export function listMedia(root, { apps = [] } = {}) {
       if (out.length >= MAX_LIST) return;
       const r = rel ? `${rel}/${e.name}` : e.name;
       if (e.isDirectory()) {
-        // En workspace/<ws> hay copias generadas para cada asistente: solo interesan sus apps.
-        if (e.name.startsWith('.') || SKIP.has(e.name) || r === 'pocket' || (runtime.test(rel) && !inApp(r))) continue;
+        // En el workspace hay copias generadas para cada asistente: solo interesan sus apps.
+        if (e.name.startsWith('.') || SKIP.has(e.name) || r === 'pocket' || (rel === workspace && !inApp(r))) continue;
         walk(path.join(dir, e.name), r, depth + 1);
-      } else if (e.isFile() && !e.name.startsWith('.') && !runtime.test(rel)) {
+      } else if (e.isFile() && !e.name.startsWith('.') && rel !== workspace) {
         const kind = kindOf(e.name);
         if (!kind || (kind === 'doc' && placed(r)) || PROTECTED.some((re) => re.test(r))) continue;
         try { out.push(item(root, path.join(dir, e.name), undefined, apps)); } catch { /* se ha borrado entre medias */ }

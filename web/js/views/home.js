@@ -1,7 +1,7 @@
 // Inicio del proyecto: qué hay en marcha, qué falta por preparar y si todo está sano.
 import { html, useEffect, useState, ago, cx, plural, store$ } from '../lib.js';
 import { AssistantMark, Icon, KINDS, Mage, ProjectIcon } from '../icons.js';
-import { Btn, Card, Empty, Loaded, Spinner, Tag, attempt, form, useLoad } from '../ui.js';
+import { Btn, Card, Empty, Loaded, Spinner, attempt, form, useLoad } from '../ui.js';
 import { change, href, hub, launch, manageAssistant, openFolder, project, runFix } from '../state.js';
 import { showTerminal, termSize } from '../terminal.js';
 import { newDecision, newTicket, workOn } from '../dialogs.js';
@@ -54,7 +54,7 @@ export function Problems({ list }) {
   return html`<ul class="problems">${list.map((c, i) => html`<li key=${i}><${Icon} name=${{ info: 'info', ok: 'check' }[c.level] || 'alert'} size=${16} class=${{ error: 'err', warn: 'warn', info: 'muted', ok: 'ok' }[c.level]} /><div class="grow"><span>${c.message}</span>${!c.action && c.fix && c.level !== 'ok' && html`<small>${c.fix}</small>`}</div>${c.action && html`<${Btn} size="sm" onClick=${() => runFix(c.action)}>${c.action.label}<//>`}</li>`)}</ul>`;
 }
 function Health({ p }) {
-  const st = useLoad(() => p.api.w.get('/doctor'), [p.id, p.ws]);
+  const st = useLoad(() => p.api.w.get('/doctor'), [p.id]);
   useEffect(() => { if (st.data) void st.reload(); }, [p.version, p.runtime]);
   const bad = (st.data || []).filter((c) => c.level === 'error' || c.level === 'warn');
   return html`<${Card} icon="heart" title="Salud" actions=${html`<${Btn} size="sm" kind="ghost" href=${href('health')}>Detalle<//>`}>
@@ -63,18 +63,18 @@ function Health({ p }) {
 }
 
 export function home({ p }) {
-  const st = useLoad(() => p.api.w.get('/home'), [p.id, p.ws]);
+  const st = useLoad(() => p.api.w.get('/home'), [p.id]);
   const { updates } = hub.use();
   useEffect(() => { if (st.data) void st.reload(); }, [p.version]);
   // Al volver a la ventana puede haber tickets o commits nuevos.
-  useEffect(() => { const f = () => { if (!document.hidden) void st.reload(); }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, [p.id, p.ws]);
+  useEffect(() => { const f = () => { if (!document.hidden) void st.reload(); }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, [p.id]);
   return html`<div class="page wide"><${Loaded} from=${st} rows=${3} height=${150}>${(d) => {
     const g = d.git, active = d.assistants.filter((a) => a.active), mem = d.memory;
     return html`
       <section class="banner">
         <div class="cover" />
         <a class="banner-avatar" href=${href('profile')} title="Perfil del proyecto"><${ProjectIcon} name=${d.name} size=${68} src=${p.info?.avatar ? p.api.url(`/profile/avatar?v=${p.info.avatar}`) : null} /></a>
-        <div class="grow"><h1>${d.name}${p.ws !== 'root' && html` <${Tag} kind="accent" icon="layers">${p.ws}<//>`}</h1>
+        <div class="grow"><h1>${d.name}</h1>
           ${d.tagline && html`<p class="tagline">${d.tagline}</p>`}
           <p class="desc">${d.description || html`<button type="button" class="linkish" onClick=${editProject}>Añade una descripción</button>`}</p>
           <div class="facts"><button type="button" class="fact" title="Abrir la carpeta" onClick=${() => openFolder()}><${Icon} name="folderOpen" size=${14} /><span>${d.root}</span></button>

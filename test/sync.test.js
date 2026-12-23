@@ -102,7 +102,7 @@ test('update saved branches guarda la rama actual de cada repo', () => {
   const root = path.join(base, 'p'); fs.mkdirSync(root);
   initProject(root, { name: 'p', assistants: ['claude'] });
   updateRaw(root, 'root', (m) => { m.repos = [{ name: 'app', source: src, ref: 'main', mode: 'clone' }]; });
-  const rt = path.join(root, 'workspace', 'main', 'app');
+  const rt = path.join(root, 'workspace', 'app');
   g(base, 'clone', '-q', '--branch', 'main', src, rt);
   g(rt, 'checkout', '-q', '-b', 'feature/x');
   const bb = sync.branchBackup(root);

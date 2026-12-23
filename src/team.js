@@ -5,7 +5,7 @@
 // en el perfil. Quien haya hecho commits pero no sea del equipo se quita desde el perfil (queda apuntado como oculto).
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
-import { configDir, listWorkspaces } from './manifest.js';
+import { configDir } from './manifest.js';
 import { allRepoDirs } from './repos.js';
 import { NecoError, exists, git, readYaml, slug } from './util.js';
 import { hasPlanner, openPlanner } from './planner.js';
@@ -49,7 +49,7 @@ const same = (a, b) => {
  */
 export function getTeam(root, { all = false } = {}) {
   const people = (readYaml(configDir(root, 'profile.yaml'), {})?.team || []).map((t) => ({ ...t, commits: 0, listed: !t.hidden, emails: t.emails || [] }));
-  const dirs = [root, ...allRepoDirs(root, listWorkspaces(root)).filter((d) => exists(d))];
+  const dirs = [root, ...allRepoDirs(root)];
   const add = (p) => {
     const hit = people.find((x) => same(x, p));
     if (!hit) { people.push({ ...p, emails: [p.email].filter(Boolean), listed: false }); return; }
@@ -102,7 +102,7 @@ export function mergeMembers(root, id, into) {
 /** Los commits del proyecto y de sus apps: { days, total, people: [{ name, email, commits }], repos, recent }. */
 export function projectActivity(root, { weeks = 26 } = {}) {
   const days = {}, repos = {}, people = {}, recent = [], seen = new Set();
-  for (const d of new Set([root, ...allRepoDirs(root, listWorkspaces(root)).filter((x) => exists(x))].map((x) => path.resolve(x)))) {
+  for (const d of new Set([root, ...allRepoDirs(root)].map((x) => path.resolve(x)))) {
     if (!exists(path.join(d, '.git'))) continue;
     const r = spawnSync('git', ['log', '--all', '--no-merges', `--since=${weeks} weeks ago`, '--format=%H%x09%aI%x09%an%x09%ae%x09%s'], { cwd: d, encoding: 'utf8', windowsHide: true, timeout: 20000, maxBuffer: 32 << 20 });
     for (const l of (r.stdout || '').split('\n')) {

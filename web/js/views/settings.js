@@ -1,11 +1,10 @@
-// Ajustes del proyecto: datos, workspaces, sincronización de la configuración, manifiesto, ficheros generados,
+// Ajustes del proyecto: datos, sincronización de la configuración, manifiesto, ficheros generados,
 // y dónde se guarda cada cosa.
 import { html, useMemo, useState, matches, plural } from '../lib.js';
 import { enc } from '../api.js';
 import { AssistantMark, Icon } from '../icons.js';
-import { Btn, Card, Dialog, Empty, Loaded, Note, PageHead, Search, Tabs, Tag, attempt, confirm, form, open, toast, useLoad } from '../ui.js';
+import { Btn, Card, Dialog, Empty, Loaded, Note, PageHead, Search, Tabs, Tag, attempt, form, open, toast, useLoad } from '../ui.js';
 import { apply, change, href, openFolder, project, refresh } from '../state.js';
-import { navigate, projectHref } from '../router.js';
 import { Editor } from '../editor.js';
 import { Diff } from '../diff.js';
 import { LocationRows } from './hub-settings.js';
@@ -15,16 +14,12 @@ import { RemotesCard } from '../remotes.js';
 import { BlueprintCard } from '../blueprint.js';
 import { ASSISTANT_NAMES } from './office.js';
 import { Row, byName, useList } from '../list.js';
-import { WsIcon, editWorkspace, newWorkspace, wsName } from '../looks.js';
 
-/* ---------- proyecto y workspaces ---------- */
+/* ---------- proyecto ---------- */
 function General({ p }) {
   const { info } = p, d = p.data;
-  const dropWs = async (w) => { if (await confirm({ title: `¿Eliminar el workspace ${w}?`, text: 'Se borran su configuración y sus ficheros generados. Los repositorios descargados en él también.', yes: 'Eliminar', danger: true }) && await attempt(() => p.api.del(`/workspaces/${enc(w)}`), 'Workspace eliminado')) { await refresh({ info: true }); if (p.ws === w) void navigate(projectHref(p.id, 'root', 'settings')); } };
   return html`<${Card} icon="user" title=${d.name} desc=${d.description || 'Sin descripción'} actions=${html`<${Btn} size="sm" icon="edit" onClick=${editProject}>Editar<//><${Btn} size="sm" icon="user" href=${href('profile')}>Perfil<//>`}>
       <div class="facts"><button type="button" class="fact" onClick=${() => openFolder()}><${Icon} name="folderOpen" size=${14} /><span>${info.root}</span></button></div><//>
-    <${Card} icon="layers" title="Workspaces" desc="Para separar partes del proyecto (frontend, backend…) con su propia configuración. Todos heredan de main." actions=${html`<${Btn} size="sm" icon="plus" onClick=${newWorkspace}>Nuevo<//>`}>
-      <ul class="rows">${info.workspaces.map((w) => html`<li key=${w}><${WsIcon} ws=${w} size=${32} /><div class="grow"><b>${wsName(w)}</b><small>${w === 'root' ? 'El principal: los demás heredan de él' : info.looks?.[w]?.description || `workspace/${w}`}</small></div><${Btn} size="sm" icon="edit" title="Icono, imagen y descripción" aria-label=${`Editar ${wsName(w)}`} onClick=${() => editWorkspace(w)} />${w === p.ws ? html`<${Tag} kind="ok">abierto<//>` : html`<${Btn} size="sm" href=${projectHref(p.id, w)}>Abrir<//>`}${w !== 'root' && html`<${Btn} size="sm" icon="trash" title="Eliminar" aria-label=${`Eliminar ${w}`} onClick=${() => dropWs(w)} />`}</li>`)}</ul><//>
     <${Card} icon="bot" title="Configuración de los asistentes" desc=${html`Se genera en <code>${d.runtime}</code> a partir de <code>manifest/</code>. Allí se abren los asistentes.`} actions=${html`<${Btn} size="sm" icon="refresh" onClick=${() => apply()}>Aplicar ahora<//>`}>
       <div class="setting"><div class="grow"><b>Instalación completa</b><small>Regenera todo y descarga los repositorios que falten.</small></div><${Btn} size="sm" icon="download" onClick=${download}>Instalar<//></div><//>`;
 }
@@ -70,7 +65,7 @@ function ConfigSync({ p }) {
 
 /* ---------- manifiesto y ficheros ---------- */
 export function ManifestEditor({ p, onSaved }) {
-  const st = useLoad(() => p.api.w.get('/manifest'), [p.id, p.ws]);
+  const st = useLoad(() => p.api.w.get('/manifest'), [p.id]);
   return html`<${Loaded} from=${st} rows=${1} height=${320}>${(m) => html`<p class="muted small">Todo lo que se configura en el dashboard acaba aquí: <code>${m.path}</code>. Al guardar se comprueba que el YAML es válido.</p>
     <${Editor} value=${m.yaml} label="Manifiesto" hint="YAML" saveLabel="Guardar y aplicar" onSave=${async (yaml) => { await p.api.w.put('/manifest', { yaml }); await st.reload(); await (onSaved ? onSaved() : change(() => null, 'Manifiesto guardado')); }} />`}<//>`;
 }
@@ -95,7 +90,7 @@ function FileRows({ p, f }) {
   return html`${l.bar}${l.empty ? l.none : html`<ul class="lrows">${l.list.map((x) => html`<${Row} key=${x.name} mark=${x.reader === 'all' ? html`<${Icon} name="file" />` : html`<${AssistantMark} id=${x.reader} size=${22} />`} title=${html`<span class="mono">${x.name}</span>`} onClick=${() => { void open(FileView, { p, path: x.name }); }} meta=${x.edited && html`<${Tag} kind="warn">editado<//>`} />`)}</ul>`}`;
 }
 function Files({ p }) {
-  const st = useLoad(() => p.api.w.get('/files'), [p.id, p.ws, p.version]);
+  const st = useLoad(() => p.api.w.get('/files'), [p.id, p.version]);
   return html`<${Loaded} from=${st} rows=${3} height=${50}>${(f) => (!f.installed ? html`<${Empty} small icon="bot" title="Aún no se ha generado" actions=${html`<${Btn} kind="primary" onClick=${() => apply()}>Generar<//>`}>Son los ficheros que leen OpenCode, Claude Code, Codex, Gemini y Copilot.<//>` : html`
     ${f.edited.length > 0 && html`<${Note} kind="warn" title="Hay ficheros cambiados a mano.">${f.edited.join(', ')}: se sobrescriben al aplicar. Haz los cambios en los recursos o en el manifiesto.<//>`}
     <p class="muted small">Lo que leen los asistentes, en <code>${f.runtime}</code>. No los edites: se regeneran al aplicar los cambios.</p>
@@ -120,7 +115,7 @@ export function BrokenManifest({ error }) {
   const p = project.use(), [api] = useState(() => p.api);
   return html`<div class="page"><${PageHead} title="El manifiesto tiene un error" desc="Mientras tanto el proyecto no se puede usar. Corrígelo aquí y guarda." icon="alert" />
     <${Note} kind="error">${error.message}<//>
-    <${ManifestEditor} p=${{ ...p, api, id: p.id, ws: p.ws || 'root' }} onSaved=${() => location.reload()} />
+    <${ManifestEditor} p=${{ ...p, api, id: p.id }} onSaved=${() => location.reload()} />
   </div>`;
 }
 

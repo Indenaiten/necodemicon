@@ -1,6 +1,6 @@
 // Ciclo ticket → rama → PR.
 // `neco work TIEN-1` crea (o reutiliza) la rama del ticket en los repos afectados; con --worktree, en una carpeta
-// aparte dentro del runtime (workspace/<ws>/worktrees/TIEN-1/<repo>), así varias IAs pueden trabajar a la vez.
+// aparte dentro del runtime (workspace/worktrees/TIEN-1/<repo>), así varias IAs pueden trabajar a la vez.
 // `neco pr TIEN-1` sube la rama, abre el PR y pasa el ticket a «En revisión»; `neco pr status` lo pasa a «Hecho»
 // cuando el PR se fusiona. El registro de cada ticket (rama y PRs) está en .necodemicon/work/<TICKET>.json y se versiona.
 import fs from 'node:fs';
@@ -57,7 +57,7 @@ export function ticketRepos(root, ws, issue, plannerRepos = []) {
 }
 
 /**
- * Prepara la rama del ticket en cada repo. Con worktree, crea workspace/<ws>/worktrees/<KEY>/<repo>.
+ * Prepara la rama del ticket en cada repo. Con worktree, crea workspace/worktrees/<KEY>/<repo>.
  * Devuelve [{ repo, dir (donde trabajar), source (repo original), branch, worktree, created }].
  */
 export function prepareBranches(root, ws, { key, title, type, repos, worktree = false }) {

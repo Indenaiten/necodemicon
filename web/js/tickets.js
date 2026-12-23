@@ -7,7 +7,7 @@ import { project } from './state.js';
 import { plannerUrl } from './router.js';
 import { newTicket } from './dialogs.js';
 
-const openTicket = (id) => { const { id: pid, ws } = project.get(); window.open(plannerUrl(pid, ws, `/issue/${id}`), '_blank', 'noopener'); };
+const openTicket = (id) => window.open(plannerUrl(project.get().id, `/issue/${id}`), '_blank', 'noopener');
 
 async function linkExisting(api, ref, have) {
   const { tickets = [] } = await api.get('/planner').catch(() => ({}));

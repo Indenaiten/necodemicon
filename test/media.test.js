@@ -24,7 +24,7 @@ test('medios: reúne lo de todo el proyecto y guarda en la carpeta que se elija'
   assert.equal(v.path, 'apps/web/public/paseo.mp4');
 
   for (const f of ['docs/guia.md', 'docs/contrato.pdf', 'media/vieja.gif', 'notebook/adjuntos/foto.jpg', 'planner/attachments/T-1/captura.png']) put(f);
-  for (const f of ['node_modules/x/logo.png', '.necodemicon/private/notebook/adjuntos/mia.png', 'notebook/Página.md', 'manifest/resources/agents/a.md', 'AGENTS.md', 'workspace/main/AGENTS.md', 'workspace/main/copia/logo.png', 'dist/x.png', 'src/app.js']) put(f);
+  for (const f of ['node_modules/x/logo.png', '.necodemicon/private/notebook/adjuntos/mia.png', 'notebook/Página.md', 'manifest/resources/agents/a.md', 'AGENTS.md', 'workspace/AGENTS.md', 'workspace/copia/logo.png', 'dist/x.png', 'src/app.js']) put(f);
   const l = listMedia(root, { apps: [{ name: 'web', dir: 'apps/web' }] }), by = Object.fromEntries(l.items.map((x) => [x.path, x]));
   assert.deepEqual(Object.keys(by).sort(), ['apps/web/public/paseo.mp4', 'docs/contrato.pdf', 'docs/guia.md', 'manifest/media/Pantalla- inicio-2.png', 'manifest/media/Pantalla- inicio.png', 'media/vieja.gif', 'notebook/adjuntos/foto.jpg', 'planner/attachments/T-1/captura.png']);
   assert.equal(by['apps/web/public/paseo.mp4'].origin, 'web');

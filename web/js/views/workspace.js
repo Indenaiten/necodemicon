@@ -29,7 +29,7 @@ const appInEditor = (a) => openFolderHere(a.project ? '.' : a.path);
 const appInTab = (p, a) => { void openFolderTab(p, a.project ? '.' : a.path); };
 const appInDesktop = (p, a) => attempt(() => post(`/api/hub/projects/${p.id}/editor`, { dir: a.project ? '' : a.path }), 'Abriendo VS Code de escritorio');
 /** Abre un fichero del proyecto en el VS Code integrado, en su línea si la hay. */
-export const openInEditor = (path, line) => navigate(href('code', '', `open=${enc(path)}${line ? `&line=${line}` : ''}`));
+export const openInEditor = (path, line) => navigate(href('editor', '', `open=${enc(path)}${line ? `&line=${line}` : ''}`));
 
 function Changes({ name, close }) {
   const st = useLoad(() => project.get().api.w.get(`/repos/${enc(name)}/changes`), []);
@@ -41,7 +41,7 @@ function useApps(p) {
   const st = useLoad(async () => {
     const [apps, repos] = await Promise.all([p.api.w.get('/apps'), p.api.w.get('/repos').catch(() => [])]);
     return apps.map((a) => ({ ...a, repo: a.project ? null : repos.find((r) => r.name === a.id) || null }));
-  }, [p.id, p.ws]);
+  }, [p.id]);
   useEffect(() => { if (st.data) void st.reload(); }, [p.version]);
   return st;
 }
@@ -66,7 +66,7 @@ function appMenu(p, a, reload) {
     a.exists && { label: 'Abrir en VS Code de escritorio', icon: 'code', run: () => appInDesktop(p, a) },
     a.remote && { label: 'Abrir el repositorio en la web', hint: a.remote.replace(/^https?:\/\//, ''), icon: 'external', run: () => window.open(a.remote, '_blank', 'noopener') },
     a.exists && { label: 'Abrir la carpeta', icon: 'folderOpen', run: () => openFolder(a.path) },
-    a.exists && { label: 'Terminal aquí', icon: 'terminal', run: () => newTerminal({ dir: a.path, workspace: p.ws }) },
+    a.exists && { label: 'Terminal aquí', icon: 'terminal', run: () => newTerminal({ dir: a.path }) },
     a.exists && a.readme && { label: `Editar ${a.readme}`, icon: 'edit', run: () => openInEditor(a.path === '.' ? a.readme : `${a.path}/${a.readme}`) },
     a.changes > 0 && !a.project && { label: 'Ver los cambios', icon: 'eye', run: () => { void open(Changes, { name: a.id }); } },
     !a.project && '-', !a.project && { label: 'Quitar del proyecto', icon: 'trash', danger: true, run: remove },
@@ -108,7 +108,7 @@ function AppCard({ p, a, reload }) {
         <li class=${a.changelog ? 'on' : ''}><${Icon} name="history" size=${14} />${a.changelog || 'Sin CHANGELOG'}</li>
         ${a.docs && html`<li class="on"><${Icon} name="scroll" size=${14} />Docs en ${a.docs}</li>`}
       </ul>
-      <footer><${Btn} size="sm" kind="primary" iconEnd="right" href=${appHref(a.id)}>Abrir<//><${Btn} size="sm" kind="ghost" icon="code" onClick=${() => appInEditor(a)}>VS Code<//><${Btn} size="sm" kind="ghost" icon="terminal" onClick=${() => newTerminal({ dir: a.path, workspace: p.ws })}>Terminal<//></footer>`
+      <footer><${Btn} size="sm" kind="primary" iconEnd="right" href=${appHref(a.id)}>Abrir<//><${Btn} size="sm" kind="ghost" icon="code" onClick=${() => appInEditor(a)}>VS Code<//><${Btn} size="sm" kind="ghost" icon="terminal" onClick=${() => newTerminal({ dir: a.path })}>Terminal<//></footer>`
     : missing ? html`<p class="muted">Sin descargar${a.mode === 'worktree' ? ' (enlazado)' : ''}.</p><footer><${Btn} size="sm" kind="primary" icon="download" onClick=${async () => { await download(); await reload(); }}>Descargar<//></footer>`
     : html`<p class="muted">No está en <code>${a.path}</code>.</p>`}
   </article>`;
@@ -145,7 +145,7 @@ function joinPath(base, rel) {
 const RUN_ORDER = ['dev', 'test', 'build', 'lint', 'db', 'other'];
 /** De un vistazo: cómo está la app y lo que se lanza a diario, sin salir de su resumen. */
 function Glance({ p, a }) {
-  const st = useLoad(() => (a.exists ? p.api.w.get('/scripts') : { custom: [], places: [] }), [a.id, p.ws]);
+  const st = useLoad(() => (a.exists ? p.api.w.get('/scripts') : { custom: [], places: [] }), [a.id]);
   const all = st.data ? scriptList(st.data).filter((s) => (s.dir || '') === (a.project ? '' : a.path) && s.kind !== 'deploy') : [];
   const runs = [...all].sort((x, y) => RUN_ORDER.indexOf(x.kind) - RUN_ORDER.indexOf(y.kind)).slice(0, 6);
   const facts = [
@@ -179,7 +179,7 @@ function ChangelogTab({ p, a }) {
 }
 
 function GitTab({ p, a, sub }) {
-  const st = useLoad(() => p.api.w.get('/git'), [p.id, p.ws]);
+  const st = useLoad(() => p.api.w.get('/git'), [p.id]);
   const init = async () => { if (await change((api) => api.post('/git/init'), 'Repositorio creado')) { await st.reload(); void loadGit(); void loadApps(); } };
   return html`<${Loaded} from=${st} rows=${3} height=${110}>${(repos) => {
     const repo = repos.find((r) => r.id === a.id);
@@ -230,7 +230,7 @@ function AppPage({ p, a, tab, sub, reload }) {
       desc=${html`<span class="mono">${a.project ? 'Raíz del proyecto' : a.path}</span>${a.description ? ` · ${a.description}` : ''}`}>
       ${a.version && html`<${VersionTag} version=${a.version} />`}${a.branch && html`<${Tag} icon="branch">${a.branch}<//>`}
       ${a.remote && html`<${Btn} icon=${/github\.com/.test(a.remote) ? 'github' : 'external'} href=${a.remote} target="_blank" rel="noopener" title=${`Abrir ${a.remote}`}>${a.remote.replace(/^https?:\/\/(www\.)?/, '').replace(/^github\.com\//, '')}<//>`}
-      ${a.exists && html`<${Btn} icon="code" onClick=${() => appInEditor(a)}>VS Code<//><${Btn} icon="terminal" onClick=${() => newTerminal({ dir: a.path, workspace: p.ws })}>Terminal<//>`}
+      ${a.exists && html`<${Btn} icon="code" onClick=${() => appInEditor(a)}>VS Code<//><${Btn} icon="terminal" onClick=${() => newTerminal({ dir: a.path })}>Terminal<//>`}
       ${!a.project && html`<${Tickets} p=${p} refId=${`app:${a.id}`} about=${a.name} />`}
       <${Menu} label="Más opciones" icon="more" items=${appMenu(p, a, reload)} />
     <//>

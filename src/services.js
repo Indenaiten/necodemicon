@@ -29,7 +29,7 @@ import YAML from 'yaml';
 import { NecoError, exists, isInside, readYaml, writeText, slug } from './util.js';
 import { BUILTIN_MARKETPLACE, globalMarketplaces, marketplaceDir } from './resources.js';
 import { homePath, necoHome, readHomeJson, writeHomeJson } from './home.js';
-import { DIR, configDir, configName, listWorkspaces, loadManifest, privateDir, readRaw, runtimeDir, updateRaw, ROOT_WS } from './manifest.js';
+import { DIR, configDir, configName, loadManifest, privateDir, readRaw, runtimeDir, updateRaw, ROOT_WS } from './manifest.js';
 import { repoFolder } from './repos.js';
 import { listSecrets, placeholders, secretValues, PLACEHOLDER } from './secrets.js';
 import { track } from './tasks.js';
@@ -195,9 +195,7 @@ export function ownServices(root) {
 /** El compose del proyecto y los de sus repositorios (las apps). */
 export function appComposes(root) {
   const dirs = new Map([[root, 'Proyecto']]);
-  for (const ws of listWorkspaces(root)) {
-    try { const m = loadManifest(root, ws); for (const r of m.repos || []) dirs.set(repoFolder(root, runtimeDir(root, m), r), r.name); } catch { /* espacio sin manifiesto */ }
-  }
+  try { const m = loadManifest(root); for (const r of m.repos || []) dirs.set(repoFolder(root, runtimeDir(root, m), r), r.name); } catch { /* sin manifiesto */ }
   const out = [];
   for (const [dir, name] of dirs) {
     const file = exists(dir) && findCompose(dir);

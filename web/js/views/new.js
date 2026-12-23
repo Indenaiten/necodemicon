@@ -56,7 +56,7 @@ function Working({ lines, end, retry }) {
     ${end?.recreated && html`<${Missing} id=${end.id} />`}
     ${end?.ok && end.warnings.length > 0 && html`<${Note} kind="warn" title="Con algún aviso:"><ul>${end.warnings.map((w, i) => html`<li key=${i}>${w}</li>`)}</ul><//>`}
     ${end && !end.ok && html`<${Note} kind="error">${end.error || 'Mira el detalle de abajo.'}<//>`}
-    <div class="actions" ref=${btn}>${end?.ok && html`<${Btn} kind="primary" size="lg" iconEnd="right" href=${projectHref(end.id, 'root')}>Entrar en ${end.name}<//>`}${end && !end.ok && html`<${Btn} kind="primary" icon="left" onClick=${retry}>Volver y corregirlo<//>`}</div>
+    <div class="actions" ref=${btn}>${end?.ok && html`<${Btn} kind="primary" size="lg" iconEnd="right" href=${projectHref(end.id)}>Entrar en ${end.name}<//>`}${end && !end.ok && html`<${Btn} kind="primary" icon="left" onClick=${retry}>Volver y corregirlo<//>`}</div>
     <${Log} lines=${lines} />
   </section></div>`;
 }
@@ -128,7 +128,7 @@ export default function New({ route }) {
             <div class="field"><label class="label" for="np-parent">Se crea dentro de</label><div class="with-end"><input id="np-parent" class="mono" value=${v.parent} onInput=${(e) => set({ parent: e.target.value })} /><${Btn} icon="folder" title="Elegir otra carpeta" aria-label="Elegir otra carpeta" onClick=${() => choose('parent', 'Dónde se crea', v.parent)} /></div></div>
             <div class="field"><label class="label" for="np-folder">Carpeta</label><input id="np-folder" class="mono" value=${v.folder} placeholder="la del nombre" onInput=${(e) => { setTouched((t) => ({ ...t, folder: true })); set({ folder: e.target.value }); }} /></div>
           </div>`}
-          ${st?.kind === 'project' ? html`<${Note} kind="warn" actions=${html`<${Btn} size="sm" onClick=${async () => { const r = await (await import('../api.js')).post('/api/hub/open', { path: dir }); await loadHub(); void navigate(projectHref(r.id, 'root')); }}>Abrirlo<//>`}>Esa carpeta ya es un proyecto de Necodemicon.<//>`
+          ${st?.kind === 'project' ? html`<${Note} kind="warn" actions=${html`<${Btn} size="sm" onClick=${async () => { const r = await (await import('../api.js')).post('/api/hub/open', { path: dir }); await loadHub(); void navigate(projectHref(r.id)); }}>Abrirlo<//>`}>Esa carpeta ya es un proyecto de Necodemicon.<//>`
             : !own && st?.exists && !st.empty && html`<${Note} kind=${v.origin === 'new' ? 'info' : 'warn'}>${v.origin === 'new' ? 'Esa carpeta ya tiene ficheros: se quedan como están y Necodemicon se añade al lado.' : 'Esa carpeta no está vacía. Elige otra para no mezclar.'}<//>`}
           ${own && v.dir && st && !st.exists && html`<${Note} kind="info">La carpeta no existe todavía: se creará.<//>`}
           ${!summon && html`<${Field} f=${{ name: 'description', label: 'Descripción', placeholder: 'De qué va, en una frase', hint: 'Los asistentes la leen para entender el proyecto' }} value=${v.description} set=${(description) => set({ description })} />`}

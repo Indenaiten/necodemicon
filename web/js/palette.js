@@ -26,7 +26,7 @@ function Palette({ close, commands, find, placeholder }) {
   }, [q]);
   const items = useMemo(() => {
     const here = project.get().id;
-    const projects = find ? [] : (hub.get().data?.projects || []).filter((p) => !p.missing && p.kind === 'project' && p.id !== here).map((p) => ({ group: 'Proyectos', icon: 'folder', label: p.name, hint: p.path, run: () => navigate(projectHref(p.id, 'root')) }));
+    const projects = find ? [] : (hub.get().data?.projects || []).filter((p) => !p.missing && p.kind === 'project' && p.id !== here).map((p) => ({ group: 'Proyectos', icon: 'folder', label: p.name, hint: p.path, run: () => navigate(projectHref(p.id)) }));
     const fixed = [...commands, ...projects].filter((c) => (q.trim() ? matches(q, c.label, c.group, c.hint, c.words) : c.group !== 'Proyectos' || projects.length < 8));
     return [...fixed.slice(0, q ? 12 : 40), ...hits];
   }, [q, hits]);

@@ -108,7 +108,7 @@ export async function doctor(root, ws, { deep = false } = {}) {
   }
   const untested = resources.components.filter((c) => !c.missing && !c.data?.test).map((c) => c.name);
   if (untested.length) add('warn', 'componentes', `Sin test: ${untested.join(', ')}`, 'Añade test: al component.yaml');
-  if (layoutInfo(root).needed) add('warn', 'proyecto', 'El proyecto usa la estructura de carpetas anterior: la configuración, el planner y las apps ya van en la raíz, cada una con su git', 'neco migrate', { type: 'layout', label: 'Actualizar la estructura' });
+  if (layoutInfo(root).needed) add('warn', 'proyecto', 'El proyecto usa la estructura de carpetas anterior: ahora hay un solo workspace, con todas las apps en workspace/, y la configuración y el planner van en la raíz, cada uno con su git', 'neco migrate', { type: 'layout', label: 'Actualizar la estructura' });
   add(hasPlanner(root) ? 'ok' : 'warn', 'planner', hasPlanner(root) ? 'Planner creado' : 'El proyecto no tiene planner', 'neco planner status', { type: 'planner-init', label: 'Crear planner' });
   if (!resources.mcps.some((x) => x.name === 'planner' || x.name === 'necodemicon') && hasPlanner(root)) add('warn', 'planner', 'Los agentes no ven los tickets', 'neco add mcp planner', { type: 'add', kind: 'mcps', name: 'planner', label: 'Conectar el planner' });
   // Ramas, PRs y worktrees de tickets

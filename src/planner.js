@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { loadManifest, plannerDir } from './manifest.js';
+import { ROOT_WS, loadManifest, plannerDir } from './manifest.js';
 import { ASSISTANTS } from './assistants.js';
 import { assistantAvailable } from './ops.js';
 import { resolveResources } from './resources.js';
@@ -102,12 +102,12 @@ export async function runPlanner(root, argv, name) {
  * `onWork(datos)`: abre la sesión en la terminal del dashboard; si no la abre, se usa una ventana aparte.
  * `people(miembros)`: las personas del tablero con lo que sabe de ellas Necodemicon (ver plannerMembers en team.js).
  */
-export async function servePlanner(root, { workspace = 'root', port = 0, onWork, link, people } = {}) {
+export async function servePlanner(root, { port = 0, onWork, link, people } = {}) {
   requireBuilt();
   if (!hasPlanner(root)) throw new NecoError('Este proyecto aún no tiene planner. Créalo con `neco planner status`.');
   const { createServer } = await load('server.js');
   // standalone: solo este tablero. Los proyectos se eligen en el dashboard de Necodemicon.
-  const server = createServer({ root: plannerDir(root), standalone: true, ai: aiBridge(root, workspace, onWork, link, people || (async (list) => (await import('./team.js')).plannerMembers(root, list))) });
+  const server = createServer({ root: plannerDir(root), standalone: true, ai: aiBridge(root, ROOT_WS, onWork, link, people || (async (list) => (await import('./team.js')).plannerMembers(root, list))) });
   const { changes } = await import('./me.js'), again = () => server.emit('team');
   changes.on('profile', again);
   server.once('close', () => changes.off('profile', again));

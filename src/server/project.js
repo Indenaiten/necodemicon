@@ -6,7 +6,7 @@ import http from 'node:http';
 import net from 'node:net';
 import { spawn } from 'node:child_process';
 import YAML from 'yaml';
-import { DIR, ROOT_WS, configDir, createWorkspace, defaultAssistant, entry, ensureGitignore, listWorkspaces, loadManifest, manifestPath, readRaw, removeWorkspace, runtimeDir, toList, updateRaw } from '../manifest.js';
+import { DIR, ROOT_WS, configDir, defaultAssistant, entry, ensureGitignore, loadManifest, manifestPath, readRaw, runtimeDir, toList, updateRaw } from '../manifest.js';
 import { PKG_ROOT, allMarketplaces, catalog, previewItem, resolveResources } from '../resources.js';
 import { install, installedFiles } from '../install.js';
 import { ASSISTANTS, launchSpec } from '../assistants.js';
@@ -46,7 +46,6 @@ import { listApps, newApp } from '../apps.js';
 import * as wsp from '../workspace.js';
 import * as profile from '../profile.js';
 import { detectStack } from '../stack.js';
-import { forgetWorkspaceLook, saveWorkspaceLook, workspaceImage, workspaceLooks } from '../workspace-look.js';
 import { syncPlannerTeam } from '../team.js';
 import * as scripts from '../scripts.js';
 import * as pieces from '../catalog.js';
@@ -68,7 +67,7 @@ import { offload } from './offload.js';
 
 const NECO = path.join(PKG_ROOT, 'bin', 'neco.js');
 
-export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet }) {
+export function projectApp({ root, id, terms, token, quiet }) {
   const base = `/p/${id}`;
   const { route, handle } = createRouter();
   // VS Code se sirve a través de este servidor: mismo origen, así se puede incrustar.
@@ -83,17 +82,10 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   const projectName = () => { try { return readRaw(root).name; } catch { return path.basename(root); } };
   const terminal = (ws, o, b = {}) => terms.create({ project: id, workspace: ws, cols: b.cols, rows: b.rows, ...o, env: { NECO_ROOT: root, NECO_WORKSPACE: ws, ...o.env } });
 
-  /**
-   * Regenera la configuración de los asistentes. Los workspaces heredan de root, así que un cambio en root
-   * actualiza también los que ya estaban generados.
-   */
-  function applyConfig(ws) {
-    const targets = ws === ROOT_WS ? listWorkspaces(root).filter((w) => w === ROOT_WS || installedFiles(root, w).installed) : [ws];
-    return targets.map((w) => {
-      const warnings = [];
-      const r = install(root, w, { skipRepos: true, onLog: (level, msg) => { if (level === 'warn' || level === 'error') warnings.push(msg); } });
-      return { ws: w, changed: r.changes.added.length + r.changes.updated.length + r.removed, files: r.files.length, warnings };
-    });
+  /** Regenera la configuración de los asistentes. */
+  function applyConfig(ws = ROOT_WS) {
+    const warnings = [], r = install(root, ws, { skipRepos: true, onLog: (level, msg) => { if (level === 'warn' || level === 'error') warnings.push(msg); } });
+    return [{ ws, changed: r.changes.added.length + r.changes.updated.length + r.removed, files: r.files.length, warnings }];
   }
   /** Los asistentes solo se pueden abrir con su configuración generada: si falta, se genera sin preguntar. */
   const ready = (ws) => { const rt = rtOf(ws); if (!exists(path.join(rt, 'AGENTS.md'))) applyConfig(ws); return rt; };
@@ -103,7 +95,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   }
 
   /* ----- proyecto ----- */
-  route('GET', '/api/info', () => ({ id, base, name: projectName(), avatar: avatarStamp(root), version: VERSION, root, workspaces: listWorkspaces(root), looks: workspaceLooks(root), defaultWorkspace: workspace, platform: process.platform, settings: settings(), terminal: { ...terms.info(), token } }));
+  route('GET', '/api/info', () => ({ id, base, name: projectName(), avatar: avatarStamp(root), version: VERSION, root, platform: process.platform, settings: settings(), terminal: { ...terms.info(), token } }));
   /* ----- perfil del proyecto ----- */
   route('GET', '/api/profile', () => profile.getProfile(root));
   route('PUT', '/api/profile', async (_, b) => { const r = profile.saveProfile(root, b); if (b.team) await syncPlannerTeam(root).catch(() => {}); return r; });
@@ -114,7 +106,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('DELETE', '/api/team/:who', ({ who }) => team('removeMember', who));
   route('POST', '/api/team/:who/merge', ({ who }, b) => team('mergeMembers', who, b.into));
   route('GET', '/api/profile/activity', () => offload('team', 'projectActivity', root));
-  route('GET', '/api/profile/stack', () => ({ found: detectStack([root, ...allRepoDirs(root, listWorkspaces(root))]) }));
+  route('GET', '/api/profile/stack', () => ({ found: detectStack([root, ...allRepoDirs(root)]) }));
   route('PUT', '/api/profile/avatar', (_, b) => ({ avatar: profile.setAvatar(root, b.data) }));
   route('DELETE', '/api/profile/avatar', () => { profile.removeAvatar(root); return { ok: true }; });
   route('PUT', '/api/project', (_, b) => {
@@ -133,10 +125,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   });
   route('POST', '/api/open', (_, b) => { const p = !b.path || b.path === '.' ? root : safeJoin(root, b.path); if (!exists(p)) throw new NecoError(`No existe ${b.path}`); ops.openUrl(fs.statSync(p).isDirectory() ? p : path.dirname(p)); return { ok: true }; });
 
-  route('POST', '/api/workspaces', (_, b) => { createWorkspace(root, String(b.name || '').trim(), { description: b.description }); return { ok: true }; });
-  route('DELETE', '/api/workspaces/:ws', ({ ws }) => { removeWorkspace(root, ws); forgetWorkspaceLook(root, ws); return { ok: true }; });
-  route('PUT', '/api/workspaces/:ws/look', ({ ws }, b) => saveWorkspaceLook(root, ws, b));
-
+  // Las rutas de lo que hay en el workspace. Solo hay uno, root: así las llaman también las versiones anteriores.
   route('GET', '/api/workspaces/:ws', async ({ ws }) => {
     const warnings = [];
     const m = loadManifest(root, ws);
@@ -148,10 +137,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
       assistants: Object.values(ASSISTANTS).map((a) => ({ ...detected[a.id], active: m.assistants.includes(a.id), default: a.id === defaultAssistant(m) })),
       permissions: m.permissions || { profile: 'standard' },
       templates: templates.map((t) => ({ ...t, own: (own.templates || []).includes(t.ref) })), marketplace: allMarketplaces(m), ownMarketplaces: toList(own.marketplace),
-      resources: Object.fromEntries(KINDS.map((k) => {
-        const direct = new Set(toList(own[k]).map((e) => entry(e).name));
-        return [k, resources[k].map((r) => ({ name: r.name, description: r.description, origin: r.origin, fromTemplate: !!r.fromTemplate, inherited: !r.fromTemplate && !direct.has(r.name), missing: !!r.missing, data: ['mcps', 'hooks', 'components'].includes(k) ? r.data : undefined }))];
-      })),
+      resources: Object.fromEntries(KINDS.map((k) => [k, resources[k].map((r) => ({ name: r.name, description: r.description, origin: r.origin, fromTemplate: !!r.fromTemplate, missing: !!r.missing, data: ['mcps', 'hooks', 'components'].includes(k) ? r.data : undefined }))])),
       memory: memory.map((cfg) => { try { return memoryInfo(root, cfg); } catch (e) { return { name: cfg.name, system: cfg.system, error: e.message }; } }),
       repos: m.repos || [], warnings,
     };
@@ -222,7 +208,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
 
   /** Instalación completa, con la descarga de repositorios: en otro proceso, porque clonar puede tardar. */
   route('POST', '/api/workspaces/:ws/install', ({ ws }, b, _, res) => streamRun(res, (onOutput) => new Promise((resolve) => {
-    const child = track(spawn(process.execPath, [NECO, 'install', '-w', ws, ...(b.skipRepos ? ['--skip-repos'] : [])], { cwd: root, windowsHide: true, env: { ...process.env, NO_COLOR: '1', GIT_TERMINAL_PROMPT: '0' } }));
+    const child = track(spawn(process.execPath, [NECO, 'install', ...(b.skipRepos ? ['--skip-repos'] : [])], { cwd: root, windowsHide: true, env: { ...process.env, NO_COLOR: '1', GIT_TERMINAL_PROMPT: '0' } }));
     const LEVEL = { '!': 'warn', '✖': 'error', '✔': 'success' };
     const feed = (level) => (d) => String(d).split(/\r?\n/).filter((l) => l.trim()).forEach((l) => onOutput(LEVEL[l[0]] || level, l.replace(/^[·!✖✔]\s*/, '')));
     child.stdout.on('data', feed('info'));
@@ -240,7 +226,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
     await requireAssistant(aid);
     const rt = ready(ws);
     if (b.mode === 'external') return ops.launchAssistant(root, ws, aid);
-    return terminal(ws, { cwd: rt, title: ws === ROOT_WS ? a.name : `${a.name} · ${ws}`, command: shellLine(launchSpec(aid, rt)) }, b);
+    return terminal(ws, { cwd: rt, title: a.name, command: shellLine(launchSpec(aid, rt)) }, b);
   });
   route('PUT', '/api/workspaces/:ws/permissions', ({ ws }, b) => { ops.setPermissions(root, ws, b); return { ok: true }; });
   route('GET', '/api/workspaces/:ws/opencode', ({ ws }) => ocweb.info(ws));
@@ -421,7 +407,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('POST', '/api/sessions/:sid/resume', ({ sid }, b) => {
     const s = getSession(root, sid);
     if (!s.resume) throw new NecoError(`${ASSISTANTS[s.assistant]?.name || s.assistant} no permite reanudar sesiones`);
-    return terminal(s.workspace || ROOT_WS, { cwd: exists(s.cwd) ? s.cwd : ready(s.workspace || ROOT_WS), title: `${s.issue} · IA`, command: s.resume, env: { NECO_ISSUE: s.issue } }, b);
+    return terminal(ROOT_WS, { cwd: exists(s.cwd) ? s.cwd : ready(ROOT_WS), title: `${s.issue} · IA`, command: s.resume, env: { NECO_ISSUE: s.issue } }, b);
   });
   route('GET', '/api/usage', (_, __, q) => {
     const days = Number(q.get('days') || 0);
@@ -478,8 +464,8 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   // dispositivo, y sus enlaces al proyecto no dependen del nombre con el que se haya entrado.
   const PLANNER = `${base}/planner-app`;
   const startPlanner = async () => {
-    const onWork = async (b) => (settings().launchMode === 'external' ? null : { ok: true, terminal: (await openWork(workspace, b)).id });
-    plannerServer ||= servePlanner(root, { workspace, onWork, link: (view) => `${base}/${encodeURIComponent(workspace)}/${view}`, people }).catch((e) => { plannerServer = null; throw e; });
+    const onWork = async (b) => (settings().launchMode === 'external' ? null : { ok: true, terminal: (await openWork(ROOT_WS, b)).id });
+    plannerServer ||= servePlanner(root, { onWork, link: (view) => `${base}/${view}`, people }).catch((e) => { plannerServer = null; throw e; });
     return (await plannerServer).url;
   };
   route('POST', '/api/planner/open', async () => {
@@ -490,10 +476,9 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   // El planner se abre en su propia pestaña: esta dirección fija lo arranca y redirige a él (con la página pedida, el
   // tema). Es un GET para que sirva un enlace normal; desde otra web no se acepta.
   route('GET', '/api/planner/go', async (_p, _b, q, res) => {
-    const req = res.req, ws = q.get('ws') || workspace;
-    const back = `${base}/${encodeURIComponent(ws)}`;
+    const req = res.req;
     if (req.headers['sec-fetch-site'] === 'cross-site') { json(res, 403, { error: 'El planner solo se abre desde el dashboard' }); return; }
-    if (!hasPlanner(root)) { res.writeHead(302, { location: `${back}/planner` }); res.end(); return; }
+    if (!hasPlanner(root)) { res.writeHead(302, { location: `${base}/planner` }); res.end(); return; }
     const page = /^\/[\w\-/.%]*$/.test(q.get('path') || '') ? q.get('path') : '/';
     const query = ['light', 'dark'].includes(q.get('theme')) ? `?theme=${q.get('theme')}` : '';
     await startPlanner();
@@ -626,9 +611,9 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('POST', '/api/pocket/meta', (_, b) => pocket.fetchMeta(b.url));
 
   /* ----- medios y diagramas ----- */
-  // Medios reúne lo de todo el proyecto, también lo de las apps de cada workspace.
-  const mediaApps = () => { const seen = new Map(); for (const ws of listWorkspaces(root)) for (const a of wsp.appList(root, ws)) { const dir = path.relative(root, a.dir).split(path.sep).join('/'); if (!a.project && dir && !dir.startsWith('..') && !path.isAbsolute(dir)) seen.set(dir, { name: a.name, dir }); } return [...seen.values()]; };
-  route('GET', '/api/media', () => media.listMedia(root, { apps: mediaApps() }));
+  // Medios reúne lo de todo el proyecto, también lo de sus apps.
+  const mediaApps = () => { const seen = new Map(); for (const a of wsp.appList(root, ROOT_WS)) { const dir = path.relative(root, a.dir).split(path.sep).join('/'); if (!a.project && dir && !dir.startsWith('..') && !path.isAbsolute(dir)) seen.set(dir, { name: a.name, dir }); } return [...seen.values()]; };
+  route('GET', '/api/media', () => media.listMedia(root, { apps: mediaApps(), workspace: rel(rtOf(ROOT_WS)) }));
   route('GET', '/api/media/text', (_, __, q) => media.readText(root, q.get('path')));
   route('POST', '/api/media/move', (_, b) => media.moveMedia(root, b.path, b.folder));
   route('POST', '/api/media/open', (_, b) => { const f = media.mediaPath(root, b.path); if (!exists(f)) throw new NecoError(`No existe ${b.path}`); ops.openUrl(b.folder ? path.dirname(f) : f); return { ok: true }; });
@@ -803,7 +788,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
       if (i >= 0) { list[i] = { name, ...(list[i].from ? { from: list[i].from } : {}), ...(b.config || {}) }; found = true; }
       m.tools = list;
     });
-    if (!found) throw new NecoError(`"${name}" viene de una plantilla o del root: añádela a este workspace para configurarla`);
+    if (!found) throw new NecoError(`"${name}" viene de una plantilla: añádela al proyecto para configurarla`);
     return { ok: true };
   });
   route('POST', '/api/workspaces/:ws/tools/:name/action', ({ ws, name }, b, _, res) => { const t = tools.getTool(root, ws, name); return streamRun(res, (onOutput) => tools.runAction(t, b.action, { onOutput })); });
@@ -812,11 +797,11 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   /* ----- terminales ----- */
   route('GET', '/api/terminals', () => terms.list(id));
   route('POST', '/api/terminals', (_, b) => {
-    const ws = b.workspace || workspace, rt = rtOf(ws);
+    const ws = ROOT_WS, rt = rtOf(ws);
     // `dir`: una carpeta del proyecto (la de un repositorio, por ejemplo).
     if (b.dir) { const d = safeJoin(root, b.dir); if (!exists(d)) throw new NecoError(`No existe ${b.dir}`); return terminal(ws, { cwd: d, title: b.title || path.basename(d), command: b.command || undefined }, b); }
     const atRoot = b.cwd !== 'runtime' || !exists(rt);
-    return terminal(ws, { cwd: atRoot ? root : rt, title: b.title || (atRoot ? projectName() : `runtime · ${ws}`), command: b.command || undefined }, b);
+    return terminal(ws, { cwd: atRoot ? root : rt, title: b.title || (atRoot ? projectName() : 'Workspace'), command: b.command || undefined }, b);
   });
   route('POST', '/api/terminals/:tid/say', ({ tid }, b) => { if (terms.get(tid).project !== id) throw new NecoError('Esa terminal es de otro proyecto'); return terms.say(tid, b.text); });
   route('PUT', '/api/terminals/:tid', ({ tid }, b) => terms.rename(tid, b.title));
@@ -831,7 +816,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   const secretNames = () => secrets.warmNames(root, () => offload('secrets', 'listSecrets', root));
   route('GET', '/api/secrets', async () => {
     await secretNames();
-    const dirs = [...new Set(listWorkspaces(root).flatMap((ws) => { try { return gitops.gitRepos(root, ws).map((r) => r.dir); } catch { return []; } }))];
+    const dirs = (() => { try { return gitops.gitRepos(root, ROOT_WS).map((r) => r.dir); } catch { return []; } })();
     const list = secrets.listSecrets(root);
     const hooks = await Promise.all(dirs.map((d) => secrets.hasGitHook(d)));
     return { items: list, missing: missingSecrets(root), unprotected: dirs.filter((_, i) => hooks[i] === false).map(rel) };
@@ -848,7 +833,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
   route('DELETE', '/api/secrets/:name', ({ name }, _, q) => { secrets.removeSecret(root, name, { global: q.get('global') === '1' }); return { ok: true }; });
   route('POST', '/api/secrets/scan', () => secrets.scan(root, root, { staged: true }));
   route('POST', '/api/secrets/protect', () => {
-    const dirs = [...new Set(listWorkspaces(root).flatMap((ws) => gitops.gitRepos(root, ws).map((r) => r.dir)))];
+    const dirs = gitops.gitRepos(root, ROOT_WS).map((r) => r.dir);
     if (!dirs.length) throw new NecoError('El proyecto no tiene ningún repositorio git que proteger');
     return { protected: dirs.map((d) => ({ dir: rel(d), changed: secrets.installGitHook(d).changed })) };
   });
@@ -952,9 +937,8 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
           const csp = /\.pdf$/i.test(f) ? "default-src 'none'; object-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'" : "default-src 'none'; style-src 'unsafe-inline'; img-src data:; media-src 'self'; sandbox";
           return sendFile(res, f, { 'content-security-policy': csp, 'cache-control': 'no-cache' });
         }
-        const wsImage = /^\/api\/workspaces\/([^/]+)\/image$/.exec(pathname);
-        if (pathname === '/api/profile/avatar' || wsImage) {
-          const f = wsImage ? workspaceImage(root, decodeURIComponent(wsImage[1])) : profile.avatarFile(root);
+        if (pathname === '/api/profile/avatar') {
+          const f = profile.avatarFile(root);
           if (!f) { res.writeHead(404); res.end(); return undefined; }
           return sendFile(res, f, { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox", 'cache-control': 'no-cache' });
         }
@@ -978,7 +962,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
     },
     /** Todo lo que cuelga de /p/<id>/planner-app lo contesta el planner, que arranca solo si hace falta. */
     async proxyPlanner(req, res) {
-      if (!hasPlanner(root)) { res.writeHead(302, { location: `${base}/${workspace}/planner` }); res.end(); return; }
+      if (!hasPlanner(root)) { res.writeHead(302, { location: `${base}/planner` }); res.end(); return; }
       const path = req.url.slice(PLANNER.length) || '/', api = path.startsWith('/api/');
       const fail = (e) => { if (!res.headersSent) json(res, 502, { error: `El planner no responde: ${e.message}` }); else res.end(); };
       const target = await startPlanner().catch(fail);
@@ -995,7 +979,7 @@ export function projectApp({ root, id, workspace = ROOT_WS, terms, token, quiet 
     },
     /** Todo lo que cuelga de /p/<id>/code lo contesta VS Code. */
     proxyCode(req, res) {
-      if (code.state !== 'running') { res.writeHead(302, { location: `${base}/${workspace}/code` }); res.end(); return; }
+      if (code.state !== 'running') { res.writeHead(302, { location: `${base}/editor` }); res.end(); return; }
       // Los textos traducidos los da el dashboard (ver webTranslations) y la página se cambia para pedírselos a él.
       const nls = /\/__neco\/nls\/([0-9a-f]{40})\/([\w-]+)\.js(?:\?|$)/.exec(req.url);
       if (nls) { res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' }); res.end(webTranslations(nls[1], nls[2])); return; }

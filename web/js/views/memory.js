@@ -53,7 +53,7 @@ const ENGINE_STATE = {
 };
 const engineRun = (p, m, action, title, reload) => runDialog({ title, icon: { install: 'download', setup: 'settings', stop: 'stop' }[action] || 'play', okText: 'Hecho',
   run: (onLine) => p.api.w.stream(`${base(m)}/engine/${action}`, {}, onLine) }).then(reload);
-const tui = (p, m, cmd) => newTerminal({ cwd: 'root', workspace: p.ws, command: cmd });
+const tui = (p, m, cmd) => newTerminal({ cwd: 'root', command: cmd });
 /** Servicio o herramienta de la que depende la memoria: estado, arrancar o instalar, y cómo la usan los asistentes. */
 function Engine({ p, m, d, reload }) {
   const e = d.engine, [kind, label] = ENGINE_STATE[e.state] || ['warn', e.state];
@@ -261,12 +261,12 @@ const review = async (p, m) => { const list = await p.api.w.get(`${base(m)}/lint
 /* ---------- vista ---------- */
 export function memory({ route, p }) {
   const m = p.data.memory[0], broken = m?.error;
-  const st = useLoad(() => (m && !broken ? p.api.w.get(base(m)) : Promise.resolve(null)), [p.id, p.ws, m?.name, broken]);
-  const dec = useLoad(() => p.api.w.get('/decisions'), [p.id, p.ws]);
+  const st = useLoad(() => (m && !broken ? p.api.w.get(base(m)) : Promise.resolve(null)), [p.id, m?.name, broken]);
+  const dec = useLoad(() => p.api.w.get('/decisions'), [p.id]);
   const again = () => { void st.reload(); void dec.reload(); };
   useEffect(() => { if (dec.data) again(); }, [p.version]);
   // La IA escribe en la memoria mientras trabaja: al volver a la ventana se ve lo último.
-  useEffect(() => { const f = () => { if (!document.hidden) again(); }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, [p.id, p.ws, m?.name]);
+  useEffect(() => { const f = () => { if (!document.hidden) again(); }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, [p.id, m?.name]);
   const only = m?.system === 'decisions', d = st.data, asked = route.sub[0];
   const tabs = [
     !only && { id: 'pages', name: { notes: 'Notas', facts: 'Hechos', journal: 'Diario', lessons: 'Lecciones', graph: 'Entidades', hindsight: 'Servicio', engram: 'Herramienta', beads: 'Herramienta' }[m?.system] || 'Páginas', icon: 'memory', count: !d ? null : m.system === 'graph' ? d.status.entities : m.system === 'journal' ? d.status.days : ['notes', 'lessons', 'facts'].includes(m.system) ? d.status.facts : d.status.pages },

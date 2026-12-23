@@ -74,7 +74,7 @@ function closeWindow(id, f, tab) {
 /* ---------- página ---------- */
 const lastSeen = {}; // la última que se vio de cada proyecto: a la que se vuelve desde el menú
 const nameOf = (p, f) => (f === ALL ? p.info?.name || 'Todo el proyecto' : baseName(f));
-const at = (f) => href('code', '', `folder=${encodeURIComponent(f)}`);
+const at = (f) => href('editor', '', `folder=${encodeURIComponent(f)}`);
 
 function useOpen(id) {
   const [list, setList] = useState(() => readOpen(id));
@@ -89,8 +89,8 @@ function useOpen(id) {
 /** Las carpetas que se pueden abrir: el proyecto, cada app del workspace o la que se elija. */
 function useFolders(p) {
   const s = apps.use();
-  useEffect(() => { void loadApps(); }, [p.id, p.ws, p.version]);
-  const list = s.key === `${p.id}/${p.ws}` ? s.list || [] : [];
+  useEffect(() => { void loadApps(); }, [p.id, p.version]);
+  const list = s.key === `${p.id}` ? s.list || [] : [];
   return [{ f: ALL, name: 'Todo el proyecto', icon: 'home', hint: p.info?.root }, ...list.filter((a) => a.exists && !a.project && a.path !== ALL).map((a) => ({ f: slash(a.path), name: a.name, icon: a.mode === 'local' ? 'folder' : 'repo', hint: a.path }))];
 }
 /** Abre una carpeta en VS Code dentro del dashboard. */
@@ -114,7 +114,7 @@ function Start({ p, folders, list, here, inTab, s }) {
   </div>`;
 }
 
-export function code({ p, route }) {
+export function editor({ p, route }) {
   const st = useLoad(() => p.api.get('/code'), [p.id]), s = st.data, running = s?.state === 'running';
   const list = useOpen(p.id), folders = useFolders(p);
   // ?folder=<ruta>: esa carpeta (una app del workspace, u otra del disco). ?open=<ruta>&line=<n>: ese fichero (desde los
@@ -146,7 +146,7 @@ export function code({ p, route }) {
 
   // Se quita antes de la dirección: si se quedara (?folder=…), se volvería a abrir.
   const closeAll = async () => {
-    await navigate(href('code'), { replace: true });
+    await navigate(href('editor'), { replace: true });
     for (const i of list) { dropFrame(keyOf(p.id, i.f)); closeWindow(p.id, i.f, i.tab); }
     writeOpen(p.id, []);
     await attempt(() => p.api.post('/code/stop')); await st.reload();

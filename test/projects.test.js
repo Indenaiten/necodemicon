@@ -36,9 +36,9 @@ test('crear un proyecto lo deja listo y cada cosa en su sitio', async () => {
   // En la raíz, lo que se lee sin Necodemicon; en manifest/, la configuración del equipo; en .necodemicon/, lo privado; en workspace/, las apps y lo generado.
   assert.ok(fs.existsSync(at('tienda', 'docs', 'index.md')));
   assert.ok(fs.existsSync(at('tienda', '.necodemicon', 'memory', 'hechos', '.git')), 'la memoria tiene su git');
-  assert.ok(fs.existsSync(at('tienda', 'workspace', 'main', 'AGENTS.md')));
+  assert.ok(fs.existsSync(at('tienda', 'workspace', 'AGENTS.md')));
   // Los tickets llegan a los asistentes por el MCP de Necodemicon (herramientas planner_*).
-  assert.match(fs.readFileSync(at('tienda', 'workspace', 'main', 'opencode.json'), 'utf8'), /"necodemicon"/, 'los asistentes ven los tickets');
+  assert.match(fs.readFileSync(at('tienda', 'workspace', 'opencode.json'), 'utf8'), /"necodemicon"/, 'los asistentes ven los tickets');
   const files = g(r.root, 'ls-files').split('\n');
   assert.ok(files.includes('docs/index.md'));
   const manifest = (...a) => g(at('tienda', 'manifest'), ...a);
@@ -215,7 +215,7 @@ test('neco start: un dashboard solo para un proyecto', async () => {
   assert.deepEqual(hub.projects.map((p) => p.id), [id], 'los demás proyectos no se ven');
   assert.deepEqual(Object.keys((await call('GET', '/api/hub/git')).data), [id]);
   const home = await fetch(`${url}/`, { redirect: 'manual' });
-  assert.deepEqual([home.status, home.headers.get('location')], [302, `/p/${id}/root`], 'la pantalla de proyectos lleva al proyecto');
+  assert.deepEqual([home.status, home.headers.get('location')], [302, `/p/${id}`], 'la pantalla de proyectos lleva al proyecto');
   assert.equal((await call('GET', `/p/${id}/api/info`)).data.name, 'Mi tienda');
   assert.equal((await call('GET', `/p/${other.id}/api/info`)).data.code, 'no-project', 'ni se abren');
   assert.equal((await call('POST', '/api/hub/open', { path: at('otro') })).data.code, 'single');
@@ -240,7 +240,7 @@ test('descargar una app trabaja en su proyecto aunque el dashboard se arrancara 
   const post = (u, b) => fetch(`${s.url.replace(/\/$/, '')}/p/${id}/api/workspaces/root${u}`, { method: 'POST', headers: { 'X-Neco': '1', 'content-type': 'application/json' }, body: JSON.stringify(b) }).then((r) => r.text());
   assert.match(await post('/repos', { source: src, name: 'app' }), /"name":"app"/);
   assert.match(await post('/install', {}), /"ok":true/);
-  assert.ok(fs.existsSync(path.join(root, 'workspace', 'main', 'app', 'README.md')));
+  assert.ok(fs.existsSync(path.join(root, 'workspace', 'app', 'README.md')));
 });
 
 test('documentación: la de docs/ y la del resto del proyecto, por conjuntos', async () => {

@@ -10,7 +10,7 @@ import { Icon } from '../icons.js';
 
 /** Resumen del tablero: cuántos tickets hay en cada estado y los últimos, con el botón para abrir el planner. */
 function Summary({ p, d, sub }) {
-  const path = `/${sub.join('/')}`, open = plannerUrl(p.id, p.ws, path);
+  const path = `/${sub.join('/')}`, open = plannerUrl(p.id, path);
   const max = Math.max(1, ...d.statuses.map((s) => s.count));
   return html`<div class="page">
     <${PageHead} title="Planner" icon="board" desc="Tickets, sprints, épicas y roadmap. Se abre en su propia pestaña para tener todo el espacio.">
@@ -22,7 +22,7 @@ function Summary({ p, d, sub }) {
         <ul class="status-bars">${d.statuses.map((s) => html`<li key=${s.id}><span class="dot" style=${{ background: s.color }} /><span class="name">${s.name}</span><span class="bar"><i style=${{ width: `${(s.count / max) * 100}%`, background: s.color }} /></span><b>${s.count}</b></li>`)}</ul>
       <//>
       <${Card} icon="ticket" title="Últimos tickets" desc=${d.tickets.length ? 'Un clic abre el ticket en el planner' : 'Todavía no hay ninguno'}>
-        ${d.tickets.length ? html`<ul class="ticket-list">${d.tickets.slice(0, 8).map((t) => html`<li key=${t.id}><a href=${plannerUrl(p.id, p.ws, `/issue/${t.id}`)} target="_blank" rel="noopener"><span class="dot" style=${{ background: t.color }} /><code>${t.id}</code><span class="grow">${t.title}</span><span class="muted small">${t.status}</span></a></li>`)}</ul>`
+        ${d.tickets.length ? html`<ul class="ticket-list">${d.tickets.slice(0, 8).map((t) => html`<li key=${t.id}><a href=${plannerUrl(p.id, `/issue/${t.id}`)} target="_blank" rel="noopener"><span class="dot" style=${{ background: t.color }} /><code>${t.id}</code><span class="grow">${t.title}</span><span class="muted small">${t.status}</span></a></li>`)}</ul>`
           : html`<div class="actions"><${Btn} kind="primary" icon="plus" onClick=${() => newTicket()}>Crear el primero<//></div>`}
       <//>
     </div>

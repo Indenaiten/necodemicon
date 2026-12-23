@@ -1,10 +1,9 @@
 // Lo de la persona que usa este ordenador, y de nadie más: su perfil, lo que la IA recuerda de ella y sus contraseñas.
-import { html, ago, dateTime, plural, useEffect, useRef, useState } from '../lib.js';
+import { html, ago, dateTime, plural, useEffect, useRef, useState, readImage } from '../lib.js';
 import { get, post, put } from '../api.js';
 import { Icon } from '../icons.js';
 import { Btn, Card, Dialog, Empty, Loaded, Menu, Note, PageHead, Switch, Tabs, Tag, attempt, confirm, form, open, toast, useLoad } from '../ui.js';
 import { hub, saveSettings } from '../state.js';
-import { readImage } from '../looks.js';
 import { Heatmap, Photo, hue, loadMe, me as mine, meHref } from '../people.js';
 import { Markdown } from '../md.js';
 import { Row, byDate, byName, useList } from '../list.js';

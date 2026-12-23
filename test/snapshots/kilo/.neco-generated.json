@@ -1,12 +1,12 @@
 {
  "version": 2,
  "files": {
-  ".agents/skills/necodemicon/SKILL.md": "462dff1281041a1bd7e8920532369cef3cefd5e8",
+  ".agents/skills/necodemicon/SKILL.md": "791f6f29556477a89d68e39bb2c44873f8eac6cc",
   ".agents/skills/prompt-review-pr/SKILL.md": "4907e34ad0b90593de4de7824ccca5d45b1a287c",
   ".agents/skills/write-tests/SKILL.md": "734d53a05150d0e13abbd69198d20bde0ecd5298",
   ".kilo/agents/architect.md": "7942b8e4d2f17bf7e40f18f0eb6ba1ba8e43dba1",
   ".kilo/commands/review-pr.md": "39a9b10154dd96e30422d28d8831b0dd20658351",
-  "AGENTS.md": "31b76d9239bb10bc31058cd001027abafa4ef28b",
+  "AGENTS.md": "bfaa4f311cd7d43ec4f95c3c1fc5eb775e158dda",
   "kilo.json": "<HUELLA>"
  }
 }

@@ -56,7 +56,7 @@ test('install incremental: la segunda vez no escribe nada; detecta y respeta lo 
   const second = install(root, 'root', { skipRepos: true });
   assert.equal(second.changes.added.length + second.changes.updated.length, 0);
   assert.match(second.summary, /0 nuevos · 0 actualizados/);
-  const f = path.join(root, 'workspace', 'main', 'AGENTS.md');
+  const f = path.join(root, 'workspace', 'AGENTS.md');
   fs.appendFileSync(f, '\nMARCA-EDITADO-XYZ\n');
   const plan = install(root, 'root', { plan: true });
   assert.ok(plan.stale, 'el plan detecta que el runtime ha cambiado');

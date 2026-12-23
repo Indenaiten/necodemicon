@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { ASSISTANTS } from './assistants.js';
 import { NecoError, exists, gitAsync, gitInit, isDir, isInside, listDir, readText } from './util.js';
-import { CONFIG, ROOT_WS, configName, defaultAssistant, ensureGitignore, isProject, listWorkspaces, loadManifest, readRaw, runtimeDir, wsLabel } from './manifest.js';
+import { CONFIG, ROOT_WS, configName, defaultAssistant, ensureGitignore, isProject, loadManifest, readRaw, runtimeDir } from './manifest.js';
 import { FOLDERS, bare, folderDir, originOf, origins } from './blueprint.js';
 import { normalizeSource, parseSource, repoFolder } from './repos.js';
 import { resolveResources } from './resources.js';
@@ -116,21 +116,19 @@ export async function recreate({ source, dir } = {}, { onLog = () => {} } = {}) 
       await attempt(FOLDERS[id], async () => { await connect(root, id, { url }); step(`${FOLDERS[id]}: ${url}`); });
     }
   }
-  for (const ws of listWorkspaces(root)) {
-    const wm = loadManifest(root, ws), rt = runtimeDir(root, wm), where = ws === ROOT_WS ? '' : ` (${wsLabel(ws)})`;
-    for (const r of wm.repos || []) {
-      const dest = repoFolder(root, rt, r);
-      if (!isInside(root, dest) || !blank(dest)) continue;
-      await attempt(`App ${r.name}${where}`, async () => {
-        const src = r.mode === 'local' ? (r.remote ? { url: r.remote, ref: r.ref } : null) : parseSource(root, r.source, r.ref);
-        if (!src) throw new NecoError('no tiene repositorio remoto, así que su código sigue solo en el ordenador donde se creó');
-        if (src.local && !exists(src.local)) throw new NecoError(`sale de ${r.source}, una carpeta que aquí no existe`);
-        step(`App ${r.name}${where}: ${r.remote || r.source}`);
-        await clone(src.url, src.ref, dest, { depth: r.depth, log });
-      });
-    }
-    await attempt(`Configuración de ${wsLabel(ws)}`, () => install(root, ws, { skipRepos: true, onLog: (level, msg) => { if (level === 'warn' || level === 'error') log('warn', msg); } }));
+  const rt = runtimeDir(root, m);
+  for (const r of m.repos || []) {
+    const dest = repoFolder(root, rt, r);
+    if (!isInside(root, dest) || !blank(dest)) continue;
+    await attempt(`App ${r.name}`, async () => {
+      const src = r.mode === 'local' ? (r.remote ? { url: r.remote, ref: r.ref } : null) : parseSource(root, r.source, r.ref);
+      if (!src) throw new NecoError('no tiene repositorio remoto, así que su código sigue solo en el ordenador donde se creó');
+      if (src.local && !exists(src.local)) throw new NecoError(`sale de ${r.source}, una carpeta que aquí no existe`);
+      step(`App ${r.name}: ${r.remote || r.source}`);
+      await clone(src.url, src.ref, dest, { depth: r.depth, log });
+    });
   }
+  await attempt('Configuración de los asistentes', () => install(root, ROOT_WS, { skipRepos: true, onLog: (level, msg) => { if (level === 'warn' || level === 'error') log('warn', msg); } }));
   step('Configuración de los asistentes generada');
   try { if (secrets.installGitHook(root).changed) step('Los commits se revisan para que no lleven secretos'); } catch { /* sin git */ }
   const { projectId, register } = await import('./projects.js');
@@ -153,11 +151,8 @@ export function missingSecrets(root) {
  * secret, app o folder. `install`: se puede instalar desde Necodemicon sin preguntar nada más.
  */
 export async function missing(root) {
-  const out = [], m = loadManifest(root), raw = readRaw(root);
-  for (const ws of listWorkspaces(root)) {
-    const wm = loadManifest(root, ws), rt = runtimeDir(root, wm);
-    for (const r of wm.repos || []) if (!exists(repoFolder(root, rt, r)) && !out.some((x) => x.kind === 'app' && x.id === r.name)) out.push({ kind: 'app', id: r.name, name: r.name, text: r.mode === 'local' && !r.remote ? 'No tiene repositorio remoto: su código está solo en el ordenador donde se creó' : `Se clona de ${r.remote || r.source}`, clone: r.mode !== 'local' || !!r.remote });
-  }
+  const out = [], m = loadManifest(root), raw = readRaw(root), rt = runtimeDir(root, m);
+  for (const r of m.repos || []) if (!exists(repoFolder(root, rt, r))) out.push({ kind: 'app', id: r.name, name: r.name, text: r.mode === 'local' && !r.remote ? 'No tiene repositorio remoto: su código está solo en el ordenador donde se creó' : `Se clona de ${r.remote || r.source}`, clone: r.mode !== 'local' || !!r.remote });
   for (const [id, url] of Object.entries(raw.remotes || {})) {
     if (!FOLDERS[id]) continue;
     const at = folderDir(root, id);
@@ -220,13 +215,7 @@ export async function blueprint(root) {
   if (exists(path.join(root, '.git'))) await add('project', 'project', 'Raíz del proyecto', root, now.project, 'El README, la documentación y lo demás de la raíz están solo en este ordenador');
   else if (fs.readdirSync(root).some((f) => !f.startsWith('.') && ![CONFIG, 'workspace', ...Object.keys(FOLDERS)].includes(f))) items.push({ kind: 'project', id: 'project', name: 'Raíz del proyecto', remote: null, state: 'missing', text: 'No tiene git: la documentación, los medios y lo demás de la raíz están solo en este ordenador' });
   for (const [id, name] of Object.entries(FOLDERS)) { const dir = folderDir(root, id); if (dir && isDir(path.join(dir, '.git'))) await add('folder', id, name, dir, now.folders[id], 'Solo está en este ordenador'); }
-  for (const ws of listWorkspaces(root)) {
-    const m = loadManifest(root, ws), rt = runtimeDir(root, m);
-    for (const r of m.repos || []) {
-      const dir = repoFolder(root, rt, r);
-      if (items.some((x) => x.kind === 'app' && x.id === r.name) || !exists(path.join(dir, '.git'))) continue;
-      await add('app', r.name, r.name, dir, originOf(dir), 'Su código está solo en este ordenador');
-    }
-  }
+  const m = loadManifest(root), rt = runtimeDir(root, m);
+  for (const r of m.repos || []) { const dir = repoFolder(root, rt, r); if (exists(path.join(dir, '.git'))) await add('app', r.name, r.name, dir, originOf(dir), 'Su código está solo en este ordenador'); }
   return { remote, command: remote ? `neco summon ${remote} ${path.basename(root).replace(/\s+/g, '-')}` : null, items };
 }

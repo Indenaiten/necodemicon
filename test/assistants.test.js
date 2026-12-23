@@ -112,7 +112,7 @@ test('skills compartidas en .agents/skills, roles en AGENTS.md y primer mensaje 
     for (const [kind, name] of [['agent', 'architect'], ['prompt', 'review-pr'], ['skill', 'write-tests'], ['mcp', 'context7']]) ops.addResource(root, 'root', kind, name);
     updateRaw(root, 'root', (m) => { m.permissions = { profile: 'open' }; });
     install(root, 'root', { skipRepos: true });
-    const rt = path.join(root, 'workspace', 'main');
+    const rt = path.join(root, 'workspace');
     const has = (rel) => fs.existsSync(path.join(rt, rel));
     // Una sola copia, en .agents/skills, para todos los que la leen (también OpenCode).
     assert.ok(has('.agents/skills/write-tests/SKILL.md'));
@@ -129,7 +129,7 @@ test('skills compartidas en .agents/skills, roles en AGENTS.md y primer mensaje 
     assert.ok(!launchSpec('kimi', rt, { headless: true }).args.includes('--yolo'));
     assert.deepEqual(launchSpec('muse', rt).args, ['--disable-approval']);
     // Kimi y Vibe trabajan en la carpeta del proyecto con --add-dir.
-    assert.deepEqual(launchSpec('vibe', rt).args, ['--add-dir', '../..']);
-    assert.equal(shellLine({ command: 'kimi', args: launchSpec('kimi', rt).args }, 'linux'), 'kimi --add-dir ../.. --yolo');
+    assert.deepEqual(launchSpec('vibe', rt).args, ['--add-dir', '..']);
+    assert.equal(shellLine({ command: 'kimi', args: launchSpec('kimi', rt).args }, 'linux'), 'kimi --add-dir .. --yolo');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });

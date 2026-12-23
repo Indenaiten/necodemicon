@@ -174,7 +174,7 @@ test('lanzar un asistente: si falta se avisa y, si está, se genera su configura
   const ok = await api('POST', '/api/workspaces/root/assistants/opencode/launch', { mode: 'integrated' });
   assert.equal(ok.status, 200, JSON.stringify(ok.data));
   assert.match(ok.data.title, /OpenCode/);
-  assert.ok(fs.existsSync(path.join(root, 'workspace', 'main', 'AGENTS.md')), 'no hay que ejecutar neco install antes');
+  assert.ok(fs.existsSync(path.join(root, 'workspace', 'AGENTS.md')), 'no hay que ejecutar neco install antes');
   await api('DELETE', `/api/terminals/${ok.data.id}`);
 });
 
@@ -183,7 +183,7 @@ test('el plugin de hooks de OpenCode usa el formato v2 con compatibilidad v1', a
   initProject(root, { name: 'oc', assistants: ['opencode'] });
   ops.addResource(root, 'root', 'hook', 'git-status-on-stop');
   install(root, 'root');
-  const f = path.join(root, 'workspace', 'main', '.opencode', 'plugins', 'neco-hooks.js');
+  const f = path.join(root, 'workspace', '.opencode', 'plugins', 'neco-hooks.js');
   const mod = await import(`file:///${f.replace(/\\/g, '/')}`);
   assert.equal(mod.default.id, 'neco-hooks');
   assert.equal(typeof mod.default.setup, 'function');

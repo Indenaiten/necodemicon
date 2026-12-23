@@ -72,7 +72,7 @@ function Neco() {
 /* ---------- el proyecto ---------- */
 function Project({ p }) {
   const [deep, setDeep] = useState(false);
-  const st = useLoad(() => p.api.w.get(`/doctor${deep ? '?deep=1' : ''}`), [p.id, p.ws, deep]);
+  const st = useLoad(() => p.api.w.get(`/doctor${deep ? '?deep=1' : ''}`), [p.id, deep]);
   useEffect(() => { if (st.data) void st.reload(); }, [p.version]);
   return html`<${Loaded} from=${st} rows=${3} height=${120}>${(list) => html`
     <${Summary} checks=${list} good=${`${p.info?.name || 'El proyecto'} está listo para trabajar`} />

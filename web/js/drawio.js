@@ -2,7 +2,7 @@
 // draw.io pinta y edita en el navegador; aquí solo se le pasa el diagrama al abrir y se guarda lo que devuelve, como
 // SVG con el diagrama dentro (.drawio.svg). Ctrl+S o «Guardar» en draw.io guardan; «Salir» cierra.
 //
-// Se abre integrado (un diálogo a pantalla completa sobre el dashboard) o en su propia pestaña (/p/<id>/<ws>/diagram/<ruta>).
+// Se abre integrado (un diálogo a pantalla completa sobre el dashboard) o en su propia pestaña (/p/<id>/diagram/<ruta>).
 // Lo que está a medias se apunta en el navegador con cada cambio: así pasa de un sitio a otro, o se recupera si se cierra.
 import { html, useEffect, useRef, useState } from './lib.js';
 import { Icon } from './icons.js';
@@ -11,7 +11,7 @@ import { projectHref } from './router.js';
 
 export const DRAWIO_ONLINE = 'https://embed.diagrams.net';
 export const nameOf = (path) => path.split('/').pop().replace(/\.drawio(\.svg)?$/i, '');
-export const diagramHref = (p, path) => projectHref(p.id, p.ws, 'diagram', path);
+export const diagramHref = (p, path) => projectHref(p.id, 'diagram', path);
 
 /* ---------- lo que está a medias ---------- */
 const key = (p, path) => `neco-diagram:${p.id}:${path.replace(/\.svg$/i, '')}`;

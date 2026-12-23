@@ -78,3 +78,14 @@ export const baseName = (p) => String(p || '').split(/[\\/]/).filter(Boolean).po
 
 /** «820 B», «14 kB», «3,2 MB». */
 export const bytes = (b) => (b >= 1073741824 ? `${(b / 1073741824).toFixed(1).replace('.', ',')} GB` : b >= 1048576 ? `${(b / 1048576).toFixed(1).replace('.', ',')} MB` : b >= 1024 ? `${Math.round(b / 1024)} kB` : `${b} B`);
+
+/** Lee una imagen elegida o soltada y la devuelve como data URL. */
+export const readImage = (file) => new Promise((resolve, reject) => {
+  if (!file) { resolve(null); return; }
+  if (!/^image\/(png|jpeg|webp|gif|svg\+xml)$/.test(file.type)) { reject(new Error('Elige una imagen PNG, JPG, WebP, GIF o SVG')); return; }
+  if (file.size > 2 * 1024 * 1024) { reject(new Error('La imagen pesa más de 2 MB: usa una más pequeña')); return; }
+  const r = new FileReader();
+  r.onload = () => resolve(r.result);
+  r.onerror = () => reject(new Error('No se ha podido leer la imagen'));
+  r.readAsDataURL(file);
+});

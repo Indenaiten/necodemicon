@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { DIR } from './manifest.js';
+import { DIR, ROOT_WS, loadManifest } from './manifest.js';
 import { isFlat } from './repos.js';
 import { ASSISTANTS, launchSpec } from './assistants.js';
 import { agentArgs, agentTyped, textArgs, typedText, prepare } from './launch.js';
@@ -15,7 +15,6 @@ import { resolveResources } from './resources.js';
 import { NecoError, exists, git, listDir, readText, writeText } from './util.js';
 import { ticketRepos, prepareBranches, branchName, openPrs, getRecord, refreshPrs, allMerged, removeWorktrees } from './branches.js';
 import { sessionUsage, usageLine } from './usage.js';
-import { loadManifest } from './manifest.js';
 import { saveMemory } from './memory/index.js';
 import { refsForPrompt } from './refs.js';
 
@@ -126,12 +125,12 @@ export async function endSession(root, id, { code = null } = {}) {
   s.minutes = Math.max(1, Math.round((Date.parse(s.ended) - Date.parse(s.started)) / 60000));
   s.commits = commitsSince(root, s.cwd, s.started, s.dirs || []);
   let pricingOverrides;
-  try { pricingOverrides = loadManifest(root, s.workspace).pricing; } catch { /* sin manifiesto */ }
+  try { pricingOverrides = loadManifest(root).pricing; } catch { /* sin manifiesto */ }
   s.usage = sessionUsage(s, { pricing: pricingOverrides });
-  saveMemory(root, s.workspace, `Sesión de IA en ${s.issue}`);
+  saveMemory(root, ROOT_WS, `Sesión de IA en ${s.issue}`);
   const { p, flush } = await planner(root, ASSISTANTS[s.assistant]?.name || s.assistant);
   if (s.autoPr && s.branch && s.commits.length && p.exists(s.issue)) {
-    try { s.prs = openPrs(root, s.workspace, { key: s.issue, title: s.title }); } catch (e) { s.prs = [{ state: 'error', note: e.message }]; }
+    try { s.prs = openPrs(root, ROOT_WS, { key: s.issue, title: s.title }); } catch (e) { s.prs = [{ state: 'error', note: e.message }]; }
   }
   if (p.exists(s.issue)) {
     p.addComment(s.issue, [

@@ -83,7 +83,7 @@
   },
   "context": {
     "includeDirectories": [
-      "../.."
+      ".."
     ]
   },
   "tools": {

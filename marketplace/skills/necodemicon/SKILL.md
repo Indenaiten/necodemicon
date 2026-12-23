@@ -11,7 +11,7 @@ El MCP `necodemicon` sirve para **leer y anotar** (proyecto, código, docs, memo
 | Carpeta | Qué es | Su git |
 | --- | --- | --- |
 | `manifest/` | La configuración: asistentes, recursos, servicios, apps y de dónde sale cada una | propio |
-| `workspace/main/` | Las apps, y lo que se genera para los asistentes | una por app |
+| `workspace/` | Las apps, y lo que se genera para los asistentes | una por app |
 | `planner/` `notebook/` `pocket/` `catalog/` | Tickets, notas, sitios guardados y piezas probadas | propio cada una |
 | `docs/` | La documentación y las decisiones | el del proyecto |
 | `service/<nombre>/` | Servicios propios con Docker | el del proyecto |

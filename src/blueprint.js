@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { exists, readText } from './util.js';
-import { CONFIG, ROOT_WS, configName, listWorkspaces, loadManifest, plannerDir, readRaw, updateRaw } from './manifest.js';
+import { CONFIG, ROOT_WS, configName, loadManifest, plannerDir, readRaw, updateRaw } from './manifest.js';
 import { resolvedMemory, store as memoryStore } from './memory/index.js';
 
 /** Las carpetas del equipo que tienen su propio git. */
@@ -28,15 +28,11 @@ export function originOf(dir) {
 /** Una dirección sin usuario ni contraseña. */
 export const bare = (url) => String(url).replace(/^(https?:\/\/)[^@/]+@/, '$1');
 
-/** Los remotos que hay ahora mismo en este ordenador: { project, folders, apps: { ws: { nombre: url } } }. */
+/** Los remotos que hay ahora mismo en este ordenador: { project, folders, apps: { nombre: url } }. */
 export function origins(root) {
   const folders = {}, apps = {};
   for (const id of Object.keys(FOLDERS)) { try { const dir = folderDir(root, id), url = dir && originOf(dir); if (url) folders[id] = url; } catch { /* sin memoria */ } }
-  for (const ws of listWorkspaces(root)) {
-    let raw;
-    try { raw = readRaw(root, ws); } catch { continue; }
-    for (const r of raw.repos || []) if (r?.mode === 'local') { const url = originOf(path.resolve(root, String(r.source))); if (url) (apps[ws] ||= {})[r.name] = url; }
-  }
+  for (const r of readRaw(root).repos || []) if (r?.mode === 'local') { const url = originOf(path.resolve(root, String(r.source))); if (url) apps[r.name] = url; }
   return { project: exists(path.join(root, '.git')) ? originOf(root) : null, folders, apps };
 }
 
@@ -52,11 +48,8 @@ export function snapshot(root) {
   if (now.project && raw.project?.remote !== now.project) { updateRaw(root, ROOT_WS, (m) => { m.project = { ...m.project, remote: now.project }; }); changed = true; }
   const fresh = Object.entries(now.folders).filter(([id, url]) => raw.remotes?.[id] !== url);
   if (fresh.length) { updateRaw(root, ROOT_WS, (m) => { m.remotes = { ...m.remotes, ...Object.fromEntries(fresh) }; }); changed = true; }
-  for (const [ws, urls] of Object.entries(now.apps)) {
-    if (readRaw(root, ws).repos.every((r) => !urls[r.name] || r.remote === urls[r.name])) continue;
-    updateRaw(root, ws, (m) => { for (const r of m.repos) if (r.mode === 'local' && urls[r.name]) r.remote = urls[r.name]; });
-    changed = true;
-  }
+  const moved = (r) => r.mode === 'local' && now.apps[r.name] && r.remote !== now.apps[r.name];
+  if ((raw.repos || []).some(moved)) { updateRaw(root, ROOT_WS, (m) => { for (const r of m.repos) if (moved(r)) r.remote = now.apps[r.name]; }); changed = true; }
   return changed;
 }
 

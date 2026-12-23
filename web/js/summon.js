@@ -48,7 +48,7 @@ async function load(p) {
 }
 
 function Summon({ close, type }) {
-  const p = project.get(), st = useLoad(() => load(p), [p.id, p.ws]), items = useMemo(() => st.data || [], [st.data]);
+  const p = project.get(), st = useLoad(() => load(p), [p.id]), items = useMemo(() => st.data || [], [st.data]);
   const l = useList('summon', items, {
     noun: ['cosa', 'cosas'], placeholder: 'Qué quieres invocar: postgres, react, acta, revisión…', text: (x) => [x.title, x.name, x.text, TYPES[x.type]?.[0], ...(x.tags || [])], start: type ? { type } : {},
     filters: [{ id: 'type', name: 'Tipo', of: (x) => x.type, label: (v) => TYPES[v]?.[0], icon: (v) => TYPES[v]?.[1], order: ORDER }, { id: 'have', name: 'En el proyecto', of: (x) => (x.have ? 'yes' : 'no'), label: (v) => (v === 'yes' ? 'Ya está en el proyecto' : 'Todavía no está') }],

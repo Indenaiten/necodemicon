@@ -184,7 +184,7 @@ export function pruneActivity(root, { keepDays = 60 } = {}) {
  * Se genera como texto dentro del plugin (ver assistants.js), así que no puede importar nada de Necodemicon.
  */
 export const INLINE_WRITER = `
-// El proyecto se busca desde el propio fichero del plugin (está dentro de él, en workspace/<ws>/.opencode/plugins):
+// El proyecto se busca desde el propio fichero del plugin (está dentro de él, en workspace/.opencode/plugins):
 // OpenCode 2 carga los plugins en un servicio de fondo cuyo directorio de trabajo no es el del proyecto.
 const NECO = (() => {
   const up = (d) => {

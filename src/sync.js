@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { git as rawGit, exists, readText, writeText, NecoError } from './util.js';
-import { CONFIG, DIR, configDir, configName, readRaw, updateRaw, listWorkspaces, loadManifest, runtimeDir, ROOT_WS } from './manifest.js';
+import { CONFIG, DIR, configDir, configName, readRaw, updateRaw, loadManifest, runtimeDir, ROOT_WS } from './manifest.js';
 import { repoFolder, repoState } from './repos.js';
 import { ownRepo } from './memory/git.js';
 import { snapshot } from './blueprint.js';
@@ -275,34 +275,22 @@ export function diff(root) {
 
 /* ---------- Repository branch backup ---------- */
 
-/** Compara, para cada workspace, la branch guardada de cada repo con la actual del runtime. */
+/** Compara la branch guardada de cada repositorio con la que tiene ahora. */
 export function branchBackup(root) {
-  const out = [];
-  for (const ws of listWorkspaces(root)) {
-    let m, raw;
-    try { m = loadManifest(root, ws); raw = readRaw(root, ws); } catch { continue; }
-    const own = new Set((raw.repos || []).map((r) => r.name));
-    for (const r of m.repos || []) {
-      const dir = repoFolder(root, runtimeDir(root, m), r);
-      const st = repoState(dir, r);
-      if (!st.downloaded) continue;
-      const upstream = rawGit(dir, ['rev-parse', '--abbrev-ref', '@{u}']);
-      const current = st.branch === 'HEAD' ? st.commit : st.branch;
-      out.push({ workspace: ws, repo: r.name, saved: r.ref || null, current, upstream: upstream.ok ? upstream.out : null, differs: (r.ref || null) !== current, inherited: !own.has(r.name) });
-    }
-  }
-  return out;
+  let m;
+  try { m = loadManifest(root); } catch { return []; }
+  const rt = runtimeDir(root, m);
+  return (m.repos || []).map((r) => {
+    const dir = repoFolder(root, rt, r), st = repoState(dir, r);
+    if (!st.downloaded) return null;
+    const upstream = rawGit(dir, ['rev-parse', '--abbrev-ref', '@{u}']), current = st.branch === 'HEAD' ? st.commit : st.branch;
+    return { repo: r.name, saved: r.ref || null, current, upstream: upstream.ok ? upstream.out : null, differs: (r.ref || null) !== current };
+  }).filter(Boolean);
 }
 
-/** UPDATE SAVED BRANCHES: guarda en cada manifiesto la branch actual de sus repos. */
+/** Guarda en el manifiesto la branch actual de cada repositorio. */
 export function updateSavedBranches(root) {
-  const changed = [];
-  for (const b of branchBackup(root)) {
-    if (!b.differs || b.inherited) continue;
-    updateRaw(root, b.workspace, (m) => {
-      const r = (m.repos || []).find((x) => x.name === b.repo);
-      if (r) { r.ref = b.current; changed.push(b); }
-    });
-  }
+  const changed = branchBackup(root).filter((b) => b.differs);
+  if (changed.length) updateRaw(root, ROOT_WS, (m) => { for (const r of m.repos || []) { const b = changed.find((x) => x.repo === r.name); if (b) r.ref = b.current; } });
   return changed;
 }

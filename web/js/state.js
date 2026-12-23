@@ -20,9 +20,9 @@ export const loadPending = () => { const { id } = project.get(); return id ? get
 /** Las apps del proyecto abierto, para la barra lateral (las de la página Workspace se cargan aparte). */
 export const apps = store({ key: null, list: null });
 export const loadApps = () => {
-  const { api, id, ws } = project.get();
+  const { api, id } = project.get();
   if (!api) return Promise.resolve();
-  return api.w.get('/apps').then((list) => { if (project.get().api === api) apps.set({ key: `${id}/${ws}`, list }); }, () => {});
+  return api.w.get('/apps').then((list) => { if (project.get().api === api) apps.set({ key: id, list }); }, () => {});
 };
 export const loadMcpPending = () => get('/api/hub/mcp/pending').then((mcpPending) => hub.set({ mcpPending }), () => {});
 export async function loadAssistants(refresh = false) {
@@ -55,25 +55,25 @@ export const uninstallAssistant = async (a) => (await confirm({ title: `¿Desins
 export const connectAccount = (a) => attempt(async () => showTerminal(await post(`/api/hub/assistants/${a.id}/login`, { project: project.get().id || undefined, ...termSize() })));
 
 /* ---------- el proyecto abierto ---------- */
-export const project = store({ id: null, ws: null, api: null, info: null, data: null, error: null, runtime: null, applying: false, version: 0 });
+export const project = store({ id: null, api: null, info: null, data: null, error: null, runtime: null, applying: false, version: 0 });
 
 let opening = null;
-export async function openProject(id, ws) {
+export async function openProject(id) {
   const prev = project.get();
   // Ya abierto, o abriéndose.
-  if (prev.id === id && prev.ws === ws && (prev.data || prev.error || opening === `${id}/${ws}`)) return;
-  opening = `${id}/${ws}`;
-  const api = projectApi(id, ws), same = prev.id === id && prev.info;
-  project.set({ id, ws, api, data: null, error: null, runtime: null, info: same ? prev.info : null });
+  if (prev.id === id && (prev.data || prev.error || opening === id)) return;
+  opening = id;
+  const api = projectApi(id);
+  project.set({ id, api, data: null, error: null, runtime: null, info: null });
   try {
-    const info = same ? prev.info : await api.get('/info');
+    const info = await api.get('/info');
     if (project.get().api !== api) return;
     void setScope({ scope: id, base: `${info.base}/api`, ...info.terminal });
     project.set({ info });
     await refresh();
   } catch (error) { if (project.get().api === api) project.set({ error }); } finally { if (project.get().api === api) opening = null; }
 }
-export const closeProject = () => { if (project.get().id) project.set({ id: null, ws: null, api: null, info: null, data: null, error: null, runtime: null }); };
+export const closeProject = () => { if (project.get().id) project.set({ id: null, api: null, info: null, data: null, error: null, runtime: null }); };
 
 /** Recarga el proyecto (lista de recursos, asistentes, memoria…) sin parpadeos. */
 export async function refresh({ info } = {}) {
@@ -115,7 +115,7 @@ export async function changed(message) {
 /** Hace un cambio en la configuración del proyecto, avisa y lo aplica. */
 export const change = (fn, message) => attempt(async () => { const r = await fn(project.get().api); await changed(typeof message === 'function' ? message(r) : message); return r === undefined ? true : r; });
 
-export const href = (view, sub, query) => { const { id, ws } = project.get(); return projectHref(id, ws, view, sub, query); };
+export const href = (view, sub, query) => projectHref(project.get().id, view, sub, query);
 export const defaultAssistant = () => project.get().data?.assistants.find((a) => a.default);
 
 /**
@@ -141,9 +141,10 @@ export async function launch(aid, mode = settings().launchMode) {
 export async function updateLayout() {
   const { api } = project.get(), info = await attempt(() => api.get('/layout'));
   if (!info?.needed) return info && toast('La estructura ya está al día', 'info');
-  const ok = await confirm({ title: 'Actualizar la estructura del proyecto', yes: 'Actualizar', text: html`<p>La configuración del equipo, el planner y las apps pasan a la raíz del proyecto, cada una con su propio git. En <code>.necodemicon/</code> se queda solo lo privado de este ordenador. No se borra nada.</p>
+  const ok = await confirm({ title: 'Actualizar la estructura del proyecto', yes: 'Actualizar', text: html`<p>Cada proyecto tiene un solo workspace: todas sus apps van en <code>workspace/</code>, cada una con su git${info.old.length ? `, y ${info.old.length === 1 ? `lo que había en el workspace ${info.old[0]} pasa` : `lo que había en los workspaces ${info.old.join(', ')} pasa`} a él` : ''}. No se borra nada: lo que sobra va a la papelera del proyecto (<code>.necodemicon/cache/papelera</code>).</p>
     <ul class="plain">${info.moves.map(([from, to]) => html`<li key=${from}><code>${from}</code> → <code>${to}</code></li>`)}</ul>
-    ${info.blocked.map((b) => html`<p class="muted small" key=${b}>${b}</p>`)}` });
+    ${info.blocked.map((b) => html`<p class="muted small" key=${b}>${b}</p>`)}
+    <p class="muted small">Los asistentes guardan las conversaciones por carpeta: las de antes se siguen viendo en Actividad, pero no se podrán continuar.</p>` });
   if (!ok) return undefined;
   const r = await runDialog({ title: 'Actualizar la estructura', icon: 'folder', okText: 'Estructura actualizada', run: (line) => api.stream('/layout', {}, line) });
   if (r?.ok) await refresh({ info: true });
@@ -153,7 +154,7 @@ export async function updateLayout() {
 export const updateNeco = async () => { if (await confirm({ title: 'Actualizar Necodemicon', text: 'Se abrirá una terminal que instala la versión nueva y vuelve a abrir el dashboard. Las terminales que tengas aquí se cerrarán.', yes: 'Actualizar' })) await post('/api/hub/update', {}); };
 /** Hace lo que propone un aviso de Salud. */
 export async function runFix(a) {
-  const { data, ws } = project.get();
+  const { data } = project.get();
   if (a.type === 'href') return navigate(a.href);
   if (a.type === 'update') return updateNeco();
   if (a.type === 'assistant-install' || a.type === 'assistant-update') return manageAssistant((hub.get().assistants || data?.assistants || []).find((x) => x.id === a.id) || { id: a.id, name: a.id }, a.type.slice(10));
@@ -164,7 +165,7 @@ export async function runFix(a) {
   if (a.type === 'add') return change((api) => api.w.post(`/resources/${a.kind}/${a.name}`), `${a.name} añadido`);
   if (a.type === 'layout') return updateLayout();
   if (a.type === 'secrets-protect') return change((api) => api.post('/secrets/protect'), 'Los commits se revisan para que no lleven secretos');
-  if (a.type === 'terminal') return newTerminal({ cwd: 'root', workspace: ws, command: a.command });
+  if (a.type === 'terminal') return newTerminal({ cwd: 'root', command: a.command });
   return navigate(href(a.view));
 }
 export const openFolder = (path = '.') => attempt(() => project.get().api.post('/open', { path }));

@@ -24,7 +24,7 @@ export function runScript(p, s, { secrets = s.secrets } = {}) {
   const go = async () => {
     const command = secrets ? withSecrets(s.command) : s.command;
     listSet(`neco-scripts-recent-${p.id}`, [keyOf(s), ...listGet(`neco-scripts-recent-${p.id}`).filter((k) => k !== keyOf(s))].slice(0, 6));
-    await newTerminal({ ...(s.dir ? { dir: s.dir } : { cwd: 'root' }), workspace: p.ws, command, title: s.name });
+    await newTerminal({ ...(s.dir ? { dir: s.dir } : { cwd: 'root' }), command, title: s.name });
   };
   if (s.kind !== 'deploy') return go();
   return confirm({ title: `¿Lanzar ${s.name}?`, text: `Parece que publica algo fuera de tu ordenador (${s.detail || s.command}). Se abre en una terminal, donde puedes pararlo con Ctrl+C.`, yes: 'Lanzar' }).then((ok) => ok && go());
@@ -73,7 +73,7 @@ export function scriptList(d) {
 }
 
 export function scripts({ p }) {
-  const st = useLoad(() => p.api.w.get('/scripts'), [p.id, p.ws, p.version]);
+  const st = useLoad(() => p.api.w.get('/scripts'), [p.id, p.version]);
   const [pins, setPins] = useState(() => listGet(`neco-scripts-pins-${p.id}`));
   const togglePin = (s) => { const k = keyOf(s); const next = pins.includes(k) ? pins.filter((x) => x !== k) : [...pins, k]; setPins(next); listSet(`neco-scripts-pins-${p.id}`, next); };
 
@@ -106,7 +106,7 @@ export function scripts({ p }) {
         ${d.places.map((pl) => {
           const groups = pl.groups.map((g) => ({ ...g, list: shown.filter((s) => !s.custom && s.place === pl.id && s.source === g.source) })).filter((g) => g.list.length);
           return groups.length > 0 && html`<${Card} key=${pl.id} icon=${pl.project ? 'home' : 'repo'} title=${pl.name} desc=${pl.dir || 'La raíz del proyecto'}
-            actions=${html`<${Btn} size="sm" kind="ghost" icon="terminal" title=${`Abrir una terminal en ${pl.dir || 'la raíz'}`} onClick=${() => newTerminal({ ...(pl.dir ? { dir: pl.dir } : { cwd: 'root' }), workspace: p.ws, title: pl.name })}>Terminal<//>`}>
+            actions=${html`<${Btn} size="sm" kind="ghost" icon="terminal" title=${`Abrir una terminal en ${pl.dir || 'la raíz'}`} onClick=${() => newTerminal({ ...(pl.dir ? { dir: pl.dir } : { cwd: 'root' }), title: pl.name })}>Terminal<//>`}>
             ${groups.map((g) => html`<div class="scr-group" key=${g.source}><h3><code>${g.source}</code>${g.tool !== 'file' && html`<span>con ${TOOL[g.tool] || g.tool}</span>`}</h3><ul class="scr-list">${g.list.map(row)}</ul></div>`)}
           <//>`;
         })}</div>

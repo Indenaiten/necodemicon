@@ -9,7 +9,6 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { homePath } from './home.js';
 import { dropImage, findImage, saveImage } from './profile.js';
-import { listWorkspaces } from './manifest.js';
 import { allRepoDirs } from './repos.js';
 import { NecoError, exists, git } from './util.js';
 
@@ -119,7 +118,7 @@ export function contributions(roots, { weeks = 26, emails = [] } = {}) {
   const who = [...new Set([...emails, git(os.homedir(), ['config', '--global', 'user.email']).out.trim(), ...roots.map((r) => git(r, ['config', 'user.email']).out.trim())])].filter(Boolean);
   const days = {}, recent = [], seen = new Set(), repos = {};
   if (!who.length) return { days, total: 0, repos: [], recent };
-  for (const root of roots) for (const d of new Set([root, ...(exists(root) ? allRepoDirs(root, listWorkspaces(root)) : [])].map((x) => path.resolve(x)))) {
+  for (const root of roots) for (const d of new Set([root, ...(exists(root) ? allRepoDirs(root) : [])].map((x) => path.resolve(x)))) {
     if (!exists(path.join(d, '.git'))) continue;
     const r = spawnSync('git', ['log', '--all', '--no-merges', '--fixed-strings', `--since=${weeks} weeks ago`, ...who.map((e) => `--author=<${e}>`), '--format=%H%x09%aI%x09%s'], { cwd: d, encoding: 'utf8', windowsHide: true, timeout: 20000, maxBuffer: 32 << 20 });
     for (const l of (r.stdout || '').split('\n')) {

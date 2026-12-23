@@ -3,8 +3,8 @@ import { html, store, useEffect, useState, cx, plural } from '../lib.js';
 import { enc } from '../api.js';
 import { Icon, KINDS } from '../icons.js';
 import { Btn, Card, Command, Copy, Dot, Empty, Field, Loaded, Menu, Note, PageHead, Spinner, Tabs, Tag, attempt, confirm, runDialog, toast, useLoad } from '../ui.js';
-import { change, changed, href, openFolder, project } from '../state.js';
-import { navigate, projectHref } from '../router.js';
+import { change, changed, href, openFolder } from '../state.js';
+import { navigate } from '../router.js';
 import { HOOK_EVENTS, hookForm, mcpForm, newResource, runAgent, runPrompt, secretForm } from '../dialogs.js';
 import { Editor } from '../editor.js';
 import { Markdown, splitFront } from '../md.js';
@@ -17,7 +17,6 @@ const pathOf = (kind, name) => `/resources/${kind}/${enc(name)}`;
 /** De dónde sale un recurso. */
 export function OriginTag({ r }) {
   if (r.missing) return html`<${Tag} kind="danger" icon="alert">no se encuentra<//>`;
-  if (r.inherited) return html`<${Tag} icon="layers" title="Viene del workspace principal">heredado<//>`;
   if (r.fromTemplate) return html`<${Tag} kind="accent" title="Lo trae una plantilla">plantilla ${r.origin}<//>`;
   if (r.origin === 'local') return html`<${Tag} kind="ok" title="Está en este proyecto: puedes editarlo">propio<//>`;
   return html`<${Tag} title="Viene del marketplace">${r.origin === 'builtin' ? 'Necodemicon' : r.origin}<//>`;
@@ -36,7 +35,7 @@ function ResourceMenu({ kind, r, path, extra = [] }) {
     ...extra,
     path && { label: 'Abrir la carpeta', icon: 'folderOpen', run: () => openFolder(path) },
     r.origin !== 'local' && !r.missing && { label: 'Hacer una copia propia', hint: 'Para cambiarlo a tu gusto', icon: 'copy', run: () => customize(kind, r.name) },
-    r.inherited ? { label: 'Ver en el workspace principal', icon: 'layers', href: projectHref(project.get().id, 'root', 'resources', [kind, r.name]) } : !r.fromTemplate && { label: r.origin === 'local' ? 'Eliminar' : 'Quitar del proyecto', icon: 'trash', danger: true, run: () => remove(kind, r) },
+    !r.fromTemplate && { label: r.origin === 'local' ? 'Eliminar' : 'Quitar del proyecto', icon: 'trash', danger: true, run: () => remove(kind, r) },
   ]} />`;
 }
 function Head({ kind, r, path, children, extra }) {
@@ -77,7 +76,7 @@ function PromptUse({ p, name }) {
 }
 const FRONT = { tools: 'Herramientas', model: 'Modelo', 'argument-hint': 'Datos que pide', globs: 'Ficheros', paths: 'Ficheros', mode: 'Modo', temperature: 'Temperatura' };
 function TextDetail({ p, kind, r }) {
-  const st = useLoad(() => p.api.w.get(pathOf(kind, r.name)), [kind, r.name, p.ws, r.origin]);
+  const st = useLoad(() => p.api.w.get(pathOf(kind, r.name)), [kind, r.name, r.origin]);
   const [edit, setEdit] = useState(false);
   useEffect(() => setEdit(false), [kind, r.name]);
   const own = st.data?.editable;
@@ -112,7 +111,7 @@ function HookDetail({ kind, r }) {
 /* ---------- conexiones MCP ---------- */
 const checks = store({ busy: false, map: {} });
 const STATE = { connected: ['ok', 'conectado', 'check'], auth: ['warn', 'pide iniciar sesión', 'key'], error: ['danger', 'no responde', 'alert'] };
-const key = (p, name) => `${p.id}/${p.ws}/${name}`;
+const key = (p, name) => `${p.id}/${name}`;
 async function verify(p, name) {
   checks.set({ busy: name || true });
   await attempt(async () => { const list = await p.api.w.post('/mcps/verify', name ? { name } : {}); checks.set((s) => ({ map: { ...s.map, ...Object.fromEntries(list.map((x) => [key(p, x.name), x])) } })); });
@@ -144,8 +143,8 @@ function Goal({ p, tool, g }) {
     <${Btn} icon="play" disabled=${!!missing} title=${missing ? `Falta ${missing.name}` : ''} onClick=${run}>Ejecutar<//></div>`;
 }
 function ToolDetail({ p, kind, r, tools }) {
-  const info = useLoad(() => p.api.w.get(`/tools/${enc(r.name)}`), [r.name, p.ws, r.origin]);
-  const file = useLoad(() => p.api.w.get(pathOf(kind, r.name)), [r.name, p.ws, r.origin]);
+  const info = useLoad(() => p.api.w.get(`/tools/${enc(r.name)}`), [r.name, r.origin]);
+  const file = useLoad(() => p.api.w.get(pathOf(kind, r.name)), [r.name, r.origin]);
   const [edit, setEdit] = useState(false);
   const s = tools.data?.find((t) => t.name === r.name);
   const act = async (action) => {
@@ -195,7 +194,7 @@ export function resources({ route, p }) {
   const kind = route.sub[0] === 'templates' || KINDS[route.sub[0]] ? route.sub[0] : 'agents', k = KINDS[kind];
   const all = kind === 'templates' ? [] : p.data.resources[kind];
   const { busy, map } = checks.use();
-  const tools = useLoad(() => (kind === 'tools' && all.length ? p.api.w.get('/tools') : Promise.resolve([])), [kind, p.ws, all.length]);
+  const tools = useLoad(() => (kind === 'tools' && all.length ? p.api.w.get('/tools') : Promise.resolve([])), [kind, all.length]);
   const l = useList(`res-${kind}`, all, { ...LIST, placeholder: `Buscar en ${(k?.name || 'recursos').toLowerCase()}`, extra: kind === 'mcps' && html`<${Btn} icon="plug" busy=${busy === true} onClick=${() => verify(p)}>Probar todas<//>` }), list = l.list;
   useEffect(() => { if (kind === 'components') void navigate(href('catalog', route.sub[1] ? ['component', route.sub[1]] : ''), { replace: true }); }, [kind]);
   const cur = all.find((r) => r.name === route.sub[1]) || list[0] || all[0];

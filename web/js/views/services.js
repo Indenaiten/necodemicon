@@ -320,7 +320,7 @@ export function services({ p: project, route }) {
   const st = useLoad(() => p.api.get('/services'), [p.id]);
   const pr = useLoad(() => get('/api/hub/tools'), []);
   const need = useLoad(() => (project ? p.api.get('/programs') : Promise.resolve({ programs: [] })), [p.id]);
-  const tl = useLoad(() => (project ? p.api.w.get('/tools').catch(() => []) : Promise.resolve([])), [p.id, p.ws]);
+  const tl = useLoad(() => (project ? p.api.w.get('/tools').catch(() => []) : Promise.resolve([])), [p.id]);
   const again = () => st.reload();
   const reload = async (refresh = false) => pr.set(await get(`/api/hub/tools${refresh === true ? '?refresh=1' : ''}`));
   useEffect(() => stopWatching, []);

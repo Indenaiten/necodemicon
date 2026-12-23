@@ -78,7 +78,7 @@ export function prepare(root, ws, assistant, { dryRun = false } = {}) {
   const m = loadManifest(root, ws);
   const id = assistant || defaultAssistant(m);
   if (!id) throw new NecoError('No hay ningún asistente activo. Actívalo con `neco assistants add claude`.');
-  if (!m.assistants.includes(id)) throw new NecoError(`${ASSISTANTS[id]?.name || id} no está activo en este workspace (activos: ${m.assistants.join(', ')}).`);
+  if (!m.assistants.includes(id)) throw new NecoError(`${ASSISTANTS[id]?.name || id} no está activo en el proyecto (activos: ${m.assistants.join(', ')}).`);
   return { m, id, cwd: dryRun ? runtimeDir(root, m) : ensureRuntime(root, ws) };
 }
 
@@ -99,7 +99,7 @@ export function promptInvocation(root, ws, name, args, { assistant } = {}) {
   return { assistant: id, cwd, command: spec.command, args: [...spec.args, ...promptArgs(id, name, args)], typed: promptTyped(id, name, args) };
 }
 
-/** Prompts del workspace, incluidos los que añade cada memoria. */
+/** Prompts del proyecto, incluidos los que añade cada memoria. */
 export function listPrompts(root, ws) {
   const m = loadManifest(root, ws);
   const { resources, memory } = resolveResources(root, m);

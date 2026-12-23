@@ -4,7 +4,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import YAML from 'yaml';
 import { KINDS, KIND_SINGULAR, NecoError, copyDir, isInside, listDir, necoEnv, readText, rmrf, writeText, writeYaml, exists, slug, withFrontmatter } from './util.js';
-import { DIR, loadManifest, listWorkspaces, updateRaw, entry, toList, ASSISTANT_IDS, ROOT_WS } from './manifest.js';
+import { DIR, loadManifest, updateRaw, entry, toList, ASSISTANT_IDS, ROOT_WS } from './manifest.js';
 import { PROFILES, parseRule } from './permissions.js';
 import { resolveResources, catalog, localBase, loadResource } from './resources.js';
 import { ASSISTANTS, launchSpec } from './assistants.js';
@@ -45,8 +45,7 @@ export function removeResource(root, ws, kind, name) {
     const { resources } = resolveResources(root, loadManifest(root, ws));
     const r = resources[kind].find((x) => x.name === name);
     if (r?.fromTemplate) throw new NecoError(`"${name}" viene de la plantilla ${r.origin}: quita la plantilla para eliminarlo`);
-    if (r && ws !== ROOT_WS) throw new NecoError(`"${name}" se hereda del workspace root`);
-    throw new NecoError(`"${name}" no está en el workspace ${ws}`);
+    throw new NecoError(`"${name}" no está en el proyecto`);
   }
 }
 
@@ -184,7 +183,7 @@ const isLocal = (root, r) => isInside(localBase(root), r.file || r.dir);
 
 function resolved(root, ws, kind, name) {
   const r = resolveResources(root, loadManifest(root, ws)).resources[kind].find((x) => x.name === name && !x.missing);
-  if (!r) throw new NecoError(`"${name}" no está en el workspace ${ws}`);
+  if (!r) throw new NecoError(`"${name}" no está en el proyecto`);
   return r;
 }
 
@@ -226,12 +225,12 @@ export function emptyOldTrash(root, { days = 90 } = {}) {
   return n;
 }
 
-/** Quita un recurso propio de todos los workspaces y guarda sus ficheros en .necodemicon/cache/papelera. */
+/** Quita un recurso propio del proyecto y guarda sus ficheros en .necodemicon/cache/papelera. */
 export function deleteResource(root, kind, name) {
   kind = normKind(kind);
   const r = loadResource(localBase(root), kind, name);
   if (!r) throw new NecoError(`No hay ningún recurso propio ${kind}/${name}`);
-  for (const ws of listWorkspaces(root)) updateRaw(root, ws, (raw) => { if (raw[kind]) raw[kind] = toList(raw[kind]).filter((e) => entry(e).name !== name); });
+  updateRaw(root, ROOT_WS, (raw) => { if (raw[kind]) raw[kind] = toList(raw[kind]).filter((e) => entry(e).name !== name); });
   const from = r.dir || r.file;
   const to = path.join(root, DIR, 'cache', 'papelera', `${Date.now()}-${kind}-${path.basename(from)}`);
   fs.mkdirSync(path.dirname(to), { recursive: true });

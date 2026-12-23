@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { initProject, loadManifest, createWorkspace, updateRaw, DEFAULT_RULES } from '../src/manifest.js';
+import { initProject, loadManifest, updateRaw, DEFAULT_RULES } from '../src/manifest.js';
 import { install } from '../src/install.js';
 import * as ops from '../src/ops.js';
 import { addMemory, findStore, getSystem } from '../src/memory/index.js';
@@ -14,8 +14,8 @@ function tmpProject(assistants = ['claude', 'opencode', 'codex', 'gemini']) {
   initProject(root, { name: 'demo', assistants });
   return root;
 }
-const read = (root, rel) => fs.readFileSync(path.join(root, 'workspace', 'main', rel), 'utf8');
-const has = (root, rel) => fs.existsSync(path.join(root, 'workspace', 'main', rel));
+const read = (root, rel) => fs.readFileSync(path.join(root, 'workspace', rel), 'utf8');
+const has = (root, rel) => fs.existsSync(path.join(root, 'workspace', rel));
 
 test('install genera los ficheros de los cuatro asistentes', () => {
   const root = tmpProject();
@@ -70,18 +70,6 @@ test('los recursos de plantilla no se eliminan sueltos', () => {
   const root = tmpProject();
   ops.addTemplate(root, 'root', 'basic');
   assert.throws(() => ops.removeResource(root, 'root', 'rule', 'coding-standards'), /plantilla/);
-});
-
-test('los workspaces heredan del root', () => {
-  const root = tmpProject(['claude']);
-  ops.addResource(root, 'root', 'rule', 'security-basics');
-  createWorkspace(root, 'pagos');
-  ops.addResource(root, 'pagos', 'rule', 'language-es');
-  const m = loadManifest(root, 'pagos');
-  assert.deepEqual(m.rules.map((r) => r.name), [...DEFAULT_RULES, 'security-basics', 'language-es'], 'las convenciones por defecto, las del root y las del workspace');
-  assert.deepEqual(loadManifest(root, 'root').rules.map((r) => r.name), [...DEFAULT_RULES, 'security-basics']);
-  const res = install(root, 'pagos');
-  assert.ok(res.runtime.endsWith(path.join('workspace', 'pagos')));
 });
 
 test('recursos locales tienen prioridad y se crean con newResource', () => {

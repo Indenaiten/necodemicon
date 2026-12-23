@@ -147,7 +147,7 @@ function Code({ p }) {
 
 const PR = { OPEN: ['ok', 'open'], MERGED: ['accent', 'merged'], CLOSED: ['', 'closed'], pending: ['warn', 'falta abrirlo'], empty: ['', 'sin commits'], error: ['danger', 'error'] };
 function Prs({ p }) {
-  const st = useLoad(() => p.api.w.get('/prs'), [p.id, p.ws]);
+  const st = useLoad(() => p.api.w.get('/prs'), [p.id]);
   const sync = () => attempt(async () => st.set(await p.api.w.get('/prs?refresh=1')), 'Estado de los pull requests actualizado');
   const make = (r, draft) => attempt(async () => { await p.api.w.post(`/prs/${enc(r.issue)}`, { draft }); await st.reload(); }, 'Pull request creado');
   return html`<div class="toolbar"><p class="muted grow">Las branches de los tickets y sus pull requests. Al hacer merge, el ticket pasa solo a «Hecho».</p><${Btn} icon="refresh" onClick=${sync}>Consultar en GitHub<//></div>

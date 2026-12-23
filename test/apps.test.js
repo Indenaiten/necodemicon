@@ -188,15 +188,15 @@ test('apps del proyecto: nuevas, con su propio git, vacías o desde una plantill
 
   const web = newApp(root, ROOT_WS, { name: 'Mi Web', template: 'hola', from: mk, vars: { puerto: '8080' } });
   assert.equal(web.name, 'mi-web');
-  assert.equal(web.path, 'workspace/main/mi-web');
+  assert.equal(web.path, 'workspace/mi-web');
   assert.deepEqual(web.after, ['npm install']);
-  const dir = path.join(root, 'workspace', 'main', 'mi-web');
+  const dir = path.join(root, 'workspace', 'mi-web');
   assert.match(fs.readFileSync(path.join(dir, 'README.md'), 'utf8'), /^# Mi Web\n/, 'el nombre va a la plantilla');
   assert.match(fs.readFileSync(path.join(dir, 'config.json'), 'utf8'), /"port": 8080/);
   assert.equal(g(dir, 'rev-list', '--count', 'HEAD'), '1', 'su propio git, con el primer commit');
   assert.equal(g(dir, 'status', '--porcelain'), '');
   assert.ok(fs.readFileSync(path.join(root, '.gitignore'), 'utf8').split(/\r?\n/).includes('/workspace/'), 'el git del proyecto no la incluye');
-  assert.deepEqual(loadManifest(root).repos.find((r) => r.name === 'mi-web'), { name: 'mi-web', source: 'workspace/main/mi-web', mode: 'local' });
+  assert.deepEqual(loadManifest(root).repos.find((r) => r.name === 'mi-web'), { name: 'mi-web', source: 'workspace/mi-web', mode: 'local' });
 
   const lib = newApp(root, ROOT_WS, { name: 'Lib', folder: 'packages/lib' });
   assert.equal(lib.path, 'packages/lib');
@@ -207,23 +207,23 @@ test('apps del proyecto: nuevas, con su propio git, vacías o desde una plantill
   assert.equal(repoDir(root, ROOT_WS, 'lib'), path.join(root, 'packages', 'lib'), 'se trabaja en su carpeta, no en el workspace');
   assert.ok(fetchRepos(root, ROOT_WS).every((r) => r.ok), 'sin remoto no hay nada que consultar y no es un error');
   const log = [];
-  syncRepos(root, loadManifest(root), path.join(root, 'workspace', 'main'), { log: (m) => log.push(m) });
+  syncRepos(root, loadManifest(root), path.join(root, 'workspace'), { log: (m) => log.push(m) });
   assert.deepEqual(log, [], 'no se descarga nada');
-  assert.ok(!fs.existsSync(path.join(root, 'workspace', 'main', 'lib')));
+  assert.ok(!fs.existsSync(path.join(root, 'workspace', 'lib')));
   install(root, ROOT_WS, { skipRepos: true });
-  const agents = fs.readFileSync(path.join(root, 'workspace', 'main', 'AGENTS.md'), 'utf8');
+  const agents = fs.readFileSync(path.join(root, 'workspace', 'AGENTS.md'), 'utf8');
   assert.match(agents, /`mi-web` — app del proyecto, con su propio git/, 'los asistentes saben dónde está');
   assert.doesNotMatch(agents, /repos\/mi-web/);
 
   // Su documentación sale en la página de Documentación, como la de los repositorios descargados.
   const { docSets } = await import('../src/docs.js');
   updateRaw(root, ROOT_WS, (m) => { m.repos.push({ name: 'api', source: 'github:org/api', mode: 'clone' }); });
-  fs.mkdirSync(path.join(root, 'workspace', 'main', 'api', 'docs'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'workspace', 'main', 'api', 'README.md'), '# API\n');
-  fs.writeFileSync(path.join(root, 'workspace', 'main', 'api', 'docs', 'uso.md'), '# Uso\n');
+  fs.mkdirSync(path.join(root, 'workspace', 'api', 'docs'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'workspace', 'api', 'README.md'), '# API\n');
+  fs.writeFileSync(path.join(root, 'workspace', 'api', 'docs', 'uso.md'), '# Uso\n');
   const sets = docSets(root);
-  assert.deepEqual(sets.filter((x) => x.repo).map((x) => [x.id, x.name, x.pages]), [['workspace/main/mi-web', 'mi-web', ['README.md']], ['packages/lib', 'lib', ['README.md']], ['workspace/main/api', 'api', ['README.md', 'docs/uso.md']]]);
-  assert.equal(sets.filter((x) => x.id === 'workspace/main/mi-web').length, 1, 'una sola vez');
+  assert.deepEqual(sets.filter((x) => x.repo).map((x) => [x.id, x.name, x.pages]), [['workspace/mi-web', 'mi-web', ['README.md']], ['packages/lib', 'lib', ['README.md']], ['workspace/api', 'api', ['README.md', 'docs/uso.md']]]);
+  assert.equal(sets.filter((x) => x.id === 'workspace/mi-web').length, 1, 'una sola vez');
   updateRaw(root, ROOT_WS, (m) => { m.repos = m.repos.filter((r) => r.name !== 'api'); });
 
   assert.throws(() => newApp(root, ROOT_WS, { name: 'Lib', folder: 'otra' }), /Ya hay un repositorio o una app que se llama lib/);

@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import { spawn, spawnSync } from 'node:child_process';
-import { ROOT_WS, defaultAssistant, listWorkspaces, loadManifest, runtimeDir } from './manifest.js';
+import { ROOT_WS, defaultAssistant, loadManifest, runtimeDir } from './manifest.js';
 import { repoFolder } from './repos.js';
 import { KINDS as ABOUT, forAssistant, forget, personalMemory, remember } from './me.js';
 import { addDecision, listDecisions, resolvedMemory, store as memoryStore } from './memory/index.js';
@@ -36,7 +36,9 @@ const READ_MAX = 256 * 1024;
 /* ---------- rutas: dentro del proyecto y sin secretos ---------- */
 
 // Lo que se cambia desde el dashboard, no escribiendo ficheros: la configuración de Necodemicon y lo que genera para los asistentes.
-const NO_WRITE = [/(^|\/)\.necodemicon(\/|$)/, /(^|\/)runtimes(\/|$)/, /^(manifest|planner)\//, /^workspace\/[^/]+\/(\.|[^/]+$)/];
+const NO_WRITE = [/(^|\/)\.necodemicon(\/|$)/, /(^|\/)runtimes(\/|$)/, /^(manifest|planner)\//];
+// En el workspace, lo que no está dentro de una app: AGENTS.md, .claude/, opencode.json…
+const generated = (root, full) => { let rt; try { rt = runtimeDir(root, loadManifest(root)); } catch { return false; } const rel = relOf(rt, full); return rt !== path.resolve(root) && !rel.startsWith('..') && /^(\.|(components|agents|prompts|skills)\/|[^/]+$)/.test(rel); };
 const HEAVY = new Set(['node_modules', '.git', '.venv', 'venv', '__pycache__', '.next', '.turbo', '.cache', 'target', 'dist', 'build', 'coverage']);
 
 const relOf = (root, p) => path.relative(root, p).split(path.sep).join('/') || '.';
@@ -45,7 +47,7 @@ export function safePath(root, p, { write = false } = {}) {
   if (full !== path.resolve(root) && !isInside(root, full)) throw new NecoError(`${p} está fuera del proyecto`);
   const rel = relOf(root, full);
   if (PROTECTED.some((re) => re.test(rel))) throw new NecoError(`${rel} está protegido: puede contener secretos o credenciales`);
-  if (write && NO_WRITE.some((re) => re.test(rel))) throw new NecoError(`${rel} es configuración de Necodemicon: se cambia desde el dashboard`);
+  if (write && (NO_WRITE.some((re) => re.test(rel)) || generated(root, full))) throw new NecoError(`${rel} es configuración de Necodemicon: se cambia desde el dashboard`);
   return full;
 }
 const visible = (rel) => !PROTECTED.some((re) => re.test(rel));
@@ -171,7 +173,7 @@ function ownTools(root, { via } = {}) {
   return [
     {
       name: 'project_overview', annotations: R,
-      description: 'Resumen del proyecto: nombre, descripción, perfil (lema, web, repositorio, tecnologías, equipo), workspaces, asistentes, repositorios, memoria, planner, documentación, servicios y los últimos commits. Empieza por aquí.',
+      description: 'Resumen del proyecto: nombre, descripción, perfil (lema, web, repositorio, tecnologías, equipo), asistentes, apps, memoria, planner, documentación, servicios y los últimos commits. Empieza por aquí.',
       inputSchema: obj(),
       run: () => {
         const m = loadManifest(root, ROOT_WS);
@@ -180,7 +182,8 @@ function ownTools(root, { via } = {}) {
         return {
           name: m.name, description: m.description || '', root,
           profile: (() => { try { const { tagline, website, repository, license, stack, links, team } = getProfile(root); return { tagline, website, repository, license, stack, links, team: team.map(({ name, role, github }) => ({ name, role, github })) }; } catch { return null; } })(),
-          workspaces: listWorkspaces(root), assistants: { active: m.assistants, default: defaultAssistant(m) },
+          assistants: { active: m.assistants, default: defaultAssistant(m) },
+          workspace: relOf(root, runtimeDir(root, m)),
           repos: (m.repos || []).map((r) => ({ name: r.name, source: r.source || null, path: relOf(root, path.resolve(repoFolder(root, runtimeDir(root, m), r))) })),
           memory: resolvedMemory(root, m).map((x) => ({ name: x.name, system: x.system, path: x.path })),
           planner: hasPlanner(root), docs: docSets(root).map((s) => ({ id: s.id, name: s.name, pages: s.pages?.length ?? null })),

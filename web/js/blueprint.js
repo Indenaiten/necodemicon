@@ -21,7 +21,7 @@ export function Missing({ id, ok = null, after }) {
   const again = async () => { void loadAssistants(); if (project.get().id === id) { void loadPending(); await refresh({ info: true }); } await st.reload(); await after?.(); };
   const install = async (list, title) => { await runDialog({ title, icon: 'download', autoClose: false, okText: 'Instalado', run: (line) => api.stream('/missing', { only: list.map((x) => `${x.kind}:${x.id}`) }, line) }); await again(); };
   const fetch = async () => { await runDialog({ title: 'Traer lo que falta', icon: 'download', autoClose: false, okText: 'Todo descargado', run: (line) => api.stream('/recreate', {}, line) }); await again(); };
-  const link = (view, sub, label) => html`<${Btn} size="sm" iconEnd="right" href=${projectHref(id, 'root', view, sub)}>${label}<//>`;
+  const link = (view, sub, label) => html`<${Btn} size="sm" iconEnd="right" href=${projectHref(id, view, sub)}>${label}<//>`;
   const button = (x) => (x.install ? html`<${Btn} size="sm" icon="download" onClick=${() => install([x], `Instalar ${x.name}`)}>Instalar<//>` : x.clone ? html`<${Btn} size="sm" icon="download" onClick=${fetch}>Descargar<//>`
     : x.kind === 'secret' ? link('secrets', '', 'Escribirlo') : x.kind === 'service' ? link('services', '', 'Servicios') : x.kind === 'folder' ? link('settings', 'sync', 'Conectar') : null);
   if (st.data && !st.data.length) return ok;
@@ -40,7 +40,7 @@ export function BlueprintCard({ p, setup }) {
   return html`<${Loaded} from=${st} rows=${3} height=${52}>${(d) => {
     if (d.legacy) return html`<${Note} kind="warn" title="Este proyecto usa la estructura anterior.">Actualízala (<code>neco migrate</code>) para poder recrearlo desde su manifiesto.<//>`;
     const bad = d.items.filter((x) => x.state === 'missing' || x.state === 'changes'), lost = d.items.filter((x) => x.state === 'missing');
-    const where = (x) => (x.kind === 'manifest' ? !x.remote && html`<${Btn} size="sm" kind="primary" icon="up" onClick=${setup}>Publicar<//>` : x.kind === 'folder' ? null : x.state !== 'ok' && html`<${Btn} size="sm" icon="git" href=${projectHref(p.id, p.ws, 'git')}>Git<//>`);
+    const where = (x) => (x.kind === 'manifest' ? !x.remote && html`<${Btn} size="sm" kind="primary" icon="up" onClick=${setup}>Publicar<//>` : x.kind === 'folder' ? null : x.state !== 'ok' && html`<${Btn} size="sm" icon="git" href=${projectHref(p.id, 'git')}>Git<//>`);
     return html`<${Card} icon="wand" title="Recrear el proyecto en otro ordenador" desc="Con el repositorio del manifiesto se vuelve a montar todo: el código, las apps, el planner, las notas, los asistentes y los servicios."
       actions=${html`<${Tag} kind=${lost.length ? 'danger' : bad.length ? 'warn' : 'ok'} icon=${bad.length ? 'alert' : 'check'}>${lost.length ? `${lost.length} sin publicar` : bad.length ? 'hay cambios por subir' : 'todo publicado'}<//>`}>
       ${d.command ? html`<${Command}>${d.command}<//><p class="muted small">O clona el manifiesto en una carpeta vacía y lanza <code>neco summon .</code> dentro. Desde el dashboard: <b>Invocar</b> en la pantalla de proyectos.</p>` : html`<${Note} kind="info" title="Falta publicar el manifiesto.">Es un repositorio aparte y pequeño: dice de dónde sale cada cosa. Sin él solo se puede copiar la carpeta a mano.<//>`}

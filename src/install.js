@@ -3,7 +3,7 @@ import path from 'node:path';
 import { applyRuntimes } from './runtimes.js';
 import { writeText, readText, exists, isInside, walk, git, sha1 } from './util.js';
 import { describe as describeComponent, agentsSection as componentsSection } from './components.js';
-import { configName, ensureGitignore, loadManifest, plannerDir, runtimeDir, wsLabel } from './manifest.js';
+import { configName, ensureGitignore, loadManifest, plannerDir, runtimeDir } from './manifest.js';
 import { resolveResources } from './resources.js';
 import { ASSISTANTS } from './assistants.js';
 import { agentsSection as servicesSection } from './services.js';
@@ -14,7 +14,7 @@ import { resolvePermissions } from './permissions.js';
 const TRACK = '.neco-generated.json';
 
 /**
- * Genera el runtime de un workspace para todos los asistentes activos.
+ * Genera en el workspace lo que lee cada asistente activo.
  * onLog(level, msg) recibe el progreso (se usa también para SSE en la consola).
  */
 export function install(root, ws, { onLog = () => {}, skipRepos = false, dryRun = false, keepEdited = false, plan = false } = {}) {
@@ -23,7 +23,7 @@ export function install(root, ws, { onLog = () => {}, skipRepos = false, dryRun 
   const log = (msg, level = 'info') => onLog(level, msg);
   const m = loadManifest(root, ws);
   const rt = runtimeDir(root, m);
-  log(`Workspace ${wsLabel(ws)} → ${path.relative(root, rt).split(path.sep).join('/') || '.'}`);
+  log(`Workspace → ${path.relative(root, rt).split(path.sep).join('/') || '.'}`);
   if (!plan) ensureGitignore(root, m);
 
   const { resources, templates, memory } = resolveResources(root, m, { onWarn: (w) => log(w, 'warn') });
@@ -152,7 +152,7 @@ function buildAgentsMd(ctx) {
   const { m, resources } = ctx;
   const out = [`# ${m.name}`, ''];
   if (m.description) out.push(m.description, '');
-  out.push(`> Generado por **necodemicon** (workspace \`${wsLabel(m.workspace)}\`). No lo edites a mano: cambia \`${configName(ctx.root)}/\` y ejecuta \`neco install\`.`, '');
+  out.push(`> Generado por **necodemicon**. No lo edites a mano: cambia \`${configName(ctx.root)}/\` y ejecuta \`neco install\`.`, '');
 
   // El asistente arranca en el runtime, que solo tiene su configuración: hay que decirle dónde está el código.
   if (ctx.up) {

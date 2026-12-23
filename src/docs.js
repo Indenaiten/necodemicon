@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { ROOT_WS, configDir, plannerDir, listWorkspaces, loadManifest, runtimeDir } from './manifest.js';
+import { configDir, plannerDir, loadManifest, runtimeDir } from './manifest.js';
 import { repoFolder } from './repos.js';
 import { NecoError, exists, isDir, isInside, listDir, necoEnv, parseFrontmatter, readText, slug, walk, whichAll, writeText } from './util.js';
 import { pageTitle } from './memory/links.js';
@@ -203,20 +203,15 @@ export function docSets(root) {
   if (!mainSites.length && mainPages.length) mainSites.push(...here.sites.splice(0, 1));
   add({ id: '', name: 'Proyecto', dir: posix(path.relative(root, main)), main: true, pages: mainPages }, mainSites);
   if (here.pages.length || here.sites.length) add({ id: '.', name: 'Raíz', dir: '.', pages: here.pages }, here.sites);
-  // Los repositorios y apps del proyecto, de todos los workspaces: también los descargados.
-  let workspaces = [];
-  try { workspaces = listWorkspaces(root); } catch { /* sin manifiesto */ }
-  for (const ws of workspaces) {
-    let m;
-    try { m = loadManifest(root, ws); } catch { continue; }
-    for (const r of m.repos || []) {
-      const dir = path.resolve(repoFolder(root, runtimeDir(root, m), r));
-      const rel = posix(path.relative(root, dir));
-      if (taken.has(dir) || rel.startsWith('..') || !exists(dir)) continue;
-      taken.add(dir);
-      const { pages, sites } = own(dir);
-      if (pages.length || sites.length) add({ id: rel, name: ws === ROOT_WS || r.mode === 'local' ? r.name : `${r.name} · ${ws}`, dir: rel, repo: r.name, pages }, sites);
-    }
+  // Los repositorios y apps del proyecto: también los descargados.
+  let m = null;
+  try { m = loadManifest(root); } catch { /* sin manifiesto */ }
+  for (const r of m?.repos || []) {
+    const dir = path.resolve(repoFolder(root, runtimeDir(root, m), r)), rel = posix(path.relative(root, dir));
+    if (taken.has(dir) || rel.startsWith('..') || !exists(dir)) continue;
+    taken.add(dir);
+    const { pages, sites } = own(dir);
+    if (pages.length || sites.length) add({ id: rel, name: r.name, dir: rel, repo: r.name, pages }, sites);
   }
   const visit = (dir, depth) => {
     for (const e of listDir(dir)) {

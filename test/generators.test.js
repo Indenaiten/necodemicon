@@ -32,7 +32,7 @@ function generate(assistant) {
   }
   updateRaw(root, 'root', (m) => { m.permissions = { profile: 'standard', allow: ['shell:npm test'], deny: ['shell:rm -rf', 'web'] }; });
   install(root, 'root', { skipRepos: true });
-  const rt = path.join(root, 'workspace', 'main');
+  const rt = path.join(root, 'workspace');
   const files = {}, here = [];
   for (const rel of walk(rt).filter((f) => !f.startsWith('.git/') && !f.startsWith('repos/') && !f.includes('.neco-backup')).sort()) {
     files[rel] = fs.readFileSync(path.join(rt, rel), 'utf8')

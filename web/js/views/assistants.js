@@ -97,8 +97,8 @@ function Permissions({ data }) {
 
 /* ---------- chat de OpenCode ---------- */
 function Chat({ p }) {
-  const key = `opencode:${p.id}:${p.ws}`;
-  const st = useLoad(() => p.api.w.get('/opencode'), [p.id, p.ws]);
+  const key = `opencode:${p.id}`;
+  const st = useLoad(() => p.api.w.get('/opencode'), [p.id]);
   const [busy, setBusy] = useState(false), [seen, setSeen] = useState(false);
   const running = st.data?.state === 'running';
   // El enlace de emparejamiento vale una vez: deja una sesión y entra sin pedir la contraseña.

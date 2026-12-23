@@ -1,5 +1,5 @@
 // Terminal integrada, con pestañas: abajo, arriba, en una columna a la derecha, a pantalla completa o en su propia pestaña
-// del navegador (/p/<proyecto>/<ws>/terminal). Las sesiones viven en el servidor: al recargar o cambiar siguen ahí.
+// del navegador (/p/<proyecto>/terminal). Las sesiones viven en el servidor: al recargar o cambiar siguen ahí.
 import { html, store, useEffect, useLayoutEffect, useMedia, useRef, useState, cx, store$ } from './lib.js';
 import { get, post, put, del } from './api.js';
 import { projectHref } from './router.js';
@@ -56,7 +56,7 @@ const DOCKS = [['bottom', 'Abajo', 'dockBottom'], ['top', 'Arriba', 'dockTop'], 
 export function dockTerminal(dock) { store$.set('neco-term-dock', dock); term.set({ dock }); toggleTerminal(true); }
 /** Dónde se ve de verdad: en un móvil en vertical no cabe una columna al lado, y va abajo hasta que se gire. */
 export const usePlace = () => { const { dock } = term.use(), tight = useMedia(TIGHT); return dock === 'side' && tight ? 'bottom' : dock; };
-const tabHref = (project) => { const { active } = term.get(); return `${project ? projectHref(project.id, project.ws, 'terminal') : '/terminal'}${active ? `?t=${active}` : ''}`; };
+const tabHref = (project) => { const { active } = term.get(); return `${project ? projectHref(project.id, 'terminal') : '/terminal'}${active ? `?t=${active}` : ''}`; };
 /** La terminal en una pestaña del navegador. Aquí se oculta: las sesiones son las mismas. */
 export function terminalInTab(project) {
   window.open(tabHref(project), '_blank', 'noopener');
@@ -304,7 +304,7 @@ export function TerminalDrawer({ project, page }) {
   };
   const service = { label: 'Dentro de un servicio…', hint: 'En el contenedor que elijas', icon: 'server', run: () => pick() };
   const create = project
-    ? [{ label: 'En el proyecto', hint: 'La carpeta del código', icon: 'folder', run: () => newTerminal({ cwd: 'root', workspace: project.ws }) }, { label: 'En la carpeta de los asistentes', hint: 'Donde se abren OpenCode, Claude…', icon: 'bot', run: () => newTerminal({ cwd: 'runtime', workspace: project.ws }) }, service]
+    ? [{ label: 'En el proyecto', hint: 'La carpeta del código', icon: 'folder', run: () => newTerminal({ cwd: 'root' }) }, { label: 'En la carpeta de los asistentes', hint: 'Donde se abren OpenCode, Claude…', icon: 'bot', run: () => newTerminal({ cwd: 'runtime' }) }, service]
     : [{ label: 'En tu carpeta', hint: 'La de tu usuario', icon: 'folder', run: () => newTerminal() }, service];
   const font = { render: () => html`<div class="term-font"><span class="grow">Letra</span><button type="button" class="icon-btn" aria-label="Letra más pequeña" onClick=${() => setFont(term.get().font - 1)}>A−</button><output>${s.font}</output><button type="button" class="icon-btn" aria-label="Letra más grande" onClick=${() => setFont(term.get().font + 1)}>A+</button></div>` };
   const more = [

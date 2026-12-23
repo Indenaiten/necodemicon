@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { ASSISTANT_IDS, ROOT_WS, configName, isProject, defaultAssistant, initProject, listWorkspaces, loadManifest, runtimeDir, updateRaw } from './manifest.js';
+import { ASSISTANT_IDS, ROOT_WS, configName, isProject, defaultAssistant, initProject, loadManifest, runtimeDir, updateRaw } from './manifest.js';
 import { readHomeJson, saveSettings, writeHomeJson } from './home.js';
 import { hasPlanner, importPlanner, initPlanner, isBuilt, plannerSummary } from './planner.js';
 import { hasDocs, initDocs } from './docs.js';
@@ -37,6 +37,9 @@ export function kindOf(dir) {
 
 /* ---------- lista ---------- */
 
+// Los proyectos de prueba en la carpeta temporal del sistema no ensucian la lista.
+const throwaway = (root) => !process.env.NECO_HOME && inside(os.tmpdir(), root);
+
 // El planner registraba su propia carpeta (<proyecto>/.necodemicon/planner): se traduce a la del proyecto.
 const rootOf = (p) => (/[\\/]\.necodemicon[\\/]planner[\\/]?$/.test(p) ? path.resolve(p, '..', '..') : path.basename(p) === 'planner' && isProject(path.dirname(path.resolve(p))) ? path.dirname(path.resolve(p)) : path.resolve(p));
 
@@ -47,6 +50,7 @@ export function listEntries() {
   for (const e of Array.isArray(raw) ? raw : []) {
     if (typeof e?.path !== 'string') continue;
     const root = rootOf(e.path), k = norm(root), prev = byPath.get(k);
+    if (throwaway(root)) continue;
     byPath.set(k, {
       path: root, name: prev?.name || e.name || path.basename(root), added: prev?.added || e.added || e.opened || null,
       opened: [prev?.opened, e.opened].filter(Boolean).sort().pop() || null, pinned: !!(prev?.pinned || e.pinned),
@@ -57,9 +61,6 @@ export function listEntries() {
 
 const save = (list) => writeHomeJson(FILE, list.map(({ pinned, ...e }) => ({ ...e, ...(pinned ? { pinned } : {}) })));
 const change = (root, fn) => { const list = listEntries(); const i = list.findIndex((e) => samePath(e.path, root)); fn(list, i); save(list); };
-
-// Los proyectos de prueba en la carpeta temporal del sistema no ensucian la lista.
-const throwaway = (root) => !process.env.NECO_HOME && inside(os.tmpdir(), root);
 
 /** Añade un proyecto a la lista (o lo refresca). Es una comodidad: nunca impide trabajar. */
 export function register(root, { name, opened = false } = {}) {
@@ -126,7 +127,7 @@ export function summary(e) {
     const planner = plannerSummary(e.path);
     return {
       ...base, name: m.name, description: m.description, assistants: m.assistants, default: defaultAssistant(m),
-      workspaces: listWorkspaces(e.path).length, installed: exists(path.join(runtimeDir(e.path, m), 'AGENTS.md')),
+      apps: (m.repos || []).length, installed: exists(path.join(runtimeDir(e.path, m), 'AGENTS.md')),
       planner: planner.initialized ? { total: planner.total, todo: planner.todo, doing: planner.doing, done: planner.done } : null,
       docs: hasDocs(e.path), memory: resolvedMemory(e.path, m).length > 0, branch: headBranch(e.path),
       avatar: avatarStamp(e.path),

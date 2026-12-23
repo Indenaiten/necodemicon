@@ -8,7 +8,7 @@ import { currentRoute, projectHref } from './router.js';
 export const me = store({ data: null });
 export const loadMe = () => get('/api/hub/me').then((data) => { me.set({ data }); return data; }, () => null);
 /** Lo mío se abre donde se está: dentro del proyecto, si se está en uno, para no perder su menú. */
-export const meHref = (tab = '') => { const r = currentRoute(); return r.scope === 'project' ? projectHref(r.id, r.ws, 'me', tab) : `/me${tab ? `/${tab}` : ''}`; };
+export const meHref = (tab = '') => { const r = currentRoute(); return r.scope === 'project' ? projectHref(r.id, 'me', tab) : `/me${tab ? `/${tab}` : ''}`; };
 
 export const initials = (n) => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 export const hue = (n) => [...String(n)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 11);
@@ -31,7 +31,7 @@ export function MeMenu({ project }) {
   const { data } = me.use();
   useEffect(() => { if (!me.get().data) void loadMe(); }, []);
   if (!data) return null;
-  const go = (view, sub) => projectHref(project.id, project.ws, view, sub);
+  const go = (view, sub) => projectHref(project.id, view, sub);
   return html`<${Menu} class="me-btn" title=${`${data.name}: tu perfil`} items=${[
     { title: data.name }, { label: 'Mi perfil', icon: 'user', href: meHref() }, { label: 'Memoria personal', icon: 'memory', hint: 'Lo que la IA sabe de ti', href: meHref('memory') }, { label: 'Mis contraseñas', icon: 'lock', href: meHref('passwords') },
     ...(project ? ['-', { label: 'Perfil del proyecto', icon: 'info', href: go('profile') }, { label: 'Ajustes del proyecto', icon: 'settings', href: go('settings') }] : []),

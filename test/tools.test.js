@@ -34,7 +34,7 @@ function project() {
 
 test('ciclo de vida: missing -> install -> healthy -> uninstall', async () => {
   const root = project();
-  fs.mkdirSync(path.join(root, 'workspace', 'main'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'workspace'), { recursive: true });
   const t = tools.getTool(root, 'root', 'demo');
   assert.equal(t.scope, 'workspace');
   assert.equal((await tools.status(t)).status, 'missing');
@@ -43,7 +43,7 @@ test('ciclo de vida: missing -> install -> healthy -> uninstall', async () => {
   const r = await tools.runAction(t, 'install', { onOutput: (s, l) => out.push([s, l]) });
   assert.equal(r.ok, true);
   assert.match(out[0][1], /^\$ node/);
-  assert.ok(fs.existsSync(path.join(root, 'workspace', 'main', 'demo-installed.txt')), 'se ejecuta en el runtime');
+  assert.ok(fs.existsSync(path.join(root, 'workspace', 'demo-installed.txt')), 'se ejecuta en el runtime');
   assert.equal((await tools.status(t)).status, 'installed');
   assert.equal((await tools.health(t)).health, 'healthy');
   await tools.runAction(t, 'uninstall');
@@ -89,7 +89,7 @@ test('configuración desde el manifiesto (formato mapa) y plantillas', () => {
 test('install documenta las herramientas y sus goals en AGENTS.md', () => {
   const root = project();
   install(root, 'root');
-  const agents = fs.readFileSync(path.join(root, 'workspace', 'main', 'AGENTS.md'), 'utf8');
+  const agents = fs.readFileSync(path.join(root, 'workspace', 'AGENTS.md'), 'utf8');
   assert.match(agents, /## Herramientas del proyecto/);
   assert.match(agents, /neco tools run demo eco texto=… veces=2/);
 });

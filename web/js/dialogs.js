@@ -246,7 +246,7 @@ export async function openFolderAsProject() {
   if (!path) return;
   await attempt(async () => {
     const r = await post('/api/hub/open', { path });
-    if (r.kind === 'project') { await loadHub(); await navigate(projectHref(r.id, 'root')); } else await navigate(`/new?from=${r.kind === 'board' ? 'board' : 'folder'}&path=${encodeURIComponent(r.path)}`);
+    if (r.kind === 'project') { await loadHub(); await navigate(projectHref(r.id)); } else await navigate(`/new?from=${r.kind === 'board' ? 'board' : 'folder'}&path=${encodeURIComponent(r.path)}`);
   });
 }
 
@@ -308,6 +308,6 @@ export async function newAppDialog({ how = 'repo', template } = {}) {
   if (!r) return null;
   if (r.how === 'repo') { await refresh(); await downloadRepos(); return r; }
   await changed(`App ${r.name} creada en ${r.path}`);
-  if (r.after?.length) toast(`Para terminar de prepararla: ${r.after.join(' && ')}`, 'info', { label: 'Ejecutar', run: () => newTerminal({ dir: r.path, workspace: project.get().ws, command: r.after.join(' && ') }) });
+  if (r.after?.length) toast(`Para terminar de prepararla: ${r.after.join(' && ')}`, 'info', { label: 'Ejecutar', run: () => newTerminal({ dir: r.path, command: r.after.join(' && ') }) });
   return r;
 }

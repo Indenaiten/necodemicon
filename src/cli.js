@@ -3,7 +3,7 @@ import path from 'node:path';
 import YAML from 'yaml';
 import { count, KINDS, KIND_SINGULAR, NecoError, listDir, readText, exists } from './util.js';
 import { layoutInfo, migrateLayout } from './layout.js';
-import { findProjectRoot, requireProjectRoot, wsId, wsLabel, initProject, loadManifest, listWorkspaces, createWorkspace, runtimeDir, ASSISTANT_IDS, ROOT_WS, defaultAssistant } from './manifest.js';
+import { findProjectRoot, requireProjectRoot, initProject, loadManifest, runtimeDir, ASSISTANT_IDS, ROOT_WS, defaultAssistant } from './manifest.js';
 import { resolveResources, catalog, previewItem, addGlobalMarketplace, removeGlobalMarketplace, globalMarketplaces } from './resources.js';
 import { install } from './install.js';
 import { ASSISTANTS } from './assistants.js';
@@ -50,7 +50,7 @@ const c = process.stdout.isTTY && !process.env.NO_COLOR
 
 const HELP = `${c.b('Necodemicon')} ${VERSION} — framework de desarrollo con IA (Claude Code, OpenCode, Codex, Gemini CLI y GitHub Copilot)
 
-${c.b('Uso')}: neco <comando> [opciones]   (globales: -w/--workspace <ws>, --json)
+${c.b('Uso')}: neco <comando> [opciones]   (con --json, la salida para programas)
 
 ${c.b('Necodemicon')}
   (sin comando)                Dentro de un proyecto, \`neco start\`; fuera, \`neco dashboard\`
@@ -107,14 +107,13 @@ ${c.b('Proyecto')}
        [--memory facts|karpathy|notes|journal|lessons|graph|decisions|hindsight|engram|beads | --no-memory] [--docs] [--no-planner] [--no-git]
                                Crea el proyecto en su carpeta (o en la actual, sin nombre) y lo deja listo
   update [--check] [--yes]     Comprueba si hay una versión nueva (branch release) y la instala; --check solo consulta
-  status                       Resumen del workspace
+  status                       Resumen del proyecto
   config                       Muestra el manifiesto resuelto (YAML)
   install [--dry-run] [--skip-repos] [--keep-edited]   Genera la configuración de los asistentes (solo escribe lo que cambia)
-  workspace list | create <ws>
 
 ${c.b('Asistentes')}
   assistants [list | set a,b | add <a> | remove <a> | default <a>]
-  run <asistente> [--here]     Lanza el asistente en su workspace (terminal nueva; --here en esta)
+  run <asistente> [--here]     Lanza el asistente en el workspace (terminal nueva; --here en esta)
 
 ${c.b('Recursos')}  (tipos: ${KINDS.join(', ')})
   list [tipo]                  Recursos resueltos (plantillas incluidas)
@@ -235,7 +234,7 @@ ${c.b('Pocket')} ${c.d('(sitios web guardados, en pocket/ con su git)')}
 
 ${c.b('Memoria')}
   memory systems               Sistemas disponibles
-  memory list                  Memorias del workspace
+  memory list                  La memoria del proyecto
   memory add <sistema>         Una sola memoria por proyecto, en .necodemicon/memory/
   memory remove                (conserva los ficheros)
   memory commit ["mensaje"]    Guarda los cambios en el git propio de la memoria
@@ -348,7 +347,8 @@ export async function main(argv) {
 
   const json = !!opts.json;
   const out = (data, human) => { if (json) console.log(JSON.stringify(data, null, 2)); else human(data); };
-  const ws = wsId(opts.workspace || ROOT_WS);
+  const ws = ROOT_WS;
+  if (opts.workspace && !['main', 'root'].includes(opts.workspace)) throw new NecoError(`Cada proyecto tiene un solo workspace: quita -w ${opts.workspace}. Si el proyecto tenía varios, júntalos con \`neco migrate\``);
 
   if (cmd === 'init' && opts.interactive) return initInteractive(rest, opts);
   if (cmd === 'init') {
@@ -388,9 +388,9 @@ export async function main(argv) {
     // El proyecto en el que estás aparece en la lista, aunque el dashboard se abra en la pantalla de todos.
     const here = findProjectRoot();
     if (here) projects.register(here, { opened: true, name: projects.projectName(here) });
-    return openDashboard(null, ws, opts);
+    return openDashboard(null, opts);
   }
-  if (cmd === 'start') return startProject(rest[0], ws, opts);
+  if (cmd === 'start') return startProject(rest[0], opts);
   if (cmd === 'me') return meCmd(rest, opts, out);
   if (cmd === 'projects') {
     const [sub = 'list', dir] = rest;
@@ -438,16 +438,16 @@ export async function main(argv) {
       const m = loadManifest(root, ws);
       const { resources, templates, memory } = resolveResources(root, m);
       const data = {
-        project: m.name, workspace: ws, root, runtime: runtimeDir(root, m), installed: exists(path.join(runtimeDir(root, m), 'AGENTS.md')),
+        project: m.name, root, runtime: runtimeDir(root, m), installed: exists(path.join(runtimeDir(root, m), 'AGENTS.md')),
         assistants: m.assistants, templates: templates.map((t) => t.name), repos: (m.repos || []).map((r) => r.name),
         resources: Object.fromEntries(KINDS.map((k) => [k, resources[k].length])), memory: memory.map((x) => `${x.name} (${x.system})`),
       };
       out(data, (d) => {
-        console.log(`${c.b(d.project)} · workspace ${c.c(wsLabel(d.workspace))} · ${d.installed ? c.g('instalado') : c.y('sin instalar')}`);
-        console.log(`  runtime     ${d.runtime}`);
+        console.log(`${c.b(d.project)} · ${d.installed ? c.g('instalado') : c.y('sin instalar')}`);
+        console.log(`  workspace   ${d.runtime}`);
         console.log(`  asistentes  ${d.assistants.join(', ') || '—'}`);
         console.log(`  plantillas  ${d.templates.join(', ') || '—'}`);
-        console.log(`  repos       ${d.repos.join(', ') || '—'}`);
+        console.log(`  apps        ${d.repos.join(', ') || '—'}`);
         console.log(`  recursos    ${KINDS.map((k) => `${k}:${d.resources[k]}`).join('  ')}`);
         console.log(`  memoria     ${d.memory.join(', ') || '—'}`);
       });
@@ -709,9 +709,9 @@ export async function main(argv) {
       return;
     }
     case 'workspace': case 'workspaces': {
-      const [sub, name] = rest;
-      if (sub === 'create') { createWorkspace(root, name, { description: opts.description }); console.log(`${c.g('✔')} Workspace ${name} creado`); return; }
-      out(listWorkspaces(root), (l) => l.forEach((w) => console.log(w === ws ? `* ${c.b(wsLabel(w))}` : `  ${wsLabel(w)}`)));
+      if (rest[0] === 'create') throw new NecoError('Cada proyecto tiene un solo workspace, con todas sus apps. Para añadir una: neco app new <nombre> o neco repo add <origen>');
+      const { appList } = await import('./workspace.js'), list = appList(root, ws).filter((a) => !a.project).map((a) => ({ id: a.id, name: a.name, path: path.relative(root, a.dir).split(path.sep).join('/'), downloaded: exists(a.dir) }));
+      out(list, (l) => (l.length ? l.forEach((a) => console.log(`  ${c.b(a.id.padEnd(24))} ${a.path}${a.downloaded ? '' : c.y('  sin descargar')}`)) : console.log(c.d('El workspace no tiene apps todavía: neco app new <nombre> o neco repo add <origen>'))));
       return;
     }
     case 'assistants': case 'assistant': {
@@ -763,7 +763,7 @@ export async function main(argv) {
       if (/^templ/.test(kind || '')) { ops.removeTemplate(root, ws, name); console.log(`${c.g('✔')} Plantilla ${name} eliminada`); return; }
       if (kind === 'memory') { removeMemory(root, ws, name); console.log(`${c.g('✔')} Memoria ${name} desactivada`); return; }
       ops.removeResource(root, ws, kind, name);
-      console.log(`${c.g('✔')} ${name} eliminado del workspace ${ws}`);
+      console.log(`${c.g('✔')} ${name} eliminado del proyecto`);
       return;
     }
     case 'new': {
@@ -1241,7 +1241,7 @@ async function memoryCmd(root, ws, [sub, name, arg], opts, out) {
     }
     case 'remove': {
       const cur = name || (m.memory || [])[0]?.name;
-      if (!cur) throw new NecoError('No hay memoria que quitar en este workspace');
+      if (!cur) throw new NecoError('El proyecto no tiene memoria');
       removeMemory(root, ws, cur); console.log(`${c.g('✔')} Memoria ${cur} desactivada (ficheros conservados)`); return;
     }
   }
@@ -1348,7 +1348,7 @@ function syncCmd(root, [sub = 'status', a1], opts, out) {
         printSync(st);
         if (backup.length) {
           console.log(c.b('Repository branch backup'));
-          for (const b of backup) console.log(`  ${b.workspace}/${b.repo.padEnd(18)} guardada ${String(b.saved || '—').padEnd(16)} → actual ${b.differs ? c.y(b.current) : b.current}${b.inherited ? c.d(' (heredado)') : ''}`);
+          for (const b of backup) console.log(`  ${b.repo.padEnd(18)} guardada ${String(b.saved || '—').padEnd(16)} → actual ${b.differs ? c.y(b.current) : b.current}`);
         }
         const hint = { 'not-configured': 'neco sync setup <url-del-repo>', behind: 'neco sync pull', ahead: 'neco sync publish', 'local-changes': 'neco sync publish', unpublished: 'neco sync publish', diverged: 'neco sync resolve', conflict: 'edita los ficheros y `neco sync resolve --continue` (o --abort)' }[st.status];
         if (hint) console.log(c.d(`→ ${hint}`));
@@ -1381,7 +1381,7 @@ function syncCmd(root, [sub = 'status', a1], opts, out) {
       });
       return;
     }
-    case 'save-branches': { const ch = sync.updateSavedBranches(root); out(ch, (l) => { if (!l.length) console.log(c.d('Nada que actualizar')); l.forEach((b) => console.log(`${c.g('✔')} ${b.workspace}/${b.repo}: ${b.saved || '—'} → ${b.current}`)); }); return; }
+    case 'save-branches': { const ch = sync.updateSavedBranches(root); out(ch, (l) => { if (!l.length) console.log(c.d('Nada que actualizar')); l.forEach((b) => console.log(`${c.g('✔')} ${b.repo}: ${b.saved || '—'} → ${b.current}`)); }); return; }
     case 'diff': console.log(sync.diff(root)); return;
     default: throw new NecoError(`Subcomando de sync desconocido: ${sub}`);
   }
@@ -1422,7 +1422,7 @@ async function toolsCmd(root, ws, [sub = 'list', name, ...rest], opts, out) {
       if (e) { Object.assign(e, values); found = true; }
       m.tools = list;
     });
-    if (!found) throw new NecoError(`"${name}" no está declarada en el workspace ${ws} (si viene de una plantilla, añádela con \`neco add tool ${name}\` para configurarla)`);
+    if (!found) throw new NecoError(`"${name}" no está declarada en el proyecto (si viene de una plantilla, añádela con \`neco add tool ${name}\` para configurarla)`);
     const t = tools.getTool(root, ws, name);
     out(t.config, (cfg) => console.log(`${c.g('✔')} Configuración de ${name}: ${JSON.stringify(cfg)}`));
     return;
@@ -1479,18 +1479,18 @@ async function waitExit(pid) {
 }
 
 /** Abre el dashboard de todos los proyectos. Si ya está abierto, se usa ese: un solo proceso para todos. */
-async function openDashboard(root, ws, opts) {
+async function openDashboard(root, opts) {
   const port = opts.port ? Number(opts.port) : DEFAULT_PORT;
   const host = opts.host || '127.0.0.1';
   const running = await ping(port, host);
   if (running && !running.single && running.version === VERSION && running.home === necoHome()) {
     if (root) projects.register(root, { opened: true, name: loadManifest(root).name });
-    const url = `http://${host}:${port}${root ? projectPath(root, ws) : '/'}`;
+    const url = `http://${host}:${port}${root ? projectPath(root) : '/'}`;
     console.log(`Necodemicon ya está abierto → ${c.c(url)}`);
     if (opts.open !== false) ops.openUrl(url);
     return undefined;
   }
-  await startServer({ root, workspace: ws, port, fallback: !opts.port, host, open: opts.open !== false, allowedOrigin: opts['allowed-origin'] });
+  await startServer({ root, port, fallback: !opts.port, host, open: opts.open !== false, allowedOrigin: opts['allowed-origin'] });
   return new Promise(() => {}); // mantener vivo
 }
 
@@ -1498,7 +1498,7 @@ async function openDashboard(root, ws, opts) {
  * `neco start [carpeta]`: el dashboard solo de un proyecto, en su propio proceso. Si ya hay uno abierto para ese
  * proyecto (en los puertos de `neco start`), se abre ese.
  */
-async function startProject(dir, ws, opts) {
+async function startProject(dir, opts) {
   const from = path.resolve(dir || '.');
   if (!fs.existsSync(from)) throw new NecoError(`No existe la carpeta ${from}`);
   const root = findProjectRoot(from);
@@ -1507,12 +1507,12 @@ async function startProject(dir, ws, opts) {
   for (let port = START_PORT; port <= START_PORT + 10 && !opts.port; port++) {
     const running = await ping(port, host);
     if (running?.single !== id || running.version !== VERSION || running.home !== necoHome()) continue;
-    const url = `http://${host}:${port}${projectPath(root, ws)}`;
+    const url = `http://${host}:${port}${projectPath(root)}`;
     console.log(`El dashboard de ${projects.projectName(root)} ya está abierto → ${c.c(url)}`);
     if (opts.open !== false) ops.openUrl(url);
     return undefined;
   }
-  await startServer({ root, workspace: ws, single: true, port: opts.port ? Number(opts.port) : START_PORT, fallback: !opts.port, host, open: opts.open !== false, allowedOrigin: opts['allowed-origin'] });
+  await startServer({ root, single: true, port: opts.port ? Number(opts.port) : START_PORT, fallback: !opts.port, host, open: opts.open !== false, allowedOrigin: opts['allowed-origin'] });
   return new Promise(() => {}); // mantener vivo
 }
 
@@ -1858,8 +1858,8 @@ async function secretsCmd(root, [sub = 'list', name, value], opts, out) {
       return;
     }
     case 'hook': case 'protect': {
-      // Protege el repo del proyecto y los de cada workspace: pre-commit + .gitignore.
-      const dirs = [root, ...allRepoDirs(root, listWorkspaces(root))];
+      // Protege el repo del proyecto y los de sus apps: pre-commit + .gitignore.
+      const dirs = [root, ...allRepoDirs(root)];
       for (const d of [...new Set(dirs)]) {
         try { const r = secrets.installGitHook(d); console.log(`${r.changed ? c.g('✔') : c.d('·')} ${path.relative(root, r.file) || r.file}${r.changed ? '' : ' (ya estaba)'}`); }
         catch (e) { console.log(c.d(`· ${path.relative(root, d) || '.'}: ${e.message}`)); }

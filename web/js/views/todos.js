@@ -25,7 +25,7 @@ export const reference = (t) => `${t.path}:${t.line} — ${t.kind}${t.author ? `
 /** Abre un fichero del proyecto en su línea: en VS Code web (dentro del dashboard) o en el de escritorio. */
 export function openAt(p, path, line, where = store$.get(WHERE, 'web')) {
   if (where === 'desktop') return attempt(() => p.api.post('/open-in-editor', { path, line }), `Abriendo ${path.split('/').pop()} en VS Code`);
-  navigate(href('code', '', `open=${enc(path)}&line=${line}`));
+  navigate(href('editor', '', `open=${enc(path)}&line=${line}`));
   return Promise.resolve();
 }
 
@@ -92,7 +92,7 @@ export function TodoList({ p, data, app: fixedApp }) {
 }
 
 export function todos({ p }) {
-  const st = useLoad(() => p.api.w.get('/todos'), [p.id, p.ws]);
+  const st = useLoad(() => p.api.w.get('/todos'), [p.id]);
   return html`<div class="page wide">
     <${PageHead} title="TODOs" icon="todo" desc="Lo que queda pendiente en el código de todas las apps del proyecto: ábrelo en su línea o pásaselo a la IA para que lo resuelva.">
       <${Btn} icon="refresh" onClick=${() => st.reload()}>Volver a buscar<//>

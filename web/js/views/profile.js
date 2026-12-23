@@ -1,10 +1,9 @@
 // Perfil del proyecto: lo que lo presenta a las personas y a la IA (que lo lee con el MCP de Necodemicon).
 // Imagen, nombre, lema, descripción, web, repositorio, licencia, tecnologías, enlaces, equipo y las apps del Workspace.
-import { html, ago, dateTime, plural, useMemo, useRef, useState } from '../lib.js';
+import { html, ago, dateTime, plural, useMemo, useRef, useState, readImage } from '../lib.js';
 import { Icon, ProjectIcon } from '../icons.js';
 import { Btn, Card, Empty, Loaded, Menu, PageHead, Tag, attempt, confirm, form, toast, useLoad } from '../ui.js';
 import { apps, href, refresh } from '../state.js';
-import { readImage } from '../looks.js';
 import { Heatmap, Photo, hue, meHref } from '../people.js';
 import { byName, useList } from '../list.js';
 import { enc } from '../api.js';

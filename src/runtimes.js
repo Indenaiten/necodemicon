@@ -15,7 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { NecoError, exists, listDir, miseData, necoEnv, readText, runtimeShims, which, writeText } from './util.js';
-import { ROOT_WS, listWorkspaces, loadManifest, readRaw, runtimeDir, updateRaw } from './manifest.js';
+import { ROOT_WS, loadManifest, readRaw, runtimeDir, updateRaw } from './manifest.js';
 import { repoFolder } from './repos.js';
 import { detectTool } from './machine.js';
 import { track } from './tasks.js';
@@ -165,13 +165,10 @@ export function wantedIn(dir) {
 
 /** Las carpetas de un proyecto donde se puede elegir versión: la raíz y cada app descargada. */
 export function runtimeFolders(root) {
-  const out = [{ path: '', name: 'Todo el proyecto', dir: root }];
-  for (const ws of listWorkspaces(root)) {
-    const m = loadManifest(root, ws), rt = runtimeDir(root, m);
-    for (const r of m.repos || []) {
-      const dir = repoFolder(root, rt, r), rel = path.relative(root, dir).split(path.sep).join('/');
-      if (rel && exists(dir) && !out.some((x) => x.path === rel)) out.push({ path: rel, name: r.name, dir, ws });
-    }
+  const out = [{ path: '', name: 'Todo el proyecto', dir: root }], m = loadManifest(root), rt = runtimeDir(root, m);
+  for (const r of m.repos || []) {
+    const dir = repoFolder(root, rt, r), rel = path.relative(root, dir).split(path.sep).join('/');
+    if (rel && exists(dir) && !out.some((x) => x.path === rel)) out.push({ path: rel, name: r.name, dir });
   }
   return out;
 }

@@ -5,7 +5,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { execFile, spawnSync } from 'node:child_process';
 import { NecoError, exists, gitInit } from './util.js';
-import { DIR, configDir, configName, loadManifest, plannerDir, runtimeDir, listWorkspaces } from './manifest.js';
+import { DIR, configDir, configName, loadManifest, plannerDir, runtimeDir } from './manifest.js';
 import { resolvedMemory, store as memoryStore } from './memory/index.js';
 import { webOf } from './profile.js';
 import { repoFolder } from './repos.js';
@@ -22,7 +22,7 @@ const out = (cwd, args) => run(cwd, args).out;
 
 /** ¿Está en un repositorio? Mirando las carpetas, sin lanzar git: se pregunta en cada página. */
 const insideGit = (dir) => { for (let d = path.resolve(dir); ; d = path.dirname(d)) { if (exists(path.join(d, '.git'))) return true; if (path.dirname(d) === d) return false; } };
-/** Repositorios gestionables: el del proyecto y los de los workspaces. */
+/** Repositorios gestionables: el del proyecto y los de sus apps. */
 export function gitRepos(root, ws) {
   const list = [];
   if (insideGit(root)) list.push({ id: 'project', name: 'Proyecto', dir: root });
@@ -69,7 +69,6 @@ export function repoPath(root, ws, id) {
   if (!r) throw new NecoError(`No hay repositorio git «${id}»`);
   return r.dir;
 }
-export { listWorkspaces };
 
 function opInProgress(dir) {
   const g = (p) => path.resolve(dir, out(dir, ['rev-parse', '--git-path', p]));

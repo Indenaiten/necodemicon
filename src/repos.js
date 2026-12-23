@@ -15,14 +15,14 @@ export function normalizeSource(base, source) {
 /** Nombre de carpeta para un origen: «git@github.com:org/web.git» y «github:org/web@dev» → web. */
 export const repoName = (source) => path.basename(source.replace(/^github:/, '').replace(/^git@[^:]+:/, '').replace(/^\w+:\/\/(?:[^/@]+@)?/, '').replace(/@[\w./-]+$/, '').replace(/[\\/]+$/, '').replace(/\.git$/, ''));
 
-/** ¿Las apps van en workspace/<ws>/<app>? En los proyectos anteriores se traían a runtimes/<ws>/repos/<app>. */
-export const isFlat = (rt) => path.basename(path.dirname(rt)) === 'workspace';
+/** ¿Las apps van en workspace/<app>? En los proyectos anteriores estaban en workspace/main/<app> o runtimes/root/repos/<app>. */
+export const isFlat = (rt) => [rt, path.dirname(rt)].some((d) => path.basename(d) === 'workspace');
 export const repoHome = (rt, name) => (isFlat(rt) && !exists(path.join(rt, 'repos', name)) ? path.join(rt, name) : path.join(rt, 'repos', name));
 // Lo que Necodemicon genera junto a las apps.
 const TAKEN = new Set(['repos', 'worktrees', 'components', 'agents', 'prompts', 'skills']);
 
 /**
- * Carpeta de un repositorio. Los que se traen (clone o worktree) van a workspace/<ws>/<nombre>; las apps del proyecto
+ * Carpeta de un repositorio. Los que se traen (clone o worktree) van a workspace/<nombre>; las apps del proyecto
  * (mode local, ver newApp) están en su carpeta, dentro del proyecto, con su propio git.
  */
 export function repoFolder(root, rt, r) {
@@ -148,14 +148,10 @@ export function repoDir(root, ws, name) {
   return repoFolder(root, runtimeDir(root, m), r);
 }
 
-/** Todas las carpetas de repos descargados, de todos los workspaces. */
-export function allRepoDirs(root, workspaces) {
-  const out = new Set();
-  for (const ws of workspaces) {
-    try {
-      const m = loadManifest(root, ws);
-      for (const r of m.repos || []) { const d = repoFolder(root, runtimeDir(root, m), r); if (exists(path.join(d, '.git'))) out.add(d); }
-    } catch { /* workspace roto */ }
-  }
-  return [...out];
+/** Las carpetas de los repositorios descargados. */
+export function allRepoDirs(root) {
+  try {
+    const m = loadManifest(root), rt = runtimeDir(root, m);
+    return [...new Set((m.repos || []).map((r) => repoFolder(root, rt, r)).filter((d) => exists(path.join(d, '.git'))))];
+  } catch { return []; /* manifiesto roto */ }
 }

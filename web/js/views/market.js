@@ -176,7 +176,7 @@ function Collection({ p, c, items, reload }) {
 /* ---------- la página ---------- */
 const WALL = ['github', 'figma', 'postgres', 'playwright', 'notion', 'sentry', 'slack', 'stripe', 'supabase', 'linear', 'mongodb', 'cloudflare'];
 export function market({ route, p }) {
-  const st = useLoad(() => p.api.w.get('/marketplace'), [p.id, p.ws]), cols = useLoad(() => p.api.w.get('/collections'), [p.id, p.ws]);
+  const st = useLoad(() => p.api.w.get('/marketplace'), [p.id]), cols = useLoad(() => p.api.w.get('/collections'), [p.id]);
   useEffect(() => { if (st.data) void st.reload(); }, [p.version]);
   const reload = () => Promise.all([st.reload(), cols.reload()]);
   names = useMemo(() => new Map((cols.data || []).map((c) => [c.ref, c.name])), [cols.data]);

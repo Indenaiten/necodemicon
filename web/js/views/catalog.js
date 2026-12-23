@@ -50,7 +50,7 @@ function Stage({ p, x }) {
 
 /* ---------- probar ---------- */
 const tests = store({ map: {} });
-const testKey = (p, n) => `${p.id}/${p.ws}/${n}`;
+const testKey = (p, n) => `${p.id}/${n}`;
 const runTests = (p, names) => runDialog({ title: names.length > 1 ? 'Probar todo el catálogo' : `Probar ${names[0]}`, icon: 'flask', okText: 'Todo pasa', failText: 'Hay tests que fallan', run: async (onLine) => {
   let ok = true;
   for (const n of names) {
@@ -77,7 +77,7 @@ const newPiece = (p, kind) => form({
 
 /** Elegir ficheros del código del proyecto (buscando) y guardarlos como una pieza. */
 function Harvest({ p, close }) {
-  const st = useLoad(() => p.api.w.get('/catalog/places'), [p.id, p.ws]);
+  const st = useLoad(() => p.api.w.get('/catalog/places'), [p.id]);
   const [q, setQ] = useState(''), [files, setFiles] = useState([]), [v, setV] = useState({ type: 'component' }), [error, setError] = useState(null), [busy, setBusy] = useState(false);
   const set = (k) => (x) => { setError(null); setV((s) => ({ ...s, [k]: x })); };
   const toggle = (f) => { setError(null); setFiles((l) => (l.includes(f) ? l.filter((x) => x !== f) : [...l, f])); if (!v.name && !files.length) set('name')(f.split('/').pop().replace(/\.(test|spec)?\.?[^.]+$/, '').replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')); };
@@ -177,7 +177,7 @@ function CardTab({ p, x, reload }) {
 const designEmbed = (url) => { try { const u = new URL(url); if (/(^|\.)figma\.com$/.test(u.hostname)) return `https://www.figma.com/embed?embed_host=necodemicon&url=${encodeURIComponent(url)}`; if (/(^|\.)penpot\.app$/.test(u.hostname)) return url; } catch { /* no es una dirección */ } return null; };
 
 function Detail({ p, kind, name, reloadAll }) {
-  const id = `${kind === 'snippet' ? 'component' : kind}:${name}`, st = useLoad(() => p.api.w.get(`/catalog/piece?id=${enc(id)}`), [id, p.id, p.ws, p.version]);
+  const id = `${kind === 'snippet' ? 'component' : kind}:${name}`, st = useLoad(() => p.api.w.get(`/catalog/piece?id=${enc(id)}`), [id, p.id, p.version]);
   const [tab, setTab] = useState(null);
   useEffect(() => setTab(null), [id]);
   const reload = async () => { await st.reload(); await reloadAll(); };
@@ -260,7 +260,7 @@ function UsesTab({ p, uses, reload }) {
 }
 
 export function catalog({ route, p }) {
-  const st = useLoad(() => p.api.w.get('/catalog'), [p.id, p.ws, p.version]);
+  const st = useLoad(() => p.api.w.get('/catalog'), [p.id, p.version]);
   const kind = KIND[route.sub[0]] || route.sub[0] === 'uses' ? route.sub[0] : 'component', name = kind !== 'uses' && route.sub[1];
   const d = st.data, pieces = d?.pieces || [], uses = d?.uses || [], outdated = uses.filter((u) => u.outdated).length;
   const total = (k) => pieces.filter((x) => x.kind === k).length, testable = pieces.filter((x) => x.test).map((x) => x.name);

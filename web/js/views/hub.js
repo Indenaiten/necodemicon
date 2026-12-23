@@ -39,7 +39,7 @@ const ProjectMenu = ({ p, editor }) => html`<${Menu} size="sm" title=${`Opciones
       ]} />`;
 
 function ProjectCard({ p, g, editor }) {
-  const board = p.kind === 'board', to = board ? `/new?from=board&path=${encodeURIComponent(p.path)}` : projectHref(p.id, 'root');
+  const board = p.kind === 'board', to = board ? `/new?from=board&path=${encodeURIComponent(p.path)}` : projectHref(p.id);
   const pl = p.planner, pct = pl?.total ? Math.round((pl.done / pl.total) * 100) : 0;
   return html`<article class=${cx('project-card', p.pinned && 'pinned')} style=${`--h:${[...p.name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 7)}`}>
     <header>
@@ -86,7 +86,7 @@ export function UpdateBanner() {
 }
 
 function ProjectRow({ p, g, editor }) {
-  const to = p.kind === 'board' ? `/new?from=board&path=${encodeURIComponent(p.path)}` : projectHref(p.id, 'root');
+  const to = p.kind === 'board' ? `/new?from=board&path=${encodeURIComponent(p.path)}` : projectHref(p.id);
   return html`<${Row} mark=${html`<${ProjectIcon} name=${p.name} size=${32} src=${p.avatar ? `/api/hub/avatar/${encodeURIComponent(p.id)}?v=${p.avatar}` : null} />`} title=${p.name} text=${p.description || p.path} href=${to}
     meta=${html`${p.pinned && html`<${Icon} name="pin" size=${14} class="accent" />`}<${Git} g=${g || (p.branch && { branch: p.branch })} />${(p.assistants || []).slice(0, 3).map((id) => html`<${AssistantMark} key=${id} id=${id} size=${20} />`)}<small class="muted">${p.opened ? ago(p.opened) : 'sin abrir'}</small>`}
     actions=${html`<${ProjectMenu} p=${p} editor=${editor} />`} />`;

@@ -49,13 +49,13 @@ export async function stream(method, url, body, onLine = () => {}) {
   return last;
 }
 
-/** Acceso a la API de un proyecto y, con `.w`, a la de su workspace. */
-export function projectApi(id, ws) {
+/** Acceso a la API de un proyecto y, con `.w`, a la de su workspace (en la API se llama root). */
+export function projectApi(id) {
   const base = `/p/${id}/api`;
   const make = (prefix) => ({
     get: (p) => get(prefix + p), post: (p, b) => post(prefix + p, b ?? {}), put: (p, b) => put(prefix + p, b ?? {}), del: (p) => del(prefix + p),
     stream: (p, b, onLine) => stream('POST', prefix + p, b, onLine), url: (p) => prefix + p,
   });
-  return { ...make(base), w: make(`${base}/workspaces/${encodeURIComponent(ws)}`) };
+  return { ...make(base), w: make(`${base}/workspaces/root`) };
 }
 export const enc = encodeURIComponent;

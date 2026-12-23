@@ -36,7 +36,7 @@ const pkgDir = (name) => requireCjs.resolve.paths(name).map((p) => path.join(p, 
 const VENDOR = { '/vendor/xterm/': pkgDir('@xterm/xterm'), '/vendor/xterm-fit/': pkgDir('@xterm/addon-fit'), '/vendor/htm/': pkgDir('htm') };
 
 /** Dirección del dashboard de un proyecto. */
-export const projectPath = (root, ws = 'root') => `/p/${projects.projectId(root)}/${encodeURIComponent(ws)}`;
+export const projectPath = (root) => `/p/${projects.projectId(root)}`;
 
 /** Necodemicon que ya esté escuchando en un puerto, o null: { version, home, pid, single }. */
 export async function ping(port, host = '127.0.0.1') {
@@ -52,7 +52,7 @@ export async function ping(port, host = '127.0.0.1') {
  * `single`: solo ese proyecto (`neco start`); los demás ni se ven ni se abren.
  * `port`: si está ocupado y `fallback` es true, se prueban los diez siguientes y después uno libre cualquiera.
  */
-export function startServer({ root = null, workspace = 'root', single = false, port = 0, fallback = false, host = '127.0.0.1', open = true, allowedOrigin, quiet = false, terminals: termOpts = {} } = {}) {
+export function startServer({ root = null, single = false, port = 0, fallback = false, host = '127.0.0.1', open = true, allowedOrigin, quiet = false, terminals: termOpts = {} } = {}) {
   // Lo que se lanza desde aquí (terminales, sesiones, descargas) trabaja en el proyecto de su carpeta, no en el que dijera
   // la variable con la que se arrancó; y sin color forzado, que en los registros sale como basura.
   delete process.env.NECO_PROJECT;
@@ -70,7 +70,7 @@ export function startServer({ root = null, workspace = 'root', single = false, p
     if (apps.has(id)) return apps.get(id);
     const dir = id === homeId ? path.resolve(root) : projects.findProject(id)?.path;
     if (!dir || projects.kindOf(dir) !== 'project') return null;
-    const app = projectApp({ root: dir, id, workspace: id === homeId ? workspace : 'root', terms, token, quiet });
+    const app = projectApp({ root: dir, id, terms, token, quiet });
     apps.set(id, app);
     return app;
   }
@@ -128,11 +128,11 @@ export function startServer({ root = null, workspace = 'root', single = false, p
       return;
     }
     if (req.method !== 'GET') { res.writeHead(405); res.end(); return; }
-    // Direcciones de versiones anteriores: /workspace/<ws>/<vista>
-    const old = /^\/workspace(\/.*)?$/.exec(url.pathname);
-    if (old) { res.writeHead(302, { location: homeId ? `/p/${homeId}${old[1] || `/${workspace}`}` : '/' }); res.end(); return; }
+    // Direcciones de versiones anteriores: /workspace/<ws>/<vista> y /p/<id>/<ws>/<vista>
+    const old = /^\/workspace(?:\/[^/]+(\/.*)?)?$/.exec(url.pathname), before = /^(\/p\/[^/]+)\/(?:main|root)(\/.*)?$/.exec(url.pathname);
+    if (old || before) { const view = ((old || before)[old ? 1 : 2] || '').replace(/^\/code(?=\/|$)/, '/editor'); res.writeHead(302, { location: old ? (homeId ? `/p/${homeId}${view}` : '/') : `${before[1]}${view}${url.search}` }); res.end(); return; }
     // Con un solo proyecto, la pantalla de proyectos y la de crear uno llevan a él.
-    if (only && /^\/(new\/?)?$/.test(url.pathname)) { res.writeHead(302, { location: projectPath(root, workspace) }); res.end(); return; }
+    if (only && /^\/(new\/?)?$/.test(url.pathname)) { res.writeHead(302, { location: projectPath(root) }); res.end(); return; }
 
     for (const [prefix, dir] of Object.entries(VENDOR)) {
       if (!dir || !url.pathname.startsWith(prefix)) continue;
@@ -194,7 +194,7 @@ export function startServer({ root = null, workspace = 'root', single = false, p
     });
     server.on('listening', () => {
       const addr = server.address();
-      const url = `http://${host.includes(':') ? `[${host}]` : host}:${addr.port}${root ? projectPath(root, workspace) : '/'}`;
+      const url = `http://${host.includes(':') ? `[${host}]` : host}:${addr.port}${root ? projectPath(root) : '/'}`;
       if (!quiet) console.log(`Necodemicon → \x1b[36m${url}\x1b[0m  (Ctrl+C para salir)`);
       if (open) openUrl(url);
       // El acceso remoto al MCP vive con el dashboard: si estaba encendido, su puerta se abre con él.

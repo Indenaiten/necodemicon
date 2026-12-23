@@ -34,10 +34,10 @@ test('el manifiesto apunta de dónde sale cada carpeta, y el informe dice qué s
   write(root, 'README.md', '# Tienda\n');
   git(root, 'add', '-A'); git(root, 'commit', '-qm', 'uno');
   git(root, 'remote', 'add', 'origin', remote('tienda')); git(root, 'push', '-qu', 'origin', 'main');
-  const app = newApp(root, 'root', { name: 'web', folder: 'workspace/main/web' }), dir = path.join(root, app.path);
+  const app = newApp(root, 'root', { name: 'web', folder: 'workspace/web' }), dir = path.join(root, app.path);
   write(dir, 'index.html', '<h1>web</h1>'); git(dir, 'add', '-A'); git(dir, 'commit', '-qm', 'web');
   git(dir, 'remote', 'add', 'origin', remote('web')); git(dir, 'push', '-qu', 'origin', 'HEAD:main');
-  newApp(root, 'root', { name: 'suelta', folder: 'workspace/main/suelta' });
+  newApp(root, 'root', { name: 'suelta', folder: 'workspace/suelta' });
   // Una que se trae de su repositorio.
   const src = path.join(base, 'api-src');
   fs.mkdirSync(src); git(src, 'init', '-q', '-b', 'main'); write(src, 'api.js', '1'); git(src, 'add', '-A'); git(src, 'commit', '-qm', 'api');
@@ -78,18 +78,18 @@ test('neco summon . en un clon del manifiesto monta el proyecto entero, y se pue
   assert.match(originOf(path.join(to, 'manifest')), /manifiesto\.git$/);
   assert.equal(git(path.join(to, 'manifest'), 'status', '--porcelain'), '');
   assert.match(read(to, 'notebook/Ideas.md'), /hola/);
-  assert.equal(read(to, 'workspace/main/web/index.html'), '<h1>web</h1>');
-  assert.ok(fs.existsSync(path.join(to, 'workspace', 'main', 'api', 'api.js')));
-  assert.ok(fs.existsSync(path.join(to, 'workspace', 'main', 'AGENTS.md')), 'con la configuración de los asistentes');
+  assert.equal(read(to, 'workspace/web/index.html'), '<h1>web</h1>');
+  assert.ok(fs.existsSync(path.join(to, 'workspace', 'api', 'api.js')));
+  assert.ok(fs.existsSync(path.join(to, 'workspace', 'AGENTS.md')), 'con la configuración de los asistentes');
   assert.equal(r.warnings.length, 1); assert.match(r.warnings[0], /suelta: no tiene repositorio remoto/);
   const need = await missing(to);
   assert.equal(need.find((x) => x.id === 'suelta').clone, false);
   // Repetirlo solo trae lo que falte.
-  fs.rmSync(path.join(to, 'workspace', 'main', 'api'), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  write(to, 'workspace/main/web/index.html', 'cambiado');
+  fs.rmSync(path.join(to, 'workspace', 'api'), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  write(to, 'workspace/web/index.html', 'cambiado');
   await recreate({ dir: to });
-  assert.ok(fs.existsSync(path.join(to, 'workspace', 'main', 'api', 'api.js')));
-  assert.equal(read(to, 'workspace/main/web/index.html'), 'cambiado');
+  assert.ok(fs.existsSync(path.join(to, 'workspace', 'api', 'api.js')));
+  assert.equal(read(to, 'workspace/web/index.html'), 'cambiado');
 });
 
 test('desde una dirección, también al clonar en «Nuevo proyecto»; y lo que no es un manifiesto se dice', async () => {

@@ -20,7 +20,7 @@ function tmpProject(assistants) {
   initProject(root, { name: 'demo', assistants });
   return root;
 }
-const rt = (root, rel = '') => path.join(root, 'workspace', 'main', rel);
+const rt = (root, rel = '') => path.join(root, 'workspace', rel);
 const read = (root, rel) => fs.readFileSync(rt(root, rel), 'utf8');
 
 test('Copilot: agentes, prompts, skills y MCP en sus rutas', () => {
@@ -125,8 +125,8 @@ test('invocaciones de agentes y prompts por asistente', () => {
   assert.throws(() => agentInvocation(root, 'root', 'architect', '', { assistant: 'gemini' }), /no está activo/);
   const inv = agentInvocation(root, 'root', 'architect', "it's ok", { assistant: 'copilot' });
   // --add-dir: arranca en runtimes/<ws>, pero el código está en la carpeta del proyecto.
-  assert.deepEqual(inv.args.slice(0, 4), ['--add-dir', '../..', '--additional-mcp-config', '@.copilot/mcp-config.json']);
-  assert.equal(shellLine(inv, 'win32'), "& copilot --add-dir ../.. --additional-mcp-config '@.copilot/mcp-config.json' --agent architect -i 'it''s ok'");
+  assert.deepEqual(inv.args.slice(0, 4), ['--add-dir', '..', '--additional-mcp-config', '@.copilot/mcp-config.json']);
+  assert.equal(shellLine(inv, 'win32'), "& copilot --add-dir .. --additional-mcp-config '@.copilot/mcp-config.json' --agent architect -i 'it''s ok'");
   assert.equal(shellLine({ command: 'claude', args: ['/x', "a'b"] }, 'linux'), "claude /x 'a'\\''b'");
   // PowerShell 5 no escapa las comillas dobles ni la barra final al llamar a un programa.
   assert.equal(shellLine({ command: 'x', args: ['di "hola"', 'C:\\a b\\'] }, 'win32'), String.raw`& x 'di \"hola\"' 'C:\a b\\'`);
@@ -258,22 +258,3 @@ test('el planner servido por Necodemicon ofrece la IA', { skip: !isBuilt() && 'p
   } finally { server.closeAllConnections(); server.close(); }
 });
 
-test('workspaces: todos tienen un icono, y se puede cambiar por otro o por una imagen', async () => {
-  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
-  const { createWorkspace, initProject } = await import('../src/manifest.js'), L = await import('../src/workspace-look.js');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'neco-look-'));
-  try {
-    initProject(root, { name: 'Demo', assistants: ['claude'] });
-    createWorkspace(root, 'backend', { description: 'La API' });
-    const looks = L.workspaceLooks(root);
-    assert.deepEqual([looks.root.icon, looks.root.custom, looks.backend.description, !!looks.backend.icon], ['home', false, 'La API', true]);
-    const png = `data:image/png;base64,${Buffer.from('x').toString('base64')}`;
-    const r = L.saveWorkspaceLook(root, 'root', { icon: 'bolt', color: '#112233', image: png });
-    assert.ok(r.image && r.custom && r.icon === 'bolt' && L.workspaceImage(root, 'root').endsWith('image.png'));
-    assert.deepEqual(L.saveWorkspaceLook(root, 'root', { reset: true }), looks.root);
-    assert.throws(() => L.saveWorkspaceLook(root, 'root', { icon: '../x' }), /Icono/);
-    assert.throws(() => L.saveWorkspaceLook(root, 'backend', { image: 'data:text/html;base64,AAAA' }), /imagen/);
-    assert.equal(L.workspaceImage(root, '../..'), null);
-    assert.throws(() => L.saveWorkspaceLook(root, 'nada', {}), /No existe/);
-  } finally { fs.rmSync(root, { recursive: true, force: true }); }
-});

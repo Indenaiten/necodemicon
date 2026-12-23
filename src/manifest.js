@@ -6,12 +6,10 @@ import { KINDS, readYaml, writeYaml, exists, listDir, NecoError, uniqBy, writeTe
 export const DIR = '.necodemicon';
 /** Lo que comparte el equipo y con lo que se recrea el proyecto (`neco summon .`): va en su propio repositorio. */
 export const CONFIG = 'manifest';
+/** Cada proyecto tiene un solo workspace: workspace/, con sus apps. En la API y el manifiesto se llama root. */
 export const ROOT_WS = 'root';
-/** Cómo se llama en el disco y en pantalla el workspace que siempre existe. */
-export const MAIN_WS = 'main';
-export const wsLabel = (ws) => (ws === ROOT_WS ? MAIN_WS : ws);
-/** «main» es el nombre que ve la gente; dentro sigue siendo root. */
-export const wsId = (name) => (name === MAIN_WS ? ROOT_WS : name);
+/** La carpeta del workspace, donde también arrancan los asistentes. */
+export const WORKSPACE = 'workspace';
 export const ASSISTANT_IDS = ['claude', 'opencode', 'codex', 'gemini', 'qwen', 'copilot', 'grok', 'kilo', 'kiro', 'kimi', 'vibe', 'muse', 'openharness'];
 
 // manifest/manifest.yaml es un nombre corriente: solo cuenta si lo ha escrito Necodemicon.
@@ -67,10 +65,10 @@ export function manifestPath(root, ws = ROOT_WS) {
   return ws === ROOT_WS ? configDir(root, 'manifest.yaml') : configDir(root, 'workspaces', ws, 'manifest.yaml');
 }
 
-export function listWorkspaces(root) {
-  const ws = [ROOT_WS], dir = configDir(root, 'workspaces');
-  for (const e of listDir(dir)) if (e.isDirectory() && exists(path.join(dir, e.name, 'manifest.yaml'))) ws.push(e.name);
-  return ws;
+/** Hasta la 2.6 un proyecto podía tener varios workspaces: los que queden por juntar en el suyo (ver layout.js). */
+export function oldWorkspaces(root) {
+  const dir = configDir(root, 'workspaces');
+  return listDir(dir).filter((e) => e.isDirectory() && exists(path.join(dir, e.name, 'manifest.yaml'))).map((e) => e.name);
 }
 
 export function defaultManifest(name) {
@@ -79,7 +77,7 @@ export function defaultManifest(name) {
     version: '1.0.0',
     description: `Contexto de IA de ${name}`,
     assistants: ['claude', 'opencode'],
-    runtime: 'workspace/{workspace}',
+    runtime: WORKSPACE,
     link_mode: 'copy',
     gitignore: 'auto',
     marketplace: ['builtin'],
@@ -146,24 +144,23 @@ export function toList(v) {
   return [];
 }
 
-function mergeList(a = [], b = [], key) {
-  return uniqBy([...(a || []), ...(b || [])], key);
+const mergeList = (a, b, key) => uniqBy([...(a || []), ...(b || [])], key);
+
+/** El manifiesto listo para usar. `ws` solo es otra cosa que root al juntar los workspaces de antes, que lo completaban. */
+export function loadManifest(root, ws = ROOT_WS) {
+  const base = readRaw(root);
+  return ws === ROOT_WS ? normalize(base, ws) : normalize(mergeManifests(base, readRaw(root, ws)), ws);
 }
 
-/** Resolved manifest: workspace manifest merged over root. */
-export function loadManifest(root, ws = ROOT_WS) {
-  const base = readRaw(root, ROOT_WS);
-  if (ws === ROOT_WS) return normalize(base, ws);
-  const over = readRaw(root, ws);
+/** Lo de un workspace de antes sobre lo del proyecto. */
+function mergeManifests(base, over) {
   const merged = { ...base, ...over };
   for (const k of KINDS) merged[k] = mergeList(toList(base[k]), toList(over[k]), (e) => entry(e).name);
-  merged.repos = mergeList(base.repos, over.repos, (r) => r.name);
-  merged.memory = mergeList(base.memory, over.memory, (r) => r.name);
-  merged.templates = [...new Set([...(base.templates || []), ...(over.templates || [])])];
-  merged.marketplace = [...new Set([...(base.marketplace || []), ...(over.marketplace || [])])];
-  if (over.assistants) merged.assistants = over.assistants;
+  for (const k of ['repos', 'memory']) merged[k] = mergeList(base[k], over[k], (r) => r.name);
+  for (const k of ['templates', 'marketplace']) merged[k] = [...new Set([...(base[k] || []), ...(over[k] || [])])];
+  merged.assistants = over.assistants || base.assistants;
   delete merged.extends;
-  return normalize(merged, ws);
+  return merged;
 }
 
 function normalize(m, ws) {
@@ -176,26 +173,10 @@ function normalize(m, ws) {
   return out;
 }
 
+/** La carpeta del workspace. Las de versiones anteriores son runtimes/root y workspace/main hasta que se actualizan. */
 export function runtimeDir(root, m) {
   const tpl = m.runtime || 'runtimes/{workspace}';
-  return path.resolve(root, tpl.replace('{workspace}', tpl.startsWith('workspace/') ? wsLabel(m.workspace) : m.workspace));
-}
-
-export function createWorkspace(root, ws, { description } = {}) {
-  if (!/^[a-z0-9][a-z0-9_-]*$/i.test(ws) || ws === ROOT_WS || ws === MAIN_WS) throw new NecoError(`Nombre de workspace inválido: ${ws}`);
-  const p = manifestPath(root, ws);
-  if (exists(p)) throw new NecoError(`El workspace "${ws}" ya existe`);
-  writeYaml(p, { extends: ROOT_WS, description: description || `Workspace ${ws}`, repos: [], skills: [], rules: [] });
-}
-
-/** Quita un workspace. Su manifiesto queda en .necodemicon/cache/papelera y su runtime no se toca: puede tener repositorios con cambios. */
-export function removeWorkspace(root, ws) {
-  if (ws === ROOT_WS) throw new NecoError('El workspace main es el proyecto: no se puede quitar');
-  readRaw(root, ws);
-  const to = path.join(root, DIR, 'cache', 'papelera', `${Date.now()}-workspace-${ws}`);
-  fs.mkdirSync(path.dirname(to), { recursive: true });
-  fs.renameSync(configDir(root, 'workspaces', ws), to);
-  return to;
+  return path.resolve(root, tpl.replace('{workspace}', tpl.startsWith('workspace/') && m.workspace === ROOT_WS ? 'main' : m.workspace));
 }
 
 /** Asistente por defecto: el campo `default` si está activo; si no, el primero de la lista. */
