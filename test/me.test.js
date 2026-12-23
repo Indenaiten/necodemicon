@@ -58,10 +58,11 @@ test('la IA la lee por el MCP solo desde este ordenador, y no queda en el regist
 test('contraseñas: cifradas, con clave maestra, testigo por pestaña y cambio de clave', async () => {
   await assert.rejects(vault.createVault('corta'), /10 caracteres/);
   const { token } = await vault.createVault('una frase bien larga');
-  const { id } = vault.saveItem(token, { name: 'Correo', url: 'https://correo.es', user: 'ana', password: 'S3creta-larga!', notes: 'nota privada', tags: ['personal', 'personal'], totp: 'JBSWY3DPEHPK3PXP' });
+  const { id } = vault.saveItem(token, { name: 'Correo', url: 'https://correo.es', user: 'ana.vega', password: 'S3creta-larga!', notes: 'nota privada', tags: ['personal', 'personal'], totp: 'JBSWY3DPEHPK3PXP' });
   vault.saveItem(token, { name: 'Foro', password: 'S3creta-larga!' });
+  // Con un punto: tres letras seguidas pueden salir por azar en lo cifrado.
   const raw = fs.readFileSync(path.join(HOME, 'me', 'vault.json'), 'utf8');
-  for (const s of ['S3creta', 'Correo', 'ana', 'nota privada', 'correo.es']) assert.ok(!raw.includes(s), s);
+  for (const s of ['S3creta', 'Correo', 'ana.vega', 'nota privada', 'correo.es']) assert.ok(!raw.includes(s), s);
   const [it] = vault.listItems(token);
   assert.ok(!('password' in it) && it.hasPassword && it.hasTotp && it.reused && !it.weak);
   assert.deepEqual(it.tags, ['personal']);
@@ -69,7 +70,7 @@ test('contraseñas: cifradas, con clave maestra, testigo por pestaña y cambio d
   const full = vault.readItem(token, id);
   assert.equal(full.password, 'Otra-distinta-9');
   assert.equal(full.history[0].password, 'S3creta-larga!');
-  assert.equal(full.user, 'ana');
+  assert.equal(full.user, 'ana.vega');
   assert.throws(() => vault.listItems('otro'), /bloqueadas/);
   await vault.changeMaster(token, 'una frase bien larga', 'otra frase bien larga');
   assert.throws(() => { vault.lockVault(); vault.listItems(token); }, /bloqueadas/);
