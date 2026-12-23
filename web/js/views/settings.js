@@ -18,10 +18,10 @@ import { Row, byName, useList } from '../list.js';
 /* ---------- proyecto ---------- */
 function General({ p }) {
   const { info } = p, d = p.data;
-  return html`<${Card} icon="user" title=${d.name} desc=${d.description || 'Sin descripción'} actions=${html`<${Btn} size="sm" icon="edit" onClick=${editProject}>Editar<//><${Btn} size="sm" icon="user" href=${href('profile')}>Perfil<//>`}>
+  return html`<div class="halves"><${Card} icon="user" title=${d.name} desc=${d.description || 'Sin descripción'} actions=${html`<${Btn} size="sm" icon="edit" onClick=${editProject}>Editar<//><${Btn} size="sm" icon="user" href=${href('profile')}>Perfil<//>`}>
       <div class="facts"><button type="button" class="fact" onClick=${() => openFolder()}><${Icon} name="folderOpen" size=${14} /><span>${info.root}</span></button></div><//>
     <${Card} icon="bot" title="Configuración de los asistentes" desc=${html`Se genera en <code>${d.runtime}</code> a partir de <code>manifest/</code>. Allí se abren los asistentes.`} actions=${html`<${Btn} size="sm" icon="refresh" onClick=${() => apply()}>Aplicar ahora<//>`}>
-      <div class="setting"><div class="grow"><b>Instalación completa</b><small>Regenera todo y descarga los repositorios que falten.</small></div><${Btn} size="sm" icon="download" onClick=${download}>Instalar<//></div><//>`;
+      <div class="setting"><div class="grow"><b>Instalación completa</b><small>Regenera todo y descarga los repositorios que falten.</small></div><${Btn} size="sm" icon="download" onClick=${download}>Instalar<//></div><//></div>`;
 }
 
 /* ---------- sincronización ---------- */
@@ -31,7 +31,7 @@ function SyncDiff({ close }) {
   return html`<${Dialog} side width=${820} icon="sync" title="Cambios sin publicar" onClose=${() => close()}><${Loaded} from=${st} rows=${2} height=${120}>${(d) => html`<${Diff} text=${d.diff} />`}<//><//>`;
 }
 function Sync({ p }) {
-  return html`<div class="stack"><${BlueprintCard} p=${p} setup=${async () => { if (await publishManifest(p, await p.api.get('/sync').catch(() => null))) await refresh({ info: true }); }} /><${ConfigSync} p=${p} /><${RemotesCard} p=${p} /></div>`;
+  return html`<div class="halves"><div class="stack"><${ConfigSync} p=${p} /><${BlueprintCard} p=${p} setup=${async () => { if (await publishManifest(p, await p.api.get('/sync').catch(() => null))) await refresh({ info: true }); }} /></div><${RemotesCard} p=${p} /></div>`;
 }
 /** Elegir (o crear) el repositorio del manifiesto y publicarlo por primera vez. En los proyectos anteriores va en una branch del suyo. */
 const publishManifest = (p, s) => {
@@ -106,7 +106,7 @@ function Locations({ p }) {
     const all = d.items.filter((x) => matches(q, x.name, x.why, x.path));
     return html`<div class="toolbar"><${Search} value=${q} onChange=${setQ} placeholder="Buscar: notas, secretos, memoria…" /><span class="grow" />${q && html`<span class="muted small">${all.length} de ${d.items.length}</span>`}</div>
       ${!all.length && html`<${Empty} small icon="search" title="Nada coincide">Prueba con otra palabra.<//>`}
-      ${groups.map(([scope, title, desc]) => { const items = all.filter((x) => x.scope === scope); return items.length > 0 && html`<${Card} key=${scope} icon=${scope === 'pc' ? 'server' : 'folder'} title=${title} desc=${desc}><${LocationRows} items=${items} /><//>`; })}`;
+      <div class="stagger">${groups.map(([scope, title, desc]) => { const items = all.filter((x) => x.scope === scope); return items.length > 0 && html`<${Card} key=${scope} icon=${scope === 'pc' ? 'server' : 'folder'} title=${title} desc=${desc}><${LocationRows} items=${items} /><//>`; })}</div>`;
   }}<//>`;
 }
 

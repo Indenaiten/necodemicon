@@ -129,10 +129,10 @@ function Missing({ d, team, save, addLink }) {
 
 function Activity({ p }) {
   const st = useLoad(() => p.api.get('/profile/activity'), [p.id]);
-  return html`<${Card} icon="activity" title="Actividad" desc="Commits del proyecto y de sus apps en las últimas 26 semanas." actions=${html`<${Btn} size="sm" href=${href('activity')} iconEnd="right">Actividad<//>`}>
+  return html`<${Card} icon="activity" title="Actividad" desc="Commits del proyecto y de sus apps en el último año." actions=${html`<${Btn} size="sm" href=${href('activity')} iconEnd="right">Actividad<//>`}>
     <${Loaded} from=${st} rows=${1} height=${170}>${(a) => html`<div class="stats-row"><div><b>${a.total}</b><small>${a.total === 1 ? 'commit' : 'commits'}</small></div><div><b>${Object.keys(a.people).length}</b><small>${Object.keys(a.people).length === 1 ? 'correo distinto' : 'correos distintos'}</small></div><div><b>${a.repos.length}</b><small>${a.repos.length === 1 ? 'repositorio' : 'repositorios'}</small></div>${a.recent[0] && html`<div><b class="t">${ago(a.recent[0].at)}</b><small>el último</small></div>`}</div>
       <${Heatmap} days=${a.days} />
-      ${a.recent.length > 0 && html`<ul class="rows pf-recent">${a.recent.slice(0, 5).map((c) => html`<li key=${c.hash}><div class="grow"><b>${c.subject}</b><small>${c.name} · ${c.repo}</small></div><small class="muted" title=${dateTime(c.at)}>${ago(c.at)}</small></li>`)}</ul>`}`}<//>
+      ${a.recent.length > 0 && html`<ul class="rows pair pf-recent">${a.recent.slice(0, 8).map((c) => html`<li key=${c.hash}><div class="grow"><b>${c.subject}</b><small>${c.name} · ${c.repo}</small></div><small class="muted" title=${dateTime(c.at)}>${ago(c.at)}</small></li>`)}</ul>`}`}<//>
   <//>`;
 }
 
@@ -165,9 +165,9 @@ export function profile({ p }) {
     <${Loaded} from=${st} rows=${3} height=${140}>${(d) => html`
       <${Hero} p=${p} d=${d} save=${put} reload=${reload} team=${people} />
       <${Missing} d=${d} team=${people} save=${put} addLink=${() => editLink(d, put)} />
-      <div class="pf-grid">
-        <div class="pf-col"><${Team} p=${p} st=${team} /><${Activity} p=${p} /></div>
-        <div class="pf-col"><${Stack} p=${p} d=${d} save=${save} /><${Links} d=${d} put=${put} save=${save} /><${Repos} /></div>
+      <div class="main-rail">
+        <div class="stack"><${Team} p=${p} st=${team} /><${Activity} p=${p} /></div>
+        <div class="stack"><${Stack} p=${p} d=${d} save=${save} /><${Links} d=${d} put=${put} save=${save} /><${Repos} /></div>
       </div>`}<//>
   </div>`;
 }

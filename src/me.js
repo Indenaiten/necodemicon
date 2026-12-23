@@ -113,8 +113,8 @@ export function forAssistant() {
 }
 
 /* ---------- lo que ha hecho ---------- */
-/** Sus commits de las últimas semanas en unos proyectos: { days: {AAAA-MM-DD: n}, total, repos, recent }. */
-export function contributions(roots, { weeks = 26, emails = [] } = {}) {
+/** Sus commits del último año en unos proyectos: { days: {AAAA-MM-DD: n}, total, repos, recent }. */
+export function contributions(roots, { weeks = 53, emails = [] } = {}) {
   const who = [...new Set([...emails, git(os.homedir(), ['config', '--global', 'user.email']).out.trim(), ...roots.map((r) => git(r, ['config', 'user.email']).out.trim())])].filter(Boolean);
   const days = {}, recent = [], seen = new Set(), repos = {};
   if (!who.length) return { days, total: 0, repos: [], recent };

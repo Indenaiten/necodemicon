@@ -99,8 +99,8 @@ export function mergeMembers(root, id, into) {
   return saveMember(root, getTeam(root, { all: true }).find((x) => same(x, b)).id, { emails: [...new Set([...b.emails, ...a.emails, a.email].filter(Boolean))], ...(!b.github && a.github ? { github: a.github } : {}), hidden: false });
 }
 
-/** Los commits del proyecto y de sus apps: { days, total, people: [{ name, email, commits }], repos, recent }. */
-export function projectActivity(root, { weeks = 26 } = {}) {
+/** Los commits del proyecto y de sus apps en el último año: { days, total, people: [{ name, email, commits }], repos, recent }. */
+export function projectActivity(root, { weeks = 53 } = {}) {
   const days = {}, repos = {}, people = {}, recent = [], seen = new Set();
   for (const d of new Set([root, ...allRepoDirs(root)].map((x) => path.resolve(x)))) {
     if (!exists(path.join(d, '.git'))) continue;

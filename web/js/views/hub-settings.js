@@ -65,13 +65,7 @@ export function settings() {
   const places = useLoad(() => get('/api/hub/locations'), []);
   return html`<div class="page">
     <${PageHead} title="Ajustes" icon="settings" desc="Preferencias de este ordenador. Las de cada proyecto están dentro del proyecto." />
-    <${Appearance} s=${s} />
-    <${Card} icon="bot" title="Trabajo">
-      <div class="setting"><div class="grow"><b>Dónde se abren los asistentes</b><small>En la terminal del dashboard o en una ventana de tu sistema.</small></div><${Seg} label="Dónde se abren los asistentes" value=${s.launchMode} options=${[{ id: 'integrated', name: 'Aquí', icon: 'terminal' }, { id: 'external', name: 'Otra ventana', icon: 'external' }]} onChange=${(launchMode) => attempt(() => saveSettings({ launchMode }))} /></div>
-      <div class="setting"><div class="grow"><b>Aplicar los cambios al momento</b><small>Al tocar recursos o ajustes, los asistentes los ven sin pulsar nada. Si lo apagas, aparece un botón arriba.</small></div><${Switch} label="Aplicar los cambios al momento" checked=${s.autoApply} onChange=${(autoApply) => attempt(() => saveSettings({ autoApply }))} /></div>
-      <div class="setting"><div class="grow"><b>Carpeta para proyectos nuevos</b><small class="mono">${data.projectsDir}</small></div><${Btn} icon="folder" onClick=${async () => { const dir = await pickFolder({ title: 'Carpeta para proyectos nuevos', start: data.projectsDir }); if (dir) { await saveSettings({ projectsDir: dir }); hub.set((x) => ({ data: { ...x.data, projectsDir: dir } })); } }}>Cambiar…<//></div>
-    <//>
-    <${Card} icon="folder" title="Lo que se guarda en este ordenador" desc=${html`Está en <code>${data.home}</code>, fuera de tus proyectos y de la carpeta del programa, que se sustituye al actualizar.`} actions=${html`<${Btn} icon="folderOpen" onClick=${() => post('/api/hub/home/open', {})}>Abrir<//>`}><${Loaded} from=${places} rows=${3} height=${48}>${(d) => html`<${LocationRows} items=${d.items} />`}<//><//>
+    <div class="halves"><div class="stack"><${Appearance} s=${s} />
     <${Card} icon="info" title=${`Necodemicon ${data.version}`} actions=${html`<${Btn} icon="refresh" onClick=${checkUpdate}>Buscar actualizaciones<//>`}>
       <${UpdateBanner} />
       ${update?.state === 'current' && html`<${Note} kind="ok">Tienes la última versión.<//>`}
@@ -79,7 +73,13 @@ export function settings() {
       ${update?.state === 'unknown' && html`<${Note}>No se sabe qué versión hay instalada. Si quieres asegurarte, reinstálala:<${Command}>${update.command}<//><//>`}
       ${update?.state === 'error' && html`<${Note} kind="warn">No se ha podido consultar si hay una versión nueva: ${update.error}<//>`}
       <div class="setting"><div class="grow"><b>Cerrar Necodemicon</b><small>Apaga el dashboard y las terminales abiertas. Se vuelve a abrir con <code>neco</code>.</small></div><${Btn} icon="power" onClick=${async () => { if (await confirm({ title: '¿Cerrar Necodemicon?', text: 'Se cerrarán también las terminales que tengas abiertas aquí.', yes: 'Cerrar' })) await post('/api/hub/quit', {}); }}>Cerrar<//></div>
+    <//></div><div class="stack"><${Card} icon="bot" title="Trabajo">
+      <div class="setting"><div class="grow"><b>Dónde se abren los asistentes</b><small>En la terminal del dashboard o en una ventana de tu sistema.</small></div><${Seg} label="Dónde se abren los asistentes" value=${s.launchMode} options=${[{ id: 'integrated', name: 'Aquí', icon: 'terminal' }, { id: 'external', name: 'Otra ventana', icon: 'external' }]} onChange=${(launchMode) => attempt(() => saveSettings({ launchMode }))} /></div>
+      <div class="setting"><div class="grow"><b>Aplicar los cambios al momento</b><small>Al tocar recursos o ajustes, los asistentes los ven sin pulsar nada. Si lo apagas, aparece un botón arriba.</small></div><${Switch} label="Aplicar los cambios al momento" checked=${s.autoApply} onChange=${(autoApply) => attempt(() => saveSettings({ autoApply }))} /></div>
+      <div class="setting"><div class="grow"><b>Carpeta para proyectos nuevos</b><small class="mono">${data.projectsDir}</small></div><${Btn} icon="folder" onClick=${async () => { const dir = await pickFolder({ title: 'Carpeta para proyectos nuevos', start: data.projectsDir }); if (dir) { await saveSettings({ projectsDir: dir }); hub.set((x) => ({ data: { ...x.data, projectsDir: dir } })); } }}>Cambiar…<//></div>
     <//>
+    <${Card} icon="folder" title="Lo que se guarda en este ordenador" desc=${html`Está en <code>${data.home}</code>, fuera de tus proyectos y de la carpeta del programa, que se sustituye al actualizar.`} actions=${html`<${Btn} icon="folderOpen" onClick=${() => post('/api/hub/home/open', {})}>Abrir<//>`}><${Loaded} from=${places} rows=${3} height=${48}>${(d) => html`<${LocationRows} items=${d.items} />`}<//><//>
+    </div></div>
   </div>`;
 }
 

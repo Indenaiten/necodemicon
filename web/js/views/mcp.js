@@ -123,7 +123,7 @@ function Connect({ p, info, reload }) {
   const args = [...info.command.args, ...(ro ? ['--read-only'] : [])];
   // Los argumentos en una línea: más fácil de leer y de pegar.
   const desktop = `{\n  "mcpServers": {\n    "necodemicon": {\n      "command": ${JSON.stringify(info.command.command)},\n      "args": [${args.map((a) => JSON.stringify(a)).join(', ')}]\n    }\n  }\n}`;
-  return html`
+  return html`<div class="stagger">
     <${Card} icon="bot" title="Asistentes de este proyecto" actions=${html`<${Switch} label="Ofrecer el MCP de Necodemicon a los asistentes del proyecto" checked=${info.enabled} onChange=${toggle} />`}>
       <p>${info.enabled ? html`Claude Code, OpenCode, Codex, Gemini y el resto de asistentes del proyecto lo tienen configurado como <code>necodemicon</code>. No hay que hacer nada más.` : 'Apagado: los asistentes del proyecto no lo tienen. Al encenderlo se regenera su configuración.'}</p>
     <//>
@@ -133,7 +133,7 @@ function Connect({ p, info, reload }) {
       <p class="muted small">Añade esto a la configuración de MCP de la app:</p>
       <div class="code-copy"><pre class="code">${desktop}</pre><${Copy} text=${desktop} label="Copiar la configuración" /></div>
       <p class="muted small">Necesita <code>neco</code> en el PATH. Cada llamada queda en el registro de este proyecto.</p>
-    <//>`;
+    <//></div>`;
 }
 
 export function mcp({ route, p }) {
